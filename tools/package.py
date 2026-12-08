@@ -12,7 +12,7 @@ sd=out/'apps/chaosdiving';sd.mkdir(parents=True,exist_ok=True)
 icon=pathlib.Path('build/launcher-icon/icon.base64').read_text()
 assert len(icon)==2732 and len(base64.b64decode(icon,validate=True))==2048
 shutil.copyfile('build/launcher-icon/icon.png',out/'icon.png')
-(sd/'app.json').write_text(json.dumps({'name':'ChaosDiving','version':'0.0.22','sha256':hashlib.sha256(data).hexdigest(),'color':'#236CA0','description':'Dive, catch, serve sushi and explore a changing starship sea.','icon':icon},indent=2)+'\n')
+(sd/'app.json').write_text(json.dumps({'name':'ChaosDiving','version':'0.0.23','sha256':hashlib.sha256(data).hexdigest(),'color':'#236CA0','description':'Dive, catch, serve sushi and explore a changing starship sea.','icon':icon},indent=2)+'\n')
 shutil.copytree('build/asset-pack',sd/'data',dirs_exist_ok=True)
 # Validate the complete packaged asset inventory, not only the firmware.
 manifest=json.loads((sd/'data/manifest.json').read_text())

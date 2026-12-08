@@ -12,5 +12,5 @@ struct Timing{
 };
 enum Metric:uint8_t{Draw,World,TileDraw,Hud,BannerDraw,Simulation,Save,Audio,TouchWork,LoopWork,MetricCount};
 inline constexpr const char* metricNames[]={"scene","world","tile","hud","banner","simulation","save","audio","touch_work","loop_work"};
-struct Performance {std::array<Timing,MetricCount> stats{};uint32_t tiles=0,fullWorlds=0;void clear(){*this=Performance{};}};
+struct Performance {std::array<Timing,MetricCount> stats{};uint32_t tiles=0,fullWorlds=0,tileRequests=0,tileSkipped=0,hudSkipped=0;uint64_t pixelBytes=0;void clear(){*this=Performance{};}};
 }

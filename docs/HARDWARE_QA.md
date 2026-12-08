@@ -18,3 +18,6 @@
 USBシリアル115200: perf reset → 操作 → perf。scene/world/tile/hud/save/audio/touch_work の回数/平均/p95上限/max、heap/PSRAM/stackを記録。touch_workは検出後の処理時間のみ。物理タッチから表示までの遅延は高速度撮影等で別測定。目安は描画p95≤50ms、入力応答≤100ms、ファームウェア≤4MiB。実測して未達の場合は最適化。テスト端末のOS/ランチャー版・コミット・日時も記録。
 
 配布可否: 両機種H01〜H10の結果、重大不具合なし、CI成果物SHA検証、ユーザー承認。ControlDeck登録は別途。実機未検証のため現時点ではリリース不可。
+
+## v0.0.23 追加確認
+H04/H06/H09でタイル残像・HUD更新漏れ・釣りの部分描画を確認。perf の render requests/skipped_tiles/skipped_hud/tile_banner_bytes とheapを記録。静的キャッシュ分のRAM増加あり。配布方法は DEVICE_EVAL_DISTRIBUTION.md。
