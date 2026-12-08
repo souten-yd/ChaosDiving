@@ -12,6 +12,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cmake -S test -B build/test && cmake --build build/test && ctest --test-dir build/test --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chaosdiving-host-preview
+          path: build/test/biome-*.ppm
   firmware:
     runs-on: ubuntu-latest
     strategy:

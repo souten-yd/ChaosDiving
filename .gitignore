@@ -5,3 +5,5 @@ build/
 dist/
 local*.ini
 include/generated_palette.h
+
+include/generated_art.h

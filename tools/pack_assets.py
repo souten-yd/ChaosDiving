@@ -1,15 +1,38 @@
 import json, pathlib, struct, zlib, hashlib
 ROOT=pathlib.Path(__file__).resolve().parents[1]
+def rgb(s):
+    r,g,b=bytes.fromhex(s[1:])
+    return ((r>>3)<<11)|((g>>2)<<5)|(b>>3)
+def header(name,data,extra=''):
+    return '#pragma once\n#include <stdint.h>\nstatic const uint8_t k'+name+'[] = {'+','.join(map(str,data))+'};\nstatic constexpr uint32_t k'+name+'CRC = '+str(zlib.crc32(data))+'u;\n'+extra
 def pack():
     colors=json.loads((ROOT/'assets/palette.json').read_text())['colors']
     assert len(colors)==12
-    def rgb(s):
-        r,g,b=bytes.fromhex(s[1:])
-        return ((r>>3)<<11)|((g>>2)<<5)|(b>>3)
-    data=b''.join(struct.pack('<H',rgb(s)) for s in colors)
+    palette=b''.join(struct.pack('<H',rgb(s)) for s in colors)
+    art=json.loads((ROOT/'assets/art.json').read_text())
+    names=list(art['colors'])
+    assert len(names)<255
+    data=bytearray().join(struct.pack('<H',rgb(art['colors'][s])) for s in names)
+    extra='enum ArtColor : uint8_t {'+','.join('C_'+s+'='+str(i) for i,s in enumerate(names))+'};\n'
+    for name,s in art['sprites'].items():
+        rows=s['rows']; w=max(map(len,rows)); h=len(rows)
+        # Aspect-preserving nearest-neighbour; centered in a 16x16 logical tile.
+        dw=max(1,14*w//max(w,h)); dh=max(1,14*h//max(w,h))
+        tile=bytearray([255]*256)
+        for y in range(dh):
+            row=rows[y*h//dh]
+            for x in range(dw):
+                sx=x*w//dw
+                c=row[sx] if sx<len(row) else '.'
+                if c!='.': tile[((16-dh)//2+y)*16+(16-dw)//2+x]=names.index(s['map'][c])
+        extra+='static constexpr unsigned ART_'+name+'='+str(len(data))+';\n'
+        data.extend(tile)
     out=ROOT/'build/asset-pack';out.mkdir(parents=True,exist_ok=True)
-    (out/'palette.bin').write_bytes(data)
-    (out/'manifest.json').write_text(json.dumps({'files':[{'path':'palette.bin','size':len(data),'sha256':hashlib.sha256(data).hexdigest(),'crc32':zlib.crc32(data)}]},indent=2)+'\n')
-    header=ROOT/'include/generated_palette.h'
-    header.write_text('#pragma once\n#include <stdint.h>\nstatic const uint8_t kPalette[] = {'+','.join(map(str,data))+'};\nstatic constexpr uint32_t kPaletteCRC = '+str(zlib.crc32(data))+'u;\n')
+    manifest=[]
+    for path,buf in [('palette.bin',palette),('art.bin',bytes(data))]:
+        (out/path).write_bytes(buf)
+        manifest.append({'path':path,'size':len(buf),'sha256':hashlib.sha256(buf).hexdigest(),'crc32':zlib.crc32(buf)})
+    (out/'manifest.json').write_text(json.dumps({'files':manifest},indent=2)+'\n')
+    (ROOT/'include/generated_palette.h').write_text(header('Palette',palette))
+    (ROOT/'include/generated_art.h').write_text(header('Art',data,extra))
 if __name__=='__main__': pack()

@@ -1,5 +1,5 @@
 # ChaosDiving
-M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.1。
+M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.2。
 - [設計](docs/GAME_DESIGN_PLAN.md) / [無限海域・嵐](docs/PROCEDURAL_WORLD_V0_5.md) / [実装状況](docs/IMPLEMENTATION_STATUS.md)
 - [M5BootLoader規約](https://github.com/souten-yd/M5BootLoader/blob/main/docs/app-guide.md) に従う。
 ## ビルド（書き込み禁止）
@@ -10,7 +10,7 @@ cmake -S test -B build/test && cmake --build build/test && ctest --test-dir buil
 ```
 pioarduino 55.03.313、M5Unified/M5GFX 0.3.1固定。**pio run -t upload を使わない。** ランチャーから導入。CIのartifactにchaosdiving-launcher.bin / chaosdiving-cores3-launcher.bin（別artifact）とSD用 apps/chaosdiving/ を含める。ControlDeckの目録登録は後続。
 ## 操作（両機種）
-港 DIVE、海中タップでマス移動、魚に到達で泡捕獲、右端の出口で次区画、SURFACEで帰還。結果CONTINUE、港LAUNCHERで戻る。時計は中央320×240のタッチのみ。日数は正常帰還で進む、7日または空気ゼロで海域が変わる。恒久コインは保持。
+港 DIVE、海中タップでマス移動、魚に到達で泡捕獲、画面が追従し、右端の出口で次区画・左端で前区画、SURFACEで帰還。結果CONTINUE、港LAUNCHERで戻る。時計は中央320×240のタッチのみ。日数は正常帰還で進む、7日または空気ゼロで海域が変わる。恒久コインは保持。
 ## 素材
-assets/palette.json → tools/pack_assets.py → build/asset-pack/ および内蔵ヘッダ。SDは /apps/chaosdiving/data/、ControlDeckも同じ相対パスで提供。shimによる自動選択、サイズ/CRC照合、不一致は内蔵へ。通信は起動時のみ。Wi-Fi鍵の書換えなし。
-試作は実機未検証、詳しくは実装状況を参照。
+assets/palette.json と assets/art.json → tools/pack_assets.py → build/asset-pack/ および内蔵ヘッダ。SDは /apps/chaosdiving/data/、ControlDeckも同じ相対パスで提供。shimによる自動選択、サイズ/CRC照合、不一致は内蔵へ。通信は起動時のみ。Wi-Fi鍵の書換えなし。
+既存コンセプトの潜水士・魚を16×16論理タイルに変換し2倍表示。試作は実機未検証、詳しくは実装状況を参照。

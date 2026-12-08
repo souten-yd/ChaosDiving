@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <algorithm>
 namespace chaos {
-constexpr int W=20,H=10,N=W*H,ENTRY=4*W,EXIT=ENTRY+W-1,AirMax=900,CargoMax=6,FishCount=6,MaxRegions=64;
+constexpr int W=20,H=10,N=W*H,ENTRY=4*W,EXIT=ENTRY+W-1,AirMax=900,CargoMax=6,FishCount=6;
 enum class Scene:uint8_t{Harbor,Dive,Result};
 enum class End:uint8_t{None,Returned,Storm,Lost};
 struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;};
@@ -14,6 +14,9 @@ inline Region generate(const Campaign& c,uint32_t i){
  Region a;const auto k=mix(c.seed^mix(c.epoch)^mix(i)^0x100ULL);
  a.biome=i==0?0:uint8_t(mix(k^13)%3);
  for(int x=0;x<W;x++){auto v=mix(k^uint64_t(x+100));int top=v%3,bottom=7+((v>>8)%3);
+  if(a.biome==1){top=(x%6==2||x%6==3)?3:1+int(v%2);bottom=(x%7==4)?5:7+int(v%3);}
+  if(a.biome==2){top=(x/3)%2?3:1;bottom=(x/4)%2?6:8;}
+  // Row 4 is the permanent, unobstructed spine; all side cells connect to it.
   for(int y=0;y<H;y++)a.solid[y*W+x]=uint8_t(x==0||x==W-1?y!=4:y<top||y>bottom);}
  auto life=mix(k^mix(c.day)^0x46495348ULL);
  for(int j=0;j<FishCount;j++){int cell=-1;for(int n=0;n<N;n++){int p=int((mix(life^uint64_t(j+1))+uint64_t(n))%N);
@@ -37,19 +40,21 @@ inline int nextStep(const Region&r,int from,int to){
 class Game{
 public:
  Campaign permanent{};Scene scene=Scene::Harbor;End outcome=End::None;Region map{};
- uint32_t region=0;int pos=ENTRY,target=-1,air=AirMax,cargo=0,stars=0,value=0,lastValue=0,bubble=-1;
- bool returning=false;std::array<uint8_t,MaxRegions> caught{};
+ uint32_t region=0,farthest=0;int pos=ENTRY,target=-1,air=AirMax,cargo=0,stars=0,value=0,lastValue=0,bubble=-1;
+ bool returning=false;
+ struct Capture {uint32_t region=0;uint8_t fish=0;};
+ std::array<Capture,CargoMax> caught{};
  explicit Game(Campaign c={}):permanent(c){if(permanent.day<1||permanent.day>7)permanent.day=1;}
- void start(){if(scene==Scene::Dive)return;region=0;pos=ENTRY;target=-1;air=AirMax;cargo=stars=value=lastValue=0;bubble=-1;returning=false;outcome=End::None;caught.fill(0);map=generate(permanent,region);scene=Scene::Dive;}
- bool present(int i)const{return i>=0&&i<FishCount&&map.fish[i].cell>=0&&!(caught[region]&(1u<<i));}
+ void start(){if(scene==Scene::Dive)return;region=0;farthest=0;pos=ENTRY;target=-1;air=AirMax;cargo=stars=value=lastValue=0;bubble=-1;returning=false;outcome=End::None;caught.fill(Capture{});map=generate(permanent,region);scene=Scene::Dive;}
+ bool present(int i)const{if(i<0||i>=FishCount||map.fish[i].cell<0)return false;for(int j=0;j<cargo;j++)if(caught[j].region==region&&caught[j].fish==i)return false;return true;}
  int cost()const{return 3+cargo/2+stars;}
- int reserve()const{if(scene!=Scene::Dive)return 0;auto d=distances(map,ENTRY);return (d[pos]+int(region)*W)*cost();}
+ int reserve()const{if(scene!=Scene::Dive)return 0;auto d=distances(map,ENTRY);return int(std::min<uint64_t>(0x7fffffffULL,(uint64_t(d[pos])+uint64_t(region)*W)*cost()));}
  void tap(int cell){if(scene==Scene::Dive&&!returning&&cell>=0&&cell<N&&!map.solid[cell])target=cell;}
  void goHome(){if(scene==Scene::Dive){returning=true;target=-1;}}
  void next(){if(scene==Scene::Result)scene=Scene::Harbor;}
  void finish(bool lost){
   lastValue=lost?0:value;
-  if(!lost){permanent.coins=uint32_t(std::min<uint64_t>(0xffffffffULL,uint64_t(permanent.coins)+value));permanent.best=std::max(permanent.best,region);}
+  if(!lost){permanent.coins=uint32_t(std::min<uint64_t>(0xffffffffULL,uint64_t(permanent.coins)+value));permanent.best=std::max(permanent.best,farthest);}
   if(lost||permanent.day==7){permanent.epoch++;permanent.day=1;outcome=lost?End::Lost:End::Storm;}else{permanent.day++;outcome=End::Returned;}
   scene=Scene::Result;returning=false;
  }
@@ -58,17 +63,18 @@ public:
   if(returning&&region==0&&pos==ENTRY){finish(false);return;}
   const int before=cost();bool moved=false;
   if(returning&&pos==ENTRY&&region>0){--region;map=generate(permanent,region);pos=EXIT;moved=true;}
-  else if(!returning&&target==EXIT&&pos==EXIT&&region+1<MaxRegions){++region;map=generate(permanent,region);pos=ENTRY;target=-1;moved=true;}
+  else if(!returning&&target==EXIT&&pos==EXIT&&region<0xffffffffu){++region;farthest=std::max(farthest,region);map=generate(permanent,region);pos=ENTRY;target=-1;moved=true;}
+  else if(!returning&&target==ENTRY&&pos==ENTRY&&region>0){--region;map=generate(permanent,region);pos=EXIT;target=-1;moved=true;}
   else{
    int aim=returning?ENTRY:target;
    if(aim>=0&&aim!=pos){int p=nextStep(map,pos,aim);if(p>=0){pos=p;moved=true;}}
-   if(!returning&&target==pos&&target!=EXIT){
+   if(!returning&&target==pos&&target!=EXIT&&!(target==ENTRY&&region>0)){
     for(int i=0;i<FishCount;i++)if(present(i)&&map.fish[i].cell==pos&&cargo<CargoMax){
      int k=map.fish[i].kind;int capture=k==3?25:12;
-     if(air>capture){air-=capture;caught[region]|=uint8_t(1u<<i);cargo++;stars+=(k==3);value+=k==3?65:10+5*k;bubble=pos;}break;
+     if(air>capture){air-=capture;caught[cargo]={region,uint8_t(i)};cargo++;stars+=(k==3);value+=k==3?65:10+5*k;bubble=pos;}break;
     }target=-1;
    }
-   if(!returning&&target==EXIT&&pos==EXIT&&region+1>=MaxRegions)target=-1;
+   if(!returning&&target==EXIT&&pos==EXIT&&region==0xffffffffu)target=-1;
   }
   air-=moved?before:1+stars;
   if(air<=0){air=0;finish(true);return;}

@@ -1,0 +1,49 @@
+#pragma once
+#include "game.hpp"
+#include "generated_art.h"
+namespace chaos {
+using Tile=std::array<uint8_t,256>;
+constexpr int ViewW=10,ViewH=5;
+struct Camera {int x=0,y=0;};
+inline Camera camera(int p){return {std::clamp(p%W-4,0,W-ViewW),std::clamp(p/W-2,0,H-ViewH)};}
+inline int screenCell(Camera c,int x,int y){if(x<0||x>=320||y<32||y>=192)return -1;return (c.y+(y-32)/32)*W+c.x+x/32;}
+inline uint16_t artColor(const uint8_t*a,int n){return uint16_t(a[n*2])|(uint16_t(a[n*2+1])<<8);}
+inline void stamp(Tile&t,const uint8_t*a,unsigned off){for(int p=0;p<256;p++)if(a[off+p]!=255)t[p]=a[off+p];}
+inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt){
+ Tile t{};int cx=cell%W,cy=cell/W;auto seed=mix(uint64_t(cell)^mix(g.region)^mix(g.permanent.epoch));
+ bool rock=g.map.solid[cell];bool ledge=rock&&cy>0&&!g.map.solid[cell-W];
+ for(int y=0;y<16;y++)for(int x=0;x<16;x++){
+  uint8_t c;
+  if(rock){
+   c=g.map.biome==2?C_H2:C_TL;
+   if((x+3*(y/6)+(seed&7))%11==0||((y+int(seed%5))%7==0&&x%11<7))c=C_K1;
+   else if(((x/3+y/4+seed)&3)==0)c=C_H3;
+   if(ledge&&y<2)c=g.map.biome==2?C_G1:C_GY;
+   if(g.map.biome==2&&y==10&&x>=4&&x<=11)c=C_C1;
+  }else{
+   c=g.map.biome==0?(cy<3?C_B4:cy<6?C_B3:C_B2):g.map.biome==1?(cy<5?C_AD:C_B2):(cy<4?C_B2:C_H1);
+   if(g.map.biome==0&&cy<5&&(cx*16+x-(cy*16+y)/3+256)%43<3)c=cy<3?C_C1:C_B4;
+   if(g.map.biome==2&&((cx*16+x)%53<2||(cy*16+y)%47==0))c=C_B3;
+   if(y==13&&x==int(seed%12))c=C_GY;
+   if(cy+1<H&&g.map.solid[cell+W]&&cx>0&&cx<W-1){
+    int stem=4+int(seed%7);
+    if(y>6&&((x==stem+(y%4==0))||(y>10&&x==stem+2)))c=g.map.biome==2?C_C1:C_AL;
+    if(g.map.biome==0&&y>=11&&((x==2&&y!=14)||(x==3&&y>13)||(x==5&&y==12)))c=C_PK;
+   }
+  }
+  t[y*16+x]=c;
+ }
+ if(!rock){
+  for(int i=0;i<FishCount;i++)if(g.present(i)&&g.map.fish[i].cell==cell){
+   constexpr unsigned offsets[]={ART_AJI,ART_TAI,ART_TAKO,ART_STAR};stamp(t,a,offsets[g.map.fish[i].kind]);}
+  if(cell==EXIT||(cell==ENTRY&&g.region>0)){
+   for(int y=4;y<12;y++){int x=cell==EXIT?8+std::min(y-4,11-y):7-std::min(y-4,11-y);t[y*16+x]=C_C2;t[y*16+x+(cell==EXIT?-1:1)]=C_C1;}
+  }
+  if(cell==g.target||cell==g.bubble){
+   for(int y=0;y<16;y++)for(int x=0;x<16;x++){int d=(x-8)*(x-8)+(y-8)*(y-8);if(d>=43&&d<=58&&((x+y)%3||cell==g.bubble))t[y*16+x]=C_WH;}
+  }
+  if(cell==g.pos)stamp(t,a,ART_DIVER);
+ }
+ return t;
+}
+}
