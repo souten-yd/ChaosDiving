@@ -12,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cmake -S test -B build/test && cmake --build build/test && ctest --test-dir build/test --output-on-failure -V
+      - run: python tools/test_assemble_eval.py
       - uses: actions/upload-artifact@v4
         with:
           name: chaosdiving-host-preview
@@ -48,3 +49,22 @@ jobs:
         with:
           name: chaosdiving-${{ matrix.env }}
           path: dist/
+  evaluation-package:
+    needs: [native, sanitizer, firmware]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: chaosdiving-stopwatch-launcher
+          path: qa/sw
+      - uses: actions/download-artifact@v4
+        with:
+          name: chaosdiving-cores3-launcher
+          path: qa/s3
+      - run: python tools/assemble_eval.py qa/sw qa/s3 qa/bundle "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chaosdiving-evaluation-package
+          path: qa/bundle/
+          if-no-files-found: error

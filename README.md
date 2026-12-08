@@ -92,3 +92,5 @@ A/B保存は実際に復元したスロットの反対へ書く。207B外包CRC�
 
 ## v0.0.28 企画の残差対応
 固定酸素、ビーコン補給、海図SCAN、MENU第4ページ販売予測、評判による港外観、発見演出、Day7確認。企画との差分・合格ゲートは [PLAN_ACCEPTANCE](docs/PLAN_ACCEPTANCE.md)。実機未検証。
+
+実機評価パッケージ: Actionsの `chaosdiving-evaluation-package`（全CI成功時のみ）。[ControlDeck登録Draft](https://github.com/souten-yd/ControlDeck/pull/1025)。公開前に実機合格が必要。

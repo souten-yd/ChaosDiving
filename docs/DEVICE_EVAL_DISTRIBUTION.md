@@ -14,3 +14,6 @@ CoreS3では展開した artifact の apps/chaosdiving/ に app.bin, app.json, d
 
 ## 評価
 HARDWARE_QA.mdに各機種の結果を記録。USBシリアル perf reset → 同じ潜水/釣り操作 → perf。render requests, skipped_tiles, skipped_hud, tile_banner_bytes と既存のp95を記録。tile_banner_bytesはタイルとバナーのpushImageデータ量の推計（他の描画・バス制御を含まない）。端末の実測値、目視で残像・欠け・ゲージの更新漏れを確認。キャッシュ使用量CoreS3約12.8KiB相当(50×257B)、StopWatch約18KiB(72×257B)。実測のRAM余裕を必ず確認する。
+
+## v0.0.28 統合評価パッケージ
+全CI成功後の evaluation-package ジョブで chaosdiving-evaluation-package を生成。両機種bin、Release互換のmanifest.json（id/version/boards/file/size/sha256/icon/color）、chaosdiving-data.zip（data直下の4ファイル、管理者が既存の素材ZIP登録へ）、chaosdiving-cores3-sd.zip、icon.png、SHA256SUMS、QA_ONLY.txt（コミット識別）を格納。bin/SD一致・両機種版・アイコン・共通素材の全digest・異なる機種binを検査。**公開Releaseではない。** ControlDeck登録コードのDraft: https://github.com/souten-yd/ControlDeck/pull/1025 。ControlDeckの既存Release取込は正式Releaseのみで、素材ZIPは別の管理者登録経路。本番登録・マージ・公開は未実施、別途実機確認が必要。
