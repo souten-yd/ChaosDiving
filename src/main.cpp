@@ -18,14 +18,16 @@ static int droneMode=1,droneDuration=0,droneExcluded=3;
 static uint32_t lastDroneDraw=0;
 static uint16_t pal[12];
 static uint8_t art[sizeof(kArt)];
+static Banner picture;
 static Camera view{};
 static constexpr Viewport viewport=board::round?roundView:coreView;
 static bool bubbleGesture=false;static uint32_t bubbleDown=0;static int bubbleX=0,bubbleY=0;
 static unsigned visualFrame=0;static bool facingLeft=false;static uint32_t lastVisual=0;
 static int shownAir=-1,shownReserve=-1;
-static uint32_t resultStart=0;
+static uint32_t resultStart=0,lastResultFrame=0;
+static bool resultSkipped=false;
 static const launcher::assets::Builtin builtin[]={{"palette.bin",kPalette,sizeof(kPalette)},{"art.bin",kArt,sizeof(kArt)}};
-static void loadArt(){memcpy(art,kArt,sizeof(art));uint32_t n=0;uint8_t tmp[sizeof(kArt)];if(launcher::assets::size("art.bin",n)&&n==sizeof(art)&&launcher::assets::read("art.bin",0,tmp,n)&&checksum(tmp,n)==kArtCRC)memcpy(art,tmp,n);}
+static void loadArt(){uint32_t n=0;if(!launcher::assets::size("art.bin",n)||n!=sizeof(art)||!launcher::assets::read("art.bin",0,art,n)||checksum(art,n)!=kArtCRC)memcpy(art,kArt,sizeof(art));}
 static void loadPalette(){
  uint8_t b[sizeof(kPalette)];uint32_t n=0;
  memcpy(b,kPalette,sizeof(b));
@@ -171,7 +173,10 @@ static void draw(){
    auto reward=simulate(c.mission,game.now);auto remain=durations[c.mission.duration]-elapsed(c.mission,game.now);
    snprintf(s,sizeof(s),"ROOMS %u/8  %lus",reward.rooms,(unsigned long)remain);textAt(8,88,s);
    rect(8,108,304,8,0);rect(8,108,reward.rooms*38,8,6);
-   spriteIcon(ART_UKI,12+int(reward.rooms)*30,124);textAt(8,155,"STORM ENDS MISSION",7,1);
+   droneBanner(picture,reward.rooms,visualFrame,art);
+   static lgfx::rgb565_t line[320];M5.Display.startWrite();
+   for(int row=8;row<42;row++){for(int j=0;j<320;j++)line[j]=artColor(art,picture.data[row*160+j/2]);M5.Display.pushImage(board::ox(),board::oy()+120+(row-8)*2,320,1,line);M5.Display.pushImage(board::ox(),board::oy()+121+(row-8)*2,320,1,line);}
+   M5.Display.endWrite();
    button(164,194,148,"BACK");return;
   }
   if(!c.beacon)textAt(8,76,"LIGHT A BEACON",8,1);
@@ -196,8 +201,8 @@ static void draw(){
  if(game.scene==Scene::Fishing){
   textAt(8,58,"PIER FISHING",6,2);
   // Clip the shared scene to its upper 24 logical rows for the compact fishing UI.
-  auto fb=fishingBanner(game.fishProgress,visualFrame,art);
-  static lgfx::rgb565_t strip[320];for(int row=14;row<38;row++){for(int j=0;j<320;j++)strip[j]=artColor(art,fb.data[row*160+j/2]);M5.Display.pushImage(board::ox(),board::oy()+80+(row-14)*2,320,1,strip);M5.Display.pushImage(board::ox(),board::oy()+81+(row-14)*2,320,1,strip);}
+  fishingBanner(picture,game.fishProgress,visualFrame,art);
+  static lgfx::rgb565_t strip[320];for(int row=14;row<38;row++){for(int j=0;j<320;j++)strip[j]=artColor(art,picture.data[row*160+j/2]);M5.Display.pushImage(board::ox(),board::oy()+80+(row-14)*2,320,1,strip);M5.Display.pushImage(board::ox(),board::oy()+81+(row-14)*2,320,1,strip);}
   if(game.fishingTick>=0){
    rect(12,132,296,10,0);rect(86,132,163,10,6);rect(12+game.tension*292/100,128,4,18,10);
    rect(12,152,296,8,0);rect(12,152,std::min(296,game.fishProgress*296/100),8,9);
@@ -207,13 +212,24 @@ static void draw(){
   button(8,194,148,game.fishingTick>=0?"HOLD":"CAST");button(164,194,148,"BACK",7);return;
  }
  if(game.scene==Scene::Result){
+  auto ms=millis()-resultStart;
+  auto phase=resultPhase(game.outcome,ms,resultSkipped);
+  if(phase!=ResultPhase::Summary){
+   unsigned f=ms/200;
+   textAt(8,54,phase==ResultPhase::Sales?"AWAYA / OPEN":phase==ResultPhase::Storm?"CHAOS STORM":"RESCUE",phase==ResultPhase::Storm?8:6,2);
+   // Banner is 8320 bytes, allocate static scratch instead of on the loop stack.
+   if(phase==ResultPhase::Sales)salesBanner(picture,game.sold,game.permanent.reputation,f,art);
+   else if(phase==ResultPhase::Storm)stormBanner(picture,game.permanent.reputation,f,art);
+   else rescueBanner(picture,f,art);
+   banner(picture,0,76);button(8,194,304,"SKIP");return;
+  }
   textAt(8,60,game.outcome==End::Storm?"CHAOS STORM":game.outcome==End::Lost?"RESCUED / NEW SEA":"SUSHI SALES",7);
   snprintf(s,sizeof(s),"+%d COINS",game.lastValue);textAt(8,86,s,9);
   if(game.newRecords)textAt(8,108,"NEW STARSHIP RECORD",6);else if(game.analyzed)textAt(8,108,"STAR RESEARCH!",6);else if(game.requestDone)textAt(8,108,"REQUEST +12 G",6);
   snprintf(s,sizeof(s),"SOLD %u / %u / %u / %u",game.sold[0],game.sold[1],game.sold[2],game.sold[3]);textAt(8,132,s,10);
   snprintf(s,sizeof(s),"BEACON %lu",(unsigned long)game.permanent.beacon);textAt(8,154,s,6);button(8,194,304,"CONTINUE");return;
  }
- banner(harbor(game.permanent.reputation,game.permanent.day==7,0,art),0,0);
+ harbor(picture,game.permanent.reputation,game.permanent.day==7,0,art);banner(picture,0,0);
  rect(0,0,320,20,11);snprintf(s,sizeof(s),"DAY %u/7   %lu G",game.permanent.day,(unsigned long)game.permanent.coins);textAt(8,4,s,10,2);
  rect(0,76,320,30,11);textAt(235,80,"BOOK >",7,1);
  snprintf(s,sizeof(s),"BEACON %lu  BEST %lu",(unsigned long)game.permanent.beacon,(unsigned long)game.permanent.best);textAt(8,80,s,7,1);
@@ -221,7 +237,7 @@ static void draw(){
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.9");
+ launcher::begin("chaosdiving","0.0.10");
  board::init();board::restoreClock();boot=millis();
  textAt(8,10,"",10); // palette loaded below before visible scene
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
@@ -231,7 +247,11 @@ void loop(){
  M5.update();uint32_t now=millis();int x,y;
  game.observeClock(board::clock());
  if(saveOK&&game.scene!=Scene::Dive&&game.settle()){saveOK=save();draw();}
- if(game.scene==Scene::Drone&&game.permanent.mission.active&&now-lastDroneDraw>=1000){lastDroneDraw=now;draw();}
+ if(saveOK&&game.scene==Scene::Drone&&game.permanent.mission.active&&now-lastDroneDraw>=1000){lastDroneDraw=now;++visualFrame;draw();}
+ if(saveOK&&game.scene==Scene::Result&&!resultSkipped&&now-lastResultFrame>=200){
+  auto previous=resultPhase(game.outcome,lastResultFrame-resultStart),current=resultPhase(game.outcome,now-resultStart);
+  if(previous!=ResultPhase::Summary||current!=ResultPhase::Summary)draw();lastResultFrame=now;
+ }
  if(game.scene==Scene::Dive?board::tapDive(x,y):board::tap(x,y)){
   if(!saveOK){if(y>=190){saveOK=save();draw();}}
   else if(game.scene==Scene::Dive){
@@ -270,7 +290,7 @@ void loop(){
    if(y>=194&&x>=164){game.next();draw();}
    else if(y>=194&&x<156&&game.fishingTick<0){game.cast();lastTick=now;draw();}
    else if(y>=160&&y<192&&x>=208){game.assist=!game.assist;draw();}
-  }else if(game.scene==Scene::Result&&y>=194){game.next();draw();}
+  }else if(game.scene==Scene::Result&&y>=194){if(resultPhase(game.outcome,now-resultStart,resultSkipped)!=ResultPhase::Summary)resultSkipped=true;else game.next();draw();}
  }
  if(bubbleGesture){
   if(game.scene!=Scene::Dive||game.selectedFish<0){bubbleGesture=false;game.cancelBubble();}
@@ -286,7 +306,7 @@ void loop(){
  if(game.scene==Scene::Fishing&&game.fishingTick>=0&&now-lastTick>=100){lastTick=now;++visualFrame;game.fishTick(board::heldIn(8,194,156,236));if(game.fishingCaught&&game.fishingTick<0)saveOK=save();draw();}
  if(game.scene==Scene::Dive&&now-lastTick>=200){
   lastTick=now;auto old=game.region;int p=game.pos,b=game.bubble,target=game.target,risk=game.riskyFish;auto prevAnchor=game.anchor;auto oldFish=game.map.fish;game.tick();if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;
-  if(game.scene!=Scene::Dive){resultStart=now;saveOK=save();draw();}
+  if(game.scene!=Scene::Dive){resultStart=lastResultFrame=now;resultSkipped=false;saveOK=save();draw();}
   else if(old!=game.region||prevAnchor!=game.anchor)draw();
   else{auto c=camera(game.pos,viewport);if(c.x!=view.x||c.y!=view.y)world();else{cell(p);if(b>=0&&b!=p)cell(b);if(target!=game.target)cell(target);if(risk!=game.riskyFish)cell(risk);if(game.pos!=p)cell(game.pos);for(int i=0;i<FishCount;i++)if(oldFish[i].cell!=game.map.fish[i].cell){cell(oldFish[i].cell);cell(game.map.fish[i].cell);}}hud();}
  }

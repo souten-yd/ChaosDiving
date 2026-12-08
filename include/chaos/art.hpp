@@ -34,6 +34,19 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
    if(biome>=3&&((x+int(seed%7))%13==0&&y%6==0))c=lights[biome];
    if(g.map.biome==0&&cy<5&&(cx*16+x-(cy*16+y)/3+256)%43<3)c=cy<3?C_C1:C_B4;
    if(g.map.biome==2&&((cx*16+x)%53<2||(cy*16+y)%47==0))c=C_B3;
+   // Decorative structures in world coordinates. Collision and hazard costs stay unchanged.
+   int wx=cx*16+x,wy=cy*16+y;
+   if(biome==2||biome==9||biome==11){
+    int dx=wx%112-56,dy=wy-72,d=dx*dx+dy*dy;
+    if(d>=1250&&d<=1530)c=C_H2;
+    if(d>=1370&&d<=1410)c=lights[biome];
+    if(wx%56<3&&wy%32<24)c=C_H1;
+    if((wx+8)%56<2&&wy%32<4)c=C_C1;
+   }else if(biome==4||biome==3){
+    int q=wx%43-21;if(wy>86&&abs(q)<(wy-86)/4)c=biome==4?C_B3:C_P1;
+    if(wy>86&&q==0)c=lights[biome];
+   }else if(biome==6){int dx=wx%96-48,dy=wy-76,d=dx*dx+dy*dy;if(d>1600&&d<1820&&wy<100)c=C_GD;}
+   else if(biome==8&&((wx+wy/2)%51)<2&&wy%18<12)c=C_P2;
    if(y==13&&x==int(seed%12))c=C_GY;
    if(cy+1<H&&g.map.solid[cell+W]&&cx>0&&cx<W-1){
     int stem=4+int(seed%7);

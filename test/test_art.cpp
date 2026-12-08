@@ -8,6 +8,16 @@ int main(){
  for(int p=0;p<N;p++){auto c=camera(p,roundView);assert(screenCell(c,-32,24,roundView)==c.y*W+c.x);assert(screenCell(c,351,215,roundView)==(c.y+5)*W+c.x+11);assert(screenCell(c,352,215,roundView)==-1);}
  assert(drawTile(g,g.pos,kArt,0,false)!=drawTile(g,g.pos,kArt,1,false));
  auto writeBanner=[](const char* path,const Banner& b){std::ofstream f(path,std::ios::binary);f<<"P6\n160 52\n255\n";for(auto i:b.data){assert(i<=C_BK);auto col=artColor(kArt,i);unsigned char rgb[]={static_cast<unsigned char>(((col>>11)&31)*255/31),static_cast<unsigned char>(((col>>5)&63)*255/63),static_cast<unsigned char>((col&31)*255/31)};f.write(reinterpret_cast<char*>(rgb),3);}};
+ assert(resultPhase(End::Returned,0)==ResultPhase::Sales&&resultPhase(End::Returned,1600)==ResultPhase::Summary);
+ assert(resultPhase(End::Storm,1599)==ResultPhase::Sales&&resultPhase(End::Storm,1600)==ResultPhase::Storm&&resultPhase(End::Storm,3200)==ResultPhase::Summary);
+ assert(resultPhase(End::Lost,1199)==ResultPhase::Rescue&&resultPhase(End::Lost,1200)==ResultPhase::Storm&&resultPhase(End::Lost,2400)==ResultPhase::Summary);
+ assert(resultPhase(End::Storm,1,true)==ResultPhase::Summary);
+ std::array<uint8_t,4> sold={3,2,2,2};
+ assert(salesBanner(sold,30,0).data!=salesBanner(sold,30,8).data);
+ assert(stormBanner(30,0).data!=stormBanner(30,3).data);
+ assert(rescueBanner(0).data!=rescueBanner(7).data);
+ for(unsigned f=0;f<16;f++){for(auto p:salesBanner(sold,30,f).data)assert(p<=C_BK);for(auto p:stormBanner(30,f).data)assert(p<=C_BK);for(auto p:rescueBanner(f).data)assert(p<=C_BK);}
+ writeBanner("biome-sales.ppm",salesBanner(sold,30,8));writeBanner("biome-storm-active.ppm",stormBanner(30,4));writeBanner("biome-rescue.ppm",rescueBanner(4));
  writeBanner("biome-harbor.ppm",harbor(0,false));writeBanner("biome-storm.ppm",harbor(30,true));writeBanner("biome-drone.ppm",droneBanner(4,1));writeBanner("biome-fishing.ppm",fishingBanner(25,0));
  for(unsigned biome=0;biome<BiomeCount;biome++){
   g.map.biome=biome;g.pos=4*W+5;auto c=camera(g.pos);

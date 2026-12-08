@@ -789,6 +789,80 @@
         "o": "C1",
         "c": "C1"
       }
+    },
+    "GUEST_A": {
+      "map": {
+        "O": "K1",
+        "k": "PK",
+        "H": "WK",
+        "h": "GY",
+        "A": "NV",
+        "a": "B3",
+        "B": "CR",
+        "b": "G1",
+        "R": "WA",
+        "r": "OD",
+        "W": "CR",
+        "S": "WD",
+        "G": "AD",
+        "g": "AL",
+        "Y": "LT"
+      },
+      "rows": [
+        "...OOOO...",
+        "..OHHHHO..",
+        "..OHHHHO..",
+        "..OkHHkO..",
+        "...OkkO...",
+        ".OOAAAAOO.",
+        "OAAAAAAAAO",
+        "OAaAAAAaAO",
+        "OAaAAAAaAO",
+        "OkOAAAAOkO",
+        ".OOAAAAOO.",
+        "..OSSSSO..",
+        ".OSSSSSSO.",
+        "..OO..OO..",
+        "..OS..SO..",
+        "..OS..SO.."
+      ]
+    },
+    "GUEST_B": {
+      "map": {
+        "O": "K1",
+        "k": "PK",
+        "H": "WK",
+        "h": "GY",
+        "A": "NV",
+        "a": "B3",
+        "B": "CR",
+        "b": "G1",
+        "R": "WA",
+        "r": "OD",
+        "W": "CR",
+        "S": "WD",
+        "G": "AD",
+        "g": "AL",
+        "Y": "LT"
+      },
+      "rows": [
+        "...OOOO...",
+        "..OhhhhO..",
+        "..OhhhhO..",
+        "..OkkkkO..",
+        "...OkkO...",
+        ".OOBBBBOO.",
+        "OBBBBBBBBO",
+        "OBbBBBBbBO",
+        "OBbBBBBbBO",
+        "OkOBBBBOkO",
+        ".OOGGGGOO.",
+        "..OSSSSO..",
+        ".OSSSSSSO.",
+        "..OO..OO..",
+        "..OS..SO..",
+        "..OS..SO.."
+      ]
     }
   }
 }

@@ -10,8 +10,8 @@ template<int Width,int Height> struct PixelScene{
  void sprite(int x,int y,const uint8_t*a,unsigned off){for(int j=0;j<16;j++)for(int i=0;i<16;i++)if(a[off+j*16+i]!=255)dot(x+i,y+j,a[off+j*16+i]);}
 };
 using Banner=PixelScene<160,52>;
-inline Banner harbor(unsigned rep,bool storm,unsigned frame=0,const uint8_t*a=kArt){
- Banner b;
+inline void harbor(Banner& b,unsigned rep,bool storm,unsigned frame=0,const uint8_t*a=kArt){
+
  for(int y=0;y<52;y++)for(int x=0;x<160;x++){
   int hill=24+(x/13%3)-int((x<72?72-x:0)/12);
   uint8_t c=y<14?(storm?C_P0:C_D0):y<30?(storm?C_P1:C_D1):y<40?C_B4:C_B3;
@@ -32,23 +32,69 @@ inline Banner harbor(unsigned rep,bool storm,unsigned frame=0,const uint8_t*a=kA
  b.sprite(82,23,a,ART_UKI);
  for(unsigned i=0;i<1+rep/10;i++){int x=15+int(i)*16;b.rect(x,22,3,6,C_LT);b.dot(x+1,23,C_WH);}
  if(storm){for(int i=0;i<15;i++){int x=(i*17+int(frame)*3)%160,y=(i*11+int(frame)*2)%50;b.line(x,y,x-3,y+5,C_GY);}b.line(138,2,130,12,C_WH);b.line(130,12,138,12,C_WH);b.line(138,12,127,22,C_C2);}
- return b;
+ return;
 }
-inline Banner droneBanner(unsigned rooms,unsigned frame,const uint8_t*a=kArt){
- Banner b;b.data.fill(C_H0);
+inline void droneBanner(Banner& b,unsigned rooms,unsigned frame,const uint8_t*a=kArt){
+b.data.fill(C_H0);
  for(int x=0;x<160;x+=20){b.rect(x,0,4,52,C_H2);b.rect(x+1,5,2,9,C_C1);b.rect(x+1,35,2,8,C_G1);}
  b.rect(0,0,160,4,C_H3);b.rect(0,48,160,4,C_H3);
  int px=12+int(std::min(rooms,8u))*13;
  for(int y=18;y<38;y++)for(int x=px+12;x<px+40;x++)if(abs(y-28)<(x-px)/3&&((x+y+int(frame))%4==0))b.dot(x,y,C_B4);
  b.sprite(px,18+(frame%2),a,ART_UKI);
- return b;
+ return;
 }
-inline Banner fishingBanner(unsigned progress,unsigned frame,const uint8_t*a=kArt){
- Banner b;
+inline void fishingBanner(Banner& b,unsigned progress,unsigned frame,const uint8_t*a=kArt){
+
  for(int y=0;y<52;y++)for(int x=0;x<160;x++)b.dot(x,y,y<13?C_D0:y<25?C_D1:((x+y*7+frame)%31<3?C_C1:C_B3));
  b.rect(0,22,46,4,C_WD);b.rect(8,26,3,26,C_WK);b.rect(37,26,3,26,C_WK);
  b.line(40,18,79,8,C_CR);b.line(79,8,106,29,C_WH);b.rect(104,25+(frame%2),5,8,C_WA);b.rect(104,30+(frame%2),5,3,C_WH);
  b.sprite(100-int(std::min(progress,100u)/5),35,a,ART_AJI);
- return b;
+ return;
 }
+
+enum class ResultPhase:uint8_t{Sales,Storm,Rescue,Summary};
+constexpr ResultPhase resultPhase(End end,uint32_t ms,bool skip=false){
+ if(skip)return ResultPhase::Summary;
+ if(end==End::Lost)return ms<1200?ResultPhase::Rescue:ms<2400?ResultPhase::Storm:ResultPhase::Summary;
+ if(end==End::Storm)return ms<1600?ResultPhase::Sales:ms<3200?ResultPhase::Storm:ResultPhase::Summary;
+ return end==End::Returned&&ms<1600?ResultPhase::Sales:ResultPhase::Summary;
+}
+// Render committed sale results only; no campaign state mutation.
+inline void salesBanner(Banner& b,const std::array<uint8_t,4>& sold,unsigned rep,unsigned frame,const uint8_t*a=kArt){
+b.data.fill(C_WK);
+ b.rect(0,0,160,8,C_NV);b.rect(0,8,160,2,C_G1);
+ for(int x=0;x<160;x+=20){b.rect(x,10,18,24,C_WD);b.rect(x+1,11,16,22,C_WL);}
+ for(int x=8;x<153;x+=28){b.rect(x,12,18,9,C_H0);b.rect(x+2,14,14,1,C_C1);b.rect(x+2,17,7,1,C_LT);}
+ for(int x=4;x<160;x+=30){b.rect(x,0,5,6,C_LT);b.dot(x+2,3,C_WH);}
+ b.rect(0,43,160,9,C_G0);for(int x=0;x<160;x+=16)b.line(x,44,x-6,51,C_WK);
+ unsigned total=0;for(auto n:sold)total+=n;
+ unsigned served=std::min(total,(frame+1)*2),seats=std::min(9u,6+rep/10);
+ constexpr unsigned dishes[]={ART_SUSHI_AJI,ART_SUSHI_TAI,ART_SUSHI_TAKO,ART_SUSHI_STAR};
+ b.sprite(72,9,a,ART_UKI);
+ for(unsigned j=0;j<seats;j++){int x=4+int(j)*17;b.rect(x+3,39,10,5,C_H2);if(j<total)b.sprite(x,24+(j%2),a,j%2?ART_GUEST_B:ART_GUEST_A);}
+ b.rect(0,31,160,4,C_CR);b.rect(0,35,160,4,C_WD);
+ unsigned i=0;for(unsigned k=0;k<4;k++)for(unsigned n=0;n<sold[k]&&i<served;n++,i++){int x=4+int(i)*17;b.sprite(x,20,a,dishes[k]);if(i+1==served){b.dot(x+13,21,C_C2);b.dot(x+12,19,C_WH);}}
+ return;
+}
+inline void stormBanner(Banner& b,unsigned rep,unsigned frame,const uint8_t*a=kArt){
+ harbor(b,rep,true,frame,a);int phase=int(frame%8);
+ for(int y=0;y<33;y++)for(int x=94;x<160;x++){int dx=x-127,dy=(y-15)*2,d=dx*dx+dy*dy,rr=17+phase*2;if(d>=rr*rr-rr&&d<=rr*rr+rr&&((x+y+phase)%3))b.dot(x,y,phase%2?C_P2:C_C1);}
+ for(int x=0;x<160;x++)b.dot(x,40+((x+phase*4)%17<8?0:2),C_B4);
+ return;
+}
+inline void rescueBanner(Banner& b,unsigned frame,const uint8_t*a=kArt){
+b.data.fill(C_B2);
+ for(int y=0;y<52;y++)for(int x=0;x<160;x++){if(y<8)b.dot(x,y,C_B4);else if((x+y*5+int(frame))%43==0)b.dot(x,y,C_C1);}
+ b.rect(46,7,68,7,C_G1);b.rect(54,14,52,4,C_H2);
+ int y=35-int(std::min(frame,7u))*3;b.line(80,16,80,y+5,C_GY);b.sprite(72,y,a,ART_DIVER);b.sprite(96,y,a,ART_UKI);return;
+}
+
+#ifndef ARDUINO
+inline Banner harbor(unsigned rep,bool storm,unsigned frame=0,const uint8_t*a=kArt){Banner b;harbor(b,rep,storm,frame,a);return b;}
+inline Banner droneBanner(unsigned rooms,unsigned frame,const uint8_t*a=kArt){Banner b;droneBanner(b,rooms,frame,a);return b;}
+inline Banner fishingBanner(unsigned progress,unsigned frame,const uint8_t*a=kArt){Banner b;fishingBanner(b,progress,frame,a);return b;}
+inline Banner salesBanner(const std::array<uint8_t,4>&sold,unsigned rep,unsigned frame,const uint8_t*a=kArt){Banner b;salesBanner(b,sold,rep,frame,a);return b;}
+inline Banner stormBanner(unsigned rep,unsigned frame,const uint8_t*a=kArt){Banner b;stormBanner(b,rep,frame,a);return b;}
+inline Banner rescueBanner(unsigned frame,const uint8_t*a=kArt){Banner b;rescueBanner(b,frame,a);return b;}
+#endif
 }
