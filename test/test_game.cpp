@@ -85,5 +85,26 @@ int main(){
  Game cache;cache.start();cache.region=cache.farthest=salvageRegion;cache.map=generate(cache.permanent,salvageRegion);cache.pos=cache.map.facilityCell;
  assert(cache.facilityAvailable()&&cache.fishAt(cache.pos)<0);cache.tap(cache.pos);cache.tick();assert(cache.facilityParts==2&&!cache.facilityAvailable());assert(!cache.collectFacility());cache.map=generate(cache.permanent,salvageRegion);assert(!cache.facilityAvailable());
  cache.finish(false);assert(cache.permanent.parts==2);cache.next();cache.start();cache.region=salvageRegion;cache.map=generate(cache.permanent,salvageRegion);cache.pos=cache.map.facilityCell;assert(cache.collectFacility());cache.finish(true);assert(cache.permanent.parts==2);
+ // Technology unlocks are guarded, atomic with the existing save, and survive reset.
+ Game lab;lab.permanent.coins=2000;lab.permanent.parts=40;lab.openWorkshop();lab.openLab();
+ assert(!lab.unlockTech(BubbleLens));lab.permanent.records=1;
+ assert(!lab.unlockTech(PressureMesh));assert(lab.unlockTech(BubbleLens));assert(!lab.unlockTech(BubbleLens));
+ assert(lab.permanent.coins==1920&&lab.permanent.parts==38&&lab.captureCost(0)==10);
+ assert(lab.unlockTech(MenuLens));assert(!lab.unlockTech(SalvageScan));
+ lab.permanent.records=7;assert(!lab.unlockTech(PressureMesh));lab.permanent.research=true;
+ assert(lab.unlockTech(PressureMesh)&&lab.unlockTech(RequestLink)&&lab.unlockTech(SalvageScan)&&lab.unlockTech(ArchiveDecode));
+ assert(lab.requestReward()==20&&lab.permanent.tech==63);
+ auto techRecord=encode(lab.permanent,112);assert(decode(techRecord,dc,n)&&dc.tech==63&&n==112);
+ auto old6=encodeV6(lab.permanent,113);assert(decode(old6,dc,n)&&dc.tech==0&&dc.records==7);
+ techRecord[140]=128;put(techRecord,141,checksum(techRecord.data(),141),4);assert(!decode(techRecord,dc,n));
+ lab.next();lab.start();lab.region=lab.anchor=salvageRegion;lab.map=generate(lab.permanent,salvageRegion);lab.pos=lab.map.facilityCell;
+ assert(lab.collectFacility()&&lab.facilityParts==3);
+ lab.finish(true);assert(lab.permanent.tech==63);
+ // Hazard research must match the actual return model on all reachable cells.
+ for(uint32_t i=0;i<30;i++){Game h(lab.permanent);h.start();h.region=h.anchor=i;h.map=generate(h.permanent,i);
+  for(int p=0;p<N;p++)if(!h.map.solid[p]&&p!=ENTRY){Game k=h;k.pos=p;k.air=k.reserve();k.goHome();for(int q=0;q<40&&k.scene==Scene::Dive;q++)k.tick();assert(k.outcome==End::Returned);}
+ }
+ Game poor;poor.permanent.records=7;poor.openWorkshop();poor.openLab();assert(!poor.unlockTech(BubbleLens)&&poor.permanent.tech==0);
+ Game pricing;pricing.permanent.tech=1u<<MenuLens;pricing.deposit(0);assert(pricing.takePrice(0,true)==13);
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }

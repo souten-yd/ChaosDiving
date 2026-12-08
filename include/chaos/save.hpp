@@ -7,7 +7,8 @@ using RecordV2=std::array<uint8_t,48>;
 using RecordV3=std::array<uint8_t,106>;
 using RecordV4=std::array<uint8_t,117>;
 using RecordV5=std::array<uint8_t,135>;
-using Record=std::array<uint8_t,140>;
+using RecordV6=std::array<uint8_t,140>;
+using Record=std::array<uint8_t,145>;
 template<class R> inline void put(R&r,int off,uint64_t v,int n){for(int i=0;i<n;i++)r[off+i]=uint8_t(v>>(8*i));}
 template<class R> inline uint64_t get(const R&r,int off,int n){uint64_t v=0;for(int i=0;i<n;i++)v|=uint64_t(r[off+i])<<(8*i);return v;}
 inline uint32_t checksum(const uint8_t*p,size_t n){uint32_t crc=0xffffffffu;while(n--){crc^=*p++;for(int i=0;i<8;i++)crc=(crc>>1)^(0xedb88320u & (0u-(crc&1u)));}return ~crc;}
@@ -56,12 +57,21 @@ inline bool decode(const RecordV5&r,Campaign&c,uint32_t&gen){
  next.signature=r[129];next.request=r[130];if(next.signature>3||next.signature==next.excluded||next.request>2)return false;
  c=next;gen=n;return true;
 }
-inline Record encode(const Campaign&c,uint32_t gen){
- Record r{};auto p=encodeV5(c,gen);std::copy(p.begin(),p.end(),r.begin());r[135]=c.records;put(r,136,checksum(r.data(),136),4);return r;
+inline RecordV6 encodeV6(const Campaign&c,uint32_t gen){
+ RecordV6 r{};auto p=encodeV5(c,gen);std::copy(p.begin(),p.end(),r.begin());r[135]=c.records;put(r,136,checksum(r.data(),136),4);return r;
 }
-inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+inline bool decode(const RecordV6&r,Campaign&c,uint32_t&gen){
  if(get(r,136,4)!=checksum(r.data(),136)||r[135]>7)return false;
  RecordV5 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;
  if(!decode(p,next,n))return false;next.records=r[135];c=next;gen=n;return true;
+}
+inline Record encode(const Campaign&c,uint32_t gen){
+ Record r{};auto p=encodeV6(c,gen);std::copy(p.begin(),p.end(),r.begin());r[140]=c.tech;put(r,141,checksum(r.data(),141),4);return r;
+}
+inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+ if(get(r,141,4)!=checksum(r.data(),141))return false;
+ RecordV6 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;
+ if(!decode(p,next,n)||!validTech(r[140],next.records,next.research))return false;
+ next.tech=r[140];c=next;gen=n;return true;
 }
 }
