@@ -1,0 +1,450 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <algorithm>
+#include "mission.hpp"
+#include "species.hpp"
+#include "recipes.hpp"
+#include "technology.hpp"
+namespace chaos {
+constexpr int W=20,H=10,N=W*H,ENTRY=4*W,EXIT=ENTRY+W-1,AirMax=900,CargoMax=10,FishCount=6,BeaconCell=4*W+3,BiomeCount=12;
+inline constexpr const char* biomeNames[]={"BAY","KELP","WRECK","GLOW","ICE","VENT","BONES","SAND","MAGNET","DUCT","TRENCH","CORE"};
+constexpr bool hasBeacon(uint32_t i){return i>0&&i%3==0;}
+constexpr int price(int kind){return kind==3?65:10+5*kind;}
+enum class Scene:uint8_t{Harbor,Dive,Result,Menu,Fishing,Drone,Workshop,Journal,Chart,Research,Lab,Goals};
+enum class End:uint8_t{None,Returned,Storm,Lost};
+enum class FishingPhase:uint8_t{Idle,Waiting,Bite,Reeling};
+struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;std::array<uint16_t,SpecialtyCount> specialtyStock{},specialtyPremium{};uint8_t specialtyEnabled=3,fished=0,droneLevel=0,droneModules=0,relics=0;uint16_t goalsClaimed=0;};
+inline uint64_t mix(uint64_t v){v+=0x9e3779b97f4a7c15ULL;v=(v^(v>>30))*0xbf58476d1ce4e5b9ULL;v=(v^(v>>27))*0x94d049bb133111ebULL;return v^(v>>31);}
+enum class Tide:uint8_t{Clear,Haze,Current};
+inline Tide tide(const Campaign&c){
+ constexpr Tide cycle[]={Tide::Clear,Tide::Haze,Tide::Current,Tide::Clear,Tide::Haze,Tide::Current,Tide::Current};
+ return cycle[c.day>=1&&c.day<=7?c.day-1:0];
+}
+inline const char* tideName(Tide t){return t==Tide::Clear?"CLEAR":t==Tide::Haze?"HAZE":"CURRENT";}
+constexpr int RecordCell=4*W+12;
+constexpr int recordId(uint32_t region){return region==2?0:region==5?1:region==8?2:-1;}
+inline constexpr const char* recordTitles[]={"FALLEN STAR","UKI PROTOCOL","CORE SIGNAL"};
+inline constexpr const char* recordLines[][3]={
+ {"It was not a meteor.","A vessel fell here.","Its systems still glow."},
+ {"UKI maintained beacons.","The network guides","travelers to safety."},
+ {"A signal still calls","from the starship core.","The sea remembers."}
+};
+struct Fish{int cell=-1;uint8_t kind=0,speciesId=0;};
+inline constexpr const char* biomeRisk[]={"CALM","KELP DRAG","DEBRIS","STAR FIELD","ICE","HEAT","NARROW","SAND","MAGNET","DUCT","DEPTH","CORE FIELD"};
+enum class Facility:uint8_t{None,Salvage,Archive};
+constexpr int FacilityLimit=3;
+struct Region{uint8_t biome=0,secondary=255;Facility facility=Facility::None;int facilityCell=-1;std::array<uint8_t,N> solid{};std::array<Fish,FishCount> fish{};};
+inline constexpr uint8_t compatible[12][2]={{1,7},{0,2},{4,9},{8,11},{2,3},{2,7},{7,10},{6,2},{9,11},{2,8},{6,11},{3,9}};
+inline uint8_t localBiome(const Region&r,int p){return r.secondary<BiomeCount&&p%W>=W/2?r.secondary:r.biome;}
+inline uint16_t biomeMask(const Region&r){return uint16_t((1u<<r.biome)|(r.secondary<BiomeCount?1u<<r.secondary:0));}
+constexpr unsigned RelicCount=3;
+inline constexpr const char* relicNames[]={"NAV COMPASS","MEMORY SEED","STAR LENS"};
+inline constexpr const char* relicLines[][3]={
+ {"A compass without north.","It points toward the","next living star."},
+ {"A seed of crystal data.","It remembers oceans","before the vessel fell."},
+ {"A lens of folded light.","The core used it to","read the tides of stars."}
+};
+inline int relicId(const Region&r,uint32_t sector){
+ return r.facility==Facility::Archive&&sector>=4?int(sector%RelicCount):-1;
+}
+inline unsigned bitCount(uint64_t bits){unsigned n=0;while(bits){bits&=bits-1;++n;}return n;}
+struct Goal{const char* name;unsigned target,coins,parts;};
+inline constexpr Goal goals[]={
+ {"REACH SECTOR 3",3,60,1},{"FISH COLLECTOR",15,100,2},
+ {"FISH MASTER",50,300,5},{"SEA ATLAS",12,180,4},
+ {"STARSHIP RECORDS",3,120,3},{"RELIC COLLECTION",3,220,4},
+ {"AWAYA MASTER",30,150,3},{"FULL RESEARCH",6,250,4}
+};
+constexpr unsigned GoalCount=sizeof(goals)/sizeof(goals[0]);
+constexpr unsigned GoalMask=(1u<<GoalCount)-1;
+inline unsigned goalProgress(const Campaign&c,unsigned id){
+ switch(id){case 0:return c.best;case 1:case 2:return bitCount(c.speciesSeen);
+ case 3:return bitCount(c.biomesSeen);case 4:return bitCount(c.records);case 5:return bitCount(c.relics);
+ case 6:return c.reputation;case 7:return bitCount(c.tech);default:return 0;}
+}
+inline unsigned goalEligibleMask(const Campaign&c){unsigned m=0;for(unsigned i=0;i<GoalCount;i++)if(goalProgress(c,i)>=goals[i].target)m|=1u<<i;return m;}
+inline const char* facilityName(Facility f){return f==Facility::Salvage?"SALVAGE":f==Facility::Archive?"ARCHIVE":"NONE";}
+
+inline Region generate(const Campaign& c,uint32_t i){
+ Region a;const auto k=mix(c.seed^mix(c.epoch)^mix(i)^0x100ULL);
+ a.biome=i==0?0:uint8_t(mix(k^13)%(c.worldVersion==1?3:BiomeCount));
+ if(c.worldVersion>=3&&i>=4&&mix(k^0x434f4d50ULL)%3==0)a.secondary=compatible[a.biome][mix(k^0x50414952ULL)%2];
+ for(int x=0;x<W;x++){auto v=mix(k^uint64_t(x+100));int top=v%3,bottom=7+((v>>8)%3);
+  auto biome=localBiome(a,x);
+  if(biome==1){top=(x%6==2||x%6==3)?3:1+int(v%2);bottom=(x%7==4)?5:7+int(v%3);}
+  if(biome==2){top=(x/3)%2?3:1;bottom=(x/4)%2?6:8;}
+  if(biome>=3){switch(biome){
+   case 3: top=(x%5==0)?3:1;bottom=(x%4==0)?5:8;break;
+   case 4: top=2+int(v%2);bottom=5+int((v>>8)%3);break;
+   case 5: top=1;bottom=5+int((v>>8)%4);break;
+   case 6: top=(x%7<2)?3:0;bottom=(x%7<2)?5:9;break;
+   case 7: top=0;bottom=6+int((v>>8)%4);break;
+   case 8: top=int((v>>3)%4);bottom=5+int((v>>9)%4);break;
+   case 9: top=(x%6==0)?4:2;bottom=(x%6==0)?4:6;break;
+   case 10: top=0;bottom=9;break;
+   case 11: top=(x%5==0)?3:1;bottom=(x%5==0)?5:8;break;
+  }}
+  // Row 4 is the permanent, unobstructed spine; all side cells connect to it.
+  for(int y=0;y<H;y++)a.solid[y*W+x]=uint8_t(x==0||x==W-1?y!=4:y<top||y>bottom);}
+ if(c.worldVersion>=3&&i>=4&&mix(k^0x46414349ULL)%3==0){
+  a.facility=mix(k^0x54595045ULL)%2?Facility::Salvage:Facility::Archive;
+  int x=10+int(mix(k^0x43454c4cULL)%6);if(x==12)x=13;
+  a.facilityCell=!a.solid[6*W+x]?6*W+x:!a.solid[2*W+x]?2*W+x:!a.solid[5*W+x]?5*W+x:4*W+x;
+ }
+ auto life=mix(k^mix(c.day)^0x46495348ULL);
+ for(int j=0;j<FishCount;j++){int cell=-1;for(int n=0;n<N;n++){int p=int((mix(life^uint64_t(j+1))+uint64_t(n))%N);
+  if(p%W==0||p%W==W-1||a.solid[p]||(hasBeacon(i)&&p==BeaconCell)||(recordId(i)>=0&&p==RecordCell)||p==a.facilityCell)continue;bool used=false;for(int q=0;q<j;q++)used|=a.fish[q].cell==p;
+  if(!used){cell=p;break;}}
+  uint8_t id=chooseSpecies(localBiome(a,cell),j,mix(life^uint64_t(100+j)),c.worldVersion>=4);if(c.worldVersion>=4&&tide(c)==Tide::Haze&&j==FishCount-1)id=expandedRare[localBiome(a,cell)];a.fish[j]={cell,species[id].kind,id};}
+ return a;
+}
+// Marked local hazards never occupy the main return spine or its ports.
+inline int hazard(const Region&r,int p){
+ if(p<0||p>=N||r.solid[p]||p/W==4)return 0;
+ int x=p%W,y=p/W;
+ switch(localBiome(r,p)){
+ case 1:return x%5==2?1:0;
+ case 2:return x%4==1&&y>=6?1:0;
+ case 3:return (x+y)%5==0?2:0;
+ case 4:return y<=3?1:0;
+ case 5:return y>=5&&x%4<2?3:0;
+ case 6:return x%7<2?1:0;
+ case 7:return y>=6?1:0;
+ case 8:return x%5<2?2:0;
+ case 9:return x%6==1?1:0;
+ case 10:return y>=6?2:0;
+ case 11:return (x+y)%4==0?3:0;
+ default:return 0;
+ }
+}
+// Current adds drag off the protected return spine, never changes connectivity.
+inline int tideDrag(const Region&r,int p,Tide t){
+ if(t!=Tide::Current||p<0||p>=N||r.solid[p]||p/W==4)return 0;
+ return 1+((p%W+p/W)%5==0);
+}
+inline int gridDistance(int a,int b){return abs(a%W-b%W)+abs(a/W-b/W);}
+inline unsigned swimPeriod(unsigned id,int distance,Tide t){
+ unsigned p=species[id].period;
+ if(swimStyle(id)==SwimStyle::Skittish&&distance<=3)p=std::max(2u,p/2);
+ if(swimStyle(id)==SwimStyle::Drift&&t==Tide::Current)p=std::max(2u,p/2);
+ return p;
+}
+// A local preference, not a new collision rule. Equal scores use seeded order.
+inline int swimPreference(const Region&r,SwimStyle style,int p,int q,int diver,int group,unsigned phase,Tide seaTide){
+ int dx=q%W-p%W,dy=q/W-p/W;
+ int score=localBiome(r,p)==localBiome(r,q)?2:0;
+ switch(style){
+ case SwimStyle::School: if(group>=0)score+=3*(gridDistance(p,group)-gridDistance(q,group));score+=dx?1:0;break;
+ case SwimStyle::Skittish:score+=gridDistance(p,diver)<=4?5*(gridDistance(q,diver)-gridDistance(p,diver)):0;break;
+ case SwimStyle::Crawl:score+=(q/W+1<H&&r.solid[q+W])?8:0;score+=dy>0?3:dy<0?-3:0;break;
+ case SwimStyle::Drift:score+=dy?2:0;if(seaTide==Tide::Current)score+=dx>0?5:0;break;
+ case SwimStyle::Patrol:score+=(phase%2?dy:dx)?4:0;break;
+ default:score+=dx?3:0;break;
+ }
+ return score;
+}
+inline std::array<int16_t,N> distances(const Region& r,int start){
+ std::array<int16_t,N>d;d.fill(-1);if(start<0||start>=N||r.solid[start])return d;
+ std::array<int16_t,N>q{};int h=0,t=0;q[t++]=start;d[start]=0;
+ while(h<t){int p=q[h++],x=p%W,y=p/W;int ns[]={x?p-1:-1,x<W-1?p+1:-1,y?p-W:-1,y<H-1?p+W:-1};
+ for(int n:ns)if(n>=0&&!r.solid[n]&&d[n]<0){d[n]=d[p]+1;q[t++]=n;}}
+ return d;
+}
+inline int nextStep(const Region&r,int from,int to){
+ auto d=distances(r,to);if(from<0||from>=N||d[from]<=0)return -1;
+ int x=from%W,y=from/W;int ns[]={x?from-1:-1,x<W-1?from+1:-1,y?from-W:-1,y<H-1?from+W:-1};
+ for(int n:ns)if(n>=0&&d[n]>=0&&d[n]<d[from])return n;return -1;
+}
+class Game{
+public:
+ Campaign permanent{};Scene scene=Scene::Harbor;End outcome=End::None;Region map{};
+ uint32_t region=0,farthest=0,anchor=0;int pos=ENTRY,target=-1,air=AirMax,cargo=0,stars=0,value=0,lastValue=0,bubble=-1;
+ uint64_t now=0;
+ int fishingTick=-1,fishingKind=0,biteDelay=0;FishingPhase fishingPhase=FishingPhase::Idle;bool fishingCaught=false;uint32_t fishingRoll=0;uint8_t fishingSite=0,fishingSlot=0,fishingSpecies=0;
+ std::array<uint8_t,4> haul{},premiumHaul{};std::array<uint8_t,SpecialtyCount> specialtyHaul{},specialtyHigh{},specialtySold{};uint64_t speciesHaul=0,newSpecies=0;
+ static constexpr unsigned AirRefillLimit=2;static constexpr int AirRefill=90;
+ std::array<uint32_t,AirRefillLimit> airSites{};unsigned airUsed=0;uint8_t recordHaul=0,newRecords=0,relicHaul=0,newRelics=0;
+ std::array<uint32_t,FacilityLimit> recovered{};uint8_t recoveredCount=0,facilityParts=0,coastalParts=0;uint16_t facilityCoins=0;bool requestDone=false;std::array<uint8_t,4> sold{};bool analyzed=false;
+ uint16_t visited=0;int riskyFish=-1;bool riskConfirmed=false;
+ int selectedFish=-1,targetFish=-1,riskId=-1,bubbleLevel=0,chargeLevel=0;
+ uint32_t swimTick=0;
+ bool smallBubble=false,preciseBubble=false;
+ static constexpr int requiredBubble(int kind){return kind==3?3:kind==0?1:2;}
+ static constexpr int levelForHold(uint32_t ms){return ms<250?0:ms<600?1:ms<950?2:3;}
+ int tension=45,fishProgress=0;bool assist=false;
+ bool returning=false;
+ struct Capture {uint32_t region=0;uint8_t fish=0;};
+ std::array<Capture,CargoMax> caught{};
+ explicit Game(Campaign c={}):permanent(c){if(permanent.day<1||permanent.day>7)permanent.day=1;}
+ void start(){if(scene==Scene::Dive)return;pauseMission(permanent.mission,now);region=anchor=permanent.beacon;farthest=region;pos=ENTRY;target=-1;air=airMax();cargo=stars=value=lastValue=0;bubble=-1;returning=false;outcome=End::None;caught.fill(Capture{});haul.fill(0);premiumHaul.fill(0);specialtyHaul.fill(0);specialtyHigh.fill(0);specialtySold.fill(0);speciesHaul=newSpecies=0;airUsed=0;airSites.fill(0);recordHaul=newRecords=relicHaul=newRelics=0;recoveredCount=facilityParts=coastalParts=0;facilityCoins=0;recovered.fill(0);requestDone=false;preciseBubble=false;sold.fill(0);analyzed=false;map=generate(permanent,region);visited=biomeMask(map);riskyFish=-1;riskConfirmed=false;selectedFish=targetFish=riskId=-1;bubbleLevel=chargeLevel=0;swimTick=0;smallBubble=false;scene=Scene::Dive;}
+ bool present(int i)const{if(i<0||i>=FishCount||map.fish[i].cell<0)return false;for(int j=0;j<cargo;j++)if(caught[j].region==region&&caught[j].fish==i)return false;return true;}
+ bool facilityAvailable()const{
+  if(map.facility==Facility::None||recoveredCount>=FacilityLimit)return false;
+  for(int j=0;j<recoveredCount;j++)if(recovered[j]==region)return false;
+  return true;
+ }
+ bool collectFacility(){
+  if(scene!=Scene::Dive||returning||pos!=map.facilityCell||!facilityAvailable())return false;
+  recovered[recoveredCount++]=region;
+  if(map.facility==Facility::Salvage)facilityParts+=2+hasTech(SalvageScan);
+  else {facilityCoins+=24+12*hasTech(ArchiveDecode);int id=relicId(map,region);if(id>=0&&!(permanent.relics&(1u<<id)))relicHaul|=uint8_t(1u<<id);}
+  return true;
+ }
+ bool recordAvailable()const{int id=recordId(region);return id>=0&&!((permanent.records|recordHaul)&(1u<<id));}
+ void openResearch(){if(scene==Scene::Journal||scene==Scene::Chart)scene=Scene::Research;}
+ void openGoals(){if(scene==Scene::Journal)scene=Scene::Goals;}
+ void backToBook(){if(scene==Scene::Goals)scene=Scene::Journal;}
+ bool claimGoal(unsigned id){if(scene!=Scene::Goals||id>=GoalCount||!(goalEligibleMask(permanent)&(1u<<id))||(permanent.goalsClaimed&(1u<<id)))return false;permanent.goalsClaimed|=uint16_t(1u<<id);credit(goals[id].coins);permanent.parts=uint16_t(std::min(999u,unsigned(permanent.parts)+goals[id].parts));return true;}
+ int fishSize(int i)const{const auto&f=map.fish[i];return species[f.speciesId].kind==f.kind?species[f.speciesId].size:requiredBubble(f.kind);}
+ int fishAt(int cell)const{for(int i=0;i<FishCount;i++)if(present(i)&&map.fish[i].cell==cell)return i;return -1;}
+ // Only a direct fish touch creates a capture intent. Lock the local ID until release,
+ // then until arrival. No other fish can inherit the intent.
+ bool beginBubble(int cell){
+  if(scene!=Scene::Dive||returning)return false;
+  int i=fishAt(cell);if(i<0||cargo>=capacity())return false;
+  selectedFish=i;chargeLevel=0;target=-1;targetFish=-1;smallBubble=false;return true;
+ }
+ void updateCharge(uint32_t ms){if(selectedFish>=0)chargeLevel=levelForHold(ms);}
+ void cancelBubble(){selectedFish=-1;chargeLevel=0;}
+ bool releaseBubble(uint32_t ms){
+  int i=selectedFish;cancelBubble();
+  if(scene!=Scene::Dive||returning||!present(i)||cargo>=capacity())return false;
+  int level=levelForHold(ms);int need=fishSize(i);
+  if(level&&level<need){smallBubble=true;riskConfirmed=false;riskyFish=-1;riskId=-1;return false;}
+  smallBubble=false;riskConfirmed=i==riskId;riskyFish=-1;riskId=-1;
+  targetFish=i;target=map.fish[i].cell;bubbleLevel=level?level:need;preciseBubble=level==need;return true;
+ }
+ // One deterministic tile step at species-specific intervals, never through walls,
+ // ports, other fish, a pending tap, the diver or a beacon.
+ void swim(){
+  if(scene!=Scene::Dive)return;
+  ++swimTick;
+  for(int i=0;i<FishCount;i++){
+   if(!present(i)||i==selectedFish||i==targetFish||i==riskId)continue;
+   auto& f=map.fish[i];unsigned period=swimPeriod(f.speciesId,gridDistance(f.cell,pos),tide(permanent));
+   if((swimTick+unsigned(i)*2)%period)continue;
+   int p=f.cell,x=p%W,y=p/W;
+   int ns[]={x>1?p-1:-1,x<W-2?p+1:-1,y>0?p-W:-1,y<H-1?p+W:-1};
+   unsigned order=unsigned(mix(permanent.seed^mix(region)^mix(swimTick)^mix(i+100))%4);
+   auto style=swimStyle(f.speciesId);int group=-1;
+   if(style==SwimStyle::School)for(int j=0;j<FishCount;j++)if(j!=i&&present(j)&&swimStyle(map.fish[j].speciesId)==SwimStyle::School){
+    int other=map.fish[j].cell;if(group<0||gridDistance(p,other)<gridDistance(p,group))group=other;
+   }
+   int best=-1,score=-1000;
+   for(unsigned n=0;n<4;n++){int q=ns[(order+n)%4];
+    if(q<0||q>=N||map.solid[q]||q==pos||q==target||(hasBeacon(region)&&q==BeaconCell)||(recordId(region)>=0&&q==RecordCell)||q==map.facilityCell||fishAt(q)>=0)continue;
+    int v=swimPreference(map,style,p,q,pos,group,swimTick/period,tide(permanent));
+    if(v>score){best=q;score=v;}
+   }
+   if(best>=0)f.cell=best;
+  }
+ }
+ int airMax()const{return AirMax;}
+ bool canRefill()const{if(!hasBeacon(region)||airUsed>=AirRefillLimit)return false;for(unsigned i=0;i<airUsed;i++)if(airSites[i]==region)return false;return true;}
+ bool refillAir(){if(scene!=Scene::Dive||returning||pos!=BeaconCell||!canRefill()||air>=airMax())return false;airSites[airUsed++]=region;air=std::min(airMax(),air+AirRefill);return true;}
+ int capacity()const{return 6+2*permanent.gear[2];}
+ int cost()const{return 3-permanent.gear[0]+cargo/2+stars;}
+ static int upgradeCost(int level){return level==0?60:180;}
+ static int upgradeParts(int level){return level==0?1:3;}
+ bool upgrade(int k){if(scene!=Scene::Workshop||k<0||k>=4)return false;auto& l=permanent.gear[k];if(l>=2||permanent.coins<uint32_t(upgradeCost(l))||permanent.parts<upgradeParts(l))return false;permanent.coins-=upgradeCost(l);permanent.parts-=upgradeParts(l);++l;return true;}
+ bool hasTech(unsigned k)const{return k<TechCount&&(permanent.tech&(1u<<k));}
+ bool techEligible(unsigned k)const{return techPrerequisites(k,permanent.records,permanent.research,permanent.tech);}
+ bool canResearch(unsigned k)const{return k<TechCount&&!hasTech(k)&&techEligible(k)&&permanent.coins>=technologies[k].coins&&permanent.parts>=technologies[k].parts;}
+ bool unlockTech(unsigned k){
+  if(scene!=Scene::Lab||!canResearch(k))return false;
+  permanent.coins-=technologies[k].coins;permanent.parts-=technologies[k].parts;permanent.tech|=uint8_t(1u<<k);return true;
+ }
+ void openLab(){if(scene==Scene::Workshop||scene==Scene::Research)scene=Scene::Lab;}
+ void openWorkshop(){if(scene==Scene::Harbor||scene==Scene::Lab)scene=Scene::Workshop;}
+ void openDrone(){if(scene==Scene::Harbor)scene=Scene::Drone;}
+ bool validDestination(uint32_t dest)const{return dest&&hasBeacon(dest)&&dest<=permanent.beacon;}
+ bool upgradeDrone(){if(scene!=Scene::Drone||permanent.mission.active||permanent.rewardReady||!permanent.beacon||permanent.droneLevel>=2)return false;
+  auto n=permanent.droneLevel+1;unsigned coins=100*n,parts=3*n;
+  if(permanent.coins<coins||permanent.parts<parts)return false;
+  permanent.coins-=coins;permanent.parts-=parts;++permanent.droneLevel;return true;
+ }
+ bool moduleUpgraded(unsigned k)const{return k<4&&(permanent.droneModules&(1u<<k));}
+ static constexpr int moduleCoins=180,moduleParts=8;
+ bool upgradeModule(unsigned k){
+  if(scene!=Scene::Drone||k>=4||moduleUpgraded(k)||!permanent.beacon||permanent.mission.active||permanent.rewardReady||permanent.coins<moduleCoins||permanent.parts<moduleParts)return false;
+  permanent.coins-=moduleCoins;permanent.parts-=moduleParts;permanent.droneModules|=uint8_t(1u<<k);return true;
+ }
+ unsigned recommendedModuleOmit(Mission m)const{
+  std::array<int,4> score{};for(int i=0;i<8;i++)++score[obstacleAt(m,i)];
+  for(unsigned i=0;i<4;i++)if(moduleUpgraded(i))--score[i];
+  return unsigned(std::min_element(score.begin(),score.end())-score.begin());
+ }
+ Mission planMission(int mode,int duration,int excluded,uint32_t dest)const{
+  Mission m{};m.active=true;m.mode=mode;m.duration=duration;m.excluded=excluded;m.known=permanent.speciesSeen&7;
+  m.epoch=permanent.epoch;m.region=dest;m.serial=permanent.serial+1;m.started=m.clockAnchor=now;
+  m.seed=mix(permanent.seed^mix(m.epoch)^mix(m.region)^mix(m.serial));
+  m.rules=2;m.backup=moduleUpgraded(excluded);m.level=permanent.droneLevel;m.biome=generate(permanent,dest).biome;return m;
+ }
+ bool dispatch(int mode,int duration,int excluded,uint32_t dest=0){
+  if(!dest)dest=permanent.beacon;
+  if(scene!=Scene::Drone||!validDestination(dest)||permanent.mission.active||permanent.rewardReady||!validClock(now)||mode<0||mode>1||duration<0||duration>2||excluded<0||excluded>3||(!mode&&!(permanent.speciesSeen&7))||permanent.serial==0xffffffffu)return false;
+  permanent.mission=planMission(mode,duration,excluded,dest);permanent.serial=permanent.mission.serial;return true;
+ }
+ void observeClock(uint64_t t){now=t;observeMission(permanent.mission,t);}
+ bool settle(bool force=false){auto& m=permanent.mission;if(!m.active||(!force&&!finished(m,now)))return false;permanent.pending=simulate(m,now);permanent.rewardReady=true;m=Mission{};return true;}
+ bool claim(){if(scene!=Scene::Drone||!permanent.rewardReady)return false;for(int k=0;k<3;k++)for(int n=0;n<permanent.pending.fish[k];n++)deposit(k);permanent.parts=uint16_t(std::min<int>(999,permanent.parts+permanent.pending.parts));permanent.pending=Reward{};permanent.rewardReady=false;return true;}
+ int hazardCost(int p)const{return std::max(0,hazard(map,p)+tideDrag(map,p,tide(permanent))-int(permanent.gear[3])-int(hasTech(PressureMesh)));}
+ int reserveFor(int cell,int movementCost)const{
+  if(region==anchor&&cell==ENTRY)return 0;
+  uint64_t n=uint64_t(region-anchor)*W*movementCost+1;
+  int p=cell;
+  while(p/W!=4){p+=p/W<4?W:-W;n+=movementCost+hazardCost(p);}
+  n+=uint64_t(p%W)*movementCost;
+  return int(std::min<uint64_t>(0x7fffffffULL,n));
+ }
+ int reserve()const{return scene==Scene::Dive?reserveFor(pos,cost()):0;}
+ int captureCost(int k)const{return (k==3?25:12)-3*permanent.gear[1]-2*hasTech(BubbleLens);}
+ int predictedCapture(int k,int level=0,int need=0)const{
+  if(!need)need=requiredBubble(k);
+  int nextCost=3-permanent.gear[0]+(cargo+1)/2+stars+(k==3);
+  return air-captureCost(k)-std::max(0,level-need)*6-reserveFor(pos,nextCost)-(1+stars+(k==3)+hazardCost(pos));
+ }
+ void openJournal(){if(scene==Scene::Harbor)scene=Scene::Journal;}
+ void openChart(){if(scene==Scene::Harbor||scene==Scene::Journal||scene==Scene::Research)scene=Scene::Chart;}
+ bool chartRegion(uint32_t index,Region& out)const{if(index>permanent.epochBest)return false;out=generate(permanent,index);return true;}
+ void tap(int cell){
+  if(scene!=Scene::Dive||returning||cell<0||cell>=N||map.solid[cell]||(cell==ENTRY&&region==anchor&&pos==ENTRY))return;
+  if(beginBubble(cell)){releaseBubble(0);return;}
+  cancelBubble();targetFish=-1;riskId=-1;riskyFish=-1;riskConfirmed=false;smallBubble=false;target=cell;
+ }
+ void goHome(){if(scene==Scene::Dive){returning=true;target=-1;targetFish=-1;riskId=-1;riskyFish=-1;riskConfirmed=false;cancelBubble();smallBubble=false;}}
+ void next(){if(scene==Scene::Result||scene==Scene::Menu||scene==Scene::Fishing||scene==Scene::Drone||scene==Scene::Workshop||scene==Scene::Journal||scene==Scene::Chart||scene==Scene::Research||scene==Scene::Lab||scene==Scene::Goals){scene=Scene::Harbor;fishingTick=-1;fishingPhase=FishingPhase::Idle;}}
+ void openMenu(){if(scene==Scene::Harbor)scene=Scene::Menu;}
+ bool chooseExcluded(int k){if(scene!=Scene::Menu||k<0||k>3||(!permanent.research&&k!=3))return false;permanent.excluded=uint8_t(k);if(permanent.signature==k)for(int j=0;j<4;j++)if(j!=k){permanent.signature=uint8_t(j);break;}return true;}
+ void credit(uint64_t n){permanent.coins=uint32_t(std::min<uint64_t>(0xffffffffULL,uint64_t(permanent.coins)+n));}
+ void deposit(int k,bool high=false,bool baseSpecies=true){permanent.discovered|=uint8_t(1u<<k);if(baseSpecies)permanent.speciesSeen|=speciesBit(k);if(permanent.stock[k]<999){++permanent.stock[k];if(high)++permanent.premium[k];}else credit(price(k)+(high?price(k)/2:0));}
+ void depositSpecialty(int s,bool high){
+  auto k=specialties[s].family;permanent.discovered|=uint8_t(1u<<k);
+  if(permanent.specialtyStock[s]<999){++permanent.specialtyStock[s];if(high)++permanent.specialtyPremium[s];}
+  else credit(specialties[s].price+(high?specialties[s].price/2:0));
+ }
+ bool specialtyOn(int s)const{return s>=0&&s<SpecialtyCount&&(permanent.specialtyEnabled&(1u<<s));}
+ bool toggleSpecialty(int s){if(scene!=Scene::Menu||s<0||s>=SpecialtyCount)return false;permanent.specialtyEnabled^=uint8_t(1u<<s);return true;}
+ int specialtyPrice(int s,bool featured){
+  int p=specialties[s].price,v=p;
+  if(permanent.specialtyPremium[s]){--permanent.specialtyPremium[s];v+=p/2;}
+  --permanent.specialtyStock[s];return v+(featured?p/5+(hasTech(MenuLens)?p/10:0):0);
+ }
+ bool marketSpecialty(int s){if(scene!=Scene::Menu||s<0||s>=SpecialtyCount||!permanent.specialtyStock[s])return false;credit(specialtyPrice(s,false));return true;}
+ bool chooseSignature(int k){if(scene!=Scene::Menu||k<0||k>3||k==permanent.excluded||(k==3&&!permanent.research))return false;permanent.signature=uint8_t(k);return true;}
+ int requestReward()const{return 12+8*hasTech(RequestLink);}
+ int demand(int k)const{return 1+int(mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(k+400))%3)+(k==permanent.signature);}
+ int takePrice(int k,bool featured){int p=price(k);if(permanent.premium[k]){--permanent.premium[k];p+=price(k)/2;}--permanent.stock[k];return p+(featured?price(k)/5+(hasTech(MenuLens)?price(k)/10:0):0);}
+ bool market(int k){if(scene!=Scene::Menu||k<0||k>3||!permanent.stock[k]||(k==3&&!permanent.research))return false;credit(takePrice(k,false));return true;}
+ bool fishingAvailable(int site,int slot)const{return site>=0&&site<2&&slot>=0&&slot<3&&(!site||permanent.beacon)&&!(permanent.fished&(1u<<(site*3+slot)));}
+ int fishingRemaining()const{int n=0;for(int i=0;i<3;i++)n+=fishingAvailable(fishingSite,i);return n;}
+ void selectFirstShadow(){for(int i=0;i<3;i++)if(fishingAvailable(fishingSite,i)){fishingSlot=i;return;}}
+ bool selectSite(int site){if(scene!=Scene::Fishing||fishingTick>=0||site<0||site>1||(site&&!permanent.beacon))return false;fishingSite=uint8_t(site);fishingCaught=false;selectFirstShadow();return true;}
+ bool selectShadow(int slot){if(scene!=Scene::Fishing||fishingTick>=0||!fishingAvailable(fishingSite,slot))return false;fishingSlot=uint8_t(slot);fishingCaught=false;return true;}
+ unsigned shadowSpecies(int site,int slot)const{
+  auto h=mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(600+site*3+slot));
+  constexpr uint8_t pier[]={0,1,2},buoy[]={16,17,18,25,44,45};
+  // One exclusive slot per site, not necessarily the same visible shadow.
+  unsigned special=unsigned(mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(700+site))%3);
+  if(unsigned(slot)==special)return site?BuoyExclusive:PierExclusive;
+  return site?buoy[h%6]:pier[h%3];
+ }
+ void openFishing(){if(scene==Scene::Harbor){scene=Scene::Fishing;fishingTick=-1;fishingPhase=FishingPhase::Idle;fishingCaught=false;fishingSite=0;fishingSlot=0;selectFirstShadow();}}
+ void cast(){
+  if(scene!=Scene::Fishing||fishingTick>=0||!fishingAvailable(fishingSite,fishingSlot))return;
+  fishingSpecies=uint8_t(shadowSpecies(fishingSite,fishingSlot));fishingKind=species[fishingSpecies].kind;
+  fishingTick=0;fishingPhase=FishingPhase::Waiting;fishingCaught=false;tension=45;fishProgress=0;
+  biteDelay=12+int(mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(++fishingRoll)^mix(fishingSite*3+fishingSlot))%19);
+ }
+ void endFishing(bool caughtFish){
+  fishingTick=-1;fishingPhase=FishingPhase::Idle;fishingCaught=caughtFish;
+  if(caughtFish){permanent.fished|=uint8_t(1u<<(fishingSite*3+fishingSlot));permanent.speciesSeen|=speciesBit(fishingSpecies);deposit(fishingKind,false,false);selectFirstShadow();}
+ }
+ bool hookFish(){
+  if(scene!=Scene::Fishing||fishingTick<0)return false;
+  if(fishingPhase==FishingPhase::Waiting){endFishing(false);return false;}
+  if(fishingPhase!=FishingPhase::Bite)return false;
+  fishingPhase=FishingPhase::Reeling;fishingTick=0;tension=45;return true;
+ }
+ void fishTick(bool held=false){
+  if(scene!=Scene::Fishing||fishingTick<0)return;
+  ++fishingTick;
+  if(fishingPhase==FishingPhase::Waiting){
+   if(fishingTick>=biteDelay){fishingPhase=FishingPhase::Bite;fishingTick=0;}
+   return;
+  }
+  if(fishingPhase==FishingPhase::Bite){
+   if(assist){hookFish();return;}
+   if(fishingTick>=14)endFishing(false);
+   return;
+  }
+  if(fishingPhase!=FishingPhase::Reeling){endFishing(false);return;}
+  if(assist)held=tension<55;
+  tension+=held?5+(fishingKind==2):-(3+fishingKind);
+  if(fishingTick%11==0)tension+=6+fishingKind*2+(tide(permanent)==Tide::Current?3:0);
+  if(held&&tension>=25&&tension<=80)fishProgress=std::min(100,fishProgress+3);
+  if(fishProgress>=100){endFishing(true);return;}
+  if(tension>=100||tension<=0||fishingTick>=180)endFishing(false);
+ }
+ void sellHaul(){
+  uint32_t before=permanent.coins;
+  newSpecies=speciesHaul&~permanent.speciesSeen;
+  permanent.speciesSeen|=speciesHaul;
+  for(int k=0;k<4;k++)for(int n=0;n<haul[k];n++){bool high=n<premiumHaul[k];if(k==3&&!permanent.research){permanent.research=true;permanent.discovered|=8;analyzed=true;}else deposit(k,high,false);}
+  for(int s=0;s<SpecialtyCount;s++)for(int n=0;n<specialtyHaul[s];n++)depositSpecialty(s,n<specialtyHigh[s]);
+  int seats=6+permanent.reputation/10;
+  for(int offset=0;offset<4;offset++){int k=(permanent.signature+offset)%4;if(k==permanent.excluded||(k==3&&!permanent.research))continue;
+   int quota=std::min(seats,demand(k));
+   for(int s=0;s<SpecialtyCount;s++)if(specialties[s].family==k&&specialtyOn(s)){
+    int n=std::min(quota,int(permanent.specialtyStock[s]));for(int i=0;i<n;i++)credit(specialtyPrice(s,k==permanent.signature));
+    quota-=n;seats-=n;specialtySold[s]=uint8_t(n);sold[k]+=uint8_t(n);
+   }
+   int n=std::min(quota,int(permanent.stock[k]));for(int i=0;i<n;i++)credit(takePrice(k,k==permanent.signature));
+   seats-=n;sold[k]+=uint8_t(n);}
+  if(sold[permanent.request]){credit(requestReward());requestDone=true;permanent.request=uint8_t((permanent.request+1)%3);}
+  lastValue=int(std::min<uint32_t>(permanent.coins-before,0x7fffffffu));
+  int served=0;for(auto n:sold)served+=n;if(served>=3&&permanent.reputation<30)++permanent.reputation;
+ }
+ struct SalesForecast{std::array<uint8_t,4> sold{};std::array<uint8_t,SpecialtyCount> specialty{};int coins=0;};
+ SalesForecast forecast()const{Game copy(permanent);copy.sellHaul();return {copy.sold,copy.specialtySold,copy.lastValue};}
+ struct SectorScan{unsigned unknown=0,star=0,rare=0;bool rareKnown=false;};
+ SectorScan scan(const Region&r)const{SectorScan s;uint64_t unknown=0;for(auto f:r.fish){if(!(permanent.speciesSeen&speciesBit(f.speciesId)))unknown|=speciesBit(f.speciesId);s.star+=f.kind==3;}s.unknown=bitCount(unknown);s.rare=r.fish[FishCount-1].speciesId;s.rareKnown=permanent.speciesSeen&speciesBit(s.rare);return s;}
+ void finish(bool lost){
+  if(scene!=Scene::Dive)return;
+  lastValue=0;
+  if(!lost){coastalParts=farthest<3&&cargo>=3?1:0;permanent.parts=uint16_t(std::min(999,int(permanent.parts)+coastalParts));sellHaul();auto before=permanent.coins;credit(facilityCoins);lastValue=int(std::min<uint64_t>(0x7fffffffu,uint64_t(lastValue)+permanent.coins-before));permanent.parts=uint16_t(std::min(999,int(permanent.parts)+facilityParts));newRecords=recordHaul&~permanent.records;permanent.records|=newRecords;newRelics=relicHaul&~permanent.relics;permanent.relics|=newRelics;for(int i=0;i<3;i++)if(newRecords&(1u<<i))permanent.parts=uint16_t(std::min(999,int(permanent.parts)+2+i));permanent.beacon=anchor;permanent.best=std::max(permanent.best,farthest);permanent.epochBest=std::max(permanent.epochBest,farthest);permanent.biomesSeen|=visited;}
+  permanent.fished=0;
+  if(lost||permanent.day==7){settle(true);permanent.epoch++;permanent.day=1;permanent.beacon=0;permanent.epochBest=0;permanent.worldVersion=4;outcome=lost?End::Lost:End::Storm;}else{permanent.day++;outcome=End::Returned;resumeMission(permanent.mission,now);}
+  scene=Scene::Result;returning=false;cancelBubble();targetFish=-1;riskId=-1;
+ }
+ void tick(){
+  if(scene!=Scene::Dive)return;bubble=-1;
+  if(returning&&region==anchor&&pos==ENTRY){finish(false);return;}
+  const int before=cost();bool moved=false;
+  if(returning&&pos==ENTRY&&region>anchor){--region;map=generate(permanent,region);visited|=biomeMask(map);pos=EXIT;moved=true;}
+  else if(!returning&&target==EXIT&&pos==EXIT&&region<0xffffffffu){++region;farthest=std::max(farthest,region);map=generate(permanent,region);visited|=biomeMask(map);pos=ENTRY;target=-1;moved=true;}
+  else if(!returning&&target==ENTRY&&pos==ENTRY&&region>anchor){--region;map=generate(permanent,region);visited|=biomeMask(map);pos=EXIT;target=-1;moved=true;}
+  else{
+   int aim=returning?ENTRY:target;
+   if(aim>=0&&aim!=pos){int p=returning?(pos/W==4?pos-1:pos+(pos/W<4?W:-W)):nextStep(map,pos,aim);if(p>=0){pos=p;moved=true;}}
+   if(!returning&&target==pos&&target!=EXIT&&!(target==ENTRY&&region>anchor)){
+    if(hasBeacon(region)&&pos==BeaconCell){if(region>anchor)anchor=region;refillAir();}
+    if(pos==RecordCell&&recordAvailable())recordHaul|=uint8_t(1u<<recordId(region));
+    if(pos==map.facilityCell)collectFacility();
+    int i=targetFish;
+    if(present(i)&&map.fish[i].cell==pos&&cargo<capacity()){
+     int k=map.fish[i].kind;int need=fishSize(i);int capture=captureCost(k)+std::max(0,bubbleLevel-need)*6;
+     if(predictedCapture(k,bubbleLevel,need)<0&&!riskConfirmed){riskyFish=pos;riskId=i;}
+     else if(air>capture){air-=capture;caught[cargo]={region,uint8_t(i)};cargo++;int sp=specialtyFor(map.fish[i].speciesId);if(sp>=0&&specialties[sp].family==k){++specialtyHaul[sp];if(preciseBubble)++specialtyHigh[sp];value+=specialties[sp].price;}else{++haul[k];if(preciseBubble)++premiumHaul[k];value+=price(k);}speciesHaul|=speciesBit(map.fish[i].speciesId);stars+=(k==3);bubble=pos;riskId=-1;riskyFish=-1;}
+    }target=-1;targetFish=-1;riskConfirmed=false;
+   }
+   if(!returning&&target==EXIT&&pos==EXIT&&region==0xffffffffu)target=-1;
+  }
+  air-=(moved?before:1+stars)+hazardCost(pos);
+  if(air<=0){air=0;finish(true);return;}
+  if(returning&&region==anchor&&pos==ENTRY)finish(false);
+  else swim();
+ }
+};
+}

@@ -1,0 +1,587 @@
+#include <Arduino.h>
+#include <M5Unified.h>
+#include <Preferences.h>
+#include "Board.h"
+#include "launcher_shim.h"
+#include "launcher_assets.h"
+#include "generated_palette.h"
+#include "chaos/art.hpp"
+#include "chaos/render_cache.hpp"
+#include "chaos/scene_art.hpp"
+#include <cmath>
+#include "chaos/game.hpp"
+#include "chaos/save_journal.hpp"
+#include "chaos/audio.hpp"
+#include "chaos/perf.hpp"
+#include "chaos/guide.hpp"
+#include <cstring>
+using namespace chaos;
+static Game game;
+static Guide guide;static bool guideSeen=false;
+static Performance performance;
+struct PerfScope{Metric metric;uint32_t started;explicit PerfScope(Metric m):metric(m),started(micros()){}~PerfScope(){performance.stats[metric].add(micros()-started);}};
+static int menuPage=0,gearPage=0,gearConfirm=-1;
+static bool stormConfirm=false;
+static bool menuMode(){return game.scene!=Scene::Dive;}
+static int screenY(int y){return menuMode()?board::menuY(y):board::oy()+y;}
+static void printPerf(){
+ Serial.printf("CHAOSDIVING PERF scene=%u heap=%lu psram=%lu stack_words=%lu tiles=%lu worlds=%lu\n",unsigned(game.scene),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),(unsigned long)uxTaskGetStackHighWaterMark(nullptr),(unsigned long)performance.tiles,(unsigned long)performance.fullWorlds);
+ Serial.printf("render requests=%lu skipped_tiles=%lu skipped_hud=%lu tile_banner_bytes=%llu\n",(unsigned long)performance.tileRequests,(unsigned long)performance.tileSkipped,(unsigned long)performance.hudSkipped,(unsigned long long)performance.pixelBytes);
+ for(unsigned i=0;i<MetricCount;i++){const auto&t=performance.stats[i];Serial.printf("%s n=%lu avg_us=%lu p95_upper_us=%lu max_us=%lu\n",metricNames[i],(unsigned long)t.count,(unsigned long)t.mean(),(unsigned long)t.p95(),(unsigned long)t.maximum);}
+}
+static void pollPerf(){static char command[24];static unsigned len=0;static bool overflow=false;for(int i=0;i<32&&Serial.available();i++){int c=Serial.read();if(c=='\r'||c=='\n'){if(!overflow){command[len]=0;if(!strcmp(command,"perf"))printPerf();else if(!strcmp(command,"perf reset")){performance.clear();Serial.println("PERF RESET");}}len=0;overflow=false;}else if(len+1<sizeof(command)&&!overflow)command[len++]=char(c);else overflow=true;}}
+static SaveCursor saveCursor;static bool loadBlocked=false;
+static uint32_t boot=0,lastTick=0;
+static bool confirmed=false,saveOK=true;
+static int droneMode=1,droneDuration=0,droneExcluded=3;
+static uint32_t droneTarget=0;static bool droneUpgradePage=false,droneConfirm=false;static unsigned droneUpgradeTab=0;
+static uint32_t droneDestination(){return game.validDestination(droneTarget)?droneTarget:game.permanent.beacon;}
+static uint32_t lastDroneDraw=0;
+static uint16_t pal[12];
+static uint8_t art[sizeof(kArt)];
+static Banner picture;
+static uint8_t audioData[sizeof(kAudio)];
+static Sequencer sound(audioData);
+static uint8_t soundMode=1;static bool speakerOK=false;
+static Camera view{};
+static constexpr Viewport viewport=board::round?roundView:coreView;
+static TileCache<viewport.cols*viewport.rows> tileCache;
+static LastDraw<HudTop> topCache;static LastDraw<HudBottom> bottomCache;
+static bool bubbleGesture=false;static uint32_t bubbleDown=0;static int bubbleX=0,bubbleY=0;
+static unsigned visualFrame=0;static bool facingLeft=false;static uint32_t lastVisual=0;
+static int shownAir=-1,shownReserve=-1;
+static uint32_t resultStart=0,lastResultFrame=0;
+static bool resultSkipped=false;
+static const launcher::assets::Builtin builtin[]={{"palette.bin",kPalette,sizeof(kPalette)},{"art.bin",kArt,sizeof(kArt)},{"audio.bin",kAudio,sizeof(kAudio)}};
+static void loadAudio(){
+ uint32_t n=0;if(!launcher::assets::size("audio.bin",n)||n!=sizeof(audioData)||!launcher::assets::read("audio.bin",0,audioData,n)||checksum(audioData,n)!=kAudioCRC)memcpy(audioData,kAudio,sizeof(audioData));
+ Preferences p;if(p.begin("chaosdiving",true)){soundMode=p.getUChar("sound",1);p.end();}if(soundMode>2)soundMode=1;
+ if(soundMode){speakerOK=board::soundBegin();if(speakerOK)board::soundVolume(soundMode==1?32:64);}
+}
+static void toggleAudio(uint32_t now){
+ soundMode=(soundMode+1)%3;board::soundStop();sound.reset(now);
+ if(soundMode){if(!speakerOK)speakerOK=board::soundBegin();if(speakerOK)board::soundVolume(soundMode==1?32:64);}
+ Preferences p;if(p.begin("chaosdiving",false)){p.putUChar("sound",soundMode);p.end();}
+}
+static void cue(Cue c,uint32_t now){if(soundMode&&speakerOK)sound.trigger(c,now);}
+static void audioTick(uint32_t now){PerfScope timing(Audio);
+ if(!soundMode||!speakerOK)return;
+ Track t=Track::Harbor;
+ if(!saveOK)t=Track::Silent;
+ else if(game.scene==Scene::Dive)t=Track::Dive;
+ else if(game.scene==Scene::Fishing)t=Track::Fishing;
+ else if(game.scene==Scene::Drone)t=Track::Drone;
+ else if(game.scene==Scene::Result){auto phase=resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics);t=phase==ResultPhase::Sales?Track::Sales:phase==ResultPhase::Storm||phase==ResultPhase::Rescue?Track::Storm:Track::Silent;}
+ if(sound.select(t,now))board::soundStop(0);
+ auto play=[](SoundNote note,uint8_t channel){if(!note.changed)return;if(note.midi&&note.duration)board::soundTone(frequency(note.midi),note.duration,channel);else board::soundStop(channel);};
+ play(sound.music(now),0);play(sound.effect(now),1);
+}
+static void loadArt(){uint32_t n=0;if(!launcher::assets::size("art.bin",n)||n!=sizeof(art)||!launcher::assets::read("art.bin",0,art,n)||checksum(art,n)!=kArtCRC)memcpy(art,kArt,sizeof(art));}
+static void loadPalette(){
+ uint8_t b[sizeof(kPalette)];uint32_t n=0;
+ memcpy(b,kPalette,sizeof(b));
+ if(launcher::assets::size("palette.bin",n)&&n==sizeof(b)){
+  uint8_t tmp[sizeof(b)];
+  if(launcher::assets::read("palette.bin",0,tmp,n)&&checksum(tmp,n)==kPaletteCRC)memcpy(b,tmp,n);
+ }
+ for(int i=0;i<12;i++)pal[i]=uint16_t(b[2*i])|(uint16_t(b[2*i+1])<<8);
+}
+static SaveSlot readSlot(Preferences&p,const char* key){
+ bool present=p.isKey(key);auto n=p.getBytesLength(key);JournalRecord buffer{};
+ if(!present&&!n)return {};
+ if(n==0||n>buffer.size()||p.getBytes(key,buffer.data(),n)!=n)return inspectSlot(true,nullptr,0);
+ return inspectSlot(true,buffer.data(),n);
+}
+static bool load(){
+ Preferences p;
+ // Opening read-write creates an empty app namespace on first use, never erases it.
+ if(!p.begin("chaosdiving",false)){loadBlocked=true;return false;}
+ auto a=readSlot(p,"a"),b=readSlot(p,"b");p.end();
+ auto chosen=chooseSlot(a,b);loadBlocked=chosen.state==LoadState::Blocked;
+ if(loadBlocked){Serial.println("SAVE BLOCKED: no valid slot; preserving data");return false;}
+ saveCursor=chosen.cursor;game=saveCursor.active<0?Game{}:Game(saveCursor.active?b.campaign:a.campaign);
+ if(chosen.state==LoadState::Recovered)Serial.println("SAVE RECOVERED: using valid slot");
+ return true;
+}
+static bool save(){PerfScope timing(Save);
+ if(loadBlocked)return false;
+ auto r=encodeJournal(game.permanent,saveCursor.next());Campaign checkCampaign;uint32_t gen;
+ if(!decodeStored(r.data(),r.size(),checkCampaign,gen)||gen!=saveCursor.next())return false;
+ Preferences p;if(!p.begin("chaosdiving",false))return false;
+ const char* key=saveCursor.destination()?"b":"a";
+ bool ok=p.putBytes(key,r.data(),r.size())==r.size();JournalRecord check{};
+ ok=ok&&p.getBytes(key,check.data(),check.size())==check.size()&&check==r;
+ p.end();if(ok)saveCursor.committed();return ok;
+}
+static void loadGuide(){
+ guide.skip();
+ Preferences p;if(p.begin("chaosdiving",true)){guideSeen=p.getBool("guide1",false);p.end();}
+ if(autoGuide(guideSeen,saveCursor.active>=0))guide.open();
+}
+static void finishGuide(){
+ guide.skip();
+ if(!guideSeen){Preferences p;if(p.begin("chaosdiving",false)){guideSeen=p.putBool("guide1",true)==1;p.end();}}
+}
+static bool restoreCampaign(){
+ if(!load())return false;
+ loadGuide();game.observeClock(board::clock());
+ if(game.permanent.mission.paused){resumeMission(game.permanent.mission,game.now);if(!save())return false;}
+ if(game.settle()&&!save())return false;
+ return true;
+}
+static bool beginDive(){
+ if(game.permanent.day==7&&!stormConfirm){stormConfirm=true;return false;}
+ stormConfirm=false;
+ // Persist paused state before the player can enter the sea. On failure remain at harbor.
+ if(game.permanent.mission.active){pauseMission(game.permanent.mission,game.now);if(!save()){resumeMission(game.permanent.mission,game.now);saveOK=false;return false;}}
+ game.start();return true;
+}
+static void enterDrone(){droneTarget=0;droneUpgradeTab=0;droneUpgradePage=droneConfirm=false;game.openDrone();}
+static void rect(int x,int y,int w,int h,int c){M5.Display.fillRect(board::ox()+x,screenY(y),w,screenY(y+h)-screenY(y),pal[c]);}
+static void textAt(int x,int y,const char*s,int color=10,int size=2){M5.Display.setTextSize(size);M5.Display.setTextColor(pal[color]);M5.Display.setCursor(board::ox()+x,screenY(y));M5.Display.print(s);}
+static void cell(int p){
+ if(p<0||p>=N)return;
+ int tx=p%W-view.x,ty=p/W-view.y;
+ if(tx<0||tx>=viewport.cols||ty<0||ty>=viewport.rows)return;
+ PerfScope timing(TileDraw);++performance.tileRequests;
+ auto t=drawTile(game,p,art,visualFrame,facingLeft);
+ if(!tileCache.changed(ty*viewport.cols+tx,t)){++performance.tileSkipped;return;}
+ ++performance.tiles;performance.pixelBytes+=32*32*2;
+ // Internal RAM small tile; no full PSRAM framebuffer or per-pixel panel transactions.
+ static lgfx::rgb565_t pixels[32*32];
+ for(int y=0;y<16;y++)for(int x=0;x<16;x++){auto c=artColor(art,t[y*16+x]);int i=y*64+x*2;pixels[i]=pixels[i+1]=pixels[i+32]=pixels[i+33]=c;}
+ M5.Display.pushImage(board::ox()+viewport.x+tx*32,board::oy()+viewport.y+ty*32,32,32,pixels);
+}
+static void world(){PerfScope timing(World);++performance.fullWorlds;
+ view=camera(game.pos,viewport);tileCache.clear();
+ M5.Display.startWrite();
+ for(int y=0;y<viewport.rows;y++)for(int x=0;x<viewport.cols;x++)cell((view.y+y)*W+view.x+x);
+ M5.Display.endWrite();
+}
+static void updateDive(const DiveVisual&before){
+ if(game.scene!=Scene::Dive)return;
+ auto next=camera(game.pos,viewport);
+ if(next.x!=view.x||next.y!=view.y||before.region!=game.region||before.anchor!=game.anchor){world();return;}
+ auto dirty=dirtyCells(before,diveVisual(game,visualFrame,facingLeft));
+ M5.Display.startWrite();for(int p=0;p<N;p++)if(dirty.bits[p])cell(p);M5.Display.endWrite();
+}
+static void bannerRows(const Banner&b,int x,int y,int first,int end){PerfScope timing(BannerDraw);
+ // Each source row maps to two or three physical rows. Batch those rows in one transfer.
+ static lgfx::rgb565_t lines[320*3];
+ M5.Display.startWrite();
+ for(int row=first;row<end;row++){
+  int sy=screenY(y+(row-first)*2),h=screenY(y+(row-first)*2+2)-sy;
+  for(int j=0;j<320;j++)lines[j]=artColor(art,b.data[row*160+j/2]);
+  for(int n=1;n<h;n++)std::copy_n(lines,320,lines+n*320);
+  M5.Display.pushImage(board::ox()+x,sy,320,h,lines);performance.pixelBytes+=uint64_t(320)*h*2;
+ }
+ M5.Display.endWrite();
+}
+static void banner(const Banner&b,int x,int y){bannerRows(b,x,y,0,52);}
+static void spriteIcon(unsigned off,int x,int y){
+ static lgfx::rgb565_t pixels[24*24];
+ for(int j=0;j<24;j++)for(int i=0;i<24;i++){auto p=art[off+(j*16/24)*16+i*16/24];pixels[j*24+i]=p==255?pal[0]:artColor(art,p);}
+ M5.Display.pushImage(board::ox()+x,screenY(y),24,24,pixels);
+}
+static void roundAir(){
+ if(!board::round)return;
+ int air=std::clamp(game.air*100/game.airMax(),0,100);
+ int reserve=int(std::min<int64_t>(100,int64_t(game.reserve())*100/game.airMax()));
+ if(air==shownAir&&reserve==shownReserve)return;
+ int cx=M5.Display.width()/2,cy=M5.Display.height()/2;
+ M5.Display.startWrite();
+ for(int i=0;i<100;i++){
+  auto color=[&](int a,int r){return i>=a?pal[0]:i<std::min(a,r)?(i%2?pal[9]:pal[0]):pal[6];};
+  uint16_t c=color(air,reserve);if(shownAir>=0&&c==color(shownAir,shownReserve))continue;
+  float theta=(float(i)*2.6f+140.f)*3.14159265f/180.f;
+  int x=cx+int(224*cosf(theta)),y=cy+int(224*sinf(theta));
+  M5.Display.fillCircle(x,y,3,c);
+ }
+ M5.Display.endWrite();shownAir=air;shownReserve=reserve;
+}
+static const char* diveHint(){
+ if(game.selectedFish>=0)return "HOLD / RELEASE";
+ if(game.smallBubble)return "BUBBLE TOO SMALL";
+ if(game.riskyFish>=0)return "RISK: TAP AGAIN";
+ if(game.air<=game.reserve())return "LOW RETURN AIR";
+ if(tideDrag(game.map,game.pos,tide(game.permanent)))return "CURRENT DRAG";
+ if(game.pos==BeaconCell&&game.canRefill())return "BEACON / AIR";
+ if(game.pos==game.map.facilityCell&&!game.facilityAvailable())return "CACHE / RECOVERED";
+ if(game.map.facility!=Facility::None&&game.facilityAvailable()){int id=relicId(game.map,game.region);if(id>=0&&!((game.permanent.relics|game.relicHaul)&(1u<<id)))return "RELIC / ARCHIVE";return facilityName(game.map.facility);}
+ return biomeRisk[localBiome(game.map,game.pos)];
+}
+static void hud(){PerfScope timing(Hud);
+ int air=game.air*100/game.airMax(),reserve=game.reserve();
+ int w=308*game.air/game.airMax(),r=int(std::min<int64_t>(w,int64_t(308)*reserve/game.airMax()));
+ int biome=localBiome(game.map,game.pos),seaTide=int(tide(game.permanent));
+ HudTop top;top.air=air;top.day=game.permanent.day;
+ if(board::round){top.biome=biome;top.tide=seaTide;top.region=game.region;}
+ else{top.cargo=game.cargo;top.capacity=game.capacity();top.bar=w;top.reserve=r;}
+ HudBottom bottom;bottom.returning=game.returning;bottom.warning=game.riskyFish>=0||game.air<=reserve;bottom.hint=diveHint();
+ if(board::round){bottom.cargo=game.cargo;bottom.capacity=game.capacity();}
+ else{bottom.biome=biome;bottom.tide=seaTide;bottom.region=game.region;}
+ bool drawTop=topCache.changed(top),drawBottom=bottomCache.changed(bottom);
+ if(!drawTop&&!drawBottom)++performance.hudSkipped;
+ char s[72];M5.Display.startWrite();
+ if(board::round){
+  if(drawTop){rect(0,-74,320,88,11);snprintf(s,sizeof(s),"O2 %d%%  DAY %u/7",air,game.permanent.day);textAt(70,-47,s,10,2);
+   // Split the region and tide from biome to avoid clipping long names.
+   textAt(84,-25,biomeNames[biome],7,1);snprintf(s,sizeof(s),"#%lu  %s",(unsigned long)game.region,tideName(tide(game.permanent)));textAt(84,-13,s,7,1);}
+  if(drawBottom){rect(8,220,304,48,11);snprintf(s,sizeof(s),"BAG %d/%d",game.cargo,game.capacity());textAt(12,225,s,10,1);
+   textAt(12,241,bottom.hint,bottom.warning?8:7,1);
+   rect(164,220,132,48,0);textAt(182,237,game.returning?"...":"RETURN",7,2);}
+ }else{
+  if(drawTop){rect(0,0,320,32,11);snprintf(s,sizeof(s),"O2 %d  BAG %d/%d D%d",air,game.cargo,game.capacity(),game.permanent.day);textAt(6,4,s,10,2);
+   rect(6,24,308,5,0);if(w>0)rect(6,24,w,5,6);for(int x=6;x<6+r;x+=4)rect(x,24,2,5,9);}
+  if(drawBottom){rect(0,192,320,48,11);textAt(8,196,biomeNames[biome],10,1);snprintf(s,sizeof(s),"#%lu %s",(unsigned long)game.region,tideName(tide(game.permanent)));textAt(8,207,s,7,1);
+   textAt(8,221,bottom.hint,bottom.warning?8:7,1);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"RETURN",7,2);}
+ }
+ M5.Display.endWrite();if(board::round)roundAir();
+}
+static void fishingMotion(){
+ unsigned available=0;for(int i=0;i<3;i++)if(game.fishingAvailable(game.fishingSite,i))available|=1u<<i;
+ fishingBanner(picture,game.fishProgress,visualFrame,art,game.fishingSite!=0,game.fishingSpecies,game.fishingPhase,available,game.fishingSlot);
+ bannerRows(picture,0,80,14,38);
+ if(game.fishingPhase==FishingPhase::Reeling){M5.Display.startWrite();rect(8,128,304,36,11);
+  rect(12,132,296,10,0);rect(86,132,163,10,6);rect(12+std::clamp(game.tension,0,100)*292/100,128,4,18,10);
+  rect(12,152,296,8,0);rect(12,152,std::min(296,game.fishProgress*296/100),8,9);M5.Display.endWrite();}
+ else if(game.fishingTick>=0){rect(8,128,304,36,11);textAt(12,139,game.fishingPhase==FishingPhase::Bite?"BITE! TAP HOOK":"WAIT FOR A BITE",game.fishingPhase==FishingPhase::Bite?9:7,2);}
+}
+static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0);textAt(x+8,y+14,label,c);}
+static int journalPage=0,recordPage=0,goalPage=0,techPage=0,techConfirm=-1;static uint32_t chartIndex=0;static bool chartScan=false;
+static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
+static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
+ if(board::round)M5.Display.fillScreen(0);
+ rect(0,0,320,240,11);char s[72];
+ if(saveOK&&game.scene==Scene::Dive){if(board::round){shownAir=shownReserve=-1;}world();hud();return;}
+ snprintf(s,sizeof(s),"DAY %u/7  SEA %lu",game.permanent.day,(unsigned long)game.permanent.epoch+1);textAt(8,8,s,10);
+ snprintf(s,sizeof(s),"COINS %lu",(unsigned long)game.permanent.coins);textAt(8,30,s,9);
+ if(!saveOK){textAt(8,70,loadBlocked?"SAVE UNREADABLE":"SAVE FAILED",8);textAt(8,104,loadBlocked?"Data preserved. Retry load.":"Progress held in memory.",7,1);if(loadBlocked){button(8,194,148,"RETRY");button(164,194,148,"EXIT");}else button(8,190,304,"RETRY SAVE");return;}
+ if(stormConfirm&&game.scene==Scene::Harbor){textAt(8,60,"LAST DIVE / DAY 7",8,2);textAt(8,98,"The sea resets after return.",10,1);textAt(8,120,"Gear, stock and records stay.",10,1);textAt(8,142,"UKI returns with partial loot.",7,1);button(8,194,148,"DIVE");button(164,194,148,"CANCEL");return;}
+ if(guide.active){
+  const auto& page=guidePages[guide.page];
+  textAt(8,56,page.title,6,2);
+  constexpr unsigned icons[]={ART_DIVER,ART_DIVER,ART_SUSHI_AJI,ART_UKI,ART_STAR,ART_UKI,ART_GOLDEN_KISU};
+  static_assert(sizeof(icons)/sizeof(icons[0])==GuideCount);
+  spriteIcon(icons[guide.page],280,54);
+  for(int i=0;i<4;i++)textAt(8,84+i*20,page.lines[i],10,1);
+  rect(8,166,304,4,0);rect(8,166,304*(guide.page+1)/GuideCount,4,6);
+  if(guide.page)textAt(8,178,"< PREV",7,1);
+  button(8,194,148,"SKIP",7);button(164,194,148,guide.page+1==GuideCount?"PLAY":"NEXT");return;
+ }
+ if(board::round&&game.scene!=Scene::Harbor){
+  textAt(96,-27,"CHAOS DIVING",6,2);
+  rect(100,250,120,5,0);rect(100,250,int(game.permanent.day)*120/7,5,game.permanent.day==7?8:6);
+  textAt(112,258,"SEA CYCLE",7,1);
+ }
+ if(game.scene==Scene::Journal){
+  textAt(8,54,"FIELD JOURNAL",6);
+  for(int k=0;k<4;k++){int id=journalPage*4+k,y=80+k*24;if(id>=SpeciesCount)continue;bool found=game.permanent.speciesSeen&speciesBit(id);if(found)spriteIcon(speciesSprite(id),8,y);else rect(8,y,24,24,0);snprintf(s,sizeof(s),"%02d %s",id+1,found?species[id].name:"UNKNOWN");textAt(40,y+5,s,found?10:5,1);if(found){snprintf(s,sizeof(s),"S%u",species[id].size);textAt(214,y+5,s,7,1);textAt(244,y+5,id>=DiveSpeciesCount?"LINE ONLY":swimName(swimStyle(id)),7,1);}}
+  snprintf(s,sizeof(s),"%d/%d  NEXT >",journalPage+1,JournalPages);textAt(180,58,s,7,1);
+  textAt(8,176,"HELP >",6,1);snprintf(s,sizeof(s),"REP %u/30",game.permanent.reputation);textAt(84,176,"GOALS >",6,1);textAt(188,176,"RECORDS >",6,1);
+  button(8,194,148,"MAP");button(164,194,148,"BACK");return;
+ }
+ if(game.scene==Scene::Goals){
+  textAt(8,54,"EXPLORER GOALS",6,2);snprintf(s,sizeof(s),"%d/%d NEXT >",goalPage+1,GoalCount/2);textAt(220,59,s,7,1);
+  for(int row=0;row<2;row++){
+   unsigned id=goalPage*2+row;const auto& goal=goals[id];int y=80+row*54;
+   auto progress=std::min(goal.target,goalProgress(game.permanent,id));bool claimed=game.permanent.goalsClaimed&(1u<<id);
+   textAt(8,y,goal.name,9,1);snprintf(s,sizeof(s),"%u/%u  +%uG +%uP",progress,goal.target,goal.coins,goal.parts);textAt(8,y+15,s,7,1);
+   rect(8,y+31,184,6,0);rect(8,y+31,184*progress/goal.target,6,6);
+   rect(212,y+8,96,42,0);textAt(220,y+24,claimed?"DONE":progress==goal.target?"CLAIM":"LOCKED",claimed?6:progress==goal.target?9:5,1);
+  }
+  button(8,194,304,"BOOK");return;
+ }
+ if(game.scene==Scene::Research){
+  textAt(8,54,"STARSHIP ARCHIVE",6);
+  snprintf(s,sizeof(s),"%d/6  NEXT >",recordPage+1);textAt(226,59,s,7,1);
+  bool relic=recordPage>=3;unsigned id=relic?recordPage-3:recordPage;
+  bool known=(relic?game.permanent.relics:game.permanent.records)&(1u<<id);
+  textAt(8,86,known?(relic?relicNames[id]:recordTitles[id]):relic?"UNKNOWN RELIC":"ENCRYPTED",known?9:5,2);
+  for(int i=0;i<3;i++)textAt(8,120+i*17,known?(relic?relicLines[id][i]:recordLines[id][i]):"----",known?10:5,1);
+  if(relic)textAt(8,176,"SEARCH ARCHIVE CACHES",7,1);
+  else{snprintf(s,sizeof(s),"TERMINAL SECTOR %d",2+recordPage*3);textAt(8,176,s,7,1);}
+  button(8,194,148,"MAP");button(164,194,148,"BACK");return;
+ }
+ if(game.scene==Scene::Chart){
+  Region preview;
+  if(!game.chartRegion(chartIndex,preview)){chartIndex=game.permanent.epochBest;game.chartRegion(chartIndex,preview);}
+  snprintf(s,sizeof(s),"MAP %lu / %lu",(unsigned long)chartIndex,(unsigned long)game.permanent.epochBest);textAt(8,54,s,6,2);
+  if(preview.secondary<BiomeCount){snprintf(s,sizeof(s),"%s/%s",biomeNames[preview.biome],biomeNames[preview.secondary]);textAt(204,70,s,7,1);}else textAt(250,58,biomeNames[preview.biome],7,1);
+  if(chartScan){auto scan=game.scan(preview);textAt(8,84,"TODAY'S FISH SIGNAL",6,2);snprintf(s,sizeof(s),"NEW TYPES %u  STAR %u",scan.unknown,scan.star);textAt(8,112,s,10,1);textAt(8,132,"RARE SLOT",7,1);textAt(8,148,scan.rareKnown?species[scan.rare].name:"UNIDENTIFIED FISH",9,1);if(scan.rareKnown)spriteIcon(speciesSprite(scan.rare),270,132);}
+  else {
+  // Actual terrain, not illustrative map. 14x8 screen pixels per cell.
+  M5.Display.startWrite();
+  for(int p=0;p<N;p++){int x=20+(p%W)*14,y=80+(p/W)*8;int c=preview.solid[p]?4:(hazard(preview,p)||tideDrag(preview,p,tide(game.permanent)))?8:localBiome(preview,p)==preview.biome?1:2;rect(x,y,13,7,c);}
+  if(hasBeacon(chartIndex))rect(20+(BeaconCell%W)*14,80+(BeaconCell/W)*8,13,7,chartIndex<=game.permanent.beacon?6:9);
+  int id=recordId(chartIndex);if(id>=0&&!(game.permanent.records&(1u<<id)))rect(20+(RecordCell%W)*14,80+(RecordCell/W)*8,13,7,9);
+  if(preview.facilityCell>=0){int rid=relicId(preview,chartIndex);rect(20+(preview.facilityCell%W)*14,80+(preview.facilityCell/W)*8,13,7,rid>=0&&!(game.permanent.relics&(1u<<rid))?9:6);}
+  M5.Display.endWrite();}
+  textAt(8,172,"< PREV",7,2);textAt(212,172,"NEXT >",7,2);textAt(114,174,chartScan?"MAP":"SCAN",6,1);
+  button(8,194,304,"BACK");return;
+ }
+ if(game.scene==Scene::Workshop){
+  snprintf(s,sizeof(s),"GEAR / %u P",game.permanent.parts);textAt(8,56,s,6,2);
+  textAt(232,58,"NEXT >",7,1);
+  const char* names[]={"FINS","BUBBLE","BAG","SHELL"};
+  for(int j=0;j<2;j++){int k=gearPage*2+j,y=80+j*54;rect(8,y,304,50,0);auto l=game.permanent.gear[k];
+   snprintf(s,sizeof(s),"%s L%u",names[k],l);textAt(14,y+4,s,10,2);
+   if(l>=2)textAt(14,y+29,"MAX",6,1);else{snprintf(s,sizeof(s),"%dG + %uP",Game::upgradeCost(l),Game::upgradeParts(l));textAt(14,y+29,s,9,1);textAt(192,y+26,gearConfirm==k?"CONFIRM":"UPGRADE",6,1);}
+  }
+  button(8,194,148,"LAB");button(164,194,148,"BACK");return;
+ }
+ if(game.scene==Scene::Lab){
+  const char* branches[]={"DIVE TECH","SHOP TECH","SALVAGE TECH"};
+  textAt(8,54,branches[techPage],6,2);textAt(244,59,"NEXT >",7,1);
+  for(int j=0;j<2;j++){
+   int k=techPage*2+j,y=80+j*54;const auto&t=technologies[k];
+   rect(8,y,304,50,0);textAt(14,y+3,t.name,game.hasTech(k)?6:10,1);
+   textAt(14,y+16,t.effect,7,1);
+   if(game.hasTech(k))textAt(14,y+30,"UNLOCKED",6,1);
+   else if(!game.techEligible(k)){
+    snprintf(s,sizeof(s),"NEED RECORDS %s%s%s",t.records&1?"1":"",t.records&2?"2":"",t.records&4?"3":"");textAt(14,y+28,s,8,1);
+    if(t.star&&!game.permanent.research)textAt(174,y+28,"STAR",8,1);
+    if(t.prior&&!(game.permanent.tech&t.prior))textAt(14,y+39,"NEED PRIOR TECH",8,1);
+   }else{snprintf(s,sizeof(s),"%uG + %uP",t.coins,t.parts);textAt(14,y+30,s,game.canResearch(k)?9:5,1);textAt(220,y+19,techConfirm==k?"CONFIRM":game.canResearch(k)?"UNLOCK":"SHORT",game.canResearch(k)?6:5,1);}
+  }
+  button(8,194,148,"GEAR");button(164,194,148,"BACK");return;
+ }
+ if(game.scene==Scene::Drone){
+  const char* mods[]={"LIGHT","CUTTER","THRUST","QUIET"};
+  textAt(8,54,"UKI EXPEDITION",6);spriteIcon(ART_UKI,276,50);
+  auto& c=game.permanent;
+  if(c.rewardReady){
+   snprintf(s,sizeof(s),"ROOMS %u  PARTS %u",c.pending.rooms,c.pending.parts);textAt(8,82,s);
+   snprintf(s,sizeof(s),"FISH %u/%u/%u",c.pending.fish[0],c.pending.fish[1],c.pending.fish[2]);textAt(8,106,s);
+   if(c.pending.obstacle<4){snprintf(s,sizeof(s),"NEED %s",mods[c.pending.obstacle]);textAt(8,132,s,8);}
+   button(8,194,148,"CLAIM");button(164,194,148,"BACK");return;
+  }
+  if(c.mission.active){
+   auto reward=simulate(c.mission,game.now);auto remain=durations[c.mission.duration]-elapsed(c.mission,game.now);
+   snprintf(s,sizeof(s),"#%lu %u/8 %lus",(unsigned long)c.mission.region,reward.rooms,(unsigned long)remain);textAt(8,88,s);
+   rect(8,108,304,8,0);rect(8,108,reward.rooms*38,8,6);
+   droneBanner(picture,reward.rooms,visualFrame,art);
+   static lgfx::rgb565_t line[320];M5.Display.startWrite();
+   for(int row=8;row<42;row++){for(int j=0;j<320;j++)line[j]=artColor(art,picture.data[row*160+j/2]);for(int sy=screenY(120+(row-8)*2);sy<screenY(122+(row-8)*2);sy++)M5.Display.pushImage(board::ox(),sy,320,1,line);}
+   M5.Display.endWrite();
+   button(164,194,148,"BACK");return;
+  }
+  if(droneUpgradePage){
+   textAt(232,76,"NEXT >",7,1);
+   if(droneUpgradeTab){
+    unsigned k=droneUpgradeTab-1;snprintf(s,sizeof(s),"%s BACKUP",mods[k]);textAt(8,88,s,9,2);
+    textAt(8,118,"Bypass one missing-module",10,1);textAt(8,134,"obstacle per expedition.",10,1);
+    if(game.moduleUpgraded(k))textAt(8,160,"INSTALLED",6,2);
+    else{snprintf(s,sizeof(s),"%dG + %dP",Game::moduleCoins,Game::moduleParts);textAt(8,160,s,9,2);}
+    button(8,194,148,droneConfirm?"CONFIRM":"UPGRADE");button(164,194,148,"BACK");return;
+   }
+   snprintf(s,sizeof(s),"HULL LEVEL %u / 2",c.droneLevel);textAt(8,84,s,9,2);
+   snprintf(s,sizeof(s),"DURABILITY %u",2+c.droneLevel);textAt(8,110,s,6,2);
+   if(c.droneLevel<2){snprintf(s,sizeof(s),"%uG + %uP",100*(c.droneLevel+1),3*(c.droneLevel+1));textAt(8,140,s,10,2);}
+   else textAt(8,140,"MAX LEVEL",7,2);
+   if(!c.beacon)textAt(8,164,"LIGHT A BEACON",8,1);
+   button(8,194,148,droneConfirm?"CONFIRM":"UPGRADE");button(164,194,148,"BACK");return;
+  }
+  if(!c.beacon)textAt(8,76,"LIGHT A BEACON",8,1);
+  else if(!validClock(game.now))textAt(8,76,"RTC NOT SET",8,1);
+  else if(!droneMode&&!(c.speciesSeen&7))textAt(8,76,"DISCOVER FISH FIRST",8,1);
+  else textAt(8,76,"HULL > (TOP RIGHT)",7,1);
+  button(8,88,148,droneMode?"SURVEY":"COLLECT");
+  const char* times[]={"5 MIN","1 HOUR","8 HOURS"};button(164,88,148,times[droneDuration]);
+  auto dest=droneDestination();snprintf(s,sizeof(s),"TO %lu",(unsigned long)dest);button(8,134,148,s);
+  snprintf(s,sizeof(s),"- %s%s",mods[droneExcluded],game.moduleUpgraded(droneExcluded)?" +":"");button(164,134,148,s);
+  if(dest){auto plan=game.planMission(droneMode,droneDuration,droneExcluded,dest);snprintf(s,sizeof(s),"%s  OMIT TIP %s",biomeNames[plan.biome],mods[game.recommendedModuleOmit(plan)]);textAt(8,180,s,7,1);}
+  button(8,194,148,"SEND");button(164,194,148,"BACK");return;
+ }
+ if(game.scene==Scene::Menu){
+  snprintf(s,sizeof(s),"REQUEST %s",kinds[game.permanent.request]);textAt(8,56,s,6);textAt(232,59,"NEXT >",7,1);
+  constexpr unsigned dishes[]={ART_SUSHI_AJI,ART_SUSHI_TAI,ART_SUSHI_TAKO,ART_SUSHI_STAR};
+  if(menuPage==3){auto forecast=game.forecast();textAt(8,80,"CURRENT STOCK / NEXT SALE",6,1);for(int k=0;k<4;k++){snprintf(s,sizeof(s),"%s %u DISHES",kinds[k],forecast.sold[k]);textAt(8+(k%2)*156,102+(k/2)*22,s,10,1);}snprintf(s,sizeof(s),"EST. +%d G",forecast.coins);textAt(8,154,s,9,2);textAt(8,180,"Before new dive catch",7,1);button(8,194,304,"BACK");return;}
+  if(menuPage==2){
+   for(int j=0;j<SpecialtyCount;j++){int y=80+j*54;const auto& sp=specialties[j];rect(8,y,304,50,0);spriteIcon(j==0?ART_SUSHI_MAGURO:ART_SUSHI_IKA,12,y+3);
+    snprintf(s,sizeof(s),"%s %u+%u %uG",sp.name,game.permanent.specialtyStock[j]-game.permanent.specialtyPremium[j],game.permanent.specialtyPremium[j],sp.price);textAt(44,y+4,s,10,1);
+    rect(12,y+27,188,22,11);textAt(18,y+34,game.specialtyOn(j)?"AUTO ON":"AUTO OFF",game.specialtyOn(j)?6:5,1);
+    rect(212,y+15,96,34,11);textAt(228,y+24,"SELL",9,2);
+   }
+   button(8,194,304,"BACK");return;
+  }
+  for(int j=0;j<2;j++){
+   int k=menuPage*2+j,y=80+j*54;rect(8,y,304,50,0);spriteIcon(dishes[k],12,y+3);
+   snprintf(s,sizeof(s),"%s %u+%u D%d",kinds[k],game.permanent.stock[k]-game.permanent.premium[k],game.permanent.premium[k],game.demand(k));textAt(44,y+4,s,10,1);
+   rect(44,y+15,64,34,11);textAt(48,y+25,game.permanent.excluded==k?"OFF":"ON",game.permanent.excluded==k?5:6,2);
+   rect(112,y+15,94,34,11);textAt(118,y+26,game.permanent.signature==k?"STAR *":"SIGN",7,1);
+   rect(212,y+15,96,34,11);textAt(228,y+24,"SELL",9,2);
+  }
+  button(8,194,304,"BACK");return;
+ }
+ if(game.scene==Scene::Fishing){
+  textAt(8,58,game.fishingSite?"BEACON BUOY":"PIER FISHING",6,2);
+  if(game.permanent.beacon&&game.fishingTick<0)textAt(224,60,"SITE >",7,1);
+  fishingMotion();
+  if(game.fishingTick>=0){
+   textAt(12,168,game.fishingPhase==FishingPhase::Reeling?"HOLD / RELEASE":"WATCH THE FLOAT",10,1);
+  }else{
+   for(int j=0;j<3;j++){int x=8+j*104;bool avail=game.fishingAvailable(game.fishingSite,j);rect(x,130,100,30,0);
+    textAt(x+8,139,avail?(j==game.fishingSlot?"* SHADOW":"SHADOW"):"EMPTY",avail?6:5,1);}
+   if(game.fishingCaught)snprintf(s,sizeof(s),"+%s %d/3",species[game.fishingSpecies].name,game.fishingRemaining());else snprintf(s,sizeof(s),"FISH %d/3",game.fishingRemaining());textAt(12,168,s,7,1);
+  }
+  textAt(224,168,game.assist?"AUTO ON":"AUTO OFF",6,1);
+  button(8,194,148,game.fishingPhase==FishingPhase::Reeling?"HOLD":game.fishingPhase==FishingPhase::Bite?"HOOK":game.fishingPhase==FishingPhase::Waiting?"WAIT":game.fishingRemaining()?"CAST":"EMPTY");button(164,194,148,"BACK",7);return;
+ }
+ if(game.scene==Scene::Result){
+  auto ms=millis()-resultStart;
+  auto phase=resultPhase(game.outcome,ms,resultSkipped,game.newSpecies||game.newRecords||game.newRelics);
+  if(phase!=ResultPhase::Summary){
+   unsigned f=ms/200;
+   textAt(8,54,phase==ResultPhase::Sales?"AWAYA / OPEN":phase==ResultPhase::Storm?"CHAOS STORM":phase==ResultPhase::Discovery?"NEW DISCOVERY":"RESCUE",phase==ResultPhase::Storm?8:6,2);
+   // Banner is 8320 bytes, allocate static scratch instead of on the loop stack.
+   if(phase==ResultPhase::Sales)salesBanner(picture,game.sold,game.permanent.reputation,f,art,game.specialtySold);
+   else if(phase==ResultPhase::Discovery)discoveryBanner(picture,game.newSpecies,game.newRelics,game.newRecords,f,art);
+   else if(phase==ResultPhase::Storm)stormBanner(picture,game.permanent.reputation,f,art);
+   else rescueBanner(picture,f,art);
+   banner(picture,0,76);button(8,194,304,"SKIP");return;
+  }
+  textAt(8,60,game.outcome==End::Storm?"CHAOS STORM":game.outcome==End::Lost?"RESCUED / NEW SEA":"SUSHI SALES",7);
+  snprintf(s,sizeof(s),"+%d COINS",game.lastValue);textAt(8,86,s,9);
+  if(game.newRelics)textAt(8,108,"NEW STARSHIP RELIC",9);else if(game.newRecords)textAt(8,108,"NEW STARSHIP RECORD",6);else if(game.newSpecies){snprintf(s,sizeof(s),"NEW FISH TYPES %u",bitCount(game.newSpecies));textAt(8,108,s,6);}else if(game.analyzed)textAt(8,108,"STAR RESEARCH!",6);else if(game.requestDone){snprintf(s,sizeof(s),"REQUEST +%d G",game.requestReward());textAt(8,108,s,6);}
+  snprintf(s,sizeof(s),"SOLD %u / %u / %u / %u",game.sold[0],game.sold[1],game.sold[2],game.sold[3]);textAt(8,132,s,10,1);snprintf(s,sizeof(s),"MAGURO %u  IKA %u",game.specialtySold[0],game.specialtySold[1]);textAt(8,144,s,9,1);
+  snprintf(s,sizeof(s),"BEACON %lu",(unsigned long)game.permanent.beacon);textAt(8,154,s,6);if(game.coastalParts)textAt(8,179,"COASTAL SALVAGE +1P",7,1);else if(game.outcome!=End::Lost&&game.recoveredCount){snprintf(s,sizeof(s),"SALVAGE +%uP / +%uG",game.facilityParts,game.facilityCoins);textAt(8,179,s,7,1);}button(8,194,304,"CONTINUE");return;
+ }
+ if(board::round){
+  textAt(112,-32,"AWAYA",6,2);
+  snprintf(s,sizeof(s),"DAY %u/7  %luG",game.permanent.day,(unsigned long)game.permanent.coins);textAt(92,-14,s,9,1);
+  harbor(picture,game.permanent.reputation,game.permanent.day==7,0,art);banner(picture,0,0);
+  rect(0,76,320,20,11);snprintf(s,sizeof(s),"BEACON %lu  %s",(unsigned long)game.permanent.beacon,tideName(tide(game.permanent)));textAt(12,79,s,7,1);
+  if(game.permanent.day==7)textAt(188,88,"STORM TODAY",8,1);
+  for(auto b:roundHarbor){const char* title=b.action==HarborAction::Sound?(!speakerOK&&soundMode?"SND N/A":soundMode==0?"SND OFF":soundMode==1?"SND LOW":"SND HIGH"):b.label;
+   rect(b.box.x,b.box.y,b.box.w,b.box.h,0);textAt(b.box.x+8,b.box.y+14,title,b.action==HarborAction::Exit?7:6,b.action==HarborAction::Sound?1:2);}
+  return;
+ }
+ harbor(picture,game.permanent.reputation,game.permanent.day==7,0,art);banner(picture,0,0);
+ rect(0,0,320,20,11);snprintf(s,sizeof(s),"DAY %u/7   %lu G",game.permanent.day,(unsigned long)game.permanent.coins);textAt(8,4,s,10,1);
+ rect(232,0,88,20,0);textAt(238,5,!speakerOK&&soundMode?"SND N/A":soundMode==0?"SND OFF":soundMode==1?"SND LOW":"SND HIGH",7,1);
+ rect(0,76,320,30,11);textAt(235,80,"BOOK >",7,1);
+ snprintf(s,sizeof(s),"BEACON %lu  %s",(unsigned long)game.permanent.beacon,tideName(tide(game.permanent)));textAt(8,80,s,7,1);
+ if(game.permanent.day==7)textAt(8,94,"STORM AFTER THIS DIVE!",8,1);
+ button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
+}
+void setup(){
+ launcher::begin("chaosdiving","0.0.28");
+ Serial.begin(115200);
+ board::init();board::restoreClock();boot=millis();
+ launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
+ loadPalette();loadArt();loadAudio();saveOK=restoreCampaign();draw();lastTick=millis();
+}
+void loop(){
+ uint32_t loopStart=micros();M5.update();uint32_t now=millis();int x,y;
+ game.observeClock(board::clock());
+ if(saveOK&&game.scene!=Scene::Dive&&game.settle()){saveOK=save();draw();}
+ if(saveOK&&game.scene==Scene::Drone&&game.permanent.mission.active&&now-lastDroneDraw>=1000){lastDroneDraw=now;++visualFrame;draw();}
+ if(saveOK&&game.scene==Scene::Result&&!resultSkipped&&now-lastResultFrame>=200){
+  auto previous=resultPhase(game.outcome,lastResultFrame-resultStart,false,game.newSpecies||game.newRecords||game.newRelics),current=resultPhase(game.outcome,now-resultStart,false,game.newSpecies||game.newRecords||game.newRelics);
+  if(previous!=ResultPhase::Summary||current!=ResultPhase::Summary)draw();lastResultFrame=now;
+ }
+ if((game.scene==Scene::Dive?board::tapDive(x,y):board::tap(x,y))&&(game.scene==Scene::Dive||game.scene==Scene::Harbor||(y>=0&&y<240))){PerfScope timing(TouchWork);
+  if(!saveOK){if(loadBlocked){int action=splitButton(x,y);if(action==0){saveOK=restoreCampaign();draw();}else if(action==1){board::soundStop();launcher::back();}}else if(HitBox{8,190,304,42}.contains(x,y)){saveOK=save();draw();}}
+  else if(stormConfirm&&game.scene==Scene::Harbor){int action=splitButton(x,y);if(action==0){if(beginDive())lastTick=now;draw();}else if(action==1){stormConfirm=false;draw();}}
+  else if(guide.active){
+   if(splitButton(x,y)>=0){if(splitButton(x,y)==0)finishGuide();else if(guide.advance())finishGuide();draw();}
+   else if(y>=172&&y<194&&x<100&&guide.back())draw();
+  }
+  else if(game.scene==Scene::Dive){
+   auto before=diveVisual(game,visualFrame,facingLeft);
+   if(board::round?HitBox{164,220,132,48}.contains(x,y):HitBox{204,194,116,44}.contains(x,y)){game.goHome();bubbleGesture=false;}
+   else if(screenCell(view,x,y,viewport)>=0){int q=screenCell(view,x,y,viewport);
+    if(game.beginBubble(q)){bubbleGesture=true;bubbleDown=now;bubbleX=x;bubbleY=y;}
+    else game.tap(q);
+   }
+   updateDive(before);hud();
+  }else if(game.scene==Scene::Harbor&&board::round){
+   switch(harborHit(x,y)){
+    case HarborAction::Dive:if(beginDive())lastTick=now;break;
+    case HarborAction::Menu:menuPage=0;game.openMenu();break;
+    case HarborAction::Fish:game.openFishing();break;
+    case HarborAction::Drone:enterDrone();break;
+    case HarborAction::Gear:gearPage=0;gearConfirm=-1;game.openWorkshop();break;
+    case HarborAction::Book:journalPage=0;game.openJournal();break;
+    case HarborAction::Sound:toggleAudio(now);break;
+    case HarborAction::Exit:board::soundStop();launcher::back();break;
+    default:break;
+   }
+   draw();
+  }else if(game.scene==Scene::Harbor){
+   if(y>=0&&y<44&&x>=232){toggleAudio(now);draw();}
+   else if(y>=76&&y<106&&x>=224){journalPage=0;game.openJournal();draw();}
+   else if(splitButton(x,y,{8,108,148,42},{164,108,148,42})>=0){if(x<156){if(beginDive())lastTick=now;}else{menuPage=0;game.openMenu();}draw();}
+   else if(splitButton(x,y,{8,151,148,42},{164,151,148,42})>=0){if(x<156)game.openFishing();else enterDrone();draw();}
+   else if(splitButton(x,y)>=0){if(x<156){gearPage=0;gearConfirm=-1;game.openWorkshop();draw();}else{board::soundStop();launcher::back();}}
+  }else if(game.scene==Scene::Journal&&y>=54&&y<80&&x>=172){journalPage=(journalPage+1)%JournalPages;draw();}
+  else if(game.scene==Scene::Journal&&y>=164&&y<194&&x<80){guide.open();draw();}
+  else if(game.scene==Scene::Journal&&HitBox{84,164,96,30}.contains(x,y)){goalPage=0;game.openGoals();draw();}
+  else if(game.scene==Scene::Goals){if(wideBottom.contains(x,y)){game.backToBook();draw();}else if(HitBox{220,54,92,26}.contains(x,y)){goalPage=(goalPage+1)%(GoalCount/2);draw();}else for(int row=0;row<2;row++)if(HitBox{212,88+row*54,96,42}.contains(x,y)){if(game.claimGoal(goalPage*2+row)){saveOK=save();if(saveOK)cue(Cue::Reward,now);}draw();break;}}
+  else if(game.scene==Scene::Journal&&y>=164&&y<194&&x>=180){recordPage=0;game.openResearch();draw();}
+  else if((game.scene==Scene::Journal||game.scene==Scene::Research)&&splitButton(x,y)>=0){if(x<156){chartIndex=game.permanent.beacon;chartScan=false;game.openChart();}else if(x>=164)game.next();draw();}
+  else if(game.scene==Scene::Research&&y>=54&&y<80&&x>=220){recordPage=(recordPage+1)%6;draw();}
+  else if(game.scene==Scene::Chart){
+   if(wideBottom.contains(x,y)){game.next();draw();}
+   else if(y>=164&&y<194){if(x<100&&chartIndex>0)--chartIndex;else if(x>=208&&chartIndex<game.permanent.epochBest)++chartIndex;else if(x>=100&&x<208)chartScan=!chartScan;draw();}
+  }
+  else if(game.scene==Scene::Workshop){
+   if(splitButton(x,y)>=0){gearConfirm=-1;if(x<156){techPage=0;techConfirm=-1;game.openLab();}else if(x>=164)game.next();draw();}
+   else if(y>=54&&y<80&&x>=220){gearPage=(gearPage+1)%2;gearConfirm=-1;draw();}
+   else if(rowIndex(x,y)>=0){int k=gearPage*2+rowIndex(x,y);if(gearConfirm==k){if(game.upgrade(k)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}gearConfirm=-1;}else gearConfirm=k;draw();}
+  }else if(game.scene==Scene::Lab){
+   if(splitButton(x,y)>=0){techConfirm=-1;if(x<156){gearPage=0;gearConfirm=-1;game.openWorkshop();}else if(x>=164)game.next();draw();}
+   else if(y>=54&&y<80&&x>=232){techPage=(techPage+1)%3;techConfirm=-1;draw();}
+   else if(rowIndex(x,y)>=0){int k=techPage*2+rowIndex(x,y);
+    if(game.canResearch(k)){if(techConfirm==k){if(game.unlockTech(k)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}techConfirm=-1;}else techConfirm=k;}
+    else techConfirm=-1;draw();}
+  }else if(game.scene==Scene::Drone){
+   if(droneUpgradePage&&!game.permanent.mission.active&&!game.permanent.rewardReady){
+    if(rightBottom.contains(x,y)){droneUpgradePage=droneConfirm=false;draw();}
+    else if(y>=70&&y<88&&x>=220){droneUpgradeTab=(droneUpgradeTab+1)%5;droneConfirm=false;draw();}
+    else if(leftBottom.contains(x,y)){if(droneConfirm){if(droneUpgradeTab?game.upgradeModule(droneUpgradeTab-1):game.upgradeDrone()){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}droneConfirm=false;}else droneConfirm=true;draw();}
+   }else if(rightBottom.contains(x,y)){game.next();draw();}
+   else if(leftBottom.contains(x,y)){if(game.permanent.rewardReady){if(game.claim()){saveOK=save();if(saveOK)cue(Cue::Reward,now);}}else if(game.dispatch(droneMode,droneDuration,droneExcluded,droneDestination()))saveOK=save();draw();}
+   else if(!game.permanent.mission.active&&!game.permanent.rewardReady){
+    if(y>=50&&y<88&&x>=232){droneUpgradePage=true;droneUpgradeTab=0;droneConfirm=false;draw();}
+    else if(splitButton(x,y,{8,88,148,42},{164,88,148,42})>=0){if(x<156)droneMode=1-droneMode;else droneDuration=(droneDuration+1)%3;draw();}
+    else if(splitButton(x,y,{8,134,148,42},{164,134,148,42})>=0){if(x<156){auto dest=droneDestination();droneTarget=dest>3?dest-3:game.permanent.beacon;}else if(x>=164)droneExcluded=(droneExcluded+1)%4;draw();}
+   }
+  }else if(game.scene==Scene::Menu){
+   if(wideBottom.contains(x,y)){game.next();draw();}
+   else if(y>=54&&y<80&&x>=220){menuPage=(menuPage+1)%4;draw();}
+   else if(menuPage<3&&menuAction(x,y,menuPage)>=0){int j=rowIndex(x,y),action=menuAction(x,y,menuPage),k=menuPage*2+j;bool changed=menuPage==2?(action==2?game.marketSpecialty(j):game.toggleSpecialty(j)):(action==2?game.market(k):action==1?game.chooseSignature(k):game.chooseExcluded(k));if(changed)saveOK=save();draw();}
+  }else if(game.scene==Scene::Fishing){
+   if(rightBottom.contains(x,y)){game.next();draw();}
+   else if(leftBottom.contains(x,y)&&game.fishingTick<0){game.cast();lastTick=now;draw();}
+   else if((leftBottom.contains(x,y)||HitBox{8,80,304,48}.contains(x,y))&&(game.fishingPhase==FishingPhase::Waiting||game.fishingPhase==FishingPhase::Bite)){if(game.hookFish())cue(Cue::Capture,now);else cue(Cue::FishMissed,now);lastTick=now;draw();}
+   else if(HitBox{8,80,304,48}.contains(x,y)&&game.fishingTick<0&&x>=84){int slot=std::clamp((x-84)/64,0,2);game.selectShadow(slot);draw();}
+   else if(y>=50&&y<80&&x>=216){game.selectSite(1-game.fishingSite);draw();}
+   else if(y>=130&&y<160&&x>=8&&x<312&&(x-8)%104<100&&game.fishingTick<0){game.selectShadow((x-8)/104);draw();}
+   else if(y>=160&&y<192&&x>=208){game.assist=!game.assist;draw();}
+  }else if(game.scene==Scene::Result&&wideBottom.contains(x,y)){if(resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics)!=ResultPhase::Summary)resultSkipped=true;else game.next();draw();}
+ }
+ if(saveOK&&bubbleGesture){
+  if(game.scene!=Scene::Dive||game.selectedFish<0){bubbleGesture=false;game.cancelBubble();}
+  else{
+   auto before=diveVisual(game,visualFrame,facingLeft);
+   if(board::touchHeld()){
+    int gx,gy;bool inside=board::divePoint(gx,gy);
+    if(!inside||abs(gx-bubbleX)>24||abs(gy-bubbleY)>24){game.cancelBubble();bubbleGesture=false;updateDive(before);hud();}
+    else{int previous=game.chargeLevel;game.updateCharge(now-bubbleDown);if(previous!=game.chargeLevel){updateDive(before);hud();}}
+   }else{game.releaseBubble(now-bubbleDown);if(game.smallBubble)cue(Cue::Warning,now);bubbleGesture=false;updateDive(before);hud();}
+  }
+ }
+ if(saveOK&&game.scene==Scene::Fishing&&now-lastTick>=100){lastTick=now;++visualFrame;auto phase=game.fishingPhase;if(game.fishingTick>=0){PerfScope timing(Simulation);game.fishTick(board::heldIn(8,194,156,236));}if(phase!=game.fishingPhase){if(game.fishingPhase==FishingPhase::Idle){if(game.fishingCaught){saveOK=save();if(saveOK)cue(Cue::FishCaught,now);}else cue(Cue::FishMissed,now);}else if(game.fishingPhase==FishingPhase::Bite)cue(Cue::Capture,now);draw();}else fishingMotion();}
+ if(saveOK&&game.scene==Scene::Dive&&now-lastTick>=200){
+  lastTick=now;auto before=diveVisual(game,visualFrame,facingLeft);auto old=game.region;int p=game.pos,risk=game.riskyFish;auto prevAnchor=game.anchor;auto oldRecords=game.recordHaul;auto oldRecovered=game.recoveredCount;int oldCargo=game.cargo;{PerfScope timing(Simulation);game.tick();}
+  if(game.scene==Scene::Dive){if(game.anchor!=prevAnchor)cue(Cue::Beacon,now);else if(game.recordHaul!=oldRecords)cue(Cue::Record,now);else if(game.recoveredCount!=oldRecovered)cue(Cue::Reward,now);else if(game.cargo>oldCargo)cue(Cue::Capture,now);else if(game.riskyFish>=0&&risk<0)cue(Cue::Warning,now);}if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;
+  if(game.scene!=Scene::Dive){resultStart=lastResultFrame=now;resultSkipped=false;saveOK=save();draw();}
+  else{updateDive(before);hud();}
+ }
+ if(saveOK&&game.scene==Scene::Dive&&now-lastVisual>=100){lastVisual=now;auto before=diveVisual(game,visualFrame,facingLeft);++visualFrame;updateDive(before);}
+ audioTick(millis());
+ if(!confirmed&&now-boot>=30000){launcher::confirm();confirmed=true;}
+ performance.stats[LoopWork].add(micros()-loopStart);pollPerf();delay(5);
+}

@@ -1,0 +1,70 @@
+name: ChaosDiving builds
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S test -B build/test && cmake --build build/test && ctest --test-dir build/test --output-on-failure -V
+      - run: python tools/test_assemble_eval.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chaosdiving-host-preview
+          path: |
+            build/test/biome-*.ppm
+            build/launcher-icon/icon.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chaosdiving-balance
+          path: build/test/balance.csv
+  sanitizer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S test -B build/sanitizer -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer -g -O1' && cmake --build build/sanitizer && ctest --test-dir build/sanitizer --output-on-failure
+  firmware:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [cores3-launcher, stopwatch-launcher]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install platformio
+      - run: pio run -e ${{ matrix.env }}
+      - name: Package and validate
+        run: |
+          mkdir -p dist
+          python tools/package.py "${{ matrix.env }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chaosdiving-${{ matrix.env }}
+          path: dist/
+  evaluation-package:
+    needs: [native, sanitizer, firmware]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: chaosdiving-stopwatch-launcher
+          path: qa/sw
+      - uses: actions/download-artifact@v4
+        with:
+          name: chaosdiving-cores3-launcher
+          path: qa/s3
+      - run: python tools/assemble_eval.py qa/sw qa/s3 qa/bundle "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chaosdiving-evaluation-package
+          path: qa/bundle/
+          if-no-files-found: error

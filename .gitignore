@@ -1,0 +1,11 @@
+__pycache__/
+
+.pio/
+build/
+dist/
+local*.ini
+include/generated_palette.h
+
+include/generated_art.h
+
+include/generated_audio.h
