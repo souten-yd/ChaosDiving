@@ -12,6 +12,8 @@ using namespace chaos;
 static Game game;
 static uint32_t generation=0,boot=0,lastTick=0;
 static bool confirmed=false,saveOK=true;
+static int droneMode=1,droneDuration=0,droneExcluded=3;
+static uint32_t lastDroneDraw=0;
 static uint16_t pal[12];
 static uint8_t art[sizeof(kArt)];
 static Camera view{};
@@ -28,8 +30,9 @@ static void loadPalette(){
 }
 static void load(){
  Preferences p;if(!p.begin("chaosdiving",true))return;
- for(const char* key:{"a","b"}){Record r{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
+ for(const char* key:{"a","b"}){Record r{};RecordV2 v2{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
   if(len==r.size())ok=p.getBytes(key,r.data(),r.size())==r.size()&&decode(r,c,g);
+  else if(len==v2.size())ok=p.getBytes(key,v2.data(),v2.size())==v2.size()&&decode(v2,c,g);
   else if(len==legacy.size())ok=p.getBytes(key,legacy.data(),legacy.size())==legacy.size()&&decode(legacy,c,g);
   if(ok&&g>=generation){generation=g;game=Game(c);}}
  p.end();
@@ -58,11 +61,11 @@ static void world(){
  M5.Display.endWrite();
 }
 static void hud(){
- rect(0,0,320,32,11);char s[60];snprintf(s,sizeof(s),"O2 %d  BAG %d/6  D%d",game.air*100/AirMax,game.cargo,game.permanent.day);textAt(6,4,s,10,2);
- int w=308*game.air/AirMax,r=int(std::min<int64_t>(w,int64_t(308)*game.reserve()/AirMax));rect(6,24,308,5,0);if(w>0)rect(6,24,w,5,6);for(int x=6;x<6+r;x+=4)rect(x,24,2,5,9);
- rect(0,192,320,48,11);snprintf(s,sizeof(s),"%s %lu",game.map.biome==0?"BAY":game.map.biome==1?"KELP":"WRECK",(unsigned long)game.region);textAt(8,207,s,10,2);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"RETURN",7,2);
+ rect(0,0,320,32,11);char s[60];snprintf(s,sizeof(s),"O2 %d  BAG %d/%d D%d",game.air*100/game.airMax(),game.cargo,game.capacity(),game.permanent.day);textAt(6,4,s,10,2);
+ int w=308*game.air/game.airMax(),r=int(std::min<int64_t>(w,int64_t(308)*game.reserve()/game.airMax()));rect(6,24,308,5,0);if(w>0)rect(6,24,w,5,6);for(int x=6;x<6+r;x+=4)rect(x,24,2,5,9);
+ rect(0,192,320,48,11);snprintf(s,sizeof(s),"%s %lu",biomeNames[game.map.biome],(unsigned long)game.region);textAt(8,207,s,10,2);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"RETURN",7,2);
 }
-static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,44,0);textAt(x+8,y+14,label,c);}
+static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0);textAt(x+8,y+14,label,c);}
 static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
 static void draw(){
  rect(0,0,320,240,11);char s[72];
@@ -70,6 +73,39 @@ static void draw(){
  snprintf(s,sizeof(s),"DAY %u/7  SEA %lu",game.permanent.day,(unsigned long)game.permanent.epoch+1);textAt(8,8,s,10);
  snprintf(s,sizeof(s),"COINS %lu",(unsigned long)game.permanent.coins);textAt(8,30,s,9);
  if(!saveOK){textAt(8,70,"SAVE FAILED",8);button(8,190,304,"RETRY SAVE");return;}
+ if(game.scene==Scene::Workshop){
+  snprintf(s,sizeof(s),"WORKSHOP  PARTS %u",game.permanent.parts);textAt(8,56,s,6);
+  const char* names[]={"FINS","BUBBLE","BAG","SHELL"};
+  for(int k=0;k<4;k++){int y=80+k*27;rect(8,y,304,25,0);auto l=game.permanent.gear[k];
+   if(l>=2)snprintf(s,sizeof(s),"%s L%u MAX",names[k],l);else snprintf(s,sizeof(s),"%s L%u %dG+%uP",names[k],l,Game::upgradeCost(l),l+1);
+   textAt(12,y+4,s,10,2);}
+  button(8,194,304,"BACK");return;
+ }
+ if(game.scene==Scene::Drone){
+  const char* mods[]={"LIGHT","CUTTER","THRUST","QUIET"};
+  textAt(8,54,"UKI EXPEDITION",6);
+  auto& c=game.permanent;
+  if(c.rewardReady){
+   snprintf(s,sizeof(s),"ROOMS %u  PARTS %u",c.pending.rooms,c.pending.parts);textAt(8,82,s);
+   snprintf(s,sizeof(s),"FISH %u/%u/%u",c.pending.fish[0],c.pending.fish[1],c.pending.fish[2]);textAt(8,106,s);
+   if(c.pending.obstacle<4){snprintf(s,sizeof(s),"NEED %s",mods[c.pending.obstacle]);textAt(8,132,s,8);}
+   button(8,194,148,"CLAIM");button(164,194,148,"BACK");return;
+  }
+  if(c.mission.active){
+   auto reward=simulate(c.mission,game.now);auto remain=durations[c.mission.duration]-elapsed(c.mission,game.now);
+   snprintf(s,sizeof(s),"ROOMS %u/8  %lus",reward.rooms,(unsigned long)remain);textAt(8,88,s);
+   rect(8,118,304,14,0);rect(8,118,reward.rooms*38,14,6);
+   textAt(8,150,"STORM ENDS MISSION",7,1);
+   button(164,194,148,"BACK");return;
+  }
+  if(!c.beacon)textAt(8,76,"LIGHT A BEACON",8,1);
+  else if(!validClock(game.now))textAt(8,76,"RTC NOT SET",8,1);
+  else if(!droneMode&&!(c.discovered&7))textAt(8,76,"DISCOVER FISH FIRST",8,1);
+  button(8,88,148,droneMode?"SURVEY":"COLLECT");
+  const char* times[]={"5 MIN","1 HOUR","8 HOURS"};button(164,88,148,times[droneDuration]);
+  snprintf(s,sizeof(s),"OMIT %s",mods[droneExcluded]);button(8,140,304,s);
+  button(8,194,148,"SEND");button(164,194,148,"BACK");return;
+ }
  if(game.scene==Scene::Menu){
   textAt(8,56,"AWAYA: 3 DISHES",6);
   for(int k=0;k<4;k++){
@@ -96,25 +132,39 @@ static void draw(){
  textAt(8,58,"AWAYA HARBOR",6);
  snprintf(s,sizeof(s),"BEACON %lu  BEST %lu",(unsigned long)game.permanent.beacon,(unsigned long)game.permanent.best);textAt(8,82,s,7,1);
  if(game.permanent.day==7)textAt(8,98,"STORM AFTER THIS DIVE!",8,1);
- button(8,126,148,"DIVE");button(164,126,148,"MENU");button(8,184,148,"FISH");button(164,184,148,"LAUNCHER",7);
+ button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.3");
- board::init();boot=millis();
+ launcher::begin("chaosdiving","0.0.4");
+ board::init();board::restoreClock();boot=millis();
  textAt(8,10,"",10); // palette loaded below before visible scene
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
- loadPalette();loadArt();load();draw();lastTick=millis();
+ loadPalette();loadArt();load();game.observeClock(board::clock());if(game.settle())saveOK=save();draw();lastTick=millis();
 }
 void loop(){
  M5.update();uint32_t now=millis();int x,y;
+ game.observeClock(board::clock());
+ if(saveOK&&game.scene!=Scene::Dive&&game.settle()){saveOK=save();draw();}
+ if(game.scene==Scene::Drone&&game.permanent.mission.active&&now-lastDroneDraw>=1000){lastDroneDraw=now;draw();}
  if(board::tap(x,y)){
   if(!saveOK){if(y>=190){saveOK=save();draw();}}
   else if(game.scene==Scene::Dive){
    if(y>=192&&x>=204){int prev=game.target;game.goHome();cell(prev);}
    else if(y>=32&&y<192){int prev=game.target;game.tap(screenCell(view,x,y));cell(prev);cell(game.target);}
   }else if(game.scene==Scene::Harbor){
-   if(y>=126&&y<170){if(x<156){game.start();lastTick=now;}else if(x>=164)game.openMenu();draw();}
-   else if(y>=184&&y<228){if(x<156){game.openFishing();draw();}else if(x>=164){M5.Speaker.stop();launcher::back();}}
+   if(y>=108&&y<150){if(x<156){game.start();lastTick=now;}else if(x>=164)game.openMenu();draw();}
+   else if(y>=151&&y<193){if(x<156)game.openFishing();else if(x>=164)game.openDrone();draw();}
+   else if(y>=194&&y<236){if(x<156){game.openWorkshop();draw();}else if(x>=164){M5.Speaker.stop();launcher::back();}}
+  }else if(game.scene==Scene::Workshop){
+   if(y>=194){game.next();draw();}
+   else if(y>=80&&y<188){if(game.upgrade((y-80)/27))saveOK=save();draw();}
+  }else if(game.scene==Scene::Drone){
+   if(y>=194&&x>=164){game.next();draw();}
+   else if(y>=194&&x<156){if(game.permanent.rewardReady){if(game.claim())saveOK=save();}else if(game.dispatch(droneMode,droneDuration,droneExcluded))saveOK=save();draw();}
+   else if(!game.permanent.mission.active&&!game.permanent.rewardReady){
+    if(y>=88&&y<130){if(x<156)droneMode=1-droneMode;else if(x>=164)droneDuration=(droneDuration+1)%3;draw();}
+    else if(y>=140&&y<182){droneExcluded=(droneExcluded+1)%4;draw();}
+   }
   }else if(game.scene==Scene::Menu){
    if(y>=194){game.next();draw();}
    else if(y>=80&&y<188){int k=(y-80)/27;bool changed=x>=232?game.market(k):game.chooseExcluded(k);if(changed)saveOK=save();draw();}

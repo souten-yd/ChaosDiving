@@ -4,7 +4,7 @@
 using namespace chaos;
 int main(){
  Game g;g.start();
- for(unsigned biome=0;biome<3;biome++){
+ for(unsigned biome=0;biome<BiomeCount;biome++){
   g.map.biome=biome;g.pos=4*W+5;auto c=camera(g.pos);
   assert(screenCell(c,0,32)==c.y*W+c.x);
   assert(screenCell(c,319,191)==(c.y+4)*W+c.x+9);

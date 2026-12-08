@@ -1,5 +1,5 @@
 # ChaosDiving
-M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.3。
+M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.4。
 - [設計](docs/GAME_DESIGN_PLAN.md) / [無限海域・嵐](docs/PROCEDURAL_WORLD_V0_5.md) / [実装状況](docs/IMPLEMENTATION_STATUS.md)
 - [M5BootLoader規約](https://github.com/souten-yd/M5BootLoader/blob/main/docs/app-guide.md) に従う。
 ## ビルド（書き込み禁止）
@@ -17,3 +17,6 @@ assets/palette.json と assets/art.json → tools/pack_assets.py → build/asset
 
 ## v0.0.3 操作
 港 MENUで4種の食材から除外する1皿を選択（星もの研究前は固定）。SELLで1匹売却。FISH→CAST→緑帯に入った時にREEL。成功で在庫追加、日数は変わらない。潜水で3区画ごとのビーコンにタップ移動すると帰還起点になり、無事帰還後は次の出発地点になる。死亡/嵐で起点を失う。旧セーブは読み込み互換。
+
+## v0.0.4 操作
+DRONE: ビーコン点灯後、回収/探査・5分/1h/8h・外すモジュールを選択、SEND、終了後CLAIM。時計未設定ならランチャー側で時刻設定。嵐/死亡は途中結果を残す。GEAR: コインと部品で4装備を各2段強化。12バイオームは新世界から適用。旧セーブ互換。実機未検証。
