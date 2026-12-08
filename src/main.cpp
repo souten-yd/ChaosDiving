@@ -10,6 +10,7 @@
 #include <cmath>
 #include "chaos/game.hpp"
 #include "chaos/save.hpp"
+#include "chaos/audio.hpp"
 using namespace chaos;
 static Game game;
 static uint32_t generation=0,boot=0,lastTick=0;
@@ -19,6 +20,9 @@ static uint32_t lastDroneDraw=0;
 static uint16_t pal[12];
 static uint8_t art[sizeof(kArt)];
 static Banner picture;
+static uint8_t audioData[sizeof(kAudio)];
+static Sequencer sound(audioData);
+static uint8_t soundMode=1;static bool speakerOK=false;
 static Camera view{};
 static constexpr Viewport viewport=board::round?roundView:coreView;
 static bool bubbleGesture=false;static uint32_t bubbleDown=0;static int bubbleX=0,bubbleY=0;
@@ -26,7 +30,30 @@ static unsigned visualFrame=0;static bool facingLeft=false;static uint32_t lastV
 static int shownAir=-1,shownReserve=-1;
 static uint32_t resultStart=0,lastResultFrame=0;
 static bool resultSkipped=false;
-static const launcher::assets::Builtin builtin[]={{"palette.bin",kPalette,sizeof(kPalette)},{"art.bin",kArt,sizeof(kArt)}};
+static const launcher::assets::Builtin builtin[]={{"palette.bin",kPalette,sizeof(kPalette)},{"art.bin",kArt,sizeof(kArt)},{"audio.bin",kAudio,sizeof(kAudio)}};
+static void loadAudio(){
+ uint32_t n=0;if(!launcher::assets::size("audio.bin",n)||n!=sizeof(audioData)||!launcher::assets::read("audio.bin",0,audioData,n)||checksum(audioData,n)!=kAudioCRC)memcpy(audioData,kAudio,sizeof(audioData));
+ Preferences p;if(p.begin("chaosdiving",true)){soundMode=p.getUChar("sound",1);p.end();}if(soundMode>2)soundMode=1;
+ if(soundMode){speakerOK=board::soundBegin();if(speakerOK)board::soundVolume(soundMode==1?32:64);}
+}
+static void toggleAudio(uint32_t now){
+ soundMode=(soundMode+1)%3;board::soundStop();sound.reset(now);
+ if(soundMode){if(!speakerOK)speakerOK=board::soundBegin();if(speakerOK)board::soundVolume(soundMode==1?32:64);}
+ Preferences p;if(p.begin("chaosdiving",false)){p.putUChar("sound",soundMode);p.end();}
+}
+static void cue(Cue c,uint32_t now){if(soundMode&&speakerOK)sound.trigger(c,now);}
+static void audioTick(uint32_t now){
+ if(!soundMode||!speakerOK)return;
+ Track t=Track::Harbor;
+ if(!saveOK)t=Track::Silent;
+ else if(game.scene==Scene::Dive)t=Track::Dive;
+ else if(game.scene==Scene::Fishing)t=Track::Fishing;
+ else if(game.scene==Scene::Drone)t=Track::Drone;
+ else if(game.scene==Scene::Result){auto phase=resultPhase(game.outcome,now-resultStart,resultSkipped);t=phase==ResultPhase::Sales?Track::Sales:phase==ResultPhase::Storm||phase==ResultPhase::Rescue?Track::Storm:Track::Silent;}
+ if(sound.select(t,now))board::soundStop(0);
+ auto play=[](SoundNote note,uint8_t channel){if(!note.changed)return;if(note.midi&&note.duration)board::soundTone(frequency(note.midi),note.duration,channel);else board::soundStop(channel);};
+ play(sound.music(now),0);play(sound.effect(now),1);
+}
 static void loadArt(){uint32_t n=0;if(!launcher::assets::size("art.bin",n)||n!=sizeof(art)||!launcher::assets::read("art.bin",0,art,n)||checksum(art,n)!=kArtCRC)memcpy(art,kArt,sizeof(art));}
 static void loadPalette(){
  uint8_t b[sizeof(kPalette)];uint32_t n=0;
@@ -126,9 +153,9 @@ static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0)
 static int journalPage=0,recordPage=0,techPage=0,techConfirm=-1;static uint32_t chartIndex=0;
 static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
 static void draw(){
- rect(0,0,320,240,11);char s[72];
- if(game.scene==Scene::Dive){if(board::round){M5.Display.fillScreen(pal[11]);shownAir=shownReserve=-1;}world();hud();return;}
  if(board::round)M5.Display.fillScreen(0);
+ rect(0,0,320,240,11);char s[72];
+ if(game.scene==Scene::Dive){if(board::round){shownAir=shownReserve=-1;}world();hud();return;}
  snprintf(s,sizeof(s),"DAY %u/7  SEA %lu",game.permanent.day,(unsigned long)game.permanent.epoch+1);textAt(8,8,s,10);
  snprintf(s,sizeof(s),"COINS %lu",(unsigned long)game.permanent.coins);textAt(8,30,s,9);
  if(!saveOK){textAt(8,70,"SAVE FAILED",8);button(8,190,304,"RETRY SAVE");return;}
@@ -258,18 +285,18 @@ static void draw(){
   snprintf(s,sizeof(s),"BEACON %lu",(unsigned long)game.permanent.beacon);textAt(8,154,s,6);if(game.outcome!=End::Lost&&game.recoveredCount){snprintf(s,sizeof(s),"SALVAGE +%uP / +%uG",game.facilityParts,game.facilityCoins);textAt(8,179,s,7,1);}button(8,194,304,"CONTINUE");return;
  }
  harbor(picture,game.permanent.reputation,game.permanent.day==7,0,art);banner(picture,0,0);
- rect(0,0,320,20,11);snprintf(s,sizeof(s),"DAY %u/7   %lu G",game.permanent.day,(unsigned long)game.permanent.coins);textAt(8,4,s,10,2);
+ rect(0,0,320,20,11);snprintf(s,sizeof(s),"DAY %u/7   %lu G",game.permanent.day,(unsigned long)game.permanent.coins);textAt(8,4,s,10,1);
+ rect(232,0,88,20,0);textAt(238,5,!speakerOK&&soundMode?"SND N/A":soundMode==0?"SND OFF":soundMode==1?"SND LOW":"SND HIGH",7,1);
  rect(0,76,320,30,11);textAt(235,80,"BOOK >",7,1);
  snprintf(s,sizeof(s),"BEACON %lu  BEST %lu",(unsigned long)game.permanent.beacon,(unsigned long)game.permanent.best);textAt(8,80,s,7,1);
  if(game.permanent.day==7)textAt(8,94,"STORM AFTER THIS DIVE!",8,1);
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.13");
+ launcher::begin("chaosdiving","0.0.14");
  board::init();board::restoreClock();boot=millis();
- textAt(8,10,"",10); // palette loaded below before visible scene
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
- loadPalette();loadArt();load();game.observeClock(board::clock());if(game.settle())saveOK=save();draw();lastTick=millis();
+ loadPalette();loadArt();loadAudio();load();game.observeClock(board::clock());if(game.settle())saveOK=save();draw();lastTick=millis();
 }
 void loop(){
  M5.update();uint32_t now=millis();int x,y;
@@ -289,10 +316,11 @@ void loop(){
     else game.tap(q);
     cell(prev);cell(risk);cell(game.target);hud();}
   }else if(game.scene==Scene::Harbor){
-   if(y>=76&&y<106&&x>=224){journalPage=0;game.openJournal();draw();}
+   if(y>=0&&y<44&&x>=232){toggleAudio(now);draw();}
+   else if(y>=76&&y<106&&x>=224){journalPage=0;game.openJournal();draw();}
    else if(y>=108&&y<150){if(x<156){game.start();lastTick=now;}else if(x>=164)game.openMenu();draw();}
    else if(y>=151&&y<193){if(x<156)game.openFishing();else if(x>=164)game.openDrone();draw();}
-   else if(y>=194&&y<236){if(x<156){game.openWorkshop();draw();}else if(x>=164){M5.Speaker.stop();launcher::back();}}
+   else if(y>=194&&y<236){if(x<156){game.openWorkshop();draw();}else if(x>=164){board::soundStop();launcher::back();}}
   }else if(game.scene==Scene::Journal&&y>=54&&y<80&&x>=172){journalPage=(journalPage+1)%JournalPages;draw();}
   else if(game.scene==Scene::Journal&&y>=164&&y<194&&x>=180){recordPage=0;game.openResearch();draw();}
   else if((game.scene==Scene::Journal||game.scene==Scene::Research)&&y>=194){if(x<156){chartIndex=game.permanent.beacon;game.openChart();}else if(x>=164)game.next();draw();}
@@ -303,16 +331,16 @@ void loop(){
   }
   else if(game.scene==Scene::Workshop){
    if(y>=194){if(x<156){techPage=0;techConfirm=-1;game.openLab();}else if(x>=164)game.next();draw();}
-   else if(y>=80&&y<188){if(game.upgrade((y-80)/27))saveOK=save();draw();}
+   else if(y>=80&&y<188){if(game.upgrade((y-80)/27)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();}
   }else if(game.scene==Scene::Lab){
    if(y>=194){techConfirm=-1;if(x<156)game.openWorkshop();else if(x>=164)game.next();draw();}
    else if(y>=54&&y<80&&x>=232){techPage=(techPage+1)%3;techConfirm=-1;draw();}
    else if(y>=80&&y<188){int k=techPage*2+(y-80)/54;
-    if(game.canResearch(k)){if(techConfirm==k){if(game.unlockTech(k))saveOK=save();techConfirm=-1;}else techConfirm=k;}
+    if(game.canResearch(k)){if(techConfirm==k){if(game.unlockTech(k)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}techConfirm=-1;}else techConfirm=k;}
     else techConfirm=-1;draw();}
   }else if(game.scene==Scene::Drone){
    if(y>=194&&x>=164){game.next();draw();}
-   else if(y>=194&&x<156){if(game.permanent.rewardReady){if(game.claim())saveOK=save();}else if(game.dispatch(droneMode,droneDuration,droneExcluded))saveOK=save();draw();}
+   else if(y>=194&&x<156){if(game.permanent.rewardReady){if(game.claim()){saveOK=save();if(saveOK)cue(Cue::Reward,now);}}else if(game.dispatch(droneMode,droneDuration,droneExcluded))saveOK=save();draw();}
    else if(!game.permanent.mission.active&&!game.permanent.rewardReady){
     if(y>=88&&y<130){if(x<156)droneMode=1-droneMode;else if(x>=164)droneDuration=(droneDuration+1)%3;draw();}
     else if(y>=140&&y<182){droneExcluded=(droneExcluded+1)%4;draw();}
@@ -334,17 +362,19 @@ void loop(){
     int gx,gy;bool inside=board::divePoint(gx,gy);
     if(!inside||abs(gx-bubbleX)>24||abs(gy-bubbleY)>24){game.cancelBubble();bubbleGesture=false;cell(q);hud();}
     else{int previous=game.chargeLevel;game.updateCharge(now-bubbleDown);if(previous!=game.chargeLevel){cell(q);hud();}}
-   }else{game.releaseBubble(now-bubbleDown);bubbleGesture=false;cell(q);hud();}
+   }else{game.releaseBubble(now-bubbleDown);if(game.smallBubble)cue(Cue::Warning,now);bubbleGesture=false;cell(q);hud();}
   }
  }
- if(game.scene==Scene::Fishing&&game.fishingTick>=0&&now-lastTick>=100){lastTick=now;++visualFrame;game.fishTick(board::heldIn(8,194,156,236));if(game.fishingCaught&&game.fishingTick<0)saveOK=save();draw();}
+ if(game.scene==Scene::Fishing&&game.fishingTick>=0&&now-lastTick>=100){lastTick=now;++visualFrame;game.fishTick(board::heldIn(8,194,156,236));if(game.fishingTick<0){if(game.fishingCaught){saveOK=save();if(saveOK)cue(Cue::FishCaught,now);}else cue(Cue::FishMissed,now);}draw();}
  if(game.scene==Scene::Dive&&now-lastTick>=200){
-  lastTick=now;auto old=game.region;int p=game.pos,b=game.bubble,target=game.target,risk=game.riskyFish;auto prevAnchor=game.anchor;auto oldFish=game.map.fish;game.tick();if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;
+  lastTick=now;auto old=game.region;int p=game.pos,b=game.bubble,target=game.target,risk=game.riskyFish;auto prevAnchor=game.anchor;auto oldFish=game.map.fish;auto oldRecords=game.recordHaul;auto oldRecovered=game.recoveredCount;int oldCargo=game.cargo;game.tick();
+  if(game.scene==Scene::Dive){if(game.anchor!=prevAnchor)cue(Cue::Beacon,now);else if(game.recordHaul!=oldRecords)cue(Cue::Record,now);else if(game.recoveredCount!=oldRecovered)cue(Cue::Reward,now);else if(game.cargo>oldCargo)cue(Cue::Capture,now);else if(game.riskyFish>=0&&risk<0)cue(Cue::Warning,now);}if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;
   if(game.scene!=Scene::Dive){resultStart=lastResultFrame=now;resultSkipped=false;saveOK=save();draw();}
   else if(old!=game.region||prevAnchor!=game.anchor)draw();
   else{auto c=camera(game.pos,viewport);if(c.x!=view.x||c.y!=view.y)world();else{cell(p);if(b>=0&&b!=p)cell(b);if(target!=game.target)cell(target);if(risk!=game.riskyFish)cell(risk);if(game.pos!=p)cell(game.pos);for(int i=0;i<FishCount;i++)if(oldFish[i].cell!=game.map.fish[i].cell){cell(oldFish[i].cell);cell(game.map.fish[i].cell);}}hud();}
  }
  if(game.scene==Scene::Dive&&now-lastVisual>=100){lastVisual=now;++visualFrame;cell(game.pos);}
+ audioTick(millis());
  if(!confirmed&&now-boot>=30000){launcher::confirm();confirmed=true;}
  delay(5);
 }

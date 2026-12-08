@@ -1,5 +1,5 @@
 # ChaosDiving
-M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.13。
+M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.14。
 - [設計](docs/GAME_DESIGN_PLAN.md) / [無限海域・嵐](docs/PROCEDURAL_WORLD_V0_5.md) / [実装状況](docs/IMPLEMENTATION_STATUS.md)
 - [M5BootLoader規約](https://github.com/souten-yd/M5BootLoader/blob/main/docs/app-guide.md) に従う。
 ## ビルド（書き込み禁止）
@@ -47,3 +47,6 @@ GEAR→LAB。潜水・経営・回収の各2研究、NEXTで系統変更。記�
 
 ## v0.0.13 48魚種
 16種のIDを維持して32種追加。新世界では12海域ごとの生息分布、種別の泡サイズ・遊泳周期。BOOKは12ページ、発見済みの絵とサイズを表示。旧世界は次のリセットまで従来分布。4食材系統、釣り・ウキは基本3魚種を維持。実機未検証。
+
+## v0.0.14 音
+港右上SNDでLOW→HIGH→OFF。初期LOW、設定は端末内保存。6曲のオリジナル単音チップチューンと8効果音をM5.Speakerで鳴らす。音源は起動時にshimから取得・CRC確認し、内蔵へフォールバック。実機未検証。

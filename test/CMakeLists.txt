@@ -6,7 +6,7 @@ execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../too
 if(NOT pack_result EQUAL 0)
   message(FATAL_ERROR "asset packing failed")
 endif()
-foreach(name game art)
+foreach(name game art audio)
   add_executable(test_${name} test_${name}.cpp)
   target_include_directories(test_${name} PRIVATE ../include)
   target_compile_features(test_${name} PRIVATE cxx_std_17)
