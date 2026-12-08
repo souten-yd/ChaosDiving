@@ -2,12 +2,13 @@
 #include "save.hpp"
 namespace chaos {
 // Non-prefix envelope: a torn prefix of a new record must not decode as an old format.
-using JournalRecord=std::array<uint8_t,207>;
-constexpr uint32_t JournalMagic=0x314a4443;
+using JournalV1=std::array<uint8_t,207>;
+using JournalRecord=std::array<uint8_t,214>;
+constexpr uint32_t JournalMagicV1=0x314a4443,JournalMagic=0x324a4443;
 inline JournalRecord encodeJournal(const Campaign&c,uint32_t generation){
  JournalRecord out{};put(out,0,JournalMagic,4);auto payload=encode(c,generation);
  std::copy(payload.begin(),payload.end(),out.begin()+4);
- put(out,203,checksum(out.data(),203),4);return out;
+ put(out,210,checksum(out.data(),210),4);return out;
 }
 template<class R> inline bool decodeBytes(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
  if(n!=R{}.size())return false;R r{};std::copy_n(bytes,n,r.begin());return decode(r,c,g);
@@ -16,11 +17,17 @@ inline bool decodeStored(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
  if(!bytes)return false;
  if(n==JournalRecord{}.size()){
   JournalRecord r{};std::copy_n(bytes,n,r.begin());
-  if(get(r,0,4)!=JournalMagic||get(r,203,4)!=checksum(r.data(),203))return false;
+  if(get(r,0,4)!=JournalMagic||get(r,210,4)!=checksum(r.data(),210))return false;
   return decodeBytes<Record>(bytes+4,Record{}.size(),c,g);
  }
+ if(n==JournalV1{}.size()){
+  JournalV1 r{};std::copy_n(bytes,n,r.begin());
+  if(get(r,0,4)!=JournalMagicV1||get(r,203,4)!=checksum(r.data(),203))return false;
+  return decodeBytes<RecordV12>(bytes+4,RecordV12{}.size(),c,g);
+ }
  switch(n){
- case 199:return decodeBytes<Record>(bytes,n,c,g);
+ case 206:return decodeBytes<Record>(bytes,n,c,g);
+ case 199:return decodeBytes<RecordV12>(bytes,n,c,g);
  case 192:return decodeBytes<RecordV11>(bytes,n,c,g);
  case 175:return decodeBytes<RecordV10>(bytes,n,c,g);
  case 170:return decodeBytes<RecordV9>(bytes,n,c,g);

@@ -203,7 +203,7 @@ static const char* diveHint(){
  if(game.air<=game.reserve())return "LOW RETURN AIR";
  if(tideDrag(game.map,game.pos,tide(game.permanent)))return "CURRENT DRAG";
  if(game.pos==game.map.facilityCell&&!game.facilityAvailable())return "CACHE / RECOVERED";
- if(game.map.facility!=Facility::None&&game.facilityAvailable())return facilityName(game.map.facility);
+ if(game.map.facility!=Facility::None&&game.facilityAvailable()){int id=relicId(game.map,game.region);if(id>=0&&!((game.permanent.relics|game.relicHaul)&(1u<<id)))return "RELIC / ARCHIVE";return facilityName(game.map.facility);}
  return biomeRisk[localBiome(game.map,game.pos)];
 }
 static void hud(){PerfScope timing(Hud);
@@ -244,7 +244,7 @@ static void fishingMotion(){
  else if(game.fishingTick>=0){rect(8,128,304,36,11);textAt(12,139,game.fishingPhase==FishingPhase::Bite?"BITE! TAP HOOK":"WAIT FOR A BITE",game.fishingPhase==FishingPhase::Bite?9:7,2);}
 }
 static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0);textAt(x+8,y+14,label,c);}
-static int journalPage=0,recordPage=0,techPage=0,techConfirm=-1;static uint32_t chartIndex=0;
+static int journalPage=0,recordPage=0,goalPage=0,techPage=0,techConfirm=-1;static uint32_t chartIndex=0;
 static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
 static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  if(board::round)M5.Display.fillScreen(0);
@@ -273,16 +273,29 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
   textAt(8,54,"FIELD JOURNAL",6);
   for(int k=0;k<4;k++){int id=journalPage*4+k,y=80+k*24;if(id>=SpeciesCount)continue;bool found=game.permanent.speciesSeen&speciesBit(id);if(found)spriteIcon(speciesSprite(id),8,y);else rect(8,y,24,24,0);snprintf(s,sizeof(s),"%02d %s",id+1,found?species[id].name:"UNKNOWN");textAt(40,y+5,s,found?10:5,1);if(found){snprintf(s,sizeof(s),"S%u",species[id].size);textAt(214,y+5,s,7,1);textAt(244,y+5,id>=DiveSpeciesCount?"LINE ONLY":swimName(swimStyle(id)),7,1);}}
   snprintf(s,sizeof(s),"%d/%d  NEXT >",journalPage+1,JournalPages);textAt(180,58,s,7,1);
-  textAt(8,176,"HELP >",6,1);snprintf(s,sizeof(s),"REP %u/30",game.permanent.reputation);textAt(84,176,s,7,1);textAt(188,176,"RECORDS >",6,1);
+  textAt(8,176,"HELP >",6,1);snprintf(s,sizeof(s),"REP %u/30",game.permanent.reputation);textAt(84,176,"GOALS >",6,1);textAt(188,176,"RECORDS >",6,1);
   button(8,194,148,"MAP");button(164,194,148,"BACK");return;
+ }
+ if(game.scene==Scene::Goals){
+  textAt(8,54,"EXPLORER GOALS",6,2);snprintf(s,sizeof(s),"%d/%d NEXT >",goalPage+1,GoalCount/2);textAt(220,59,s,7,1);
+  for(int row=0;row<2;row++){
+   unsigned id=goalPage*2+row;const auto& goal=goals[id];int y=80+row*54;
+   auto progress=std::min(goal.target,goalProgress(game.permanent,id));bool claimed=game.permanent.goalsClaimed&(1u<<id);
+   textAt(8,y,goal.name,9,1);snprintf(s,sizeof(s),"%u/%u  +%uG +%uP",progress,goal.target,goal.coins,goal.parts);textAt(8,y+15,s,7,1);
+   rect(8,y+31,184,6,0);rect(8,y+31,184*progress/goal.target,6,6);
+   rect(212,y+8,96,42,0);textAt(220,y+24,claimed?"DONE":progress==goal.target?"CLAIM":"LOCKED",claimed?6:progress==goal.target?9:5,1);
+  }
+  button(8,194,304,"BOOK");return;
  }
  if(game.scene==Scene::Research){
   textAt(8,54,"STARSHIP ARCHIVE",6);
-  snprintf(s,sizeof(s),"%d/3  NEXT >",recordPage+1);textAt(226,59,s,7,1);
-  bool known=game.permanent.records&(1u<<recordPage);
-  textAt(8,86,known?recordTitles[recordPage]:"ENCRYPTED",known?9:5,2);
-  for(int i=0;i<3;i++)textAt(8,120+i*17,known?recordLines[recordPage][i]:"----",known?10:5,1);
-  snprintf(s,sizeof(s),"TERMINAL SECTOR %d",2+recordPage*3);textAt(8,176,s,7,1);
+  snprintf(s,sizeof(s),"%d/6  NEXT >",recordPage+1);textAt(226,59,s,7,1);
+  bool relic=recordPage>=3;unsigned id=relic?recordPage-3:recordPage;
+  bool known=(relic?game.permanent.relics:game.permanent.records)&(1u<<id);
+  textAt(8,86,known?(relic?relicNames[id]:recordTitles[id]):relic?"UNKNOWN RELIC":"ENCRYPTED",known?9:5,2);
+  for(int i=0;i<3;i++)textAt(8,120+i*17,known?(relic?relicLines[id][i]:recordLines[id][i]):"----",known?10:5,1);
+  if(relic)textAt(8,176,"SEARCH ARCHIVE CACHES",7,1);
+  else{snprintf(s,sizeof(s),"TERMINAL SECTOR %d",2+recordPage*3);textAt(8,176,s,7,1);}
   button(8,194,148,"MAP");button(164,194,148,"BACK");return;
  }
  if(game.scene==Scene::Chart){
@@ -295,7 +308,7 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
   for(int p=0;p<N;p++){int x=20+(p%W)*14,y=80+(p/W)*8;int c=preview.solid[p]?4:(hazard(preview,p)||tideDrag(preview,p,tide(game.permanent)))?8:localBiome(preview,p)==preview.biome?1:2;rect(x,y,13,7,c);}
   if(hasBeacon(chartIndex))rect(20+(BeaconCell%W)*14,80+(BeaconCell/W)*8,13,7,chartIndex<=game.permanent.beacon?6:9);
   int id=recordId(chartIndex);if(id>=0&&!(game.permanent.records&(1u<<id)))rect(20+(RecordCell%W)*14,80+(RecordCell/W)*8,13,7,9);
-  if(preview.facilityCell>=0)rect(20+(preview.facilityCell%W)*14,80+(preview.facilityCell/W)*8,13,7,6);
+  if(preview.facilityCell>=0){int rid=relicId(preview,chartIndex);rect(20+(preview.facilityCell%W)*14,80+(preview.facilityCell/W)*8,13,7,rid>=0&&!(game.permanent.relics&(1u<<rid))?9:6);}
   M5.Display.endWrite();
   textAt(8,172,"< PREV",7,2);textAt(212,172,"NEXT >",7,2);textAt(114,174,"RECORDS",6,1);
   button(8,194,304,"BACK");return;
@@ -421,7 +434,7 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
   }
   textAt(8,60,game.outcome==End::Storm?"CHAOS STORM":game.outcome==End::Lost?"RESCUED / NEW SEA":"SUSHI SALES",7);
   snprintf(s,sizeof(s),"+%d COINS",game.lastValue);textAt(8,86,s,9);
-  if(game.newRecords)textAt(8,108,"NEW STARSHIP RECORD",6);else if(game.analyzed)textAt(8,108,"STAR RESEARCH!",6);else if(game.requestDone){snprintf(s,sizeof(s),"REQUEST +%d G",game.requestReward());textAt(8,108,s,6);}
+  if(game.newRelics)textAt(8,108,"NEW STARSHIP RELIC",9);else if(game.newRecords)textAt(8,108,"NEW STARSHIP RECORD",6);else if(game.analyzed)textAt(8,108,"STAR RESEARCH!",6);else if(game.requestDone){snprintf(s,sizeof(s),"REQUEST +%d G",game.requestReward());textAt(8,108,s,6);}
   snprintf(s,sizeof(s),"SOLD %u / %u / %u / %u",game.sold[0],game.sold[1],game.sold[2],game.sold[3]);textAt(8,132,s,10,1);snprintf(s,sizeof(s),"MAGURO %u  IKA %u",game.specialtySold[0],game.specialtySold[1]);textAt(8,144,s,9,1);
   snprintf(s,sizeof(s),"BEACON %lu",(unsigned long)game.permanent.beacon);textAt(8,154,s,6);if(game.coastalParts)textAt(8,179,"COASTAL SALVAGE +1P",7,1);else if(game.outcome!=End::Lost&&game.recoveredCount){snprintf(s,sizeof(s),"SALVAGE +%uP / +%uG",game.facilityParts,game.facilityCoins);textAt(8,179,s,7,1);}button(8,194,304,"CONTINUE");return;
  }
@@ -444,7 +457,7 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.26");
+ launcher::begin("chaosdiving","0.0.27");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
@@ -494,9 +507,11 @@ void loop(){
    else if(splitButton(x,y)>=0){if(x<156){gearPage=0;gearConfirm=-1;game.openWorkshop();draw();}else{board::soundStop();launcher::back();}}
   }else if(game.scene==Scene::Journal&&y>=54&&y<80&&x>=172){journalPage=(journalPage+1)%JournalPages;draw();}
   else if(game.scene==Scene::Journal&&y>=164&&y<194&&x<80){guide.open();draw();}
+  else if(game.scene==Scene::Journal&&HitBox{84,164,96,30}.contains(x,y)){goalPage=0;game.openGoals();draw();}
+  else if(game.scene==Scene::Goals){if(wideBottom.contains(x,y)){game.backToBook();draw();}else if(HitBox{220,54,92,26}.contains(x,y)){goalPage=(goalPage+1)%(GoalCount/2);draw();}else for(int row=0;row<2;row++)if(HitBox{212,88+row*54,96,42}.contains(x,y)){if(game.claimGoal(goalPage*2+row)){saveOK=save();if(saveOK)cue(Cue::Reward,now);}draw();break;}}
   else if(game.scene==Scene::Journal&&y>=164&&y<194&&x>=180){recordPage=0;game.openResearch();draw();}
   else if((game.scene==Scene::Journal||game.scene==Scene::Research)&&splitButton(x,y)>=0){if(x<156){chartIndex=game.permanent.beacon;game.openChart();}else if(x>=164)game.next();draw();}
-  else if(game.scene==Scene::Research&&y>=54&&y<80&&x>=220){recordPage=(recordPage+1)%3;draw();}
+  else if(game.scene==Scene::Research&&y>=54&&y<80&&x>=220){recordPage=(recordPage+1)%6;draw();}
   else if(game.scene==Scene::Chart){
    if(wideBottom.contains(x,y)){game.next();draw();}
    else if(y>=164&&y<194){if(x<100&&chartIndex>0)--chartIndex;else if(x>=208&&chartIndex<game.permanent.epochBest)++chartIndex;else if(x>=100&&x<208){recordPage=0;game.openResearch();}draw();}

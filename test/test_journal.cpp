@@ -17,7 +17,7 @@ int main(){
  auto bad=inspectSlot(true,nullptr,0);assert(chooseSlot(bad,bad).state==LoadState::Blocked);
  assert(chooseSlot({},{}).state==LoadState::Fresh);
  // Actual slots, not generation parity, determine the next write.
- auto legacy=encode(c,100);auto mixed=chooseSlot(inspectSlot(true,legacy.data(),legacy.size()),bad);
+ auto legacy=encodeV12(c,100);auto mixed=chooseSlot(inspectSlot(true,legacy.data(),legacy.size()),bad);
  assert(mixed.cursor.active==0&&mixed.cursor.destination()==1&&mixed.cursor.next()==101);
  mixed.cursor.committed();assert(mixed.cursor.active==1&&mixed.cursor.generation==101);
  // A/B wraparound, tie and half-range ambiguity have deterministic selection.
