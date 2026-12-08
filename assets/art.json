@@ -413,6 +413,382 @@
         "OOOOOOOOOOOOOOOO",
         ".OkO........OkO."
       ]
+    },
+    "MAGURO": {
+      "rows": [
+        "................OOO.............",
+        "...............OBBO.............",
+        "OO...........OOOBBBOOOOO........",
+        "OBO.......OOOBBBBBBBBBBBOOO.....",
+        "OBBO....OOBBBBBBBBBBBBBBBBBOO...",
+        ".OBBO.OObbbbbbbbbbbbbbbbbbbbbO..",
+        ".OBBOOybybbbbbbbbbbbbbbbbbWebbO.",
+        "..OBBbbbsssssssssssssssbbbbebbbO",
+        "..OBBbSsssssssssssssssssssssssO.",
+        ".OBBOOySySssssssssssssssssssSO..",
+        ".OBBO.OOSSSSSSsssssssssssSSOO...",
+        "OBBO....OOSSSSSSSOySSSSOOO......",
+        "OBO.......OOOOSSyOOOOOO.........",
+        "OO............OyO...............",
+        "...............O................"
+      ],
+      "map": {
+        "O": "K1",
+        "b": "B3",
+        "B": "B1",
+        "y": "LT",
+        "s": "D1",
+        "S": "GY",
+        "e": "K1",
+        "W": "WH",
+        "R": "WA",
+        "r": "RD",
+        "P": "PK",
+        "h": "CR",
+        "o": "RD",
+        "c": "C1"
+      }
+    },
+    "HOSHIEI": {
+      "rows": [
+        "....................OO..........",
+        "..................OOqO..........",
+        "................OOqqqO..........",
+        "..............OOqqqcqO..........",
+        "............OOqqqccqqOOO........",
+        "..........OOpqqqcqqqqqqqOOO.....",
+        ".O......OOpppcccpppphqqqqqcOO...",
+        "OhOdOdOdpcccccpppphhhppcccqWqO..",
+        ".O......OOpppcccpppphpppppcOO...",
+        "..........OOppppcpppppppOOO.....",
+        "............OOpppccppOOO........",
+        "..............OOpppcpO..........",
+        "................OOpppO..........",
+        "..................OOpO..........",
+        "....................OO.........."
+      ],
+      "map": {
+        "O": "P0",
+        "p": "P1",
+        "q": "P2",
+        "c": "C2",
+        "h": "WH",
+        "W": "WH",
+        "d": "C1"
+      }
+    },
+    "IKA": {
+      "rows": [
+        "....OOOOOOO.....",
+        "...ORRRRRRRO....",
+        "..ORhhRRRRRRO...",
+        ".ORhRRRRRRRRRO..",
+        ".ORRRRRRRRRRRO..",
+        ".ORRRRRRRRRRRO..",
+        ".ORRWeRRRWeRRO..",
+        ".ORRWeRRRWeRRO..",
+        "..OrRRRooRRrO...",
+        ".OOrRRRRRRRrOO..",
+        "ORROrROrROrRORO.",
+        "OrO.OrO.OrO.OrRO",
+        "OrRO.OrO.OrO.OrO",
+        ".OrO.OPO.OPO.OPO",
+        ".OPO..O...O.OPO.",
+        "..O..........O.."
+      ],
+      "map": {
+        "O": "K1",
+        "b": "B3",
+        "B": "B1",
+        "y": "LT",
+        "s": "D1",
+        "S": "GY",
+        "e": "K1",
+        "W": "WH",
+        "R": "D1",
+        "r": "B3",
+        "P": "C1",
+        "h": "WH",
+        "o": "B2",
+        "c": "C1"
+      }
+    },
+    "ICE_FISH": {
+      "rows": [
+        "......OOOOO.....",
+        "OO..OObbbbbOO...",
+        "OsOOObbbbbbbbO..",
+        ".OsbbyyyyyybWeO.",
+        ".OsssssssssssSO.",
+        "OsOOOSsssssSSO..",
+        "OO..OOSSSSSOO...",
+        "......OOOOO....."
+      ],
+      "map": {
+        "O": "K1",
+        "b": "D1",
+        "B": "B1",
+        "y": "C2",
+        "s": "WH",
+        "S": "B4",
+        "e": "K1",
+        "W": "WH",
+        "R": "WA",
+        "r": "RD",
+        "P": "PK",
+        "h": "CR",
+        "o": "RD",
+        "c": "C1"
+      }
+    },
+    "VENT_SHRIMP": {
+      "rows": [
+        "....OOOOOOO.....",
+        "...ORRRRRRRO....",
+        "..ORhhRRRRRRO...",
+        ".ORhRRRRRRRRRO..",
+        ".ORRRRRRRRRRRO..",
+        ".ORRRRRRRRRRRO..",
+        ".ORRWeRRRWeRRO..",
+        ".ORRWeRRRWeRRO..",
+        "..OrRRRooRRrO...",
+        ".OOrRRRRRRRrOO..",
+        "ORROrROrROrRORO.",
+        "OrO.OrO.OrO.OrRO",
+        "OrRO.OrO.OrO.OrO",
+        ".OrO.OPO.OPO.OPO",
+        ".OPO..O...O.OPO.",
+        "..O..........O.."
+      ],
+      "map": {
+        "O": "K1",
+        "b": "B3",
+        "B": "B1",
+        "y": "LT",
+        "s": "D1",
+        "S": "GY",
+        "e": "K1",
+        "W": "WH",
+        "R": "OR",
+        "r": "OD",
+        "P": "PK",
+        "h": "LT",
+        "o": "WA",
+        "c": "C1"
+      }
+    },
+    "SAND_FISH": {
+      "rows": [
+        "........O.O.O.......",
+        ".......OrOrOrOO.....",
+        "OO...OOrRRRRRRROO...",
+        "OrO.OrRRRRRRRRRRRO..",
+        ".OrOORRcRRcRRRRWeRO.",
+        ".OrRRRRRRRRRRRRReRRO",
+        ".OrRRRRRcRRRRRRRRRO.",
+        ".OrOOPRRRRRRRRPPPO..",
+        "OrO..OPPPPPPPrPPO...",
+        "OO....OOPPPPOrOO....",
+        "........OOrrOO......",
+        "..........OO........"
+      ],
+      "map": {
+        "O": "K1",
+        "b": "B3",
+        "B": "B1",
+        "y": "LT",
+        "s": "D1",
+        "S": "GY",
+        "e": "K1",
+        "W": "WH",
+        "R": "G1",
+        "r": "GD",
+        "P": "LT",
+        "h": "CR",
+        "o": "RD",
+        "c": "CR"
+      }
+    },
+    "BONE_FISH": {
+      "rows": [
+        "........O.O.O.......",
+        ".......OrOrOrOO.....",
+        "OO...OOrRRRRRRROO...",
+        "OrO.OrRRRRRRRRRRRO..",
+        ".OrOORRcRRcRRRRWeRO.",
+        ".OrRRRRRRRRRRRRReRRO",
+        ".OrRRRRRcRRRRRRRRRO.",
+        ".OrOOPRRRRRRRRPPPO..",
+        "OrO..OPPPPPPPrPPO...",
+        "OO....OOPPPPOrOO....",
+        "........OOrrOO......",
+        "..........OO........"
+      ],
+      "map": {
+        "O": "K1",
+        "b": "B3",
+        "B": "B1",
+        "y": "LT",
+        "s": "D1",
+        "S": "GY",
+        "e": "K1",
+        "W": "WH",
+        "R": "CR",
+        "r": "GD",
+        "P": "GY",
+        "h": "CR",
+        "o": "RD",
+        "c": "WH"
+      }
+    },
+    "KELP_FISH": {
+      "rows": [
+        "......OOOOO.....",
+        "OO..OObbbbbOO...",
+        "OsOOObbbbbbbbO..",
+        ".OsbbyyyyyybWeO.",
+        ".OsssssssssssSO.",
+        "OsOOOSsssssSSO..",
+        "OO..OOSSSSSOO...",
+        "......OOOOO....."
+      ],
+      "map": {
+        "O": "K1",
+        "b": "AL",
+        "B": "B1",
+        "y": "CR",
+        "s": "LT",
+        "S": "AD",
+        "e": "K1",
+        "W": "WH",
+        "R": "WA",
+        "r": "RD",
+        "P": "PK",
+        "h": "CR",
+        "o": "RD",
+        "c": "C1"
+      }
+    },
+    "TRENCH_FISH": {
+      "rows": [
+        "................OOO.............",
+        "...............OBBO.............",
+        "OO...........OOOBBBOOOOO........",
+        "OBO.......OOOBBBBBBBBBBBOOO.....",
+        "OBBO....OOBBBBBBBBBBBBBBBBBOO...",
+        ".OBBO.OObbbbbbbbbbbbbbbbbbbbbO..",
+        ".OBBOOybybbbbbbbbbbbbbbbbbWebbO.",
+        "..OBBbbbsssssssssssssssbbbbebbbO",
+        "..OBBbSsssssssssssssssssssssssO.",
+        ".OBBOOySySssssssssssssssssssSO..",
+        ".OBBO.OOSSSSSSsssssssssssSSOO...",
+        "OBBO....OOSSSSSSSOySSSSOOO......",
+        "OBO.......OOOOSSyOOOOOO.........",
+        "OO............OyO...............",
+        "...............O................"
+      ],
+      "map": {
+        "O": "K1",
+        "b": "H2",
+        "B": "H1",
+        "y": "C2",
+        "s": "H3",
+        "S": "P1",
+        "e": "K1",
+        "W": "WH",
+        "R": "WA",
+        "r": "RD",
+        "P": "PK",
+        "h": "CR",
+        "o": "RD",
+        "c": "C1"
+      }
+    },
+    "MAGNET_FISH": {
+      "rows": [
+        "........OO......",
+        ".......OdcO.....",
+        "..O...OOdcOO....",
+        ".OcO.OqqqqqqOO..",
+        ".OdcOqcqqqqqqqO.",
+        "..OdOppcccchqWqO",
+        "..OdOppcpppppqO.",
+        ".OdcOpcpppppqO..",
+        ".OcO.OpppppOO...",
+        "..O...OOdOO.....",
+        "........OcO.....",
+        ".........O......"
+      ],
+      "map": {
+        "O": "P0",
+        "p": "H2",
+        "q": "P3",
+        "c": "G1",
+        "h": "WH",
+        "W": "WH",
+        "d": "LT"
+      }
+    },
+    "CORE_FISH": {
+      "rows": [
+        "........OO......",
+        ".......OdcO.....",
+        "..O...OOdcOO....",
+        ".OcO.OqqqqqqOO..",
+        ".OdcOqcqqqqqqqO.",
+        "..OdOppcccchqWqO",
+        "..OdOppcpppppqO.",
+        ".OdcOpcpppppqO..",
+        ".OcO.OpppppOO...",
+        "..O...OOdOO.....",
+        "........OcO.....",
+        ".........O......"
+      ],
+      "map": {
+        "O": "P0",
+        "p": "GD",
+        "q": "G1",
+        "c": "C2",
+        "h": "WH",
+        "W": "WH",
+        "d": "WH"
+      }
+    },
+    "DUCT_CRAB": {
+      "rows": [
+        "....OOOOOOO.....",
+        "...ORRRRRRRO....",
+        "..ORhhRRRRRRO...",
+        ".ORhRRRRRRRRRO..",
+        ".ORRRRRRRRRRRO..",
+        ".ORRRRRRRRRRRO..",
+        ".ORRWeRRRWeRRO..",
+        ".ORRWeRRRWeRRO..",
+        "..OrRRRooRRrO...",
+        ".OOrRRRRRRRrOO..",
+        "ORROrROrROrRORO.",
+        "OrO.OrO.OrO.OrRO",
+        "OrRO.OrO.OrO.OrO",
+        ".OrO.OPO.OPO.OPO",
+        ".OPO..O...O.OPO.",
+        "..O..........O.."
+      ],
+      "map": {
+        "O": "K1",
+        "b": "B3",
+        "B": "B1",
+        "y": "LT",
+        "s": "D1",
+        "S": "GY",
+        "e": "K1",
+        "W": "WH",
+        "R": "H3",
+        "r": "H1",
+        "P": "GY",
+        "h": "G1",
+        "o": "C1",
+        "c": "C1"
+      }
     }
   }
 }

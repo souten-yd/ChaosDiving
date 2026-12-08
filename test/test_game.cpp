@@ -20,13 +20,13 @@ int main(){
  economy.next();economy.openMenu();auto coins=economy.permanent.coins;assert(economy.market(kind));assert(economy.permanent.coins==coins+price(kind));
  auto record=encode(economy.permanent,9);Campaign loaded;assert(decode(record,loaded,n)&&n==9&&loaded.stock==economy.permanent.stock&&loaded.research&&loaded.excluded==0);
  LegacyRecord legacy{};put(legacy,0,0x31445643,4);put(legacy,4,8,4);put(legacy,8,123,8);put(legacy,20,77,4);legacy[28]=6;put(legacy,29,checksum(legacy.data(),29),4);assert(decode(legacy,loaded,n)&&n==8&&loaded.coins==77&&loaded.day==6&&loaded.beacon==0&&!loaded.research);
- Game d;d.permanent.beacon=3;d.permanent.best=3;d.permanent.epochBest=3;d.permanent.discovered=1;d.permanent.coins=200;d.openDrone();
+ Game d;d.permanent.beacon=3;d.permanent.best=3;d.permanent.epochBest=3;d.permanent.discovered=1;d.permanent.speciesSeen=1;d.permanent.coins=200;d.openDrone();
  assert(!d.dispatch(1,0,3));d.observeClock(1800000000);assert(d.dispatch(1,0,3));auto ms=d.permanent.mission;assert(!d.dispatch(1,0,3));
  d.observeClock(ms.started+150);auto p1=simulate(d.permanent.mission,d.now);d.observeClock(ms.started-100);assert(simulate(d.permanent.mission,d.now).rooms==p1.rooms);
  auto dr=encode(d.permanent,11);Campaign dc;assert(decode(dr,dc,n)&&dc.mission.active&&dc.mission.elapsed==150);
  Game resumed(dc);resumed.openDrone();resumed.observeClock(ms.started+28800);assert(resumed.settle());assert(!resumed.settle());assert(resumed.permanent.rewardReady);auto parts=resumed.permanent.pending.parts;assert(resumed.claim()&&!resumed.claim());assert(resumed.permanent.parts==parts);
  resumed.next();resumed.openWorkshop();assert(resumed.upgrade(0));assert(resumed.permanent.gear[0]==1&&resumed.cost()==2);
- Game storm;storm.permanent.beacon=3;storm.permanent.best=3;storm.permanent.epochBest=3;storm.permanent.day=7;storm.permanent.discovered=1;storm.openDrone();storm.observeClock(1800000000);assert(storm.dispatch(0,0,2));storm.next();storm.start();storm.observeClock(1800000150);storm.goHome();storm.tick();assert(storm.outcome==End::Storm&&!storm.permanent.mission.active&&storm.permanent.rewardReady&&storm.permanent.beacon==0);auto saved=encode(storm.permanent,12);assert(decode(saved,dc,n)&&dc.rewardReady);
+ Game storm;storm.permanent.beacon=3;storm.permanent.best=3;storm.permanent.epochBest=3;storm.permanent.day=7;storm.permanent.discovered=1;storm.permanent.speciesSeen=1;storm.openDrone();storm.observeClock(1800000000);assert(storm.dispatch(0,0,2));storm.next();storm.start();storm.observeClock(1800000150);storm.goHome();storm.tick();assert(storm.outcome==End::Storm&&!storm.permanent.mission.active&&storm.permanent.rewardReady&&storm.permanent.beacon==0);auto saved=encode(storm.permanent,12);assert(decode(saved,dc,n)&&dc.rewardReady);
  RecordV2 v2{};put(v2,0,0x32445643,4);v2[28]=1;v2[41]=3;put(v2,44,checksum(v2.data(),44),4);assert(decode(v2,dc,n)&&dc.worldVersion==1);
  for(int k=0;k<4;k++){Game upgrade;upgrade.permanent.parts=4;upgrade.permanent.coins=1000;upgrade.openWorkshop();assert(upgrade.upgrade(k)&&upgrade.upgrade(k)&&!upgrade.upgrade(k));upgrade.next();upgrade.start();assert(upgrade.air==upgrade.airMax());}
  std::array<bool,BiomeCount> seen{};Campaign world;for(uint32_t i=0;i<1000;i++)seen[generate(world,i).biome]=true;for(bool v:seen)assert(v);
@@ -51,5 +51,14 @@ int main(){
  assert(any);
  Game empty;empty.start();int move=4*W+1;for(auto& f:empty.map.fish)if(f.cell==move)f.cell=4*W+2;
  empty.tap(move);assert(empty.targetFish==-1);empty.tick();assert(empty.cargo==0);
+ // Stable catalogue IDs and habitats. Catch quality persists only on safe return.
+ uint32_t all=0;for(uint32_t i=0;i<2000;i++){Campaign c;auto r=generate(c,i);for(auto f:r.fish){assert(f.speciesId<SpeciesCount&&f.kind==species[f.speciesId].kind);all|=1u<<f.speciesId;}}assert(all==((1u<<SpeciesCount)-1));
+ Game quality;quality.start();quality.haul={2,0,0,0};quality.premiumHaul={1,0,0,0};quality.speciesHaul=1u<<4;quality.finish(false);
+ assert(quality.permanent.speciesSeen&(1u<<4));assert(!(quality.permanent.speciesSeen&1));assert(quality.requestDone&&quality.permanent.request==1);
+ quality.next();quality.openMenu();assert(quality.chooseSignature(1));assert(quality.chooseExcluded(1));assert(quality.permanent.signature!=quality.permanent.excluded);
+ quality.deposit(2,true);auto qcoins=quality.permanent.coins;assert(quality.market(2));assert(quality.permanent.coins==qcoins+price(2)+price(2)/2);
+ quality.deposit(0,true);auto qrec=encode(quality.permanent,99);assert(decode(qrec,dc,n)&&dc.premium==quality.permanent.premium&&dc.speciesSeen==quality.permanent.speciesSeen&&dc.signature==quality.permanent.signature);
+ auto old4=encodeV4(quality.permanent,98);assert(decode(old4,dc,n)&&dc.speciesSeen==dc.discovered&&dc.premium[0]==0);
+ qrec[121]^=1;assert(!decode(qrec,dc,n));
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }

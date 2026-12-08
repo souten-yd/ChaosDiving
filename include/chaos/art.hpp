@@ -46,7 +46,7 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
  if(!rock){
   if(hazard(g.map,cell)>0){for(int x=0;x<16;x+=4){t[15*16+x]=C_WA;t[14*16+x+1]=C_G1;}}
   for(int i=0;i<FishCount;i++)if(g.present(i)&&g.map.fish[i].cell==cell){
-   constexpr unsigned offsets[]={ART_AJI,ART_TAI,ART_TAKO,ART_STAR};stamp(t,a,offsets[g.map.fish[i].kind]);}
+   constexpr unsigned offsets[]={ART_AJI,ART_TAI,ART_TAKO,ART_STAR,ART_MAGURO,ART_IKA,ART_ICE_FISH,ART_VENT_SHRIMP,ART_SAND_FISH,ART_BONE_FISH,ART_KELP_FISH,ART_TRENCH_FISH,ART_MAGNET_FISH,ART_HOSHIEI,ART_CORE_FISH,ART_DUCT_CRAB};stamp(t,a,offsets[g.map.fish[i].speciesId]);}
   if(cell==EXIT||(cell==ENTRY&&g.region>g.anchor)){
    for(int y=4;y<12;y++){int x=cell==EXIT?8+std::min(y-4,11-y):7-std::min(y-4,11-y);t[y*16+x]=C_C2;t[y*16+x+(cell==EXIT?-1:1)]=C_C1;}
   }
@@ -59,7 +59,7 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
    for(int y=0;y<16;y++)for(int x=0;x<16;x++){int d=(x-8)*(x-8)+(y-8)*(y-8);if(d>=43&&d<=58&&((x+y)%3||cell==g.bubble))t[y*16+x]=cell==g.riskyFish?C_WA:C_WH;}
   }
   if(g.selectedFish>=0&&g.present(g.selectedFish)&&g.map.fish[g.selectedFish].cell==cell){
-   int radius=3+g.chargeLevel;int need=Game::requiredBubble(g.map.fish[g.selectedFish].kind)+3;
+   int radius=3+g.chargeLevel;int need=g.fishSize(g.selectedFish)+3;
    for(int y=0;y<16;y++)for(int x=0;x<16;x++){int d=(x-8)*(x-8)+(y-8)*(y-8);
     if(d>=need*need-need&&d<=need*need+need&&((x+y)%2==0))t[y*16+x]=C_G1;
     if(d>=radius*radius-radius&&d<=radius*radius+radius)t[y*16+x]=g.chargeLevel>=need-3?C_C2:C_WH;
