@@ -51,7 +51,7 @@ inline int relicId(const Region&r,uint32_t sector){
 inline unsigned bitCount(uint64_t bits){unsigned n=0;while(bits){bits&=bits-1;++n;}return n;}
 struct Goal{const char* name;unsigned target,coins,parts;};
 inline constexpr Goal goals[]={
- {"FIRST BEACON",3,60,1},{"FISH COLLECTOR",15,100,2},
+ {"REACH SECTOR 3",3,60,1},{"FISH COLLECTOR",15,100,2},
  {"FISH MASTER",50,300,5},{"SEA ATLAS",12,180,4},
  {"STARSHIP RECORDS",3,120,3},{"RELIC COLLECTION",3,220,4},
  {"AWAYA MASTER",30,150,3},{"FULL RESEARCH",6,250,4}

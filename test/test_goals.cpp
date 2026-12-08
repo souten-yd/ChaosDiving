@@ -3,7 +3,7 @@
 #include <iostream>
 using namespace chaos;
 int main(){
- // Find real archive facilities, then collect through the actual tap/tick/return path.
+ // Find real archive facilities and exercise the collection/commit rules.
  unsigned seen=0;
  for(unsigned seed=0;seed<16;seed++)for(unsigned sector=4;sector<128;sector++){
   Campaign c;c.seed=seed;auto region=generate(c,sector);int id=relicId(region,sector);if(id<0)continue;
@@ -16,6 +16,14 @@ int main(){
   Game repeat(restored);repeat.start();repeat.region=sector;repeat.map=region;repeat.pos=region.facilityCell;assert(repeat.collectFacility()&&repeat.relicHaul==0);
  }
  assert(seen==7);
+ // Exercise one real movement, cache arrival, and return from a generated sector.
+ Game travel;travel.start();unsigned sector=4;
+ for(;sector<128;sector++){auto region=generate(travel.permanent,sector);if(relicId(region,sector)>=0){travel.region=travel.farthest=sector;travel.anchor=sector-sector%3;travel.map=region;break;}}
+ assert(sector<128);int id=relicId(travel.map,sector);
+ travel.tap(travel.map.facilityCell);for(int i=0;i<60&&travel.target>=0&&travel.scene==Scene::Dive;i++)travel.tick();
+ assert(travel.scene==Scene::Dive&&travel.relicHaul==(1u<<id));
+ travel.goHome();for(int i=0;i<100&&travel.scene==Scene::Dive;i++)travel.tick();
+ assert(travel.outcome==End::Returned&&travel.permanent.relics==(1u<<id));
  Game g;g.openJournal();g.openGoals();assert(!g.claimGoal(0)&&!g.claimGoal(99));
  g.permanent.best=3;assert(g.claimGoal(0)&&!g.claimGoal(0)&&g.permanent.coins==60&&g.permanent.parts==1);
  g.backToBook();assert(g.scene==Scene::Journal&&!g.claimGoal(0));g.openGoals();
