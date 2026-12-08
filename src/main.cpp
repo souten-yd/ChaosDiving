@@ -9,7 +9,7 @@
 #include "chaos/scene_art.hpp"
 #include <cmath>
 #include "chaos/game.hpp"
-#include "chaos/save.hpp"
+#include "chaos/save_journal.hpp"
 #include "chaos/audio.hpp"
 #include "chaos/perf.hpp"
 #include "chaos/guide.hpp"
@@ -23,11 +23,12 @@ static int menuPage=0,gearPage=0,gearConfirm=-1;
 static bool menuMode(){return game.scene!=Scene::Dive;}
 static int screenY(int y){return menuMode()?board::menuY(y):board::oy()+y;}
 static void printPerf(){
- Serial.printf("CHAOSDIVING PERF scene=%u heap=%lu psram=%lu stack_words=%lu tiles=%lu worlds=%lu\\n",unsigned(game.scene),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),(unsigned long)uxTaskGetStackHighWaterMark(nullptr),(unsigned long)performance.tiles,(unsigned long)performance.fullWorlds);
- for(unsigned i=0;i<MetricCount;i++){const auto&t=performance.stats[i];Serial.printf("%s n=%lu avg_us=%lu p95_upper_us=%lu max_us=%lu\\n",metricNames[i],(unsigned long)t.count,(unsigned long)t.mean(),(unsigned long)t.p95(),(unsigned long)t.maximum);}
+ Serial.printf("CHAOSDIVING PERF scene=%u heap=%lu psram=%lu stack_words=%lu tiles=%lu worlds=%lu\n",unsigned(game.scene),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),(unsigned long)uxTaskGetStackHighWaterMark(nullptr),(unsigned long)performance.tiles,(unsigned long)performance.fullWorlds);
+ for(unsigned i=0;i<MetricCount;i++){const auto&t=performance.stats[i];Serial.printf("%s n=%lu avg_us=%lu p95_upper_us=%lu max_us=%lu\n",metricNames[i],(unsigned long)t.count,(unsigned long)t.mean(),(unsigned long)t.p95(),(unsigned long)t.maximum);}
 }
-static void pollPerf(){static char command[24];static unsigned len=0;static bool overflow=false;for(int i=0;i<32&&Serial.available();i++){int c=Serial.read();if(c=='\\r'||c=='\\n'){if(!overflow){command[len]=0;if(!strcmp(command,"perf"))printPerf();else if(!strcmp(command,"perf reset")){performance.clear();Serial.println("PERF RESET");}}len=0;overflow=false;}else if(len+1<sizeof(command)&&!overflow)command[len++]=char(c);else overflow=true;}}
-static uint32_t generation=0,boot=0,lastTick=0;
+static void pollPerf(){static char command[24];static unsigned len=0;static bool overflow=false;for(int i=0;i<32&&Serial.available();i++){int c=Serial.read();if(c=='\r'||c=='\n'){if(!overflow){command[len]=0;if(!strcmp(command,"perf"))printPerf();else if(!strcmp(command,"perf reset")){performance.clear();Serial.println("PERF RESET");}}len=0;overflow=false;}else if(len+1<sizeof(command)&&!overflow)command[len++]=char(c);else overflow=true;}}
+static SaveCursor saveCursor;static bool loadBlocked=false;
+static uint32_t boot=0,lastTick=0;
 static bool confirmed=false,saveOK=true;
 static int droneMode=1,droneDuration=0,droneExcluded=3;
 static uint32_t droneTarget=0;static bool droneUpgradePage=false,droneConfirm=false;static unsigned droneUpgradeTab=0;
@@ -80,36 +81,47 @@ static void loadPalette(){
  }
  for(int i=0;i<12;i++)pal[i]=uint16_t(b[2*i])|(uint16_t(b[2*i+1])<<8);
 }
-static void load(){
- Preferences p;if(!p.begin("chaosdiving",true))return;
- for(const char* key:{"a","b"}){Record r{};RecordV11 v11{};RecordV10 v10{};RecordV9 v9{};RecordV8 v8{};RecordV7 v7{};RecordV6 v6{};RecordV5 v5{};RecordV4 v4{};RecordV3 v3{};RecordV2 v2{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
-  if(len==r.size())ok=p.getBytes(key,r.data(),r.size())==r.size()&&decode(r,c,g);
-  else if(len==v11.size())ok=p.getBytes(key,v11.data(),v11.size())==v11.size()&&decode(v11,c,g);
-  else if(len==v10.size())ok=p.getBytes(key,v10.data(),v10.size())==v10.size()&&decode(v10,c,g);
-  else if(len==v9.size())ok=p.getBytes(key,v9.data(),v9.size())==v9.size()&&decode(v9,c,g);
-  else if(len==v8.size())ok=p.getBytes(key,v8.data(),v8.size())==v8.size()&&decode(v8,c,g);
-  else if(len==v7.size())ok=p.getBytes(key,v7.data(),v7.size())==v7.size()&&decode(v7,c,g);
-  else if(len==v6.size())ok=p.getBytes(key,v6.data(),v6.size())==v6.size()&&decode(v6,c,g);
-  else if(len==v5.size())ok=p.getBytes(key,v5.data(),v5.size())==v5.size()&&decode(v5,c,g);
-  else if(len==v4.size())ok=p.getBytes(key,v4.data(),v4.size())==v4.size()&&decode(v4,c,g);
-  else if(len==v3.size())ok=p.getBytes(key,v3.data(),v3.size())==v3.size()&&decode(v3,c,g);
-  else if(len==v2.size())ok=p.getBytes(key,v2.data(),v2.size())==v2.size()&&decode(v2,c,g);
-  else if(len==legacy.size())ok=p.getBytes(key,legacy.data(),legacy.size())==legacy.size()&&decode(legacy,c,g);
-  if(ok&&g>=generation){generation=g;game=Game(c);}}
- p.end();
+static SaveSlot readSlot(Preferences&p,const char* key){
+ bool present=p.isKey(key);auto n=p.getBytesLength(key);JournalRecord buffer{};
+ if(!present&&!n)return {};
+ if(n==0||n>buffer.size()||p.getBytes(key,buffer.data(),n)!=n)return inspectSlot(true,nullptr,0);
+ return inspectSlot(true,buffer.data(),n);
+}
+static bool load(){
+ Preferences p;
+ // Opening read-write creates an empty app namespace on first use, never erases it.
+ if(!p.begin("chaosdiving",false)){loadBlocked=true;return false;}
+ auto a=readSlot(p,"a"),b=readSlot(p,"b");p.end();
+ auto chosen=chooseSlot(a,b);loadBlocked=chosen.state==LoadState::Blocked;
+ if(loadBlocked){Serial.println("SAVE BLOCKED: no valid slot; preserving data");return false;}
+ saveCursor=chosen.cursor;game=saveCursor.active<0?Game{}:Game(saveCursor.active?b.campaign:a.campaign);
+ if(chosen.state==LoadState::Recovered)Serial.println("SAVE RECOVERED: using valid slot");
+ return true;
 }
 static bool save(){PerfScope timing(Save);
+ if(loadBlocked)return false;
+ auto r=encodeJournal(game.permanent,saveCursor.next());Campaign checkCampaign;uint32_t gen;
+ if(!decodeStored(r.data(),r.size(),checkCampaign,gen)||gen!=saveCursor.next())return false;
  Preferences p;if(!p.begin("chaosdiving",false))return false;
- auto r=encode(game.permanent,generation+1);const char* key=(generation+1)&1?"a":"b";
- bool ok=p.putBytes(key,r.data(),r.size())==r.size();Record check{};ok=ok&&p.getBytes(key,check.data(),check.size())==check.size()&&check==r;p.end();if(ok)generation++;return ok;
+ const char* key=saveCursor.destination()?"b":"a";
+ bool ok=p.putBytes(key,r.data(),r.size())==r.size();JournalRecord check{};
+ ok=ok&&p.getBytes(key,check.data(),check.size())==check.size()&&check==r;
+ p.end();if(ok)saveCursor.committed();return ok;
 }
 static void loadGuide(){
  Preferences p;if(p.begin("chaosdiving",true)){guideSeen=p.getBool("guide1",false);p.end();}
- if(autoGuide(guideSeen,generation!=0))guide.open();
+ if(autoGuide(guideSeen,saveCursor.active>=0))guide.open();
 }
 static void finishGuide(){
  guide.skip();
  if(!guideSeen){Preferences p;if(p.begin("chaosdiving",false)){guideSeen=p.putBool("guide1",true)==1;p.end();}}
+}
+static bool restoreCampaign(){
+ if(!load())return false;
+ loadGuide();game.observeClock(board::clock());
+ if(game.permanent.mission.paused){resumeMission(game.permanent.mission,game.now);if(!save())return false;}
+ if(game.settle()&&!save())return false;
+ return true;
 }
 static bool beginDive(){
  // Persist paused state before the player can enter the sea. On failure remain at harbor.
@@ -194,7 +206,7 @@ static void draw(){PerfScope timing(Draw);
  if(game.scene==Scene::Dive){if(board::round){shownAir=shownReserve=-1;}world();hud();return;}
  snprintf(s,sizeof(s),"DAY %u/7  SEA %lu",game.permanent.day,(unsigned long)game.permanent.epoch+1);textAt(8,8,s,10);
  snprintf(s,sizeof(s),"COINS %lu",(unsigned long)game.permanent.coins);textAt(8,30,s,9);
- if(!saveOK){textAt(8,70,"SAVE FAILED",8);button(8,190,304,"RETRY SAVE");return;}
+ if(!saveOK){textAt(8,70,loadBlocked?"SAVE UNREADABLE":"SAVE FAILED",8);textAt(8,104,loadBlocked?"Data preserved. Retry load.":"Progress held in memory.",7,1);if(loadBlocked){button(8,194,148,"RETRY");button(164,194,148,"EXIT");}else button(8,190,304,"RETRY SAVE");return;}
  if(guide.active){
   const auto& page=guidePages[guide.page];
   textAt(8,56,page.title,6,2);
@@ -389,11 +401,11 @@ static void draw(){PerfScope timing(Draw);
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.21");
+ launcher::begin("chaosdiving","0.0.22");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
- loadPalette();loadArt();loadAudio();load();loadGuide();game.observeClock(board::clock());if(game.permanent.mission.paused){resumeMission(game.permanent.mission,game.now);saveOK=save();}if(saveOK&&game.settle())saveOK=save();draw();lastTick=millis();
+ loadPalette();loadArt();loadAudio();saveOK=restoreCampaign();draw();lastTick=millis();
 }
 void loop(){
  uint32_t loopStart=micros();M5.update();uint32_t now=millis();int x,y;
@@ -405,7 +417,7 @@ void loop(){
   if(previous!=ResultPhase::Summary||current!=ResultPhase::Summary)draw();lastResultFrame=now;
  }
  if((game.scene==Scene::Dive?board::tapDive(x,y):board::tap(x,y))&&(game.scene==Scene::Dive||game.scene==Scene::Harbor||(y>=0&&y<240))){PerfScope timing(TouchWork);
-  if(!saveOK){if(y>=190){saveOK=save();draw();}}
+  if(!saveOK){if(y>=190&&y<236){if(loadBlocked){if(x<156)saveOK=restoreCampaign();else if(x>=164){board::soundStop();launcher::back();}}else saveOK=save();draw();}}
   else if(guide.active){
    if(y>=194&&y<236){if(x<156)finishGuide();else if(x>=164&&guide.advance())finishGuide();draw();}
    else if(y>=172&&y<194&&x<100&&guide.back())draw();
@@ -478,7 +490,7 @@ void loop(){
    else if(y>=160&&y<192&&x>=208){game.assist=!game.assist;draw();}
   }else if(game.scene==Scene::Result&&y>=194){if(resultPhase(game.outcome,now-resultStart,resultSkipped)!=ResultPhase::Summary)resultSkipped=true;else game.next();draw();}
  }
- if(bubbleGesture){
+ if(saveOK&&bubbleGesture){
   if(game.scene!=Scene::Dive||game.selectedFish<0){bubbleGesture=false;game.cancelBubble();}
   else{
    int q=game.map.fish[game.selectedFish].cell;
@@ -489,15 +501,15 @@ void loop(){
    }else{game.releaseBubble(now-bubbleDown);if(game.smallBubble)cue(Cue::Warning,now);bubbleGesture=false;cell(q);hud();}
   }
  }
- if(game.scene==Scene::Fishing&&game.fishingTick>=0&&now-lastTick>=100){lastTick=now;++visualFrame;{PerfScope timing(Simulation);game.fishTick(board::heldIn(8,194,156,236));}if(game.fishingTick<0){if(game.fishingCaught){saveOK=save();if(saveOK)cue(Cue::FishCaught,now);}else cue(Cue::FishMissed,now);}draw();}
- if(game.scene==Scene::Dive&&now-lastTick>=200){
+ if(saveOK&&game.scene==Scene::Fishing&&game.fishingTick>=0&&now-lastTick>=100){lastTick=now;++visualFrame;{PerfScope timing(Simulation);game.fishTick(board::heldIn(8,194,156,236));}if(game.fishingTick<0){if(game.fishingCaught){saveOK=save();if(saveOK)cue(Cue::FishCaught,now);}else cue(Cue::FishMissed,now);}draw();}
+ if(saveOK&&game.scene==Scene::Dive&&now-lastTick>=200){
   lastTick=now;auto old=game.region;int p=game.pos,b=game.bubble,target=game.target,risk=game.riskyFish;auto prevAnchor=game.anchor;auto oldFish=game.map.fish;auto oldRecords=game.recordHaul;auto oldRecovered=game.recoveredCount;int oldCargo=game.cargo;{PerfScope timing(Simulation);game.tick();}
   if(game.scene==Scene::Dive){if(game.anchor!=prevAnchor)cue(Cue::Beacon,now);else if(game.recordHaul!=oldRecords)cue(Cue::Record,now);else if(game.recoveredCount!=oldRecovered)cue(Cue::Reward,now);else if(game.cargo>oldCargo)cue(Cue::Capture,now);else if(game.riskyFish>=0&&risk<0)cue(Cue::Warning,now);}if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;
   if(game.scene!=Scene::Dive){resultStart=lastResultFrame=now;resultSkipped=false;saveOK=save();draw();}
   else if(old!=game.region||prevAnchor!=game.anchor)draw();
   else{auto c=camera(game.pos,viewport);if(c.x!=view.x||c.y!=view.y)world();else{cell(p);if(b>=0&&b!=p)cell(b);if(target!=game.target)cell(target);if(risk!=game.riskyFish)cell(risk);if(game.pos!=p)cell(game.pos);for(int i=0;i<FishCount;i++)if(oldFish[i].cell!=game.map.fish[i].cell){cell(oldFish[i].cell);cell(game.map.fish[i].cell);}}hud();}
  }
- if(game.scene==Scene::Dive&&now-lastVisual>=100){lastVisual=now;++visualFrame;cell(game.pos);}
+ if(saveOK&&game.scene==Scene::Dive&&now-lastVisual>=100){lastVisual=now;++visualFrame;cell(game.pos);}
  audioTick(millis());
  if(!confirmed&&now-boot>=30000){launcher::confirm();confirmed=true;}
  performance.stats[LoopWork].add(micros()-loopStart);pollPerf();delay(5);

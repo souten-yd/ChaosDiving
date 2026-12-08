@@ -1,0 +1,57 @@
+#pragma once
+#include "save.hpp"
+namespace chaos {
+// Non-prefix envelope: a torn prefix of a new record must not decode as an old format.
+using JournalRecord=std::array<uint8_t,207>;
+constexpr uint32_t JournalMagic=0x314a4443;
+inline JournalRecord encodeJournal(const Campaign&c,uint32_t generation){
+ JournalRecord out{};put(out,0,JournalMagic,4);auto payload=encode(c,generation);
+ std::copy(payload.begin(),payload.end(),out.begin()+4);
+ put(out,203,checksum(out.data(),203),4);return out;
+}
+template<class R> inline bool decodeBytes(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
+ if(n!=R{}.size())return false;R r{};std::copy_n(bytes,n,r.begin());return decode(r,c,g);
+}
+inline bool decodeStored(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
+ if(!bytes)return false;
+ if(n==JournalRecord{}.size()){
+  JournalRecord r{};std::copy_n(bytes,n,r.begin());
+  if(get(r,0,4)!=JournalMagic||get(r,203,4)!=checksum(r.data(),203))return false;
+  return decodeBytes<Record>(bytes+4,Record{}.size(),c,g);
+ }
+ switch(n){
+ case 199:return decodeBytes<Record>(bytes,n,c,g);
+ case 192:return decodeBytes<RecordV11>(bytes,n,c,g);
+ case 175:return decodeBytes<RecordV10>(bytes,n,c,g);
+ case 170:return decodeBytes<RecordV9>(bytes,n,c,g);
+ case 157:return decodeBytes<RecordV8>(bytes,n,c,g);
+ case 145:return decodeBytes<RecordV7>(bytes,n,c,g);
+ case 140:return decodeBytes<RecordV6>(bytes,n,c,g);
+ case 135:return decodeBytes<RecordV5>(bytes,n,c,g);
+ case 117:return decodeBytes<RecordV4>(bytes,n,c,g);
+ case 106:return decodeBytes<RecordV3>(bytes,n,c,g);
+ case 48:return decodeBytes<RecordV2>(bytes,n,c,g);
+ case 33:return decodeBytes<LegacyRecord>(bytes,n,c,g);
+ default:return false;
+ }
+}
+struct SaveSlot{bool present=false,valid=false;uint32_t generation=0;Campaign campaign{};};
+inline SaveSlot inspectSlot(bool present,const uint8_t*data,size_t n){
+ SaveSlot s;s.present=present;s.valid=present&&decodeStored(data,n,s.campaign,s.generation);return s;
+}
+inline bool newer(uint32_t a,uint32_t b){uint32_t delta=a-b;return delta!=0&&delta<0x80000000u;}
+enum class LoadState:uint8_t{Fresh,Loaded,Recovered,Blocked};
+struct SaveCursor{
+ int active=-1;uint32_t generation=0;
+ int destination()const{return active==0?1:0;}
+ uint32_t next()const{return generation+1;}
+ void committed(){active=destination();generation=next();}
+};
+struct LoadChoice{LoadState state=LoadState::Fresh;SaveCursor cursor{};};
+inline LoadChoice chooseSlot(const SaveSlot&a,const SaveSlot&b){
+ if(!a.valid&&!b.valid)return {a.present||b.present?LoadState::Blocked:LoadState::Fresh,{}};
+ int i=b.valid&&(!a.valid||newer(b.generation,a.generation))?1:0;
+ auto&s=i?b:a;auto&other=i?a:b;
+ return {other.present&&!other.valid?LoadState::Recovered:LoadState::Loaded,{i,s.generation}};
+}
+}
