@@ -4,12 +4,21 @@
 #include <iostream>
 using namespace chaos;
 int main(){
- for(uint64_t s=0;s<1000;s++){Campaign c;c.seed=s;for(uint32_t i=0;i<100;i++){auto r=generate(c,i),r2=generate(c,i);assert(r.solid==r2.solid);auto d=distances(r,ENTRY);assert(d[EXIT]==W-1);for(int p=0;p<N;p++)if(!r.solid[p])assert(d[p]>=0);for(auto f:r.fish)assert(f.cell>=0&&!r.solid[f.cell]);}}
+ for(uint64_t s=0;s<1000;s++){Campaign c;c.seed=s;for(uint32_t i=0;i<100;i++){auto r=generate(c,i),r2=generate(c,i);assert(r.solid==r2.solid);auto d=distances(r,ENTRY);assert(d[EXIT]==W-1);if(hasBeacon(i))assert(d[BeaconCell]>=0);for(int p=0;p<N;p++)if(!r.solid[p])assert(d[p]>=0);for(auto f:r.fish)assert(f.cell>=0&&!r.solid[f.cell]&&(!hasBeacon(i)||f.cell!=BeaconCell));}}
  Game g;for(int i=1;i<=7;i++){assert(g.permanent.day==i);g.start();g.goHome();g.tick();assert(g.scene==Scene::Result);g.next();}assert(g.permanent.epoch==1&&g.permanent.day==1);
  g.start();g.air=1;g.tick();assert(g.outcome==End::Lost&&g.permanent.epoch==2);
  g.next();g.start();g.tap(EXIT);for(int i=0;i<20;i++)g.tick();assert(g.region==1);g.goHome();int reserve=g.reserve();int air=g.air;while(g.scene==Scene::Dive)g.tick();assert(g.outcome==End::Returned&&air>=reserve);assert(g.permanent.best==1);
  g.next();g.start();g.region=100000;g.map=generate(g.permanent,g.region);g.pos=EXIT;g.target=EXIT;g.tick();assert(g.region==100001);assert(g.reserve()>g.air);
  g.next();Game revisit;revisit.start();auto f=revisit.map.fish[0];revisit.tap(f.cell);while(revisit.target>=0)revisit.tick();assert(revisit.cargo==1&&!revisit.present(0));revisit.tap(EXIT);while(revisit.region==0)revisit.tick();revisit.tap(ENTRY);revisit.tick();assert(revisit.region==0&&!revisit.present(0));
  auto rec=encode(g.permanent,5);Campaign c;uint32_t n;assert(decode(rec,c,n)&&n==5&&c.epoch==g.permanent.epoch);rec[12]^=1;assert(!decode(rec,c,n));
+ Game b; b.start();for(int region=1;region<=3;region++){b.tap(EXIT);for(int t=0;t<30&&b.region<uint32_t(region);t++)b.tick();assert(b.region==uint32_t(region));}
+ b.tap(BeaconCell);while(b.target>=0)b.tick();assert(b.anchor==3);assert(b.permanent.beacon==0);b.goHome();while(b.scene==Scene::Dive)b.tick();assert(b.permanent.beacon==3&&b.permanent.best==3);
+ b.next();b.start();assert(b.region==3&&b.anchor==3);b.tap(EXIT);for(int t=0;t<20;t++)b.tick();assert(b.region==4);int rr=b.reserve();b.air=rr;b.goHome();while(b.scene==Scene::Dive)b.tick();assert(b.outcome==End::Returned);
+ b.next();b.start();b.air=1;b.tick();assert(b.outcome==End::Lost&&b.permanent.beacon==0);
+ Game economy;economy.start();economy.haul={2,2,2,1};economy.finish(false);assert(economy.permanent.research&&(economy.permanent.discovered&8));assert(economy.permanent.coins>0);assert(economy.permanent.stock[3]==0);
+ economy.next();economy.openMenu();assert(economy.chooseExcluded(0));economy.next();economy.openFishing();economy.cast();int kind=economy.fishingKind;auto stock=economy.permanent.stock[kind];auto day=economy.permanent.day;economy.fishingTick=economy.fishingCenter;assert(economy.reel());assert(economy.permanent.stock[kind]==stock+1);assert(economy.permanent.day==day);assert(!economy.reel());
+ economy.next();economy.openMenu();auto coins=economy.permanent.coins;assert(economy.market(kind));assert(economy.permanent.coins==coins+price(kind));
+ auto record=encode(economy.permanent,9);Campaign loaded;assert(decode(record,loaded,n)&&n==9&&loaded.stock==economy.permanent.stock&&loaded.research&&loaded.excluded==0);
+ LegacyRecord legacy{};put(legacy,0,0x31445643,4);put(legacy,4,8,4);put(legacy,8,123,8);put(legacy,20,77,4);legacy[28]=6;put(legacy,29,checksum(legacy.data(),29),4);assert(decode(legacy,loaded,n)&&n==8&&loaded.coins==77&&loaded.day==6&&loaded.beacon==0&&!loaded.research);
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }

@@ -28,7 +28,10 @@ static void loadPalette(){
 }
 static void load(){
  Preferences p;if(!p.begin("chaosdiving",true))return;
- for(const char* key:{"a","b"}){Record r{};Campaign c;uint32_t g=0;if(p.getBytesLength(key)==r.size()&&p.getBytes(key,r.data(),r.size())==r.size()&&decode(r,c,g)&&g>=generation){generation=g;game=Game(c);}}
+ for(const char* key:{"a","b"}){Record r{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
+  if(len==r.size())ok=p.getBytes(key,r.data(),r.size())==r.size()&&decode(r,c,g);
+  else if(len==legacy.size())ok=p.getBytes(key,legacy.data(),legacy.size())==legacy.size()&&decode(legacy,c,g);
+  if(ok&&g>=generation){generation=g;game=Game(c);}}
  p.end();
 }
 static bool save(){
@@ -57,21 +60,46 @@ static void world(){
 static void hud(){
  rect(0,0,320,32,11);char s[60];snprintf(s,sizeof(s),"O2 %d  BAG %d/6  D%d",game.air*100/AirMax,game.cargo,game.permanent.day);textAt(6,4,s,10,2);
  int w=308*game.air/AirMax,r=int(std::min<int64_t>(w,int64_t(308)*game.reserve()/AirMax));rect(6,24,308,5,0);if(w>0)rect(6,24,w,5,6);for(int x=6;x<6+r;x+=4)rect(x,24,2,5,9);
- rect(0,192,320,48,11);snprintf(s,sizeof(s),"%s %lu",game.map.biome==0?"BAY":game.map.biome==1?"KELP":"WRECK",(unsigned long)game.region);textAt(8,207,s,10,2);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"SURFACE",7,2);
+ rect(0,192,320,48,11);snprintf(s,sizeof(s),"%s %lu",game.map.biome==0?"BAY":game.map.biome==1?"KELP":"WRECK",(unsigned long)game.region);textAt(8,207,s,10,2);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"RETURN",7,2);
 }
+static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,44,0);textAt(x+8,y+14,label,c);}
+static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
 static void draw(){
  rect(0,0,320,240,11);char s[72];
  if(game.scene==Scene::Dive){world();hud();return;}
- textAt(16,20,"CHAOS DIVING",6,3);snprintf(s,sizeof(s),"DAY %u/7  SEA %lu",game.permanent.day,(unsigned long)game.permanent.epoch+1);textAt(16,55,s,10);
- snprintf(s,sizeof(s),"COINS %lu",(unsigned long)game.permanent.coins);textAt(16,80,s,9);
- if(game.scene==Scene::Result){textAt(16,110,game.outcome==End::Storm?"CHAOS STORM":game.outcome==End::Lost?"RESCUED / NEW SEA":"SUSHI SALES",7);snprintf(s,sizeof(s),"+%d COINS",game.lastValue);textAt(16,140,s,10);}
- else{rect(0,120,320,36,1);rect(18,108,104,48,4);rect(24,115,92,8,9);rect(34,130,22,20,7);rect(68,130,22,20,6);textAt(150,128,"AWAYA",7);}
- if(!saveOK)textAt(8,166,"SAVE FAILED - RETRY",8,1);
- rect(8,190,148,44,0);textAt(18,205,game.scene==Scene::Result?"CONTINUE":"DIVE",6);
- rect(164,190,148,44,0);textAt(174,205,"LAUNCHER",7);
+ snprintf(s,sizeof(s),"DAY %u/7  SEA %lu",game.permanent.day,(unsigned long)game.permanent.epoch+1);textAt(8,8,s,10);
+ snprintf(s,sizeof(s),"COINS %lu",(unsigned long)game.permanent.coins);textAt(8,30,s,9);
+ if(!saveOK){textAt(8,70,"SAVE FAILED",8);button(8,190,304,"RETRY SAVE");return;}
+ if(game.scene==Scene::Menu){
+  textAt(8,56,"AWAYA: 3 DISHES",6);
+  for(int k=0;k<4;k++){
+   int y=80+k*27;rect(8,y,304,25,0);
+   snprintf(s,sizeof(s),"%s %s %u",game.permanent.excluded==k?"-":"*",kinds[k],game.permanent.stock[k]);textAt(12,y+4,s,game.permanent.excluded==k?5:10,2);
+   textAt(240,y+4,"SELL",7,2);
+  }
+  button(8,194,304,"BACK");return;
+ }
+ if(game.scene==Scene::Fishing){
+  textAt(8,62,"PIER FISHING",6,2);
+  rect(8,86,304,56,1);
+  if(game.fishingTick>=0){rect(12,110,296,12,0);rect(12+(game.fishingCenter-2)*12,110,60,12,6);rect(12+game.fishingTick*12,104,4,24,10);textAt(12,152,"TAP IN GREEN",10,2);}
+  else textAt(12,152,game.fishingCaught?"CAUGHT!":"CAST / TRY AGAIN",7,2);
+  button(8,194,148,game.fishingTick>=0?"REEL":"CAST");button(164,194,148,"BACK",7);return;
+ }
+ if(game.scene==Scene::Result){
+  textAt(8,60,game.outcome==End::Storm?"CHAOS STORM":game.outcome==End::Lost?"RESCUED / NEW SEA":"SUSHI SALES",7);
+  snprintf(s,sizeof(s),"+%d COINS",game.lastValue);textAt(8,86,s,9);
+  if(game.analyzed)textAt(8,108,"STAR RESEARCH!",6);
+  snprintf(s,sizeof(s),"SOLD %u / %u / %u / %u",game.sold[0],game.sold[1],game.sold[2],game.sold[3]);textAt(8,132,s,10);
+  snprintf(s,sizeof(s),"BEACON %lu",(unsigned long)game.permanent.beacon);textAt(8,154,s,6);button(8,194,304,"CONTINUE");return;
+ }
+ textAt(8,58,"AWAYA HARBOR",6);
+ snprintf(s,sizeof(s),"BEACON %lu  BEST %lu",(unsigned long)game.permanent.beacon,(unsigned long)game.permanent.best);textAt(8,82,s,7,1);
+ if(game.permanent.day==7)textAt(8,98,"STORM AFTER THIS DIVE!",8,1);
+ button(8,126,148,"DIVE");button(164,126,148,"MENU");button(8,184,148,"FISH");button(164,184,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.2");
+ launcher::begin("chaosdiving","0.0.3");
  board::init();boot=millis();
  textAt(8,10,"",10); // palette loaded below before visible scene
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
@@ -80,16 +108,26 @@ void setup(){
 void loop(){
  M5.update();uint32_t now=millis();int x,y;
  if(board::tap(x,y)){
-  if(game.scene==Scene::Dive){if(y>=192&&x>=204)game.goHome();else if(y>=32&&y<192){int prev=game.target;game.tap(screenCell(view,x,y));cell(prev);cell(game.target);}}
-  else if(y>=190){
-   if(x>=164){if(!saveOK){saveOK=save();draw();}else{M5.Speaker.stop();launcher::back();}}
-   else if(x<156){if(!saveOK){saveOK=save();draw();}else{if(game.scene==Scene::Result)game.next();else game.start();draw();lastTick=now;}}
-  }
+  if(!saveOK){if(y>=190){saveOK=save();draw();}}
+  else if(game.scene==Scene::Dive){
+   if(y>=192&&x>=204){int prev=game.target;game.goHome();cell(prev);}
+   else if(y>=32&&y<192){int prev=game.target;game.tap(screenCell(view,x,y));cell(prev);cell(game.target);}
+  }else if(game.scene==Scene::Harbor){
+   if(y>=126&&y<170){if(x<156){game.start();lastTick=now;}else if(x>=164)game.openMenu();draw();}
+   else if(y>=184&&y<228){if(x<156){game.openFishing();draw();}else if(x>=164){M5.Speaker.stop();launcher::back();}}
+  }else if(game.scene==Scene::Menu){
+   if(y>=194){game.next();draw();}
+   else if(y>=80&&y<188){int k=(y-80)/27;bool changed=x>=232?game.market(k):game.chooseExcluded(k);if(changed)saveOK=save();draw();}
+  }else if(game.scene==Scene::Fishing&&y>=194){
+   if(x>=164){game.next();draw();}
+   else if(x<156){if(game.fishingTick<0){game.cast();lastTick=now;}else if(game.reel())saveOK=save();draw();}
+  }else if(game.scene==Scene::Result&&y>=194){game.next();draw();}
  }
+ if(game.scene==Scene::Fishing&&game.fishingTick>=0&&now-lastTick>=100){lastTick=now;game.fishTick();draw();}
  if(game.scene==Scene::Dive&&now-lastTick>=200){
-  lastTick=now;auto old=game.region;int p=game.pos,b=game.bubble,target=game.target;game.tick();
+  lastTick=now;auto old=game.region;int p=game.pos,b=game.bubble,target=game.target;auto prevAnchor=game.anchor;game.tick();
   if(game.scene!=Scene::Dive){saveOK=save();draw();}
-  else if(old!=game.region)draw();
+  else if(old!=game.region||prevAnchor!=game.anchor)draw();
   else{auto c=camera(game.pos);if(c.x!=view.x||c.y!=view.y)world();else{cell(p);if(b>=0&&b!=p)cell(b);if(target!=game.target)cell(target);if(game.pos!=p)cell(game.pos);}hud();}
  }
  if(!confirmed&&now-boot>=30000){launcher::confirm();confirmed=true;}
