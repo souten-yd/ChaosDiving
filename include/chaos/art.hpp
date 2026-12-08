@@ -41,6 +41,7 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt){
   t[y*16+x]=c;
  }
  if(!rock){
+  if(hazard(g.map,cell)>0){for(int x=0;x<16;x+=4){t[15*16+x]=C_WA;t[14*16+x+1]=C_G1;}}
   for(int i=0;i<FishCount;i++)if(g.present(i)&&g.map.fish[i].cell==cell){
    constexpr unsigned offsets[]={ART_AJI,ART_TAI,ART_TAKO,ART_STAR};stamp(t,a,offsets[g.map.fish[i].kind]);}
   if(cell==EXIT||(cell==ENTRY&&g.region>g.anchor)){
@@ -51,8 +52,8 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt){
    for(int y=1;y<7;y++)for(int x=4;x<12;x++)if((x-8)*(x-8)+(y-4)*(y-4)<=10)t[y*16+x]=g.region<=g.anchor?C_C2:C_P2;
    t[4*16+8]=C_WH;
   }
-  if(cell==g.target||cell==g.bubble){
-   for(int y=0;y<16;y++)for(int x=0;x<16;x++){int d=(x-8)*(x-8)+(y-8)*(y-8);if(d>=43&&d<=58&&((x+y)%3||cell==g.bubble))t[y*16+x]=C_WH;}
+  if(cell==g.target||cell==g.bubble||cell==g.riskyFish){
+   for(int y=0;y<16;y++)for(int x=0;x<16;x++){int d=(x-8)*(x-8)+(y-8)*(y-8);if(d>=43&&d<=58&&((x+y)%3||cell==g.bubble))t[y*16+x]=cell==g.riskyFish?C_WA:C_WH;}
   }
   if(cell==g.pos)stamp(t,a,ART_DIVER);
  }

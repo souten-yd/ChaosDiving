@@ -16,19 +16,28 @@ int main(){
  b.next();b.start();assert(b.region==3&&b.anchor==3);b.tap(ENTRY);b.tick();assert(b.region==3&&b.anchor==3);b.tap(EXIT);for(int t=0;t<20;t++)b.tick();assert(b.region==4);int rr=b.reserve();b.air=rr;b.goHome();while(b.scene==Scene::Dive)b.tick();assert(b.outcome==End::Returned);
  b.next();b.start();b.air=1;b.tick();assert(b.outcome==End::Lost&&b.permanent.beacon==0);
  Game economy;economy.start();economy.haul={2,2,2,1};economy.finish(false);assert(economy.permanent.research&&(economy.permanent.discovered&8));assert(economy.permanent.coins>0);assert(economy.permanent.stock[3]==0);
- economy.next();economy.openMenu();assert(economy.chooseExcluded(0));economy.next();economy.openFishing();economy.cast();int kind=economy.fishingKind;auto stock=economy.permanent.stock[kind];auto day=economy.permanent.day;economy.fishingTick=economy.fishingCenter;assert(economy.reel());assert(economy.permanent.stock[kind]==stock+1);assert(economy.permanent.day==day);assert(!economy.reel());
+ economy.next();economy.openMenu();assert(economy.chooseExcluded(0));economy.next();economy.openFishing();economy.cast();int kind=economy.fishingKind;auto stock=economy.permanent.stock[kind];auto day=economy.permanent.day;economy.assist=true;for(int i=0;i<150&&economy.fishingTick>=0;i++)economy.fishTick();assert(economy.fishingCaught);assert(economy.permanent.stock[kind]==stock+1);assert(economy.permanent.day==day);economy.fishTick();assert(economy.permanent.stock[kind]==stock+1);
  economy.next();economy.openMenu();auto coins=economy.permanent.coins;assert(economy.market(kind));assert(economy.permanent.coins==coins+price(kind));
  auto record=encode(economy.permanent,9);Campaign loaded;assert(decode(record,loaded,n)&&n==9&&loaded.stock==economy.permanent.stock&&loaded.research&&loaded.excluded==0);
  LegacyRecord legacy{};put(legacy,0,0x31445643,4);put(legacy,4,8,4);put(legacy,8,123,8);put(legacy,20,77,4);legacy[28]=6;put(legacy,29,checksum(legacy.data(),29),4);assert(decode(legacy,loaded,n)&&n==8&&loaded.coins==77&&loaded.day==6&&loaded.beacon==0&&!loaded.research);
- Game d;d.permanent.beacon=3;d.permanent.best=3;d.permanent.discovered=1;d.permanent.coins=200;d.openDrone();
+ Game d;d.permanent.beacon=3;d.permanent.best=3;d.permanent.epochBest=3;d.permanent.discovered=1;d.permanent.coins=200;d.openDrone();
  assert(!d.dispatch(1,0,3));d.observeClock(1800000000);assert(d.dispatch(1,0,3));auto ms=d.permanent.mission;assert(!d.dispatch(1,0,3));
  d.observeClock(ms.started+150);auto p1=simulate(d.permanent.mission,d.now);d.observeClock(ms.started-100);assert(simulate(d.permanent.mission,d.now).rooms==p1.rooms);
  auto dr=encode(d.permanent,11);Campaign dc;assert(decode(dr,dc,n)&&dc.mission.active&&dc.mission.elapsed==150);
  Game resumed(dc);resumed.openDrone();resumed.observeClock(ms.started+28800);assert(resumed.settle());assert(!resumed.settle());assert(resumed.permanent.rewardReady);auto parts=resumed.permanent.pending.parts;assert(resumed.claim()&&!resumed.claim());assert(resumed.permanent.parts==parts);
  resumed.next();resumed.openWorkshop();assert(resumed.upgrade(0));assert(resumed.permanent.gear[0]==1&&resumed.cost()==2);
- Game storm;storm.permanent.beacon=3;storm.permanent.best=3;storm.permanent.day=7;storm.permanent.discovered=1;storm.openDrone();storm.observeClock(1800000000);assert(storm.dispatch(0,0,2));storm.next();storm.start();storm.observeClock(1800000150);storm.goHome();storm.tick();assert(storm.outcome==End::Storm&&!storm.permanent.mission.active&&storm.permanent.rewardReady&&storm.permanent.beacon==0);auto saved=encode(storm.permanent,12);assert(decode(saved,dc,n)&&dc.rewardReady);
+ Game storm;storm.permanent.beacon=3;storm.permanent.best=3;storm.permanent.epochBest=3;storm.permanent.day=7;storm.permanent.discovered=1;storm.openDrone();storm.observeClock(1800000000);assert(storm.dispatch(0,0,2));storm.next();storm.start();storm.observeClock(1800000150);storm.goHome();storm.tick();assert(storm.outcome==End::Storm&&!storm.permanent.mission.active&&storm.permanent.rewardReady&&storm.permanent.beacon==0);auto saved=encode(storm.permanent,12);assert(decode(saved,dc,n)&&dc.rewardReady);
  RecordV2 v2{};put(v2,0,0x32445643,4);v2[28]=1;v2[41]=3;put(v2,44,checksum(v2.data(),44),4);assert(decode(v2,dc,n)&&dc.worldVersion==1);
  for(int k=0;k<4;k++){Game upgrade;upgrade.permanent.parts=4;upgrade.permanent.coins=1000;upgrade.openWorkshop();assert(upgrade.upgrade(k)&&upgrade.upgrade(k)&&!upgrade.upgrade(k));upgrade.next();upgrade.start();assert(upgrade.air==upgrade.airMax());}
  std::array<bool,BiomeCount> seen{};Campaign world;for(uint32_t i=0;i<1000;i++)seen[generate(world,i).biome]=true;for(bool v:seen)assert(v);
+ // Test exact reserve return from every reachable cell of a generated region.
+ for(uint32_t i=0;i<60;i++){Game h;h.start();h.region=i;h.map=generate(h.permanent,i);h.anchor=i;h.farthest=i;
+  for(int p=0;p<N;p++)if(!h.map.solid[p]&&p!=ENTRY){Game k=h;k.pos=p;k.air=k.reserve();k.goHome();for(int n=0;n<40&&k.scene==Scene::Dive;n++)k.tick();assert(k.outcome==End::Returned);}
+ }
+ Game book;book.start();book.visited=0x0fff;book.haul={3,3,3,0};book.finish(false);assert(book.permanent.biomesSeen==0x0fff&&book.permanent.reputation==1);
+ book.next();book.permanent.day=7;book.start();book.finish(false);assert(book.permanent.biomesSeen==0x0fff&&book.permanent.epochBest==0);
+ auto bookRecord=encode(book.permanent,77);assert(decode(bookRecord,dc,n)&&dc.biomesSeen==0x0fff&&n==77);bookRecord[106]^=1;assert(!decode(bookRecord,dc,n));
+ auto legacy3=encodeV3(book.permanent,76);assert(decode(legacy3,dc,n)&&dc.biomesSeen==0&&n==76);
+ Game risky;risky.start();auto f0=risky.map.fish[0];risky.pos=f0.cell;risky.air=1+risky.captureCost(f0.kind);risky.tap(f0.cell);risky.tick();assert(risky.cargo==0&&risky.riskyFish==f0.cell);risky.goHome();assert(risky.riskyFish==-1);
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }

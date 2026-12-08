@@ -1,5 +1,5 @@
 # ChaosDiving
-M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.4。
+M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.5。
 - [設計](docs/GAME_DESIGN_PLAN.md) / [無限海域・嵐](docs/PROCEDURAL_WORLD_V0_5.md) / [実装状況](docs/IMPLEMENTATION_STATUS.md)
 - [M5BootLoader規約](https://github.com/souten-yd/M5BootLoader/blob/main/docs/app-guide.md) に従う。
 ## ビルド（書き込み禁止）
@@ -20,3 +20,6 @@ assets/palette.json と assets/art.json → tools/pack_assets.py → build/asset
 
 ## v0.0.4 操作
 DRONE: ビーコン点灯後、回収/探査・5分/1h/8h・外すモジュールを選択、SEND、終了後CLAIM。時計未設定ならランチャー側で時刻設定。嵐/死亡は途中結果を残す。GEAR: コインと部品で4装備を各2段強化。12バイオームは新世界から適用。旧セーブ互換。実機未検証。
+
+## v0.0.5 操作
+潜水の危険セルは赤黄の足元マーク。帰還余裕が不足する泡捕獲は再タップで確定。釣りはCAST→HOLDを長押し/離す、適正帯で巻き進める。AUTOで支援。港のBOOKで魚図鑑、MAPでバイオーム記録。評判は営業結果で成長。実機未検証。

@@ -15,5 +15,6 @@ inline int oy(){return (M5.Display.height()-240)/2;}
 inline void init(){auto cfg=M5.config();M5.begin(cfg);if(!round)M5.Display.setRotation(1);if(round)M5.Imu.setAxisOrder(m5::IMU_Class::axis_y_pos,m5::IMU_Class::axis_x_neg,m5::IMU_Class::axis_z_pos);M5.Display.fillScreen(0);}
 inline void restoreClock(){setenv("TZ","UTC0",1);tzset();if(time(nullptr)>=1735689600||!M5.Rtc.isEnabled())return;m5::rtc_datetime_t dt;if(!M5.Rtc.getDateTime(&dt)||dt.date.year<2025||dt.date.year>=2100||dt.date.month<1||dt.date.month>12||dt.date.date<1||dt.date.date>31||dt.time.hours>23||dt.time.minutes>59||dt.time.seconds>59)return;tm t{};t.tm_year=dt.date.year-1900;t.tm_mon=dt.date.month-1;t.tm_mday=dt.date.date;t.tm_hour=dt.time.hours;t.tm_min=dt.time.minutes;t.tm_sec=dt.time.seconds;timeval v={mktime(&t),0};settimeofday(&v,nullptr);}
 inline uint64_t clock(){auto t=time(nullptr);return t>0?uint64_t(t):0;}
+inline bool heldIn(int x0,int y0,int x1,int y1){auto d=M5.Touch.getDetail();int x=d.x-ox(),y=d.y-oy();return d.isPressed()&&x>=x0&&x<x1&&y>=y0&&y<y1;}
 inline bool tap(int&x,int&y){auto d=M5.Touch.getDetail();if(!d.wasPressed())return false;x=d.x-ox();y=d.y-oy();return x>=0&&x<320&&y>=0&&y<240;}
 }
