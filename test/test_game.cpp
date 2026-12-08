@@ -55,7 +55,7 @@ int main(){
  uint32_t all=0;for(uint32_t i=0;i<2000;i++){Campaign c;auto r=generate(c,i);for(auto f:r.fish){assert(f.speciesId<SpeciesCount&&f.kind==species[f.speciesId].kind);all|=1u<<f.speciesId;}}assert(all==((1u<<SpeciesCount)-1));
  Game quality;quality.start();quality.haul={2,0,0,0};quality.premiumHaul={1,0,0,0};quality.speciesHaul=1u<<4;quality.finish(false);
  assert(quality.permanent.speciesSeen&(1u<<4));assert(!(quality.permanent.speciesSeen&1));assert(quality.requestDone&&quality.permanent.request==1);
- quality.next();quality.openMenu();assert(quality.chooseSignature(1));assert(quality.chooseExcluded(1));assert(quality.permanent.signature!=quality.permanent.excluded);
+ quality.next();quality.openMenu();assert(quality.chooseSignature(1));assert(!quality.chooseExcluded(1));quality.permanent.research=true;quality.permanent.discovered|=8;quality.permanent.speciesSeen|=8;assert(quality.chooseExcluded(1));assert(quality.permanent.signature!=quality.permanent.excluded);
  quality.deposit(2,true);auto qcoins=quality.permanent.coins;assert(quality.market(2));assert(quality.permanent.coins==qcoins+price(2)+price(2)/2);
  quality.deposit(0,true);auto qrec=encode(quality.permanent,99);assert(decode(qrec,dc,n)&&dc.premium==quality.permanent.premium&&dc.speciesSeen==quality.permanent.speciesSeen&&dc.signature==quality.permanent.signature);
  auto old4=encodeV4(quality.permanent,98);assert(decode(old4,dc,n)&&dc.speciesSeen==dc.discovered&&dc.premium[0]==0);
