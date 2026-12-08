@@ -4,6 +4,7 @@
 #include <algorithm>
 #include "mission.hpp"
 #include "species.hpp"
+#include "recipes.hpp"
 #include "technology.hpp"
 namespace chaos {
 constexpr int W=20,H=10,N=W*H,ENTRY=4*W,EXIT=ENTRY+W-1,AirMax=900,CargoMax=10,FishCount=6,BeaconCell=4*W+3,BiomeCount=12;
@@ -12,7 +13,7 @@ constexpr bool hasBeacon(uint32_t i){return i>0&&i%3==0;}
 constexpr int price(int kind){return kind==3?65:10+5*kind;}
 enum class Scene:uint8_t{Harbor,Dive,Result,Menu,Fishing,Drone,Workshop,Journal,Chart,Research,Lab};
 enum class End:uint8_t{None,Returned,Storm,Lost};
-struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;};
+struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;std::array<uint16_t,SpecialtyCount> specialtyStock{},specialtyPremium{};uint8_t specialtyEnabled=3;};
 inline uint64_t mix(uint64_t v){v+=0x9e3779b97f4a7c15ULL;v=(v^(v>>30))*0xbf58476d1ce4e5b9ULL;v=(v^(v>>27))*0x94d049bb133111ebULL;return v^(v>>31);}
 constexpr int RecordCell=4*W+12;
 constexpr int recordId(uint32_t region){return region==2?0:region==5?1:region==8?2:-1;}
@@ -102,7 +103,7 @@ public:
  uint32_t region=0,farthest=0,anchor=0;int pos=ENTRY,target=-1,air=AirMax,cargo=0,stars=0,value=0,lastValue=0,bubble=-1;
  uint64_t now=0;
  int fishingTick=-1,fishingCenter=0,fishingKind=0;bool fishingCaught=false;uint32_t fishingRoll=0;
- std::array<uint8_t,4> haul{},premiumHaul{};uint64_t speciesHaul=0;uint8_t recordHaul=0,newRecords=0;
+ std::array<uint8_t,4> haul{},premiumHaul{};std::array<uint8_t,SpecialtyCount> specialtyHaul{},specialtyHigh{},specialtySold{};uint64_t speciesHaul=0;uint8_t recordHaul=0,newRecords=0;
  std::array<uint32_t,FacilityLimit> recovered{};uint8_t recoveredCount=0,facilityParts=0;uint16_t facilityCoins=0;bool requestDone=false;std::array<uint8_t,4> sold{};bool analyzed=false;
  uint16_t visited=0;int riskyFish=-1;bool riskConfirmed=false;
  int selectedFish=-1,targetFish=-1,riskId=-1,bubbleLevel=0,chargeLevel=0;
@@ -115,7 +116,7 @@ public:
  struct Capture {uint32_t region=0;uint8_t fish=0;};
  std::array<Capture,CargoMax> caught{};
  explicit Game(Campaign c={}):permanent(c){if(permanent.day<1||permanent.day>7)permanent.day=1;}
- void start(){if(scene==Scene::Dive)return;region=anchor=permanent.beacon;farthest=region;pos=ENTRY;target=-1;air=airMax();cargo=stars=value=lastValue=0;bubble=-1;returning=false;outcome=End::None;caught.fill(Capture{});haul.fill(0);premiumHaul.fill(0);speciesHaul=0;recordHaul=newRecords=0;recoveredCount=facilityParts=0;facilityCoins=0;recovered.fill(0);requestDone=false;preciseBubble=false;sold.fill(0);analyzed=false;map=generate(permanent,region);visited=biomeMask(map);riskyFish=-1;riskConfirmed=false;selectedFish=targetFish=riskId=-1;bubbleLevel=chargeLevel=0;swimTick=0;smallBubble=false;scene=Scene::Dive;}
+ void start(){if(scene==Scene::Dive)return;region=anchor=permanent.beacon;farthest=region;pos=ENTRY;target=-1;air=airMax();cargo=stars=value=lastValue=0;bubble=-1;returning=false;outcome=End::None;caught.fill(Capture{});haul.fill(0);premiumHaul.fill(0);specialtyHaul.fill(0);specialtyHigh.fill(0);specialtySold.fill(0);speciesHaul=0;recordHaul=newRecords=0;recoveredCount=facilityParts=0;facilityCoins=0;recovered.fill(0);requestDone=false;preciseBubble=false;sold.fill(0);analyzed=false;map=generate(permanent,region);visited=biomeMask(map);riskyFish=-1;riskConfirmed=false;selectedFish=targetFish=riskId=-1;bubbleLevel=chargeLevel=0;swimTick=0;smallBubble=false;scene=Scene::Dive;}
  bool present(int i)const{if(i<0||i>=FishCount||map.fish[i].cell<0)return false;for(int j=0;j<cargo;j++)if(caught[j].region==region&&caught[j].fish==i)return false;return true;}
  bool facilityAvailable()const{
   if(map.facility==Facility::None||recoveredCount>=FacilityLimit)return false;
@@ -217,6 +218,19 @@ public:
  bool chooseExcluded(int k){if(scene!=Scene::Menu||k<0||k>3||(!permanent.research&&k!=3))return false;permanent.excluded=uint8_t(k);if(permanent.signature==k)for(int j=0;j<4;j++)if(j!=k){permanent.signature=uint8_t(j);break;}return true;}
  void credit(uint64_t n){permanent.coins=uint32_t(std::min<uint64_t>(0xffffffffULL,uint64_t(permanent.coins)+n));}
  void deposit(int k,bool high=false,bool baseSpecies=true){permanent.discovered|=uint8_t(1u<<k);if(baseSpecies)permanent.speciesSeen|=speciesBit(k);if(permanent.stock[k]<999){++permanent.stock[k];if(high)++permanent.premium[k];}else credit(price(k)+(high?price(k)/2:0));}
+ void depositSpecialty(int s,bool high){
+  auto k=specialties[s].family;permanent.discovered|=uint8_t(1u<<k);
+  if(permanent.specialtyStock[s]<999){++permanent.specialtyStock[s];if(high)++permanent.specialtyPremium[s];}
+  else credit(specialties[s].price+(high?specialties[s].price/2:0));
+ }
+ bool specialtyOn(int s)const{return s>=0&&s<SpecialtyCount&&(permanent.specialtyEnabled&(1u<<s));}
+ bool toggleSpecialty(int s){if(scene!=Scene::Menu||s<0||s>=SpecialtyCount)return false;permanent.specialtyEnabled^=uint8_t(1u<<s);return true;}
+ int specialtyPrice(int s,bool featured){
+  int p=specialties[s].price,v=p;
+  if(permanent.specialtyPremium[s]){--permanent.specialtyPremium[s];v+=p/2;}
+  --permanent.specialtyStock[s];return v+(featured?p/5+(hasTech(MenuLens)?p/10:0):0);
+ }
+ bool marketSpecialty(int s){if(scene!=Scene::Menu||s<0||s>=SpecialtyCount||!permanent.specialtyStock[s])return false;credit(specialtyPrice(s,false));return true;}
  bool chooseSignature(int k){if(scene!=Scene::Menu||k<0||k>3||k==permanent.excluded||(k==3&&!permanent.research))return false;permanent.signature=uint8_t(k);return true;}
  int requestReward()const{return 12+8*hasTech(RequestLink);}
  int demand(int k)const{return 1+int(mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(k+400))%3)+(k==permanent.signature);}
@@ -238,10 +252,16 @@ public:
   uint32_t before=permanent.coins;
   permanent.speciesSeen|=speciesHaul;
   for(int k=0;k<4;k++)for(int n=0;n<haul[k];n++){bool high=n<premiumHaul[k];if(k==3&&!permanent.research){permanent.research=true;permanent.discovered|=8;analyzed=true;}else deposit(k,high,false);}
+  for(int s=0;s<SpecialtyCount;s++)for(int n=0;n<specialtyHaul[s];n++)depositSpecialty(s,n<specialtyHigh[s]);
   int seats=6+permanent.reputation/10;
   for(int offset=0;offset<4;offset++){int k=(permanent.signature+offset)%4;if(k==permanent.excluded||(k==3&&!permanent.research))continue;
-   int n=std::min({seats,demand(k),int(permanent.stock[k])});for(int i=0;i<n;i++)credit(takePrice(k,k==permanent.signature));
-   seats-=n;sold[k]=uint8_t(n);}
+   int quota=std::min(seats,demand(k));
+   for(int s=0;s<SpecialtyCount;s++)if(specialties[s].family==k&&specialtyOn(s)){
+    int n=std::min(quota,int(permanent.specialtyStock[s]));for(int i=0;i<n;i++)credit(specialtyPrice(s,k==permanent.signature));
+    quota-=n;seats-=n;specialtySold[s]=uint8_t(n);sold[k]+=uint8_t(n);
+   }
+   int n=std::min(quota,int(permanent.stock[k]));for(int i=0;i<n;i++)credit(takePrice(k,k==permanent.signature));
+   seats-=n;sold[k]+=uint8_t(n);}
   if(sold[permanent.request]){credit(requestReward());requestDone=true;permanent.request=uint8_t((permanent.request+1)%3);}
   lastValue=int(std::min<uint32_t>(permanent.coins-before,0x7fffffffu));
   int served=0;for(auto n:sold)served+=n;if(served>=3&&permanent.reputation<30)++permanent.reputation;
@@ -271,7 +291,7 @@ public:
     if(present(i)&&map.fish[i].cell==pos&&cargo<capacity()){
      int k=map.fish[i].kind;int need=fishSize(i);int capture=captureCost(k)+std::max(0,bubbleLevel-need)*6;
      if(predictedCapture(k,bubbleLevel,need)<0&&!riskConfirmed){riskyFish=pos;riskId=i;}
-     else if(air>capture){air-=capture;caught[cargo]={region,uint8_t(i)};cargo++;haul[k]++;if(preciseBubble)++premiumHaul[k];speciesHaul|=speciesBit(map.fish[i].speciesId);stars+=(k==3);value+=price(k);bubble=pos;riskId=-1;riskyFish=-1;}
+     else if(air>capture){air-=capture;caught[cargo]={region,uint8_t(i)};cargo++;int sp=specialtyFor(map.fish[i].speciesId);if(sp>=0&&specialties[sp].family==k){++specialtyHaul[sp];if(preciseBubble)++specialtyHigh[sp];value+=specialties[sp].price;}else{++haul[k];if(preciseBubble)++premiumHaul[k];value+=price(k);}speciesHaul|=speciesBit(map.fish[i].speciesId);stars+=(k==3);bubble=pos;riskId=-1;riskyFish=-1;}
     }target=-1;targetFish=-1;riskConfirmed=false;
    }
    if(!returning&&target==EXIT&&pos==EXIT&&region==0xffffffffu)target=-1;

@@ -78,8 +78,9 @@ static void loadPalette(){
 }
 static void load(){
  Preferences p;if(!p.begin("chaosdiving",true))return;
- for(const char* key:{"a","b"}){Record r{};RecordV7 v7{};RecordV6 v6{};RecordV5 v5{};RecordV4 v4{};RecordV3 v3{};RecordV2 v2{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
+ for(const char* key:{"a","b"}){Record r{};RecordV8 v8{};RecordV7 v7{};RecordV6 v6{};RecordV5 v5{};RecordV4 v4{};RecordV3 v3{};RecordV2 v2{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
   if(len==r.size())ok=p.getBytes(key,r.data(),r.size())==r.size()&&decode(r,c,g);
+  else if(len==v8.size())ok=p.getBytes(key,v8.data(),v8.size())==v8.size()&&decode(v8,c,g);
   else if(len==v7.size())ok=p.getBytes(key,v7.data(),v7.size())==v7.size()&&decode(v7,c,g);
   else if(len==v6.size())ok=p.getBytes(key,v6.data(),v6.size())==v6.size()&&decode(v6,c,g);
   else if(len==v5.size())ok=p.getBytes(key,v5.data(),v5.size())==v5.size()&&decode(v5,c,g);
@@ -101,7 +102,7 @@ static void cell(int p){
  if(p<0||p>=N)return;
  int tx=p%W-view.x,ty=p/W-view.y;
  if(tx<0||tx>=viewport.cols||ty<0||ty>=viewport.rows)return;
- PerfScope timing(Tile);++performance.tiles;
+ PerfScope timing(TileDraw);++performance.tiles;
  auto t=drawTile(game,p,art,visualFrame,facingLeft);
  // Internal RAM small tile; no full PSRAM framebuffer or per-pixel panel transactions.
  static lgfx::rgb565_t pixels[32*32];
@@ -265,6 +266,14 @@ static void draw(){PerfScope timing(Draw);
  if(game.scene==Scene::Menu){
   snprintf(s,sizeof(s),"REQUEST %s",kinds[game.permanent.request]);textAt(8,56,s,6);textAt(232,59,"NEXT >",7,1);
   constexpr unsigned dishes[]={ART_SUSHI_AJI,ART_SUSHI_TAI,ART_SUSHI_TAKO,ART_SUSHI_STAR};
+  if(menuPage==2){
+   for(int j=0;j<SpecialtyCount;j++){int y=80+j*54;const auto& sp=specialties[j];rect(8,y,304,50,0);spriteIcon(j==0?ART_MAGURO:ART_IKA,12,y+3);
+    snprintf(s,sizeof(s),"%s %u+%u %uG",sp.name,game.permanent.specialtyStock[j]-game.permanent.specialtyPremium[j],game.permanent.specialtyPremium[j],sp.price);textAt(44,y+4,s,10,1);
+    rect(12,y+27,188,22,11);textAt(18,y+34,game.specialtyOn(j)?"AUTO ON":"AUTO OFF",game.specialtyOn(j)?6:5,1);
+    rect(212,y+15,96,34,11);textAt(228,y+24,"SELL",9,2);
+   }
+   button(8,194,304,"BACK");return;
+  }
   for(int j=0;j<2;j++){
    int k=menuPage*2+j,y=80+j*54;rect(8,y,304,50,0);spriteIcon(dishes[k],12,y+3);
    snprintf(s,sizeof(s),"%s %u+%u D%d",kinds[k],game.permanent.stock[k]-game.permanent.premium[k],game.permanent.premium[k],game.demand(k));textAt(44,y+4,s,10,1);
@@ -302,7 +311,7 @@ static void draw(){PerfScope timing(Draw);
   textAt(8,60,game.outcome==End::Storm?"CHAOS STORM":game.outcome==End::Lost?"RESCUED / NEW SEA":"SUSHI SALES",7);
   snprintf(s,sizeof(s),"+%d COINS",game.lastValue);textAt(8,86,s,9);
   if(game.newRecords)textAt(8,108,"NEW STARSHIP RECORD",6);else if(game.analyzed)textAt(8,108,"STAR RESEARCH!",6);else if(game.requestDone){snprintf(s,sizeof(s),"REQUEST +%d G",game.requestReward());textAt(8,108,s,6);}
-  snprintf(s,sizeof(s),"SOLD %u / %u / %u / %u",game.sold[0],game.sold[1],game.sold[2],game.sold[3]);textAt(8,132,s,10);
+  snprintf(s,sizeof(s),"SOLD %u / %u / %u / %u",game.sold[0],game.sold[1],game.sold[2],game.sold[3]);textAt(8,132,s,10,1);snprintf(s,sizeof(s),"MAGURO %u  IKA %u",game.specialtySold[0],game.specialtySold[1]);textAt(8,144,s,9,1);
   snprintf(s,sizeof(s),"BEACON %lu",(unsigned long)game.permanent.beacon);textAt(8,154,s,6);if(game.outcome!=End::Lost&&game.recoveredCount){snprintf(s,sizeof(s),"SALVAGE +%uP / +%uG",game.facilityParts,game.facilityCoins);textAt(8,179,s,7,1);}button(8,194,304,"CONTINUE");return;
  }
  if(board::round){
@@ -324,7 +333,7 @@ static void draw(){PerfScope timing(Draw);
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.15");
+ launcher::begin("chaosdiving","0.0.16");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
@@ -393,8 +402,8 @@ void loop(){
    }
   }else if(game.scene==Scene::Menu){
    if(y>=194&&y<236){game.next();draw();}
-   else if(y>=54&&y<80&&x>=220){menuPage=(menuPage+1)%2;draw();}
-   else if(y>=80&&y<188){int k=menuPage*2+(y-80)/54;bool changed=x>=212?game.market(k):x>=112?game.chooseSignature(k):game.chooseExcluded(k);if(changed)saveOK=save();draw();}
+   else if(y>=54&&y<80&&x>=220){menuPage=(menuPage+1)%3;draw();}
+   else if(y>=80&&y<188){int j=(y-80)/54;int k=menuPage*2+j;bool changed=menuPage==2?(x>=212?game.marketSpecialty(j):game.toggleSpecialty(j)):(x>=212?game.market(k):x>=112?game.chooseSignature(k):game.chooseExcluded(k));if(changed)saveOK=save();draw();}
   }else if(game.scene==Scene::Fishing){
    if(y>=194&&x>=164){game.next();draw();}
    else if(y>=194&&x<156&&game.fishingTick<0){game.cast();lastTick=now;draw();}

@@ -115,5 +115,19 @@ int main(){
  auto old7=encodeV7(expanded.permanent,119);assert(decode(old7,dc,n)&&dc.speciesSeen==1);
  expandedSave[151]=128;put(expandedSave,153,checksum(expandedSave.data(),153),4);assert(!decode(expandedSave,dc,n));
  expanded.next();expanded.start();expanded.speciesHaul=speciesBit(46);expanded.finish(true);assert(!(expanded.permanent.speciesSeen&speciesBit(46))&&(expanded.permanent.speciesSeen&speciesBit(47)));
+ // Specialty fish are separate stock, share the family quota and never sell twice.
+ Game sushi;sushi.start();sushi.specialtyHaul={2,1};sushi.specialtyHigh={1,0};sushi.speciesHaul=speciesBit(4)|speciesBit(5);
+ sushi.finish(false);assert(sushi.specialtySold[0]>0&&sushi.permanent.stock[0]==0&&sushi.permanent.stock[2]==0);
+ assert(sushi.permanent.specialtyStock[0]+sushi.specialtySold[0]==2);
+ assert(sushi.permanent.specialtyStock[1]+sushi.specialtySold[1]==1);
+ assert(sushi.sold[0]==sushi.specialtySold[0]&&sushi.sold[2]==sushi.specialtySold[1]);
+ assert(sushi.requestDone);
+ sushi.next();sushi.openMenu();assert(sushi.toggleSpecialty(0)&&!sushi.specialtyOn(0));
+ sushi.depositSpecialty(0,true);auto saleCoins=sushi.permanent.coins;assert(sushi.marketSpecialty(0));assert(sushi.permanent.coins==saleCoins+42);
+ sushi.depositSpecialty(1,true);auto specialtyRecord=encode(sushi.permanent,121);assert(decode(specialtyRecord,dc,n)&&dc.specialtyStock==sushi.permanent.specialtyStock&&dc.specialtyPremium==sushi.permanent.specialtyPremium&&dc.specialtyEnabled==2);
+ auto old8=encodeV8(sushi.permanent,120);assert(decode(old8,dc,n)&&dc.specialtyStock[0]==0&&dc.specialtyStock[1]==0&&dc.specialtyEnabled==3&&dc.stock==sushi.permanent.stock);
+ put(specialtyRecord,161,1000,2);put(specialtyRecord,166,checksum(specialtyRecord.data(),166),4);assert(!decode(specialtyRecord,dc,n));
+ Game disabled;disabled.permanent.specialtyEnabled=0;disabled.start();disabled.specialtyHaul={1,1};disabled.finish(false);assert(disabled.permanent.specialtyStock[0]==1&&disabled.permanent.specialtyStock[1]==1&&disabled.specialtySold[0]==0);
+ disabled.next();disabled.start();disabled.specialtyHaul={1,1};disabled.finish(true);assert(disabled.permanent.specialtyStock[0]==1&&disabled.permanent.specialtyStock[1]==1);
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }

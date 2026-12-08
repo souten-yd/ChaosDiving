@@ -1,5 +1,6 @@
 #include "chaos/layout.hpp"
 #include "chaos/perf.hpp"
+#include "chaos/art.hpp"
 #include <cassert>
 using namespace chaos;
 int main(){
@@ -21,5 +22,5 @@ int main(){
  Timing t;assert(!t.count&&!t.p95());for(int i=0;i<95;i++)t.add(900);for(int i=0;i<5;i++)t.add(100000);
  assert(t.count==100&&t.p95()==1000&&t.maximum==100000&&t.mean()==5855);
  t.add(2000000);assert(t.maximum==2000000);Timing slow;slow.add(2000000);assert(slow.p95()==2000000);
- Performance p;p.stats[Tile].add(50);p.tiles++;p.clear();assert(!p.tiles&&!p.stats[Tile].count);
+ Performance p;p.stats[TileDraw].add(50);p.tiles++;p.clear();assert(!p.tiles&&!p.stats[Tile].count);
 }

@@ -9,7 +9,8 @@ using RecordV4=std::array<uint8_t,117>;
 using RecordV5=std::array<uint8_t,135>;
 using RecordV6=std::array<uint8_t,140>;
 using RecordV7=std::array<uint8_t,145>;
-using Record=std::array<uint8_t,157>;
+using RecordV8=std::array<uint8_t,157>;
+using Record=std::array<uint8_t,170>;
 template<class R> inline void put(R&r,int off,uint64_t v,int n){for(int i=0;i<n;i++)r[off+i]=uint8_t(v>>(8*i));}
 template<class R> inline uint64_t get(const R&r,int off,int n){uint64_t v=0;for(int i=0;i<n;i++)v|=uint64_t(r[off+i])<<(8*i);return v;}
 inline uint32_t checksum(const uint8_t*p,size_t n){uint32_t crc=0xffffffffu;while(n--){crc^=*p++;for(int i=0;i<8;i++)crc=(crc>>1)^(0xedb88320u & (0u-(crc&1u)));}return ~crc;}
@@ -75,13 +76,24 @@ inline bool decode(const RecordV7&r,Campaign&c,uint32_t&gen){
  if(!decode(p,next,n)||!validTech(r[140],next.records,next.research))return false;
  next.tech=r[140];c=next;gen=n;return true;
 }
-inline Record encode(const Campaign&c,uint32_t gen){
- Record r{};auto p=encodeV7(c,gen);std::copy(p.begin(),p.end(),r.begin());put(r,145,c.speciesSeen,8);put(r,153,checksum(r.data(),153),4);return r;
+inline RecordV8 encodeV8(const Campaign&c,uint32_t gen){
+ RecordV8 r{};auto p=encodeV7(c,gen);std::copy(p.begin(),p.end(),r.begin());put(r,145,c.speciesSeen,8);put(r,153,checksum(r.data(),153),4);return r;
 }
-inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+inline bool decode(const RecordV8&r,Campaign&c,uint32_t&gen){
  if(get(r,153,4)!=checksum(r.data(),153))return false;
  RecordV7 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
  uint64_t seen=get(r,145,8);if((seen&~SpeciesMask)||(seen&0xffffu)!=next.speciesSeen)return false;
  next.speciesSeen=seen;c=next;gen=n;return true;
+}
+inline Record encode(const Campaign&c,uint32_t gen){
+ Record r{};auto p=encodeV8(c,gen);std::copy(p.begin(),p.end(),r.begin());
+ for(int i=0;i<SpecialtyCount;i++){put(r,157+i*2,c.specialtyStock[i],2);put(r,161+i*2,c.specialtyPremium[i],2);}
+ r[165]=c.specialtyEnabled;put(r,166,checksum(r.data(),166),4);return r;
+}
+inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+ if(get(r,166,4)!=checksum(r.data(),166)||r[165]>3)return false;
+ RecordV8 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
+ for(int i=0;i<SpecialtyCount;i++){next.specialtyStock[i]=get(r,157+i*2,2);next.specialtyPremium[i]=get(r,161+i*2,2);if(next.specialtyStock[i]>999||next.specialtyPremium[i]>next.specialtyStock[i])return false;}
+ next.specialtyEnabled=r[165];c=next;gen=n;return true;
 }
 }

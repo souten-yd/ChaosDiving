@@ -10,7 +10,7 @@ struct Timing{
  uint32_t mean()const{return count?uint32_t(sum/count):0;}
  uint32_t p95()const{if(!count)return 0;uint64_t threshold=(uint64_t(count)*95+99)/100,seen=0;for(unsigned i=0;i<bins.size();i++){seen+=bins[i];if(seen>=threshold)return i<perfBounds.size()?perfBounds[i]:maximum;}return maximum;}
 };
-enum Metric:uint8_t{Draw,World,Tile,Hud,BannerDraw,Simulation,Save,Audio,TouchWork,LoopWork,MetricCount};
+enum Metric:uint8_t{Draw,World,TileDraw,Hud,BannerDraw,Simulation,Save,Audio,TouchWork,LoopWork,MetricCount};
 inline constexpr const char* metricNames[]={"scene","world","tile","hud","banner","simulation","save","audio","touch_work","loop_work"};
 struct Performance {std::array<Timing,MetricCount> stats{};uint32_t tiles=0,fullWorlds=0;void clear(){*this=Performance{};}};
 }
