@@ -1,0 +1,109 @@
+// engine v2 の実機側: 素材の読み出し口（launcher::assets）、転送（Presenter）、音の出力（M5.Speaker）、perf。
+// 純粋な部分（形式・描画・動き・ミキサー・差分矩形）は include/engine/ にあり、host で試験される。ここは機種に触る薄い層だけ。
+// 方式の下敷きは /data1tb/ChaosHead の Present.h・AudioBank.h（同じ 2 機種で実機測定済み）。
+#pragma once
+#include <Arduino.h>
+#include <M5Unified.h>
+#include <esp_heap_caps.h>
+#include <new>
+#include "launcher_assets.h"
+#include "engine/store.hpp"
+#include "engine/dirty.hpp"
+#include "chaos/perf.hpp"
+namespace edev {
+// ---- 素材の読み出し口: SD → Wi-Fi → 本体 の選択は launcher::assets に任せる
+struct LauncherReader:engine::Reader{
+ bool size(const char*p,uint32_t&n)override{return launcher::assets::size(p,n);}
+ bool read(const char*p,uint32_t off,void*out,size_t n)override{return launcher::assets::read(p,off,out,n);}
+ // 1=Wi-Fi。細かい読みが数百 ms かかるので、音楽はストリームせず場面の前に全部取る
+ bool cheapRandomRead()const override{return launcher::assets::lastRoute()!=1;}
+};
+inline engine::Allocator psramAllocator(){
+ return {[](size_t n)->void*{void*p=heap_caps_malloc(n,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);return p?p:heap_caps_malloc(n,MALLOC_CAP_8BIT);},[](void*p){heap_caps_free(p);}};
+}
+// ---- 転送。canvas（RGB565・2 バイト入れ替え）を画面の (sx,sy) へ。
+//   Full: pushSprite 1 回 / Diff: 前フレームの写し（PSRAM）と比べ、変わった矩形だけ
+//   Dma : startWrite のまま発行して戻り、次の描画の前に waitDMA / Dbuf: 描画済みを PSRAM の転送用の写しへ memcpy して DMA（転送中に次を描ける）
+//   DbufDiff: Dbuf の差分版（ChaosHead の CoreS3 実測で最良）
+enum class PresentMode:uint8_t{Full,Diff,Dma,Dbuf,DbufDiff};
+inline const char* presentName(PresentMode m){return m==PresentMode::Diff?"diff":m==PresentMode::Dma?"dma":m==PresentMode::Dbuf?"dbuf":m==PresentMode::DbufDiff?"dbufdiff":"full";}
+class Presenter{
+ M5Canvas* cv_=nullptr;M5Canvas shadowCanvas_{&M5.Display};uint8_t *prev_=nullptr,*shadow_=nullptr;int w_=0,h_=0,sx_=0,sy_=0;
+ PresentMode mode_=PresentMode::Full;bool prevValid_=false,shadowValid_=false,dmaOpen_=false;
+ public:
+ engine::DiffOptions opts;chaos::Performance* perf=nullptr;
+ void attach(M5Canvas&c,int w,int h,int sx,int sy){settle();release();cv_=&c;w_=w;h_=h;sx_=sx&~1;sy_=sy&~1;prevValid_=shadowValid_=false;}  // AMOLED は窓の始点が偶数でないと崩れることがあるので偶数へ
+ PresentMode mode()const{return mode_;}
+ bool overlaps()const{return mode_==PresentMode::Dbuf||mode_==PresentMode::DbufDiff;}
+ int screenX()const{return sx_;}
+ int screenY()const{return sy_;}
+ // 描画の前に呼ぶ（canvas へ書く前・SD に触る前）。DMA 転送中の canvas を壊さない
+ void settle(){if(dmaOpen_){M5.Display.waitDMA();M5.Display.endWrite();dmaOpen_=false;}}
+ void release(){if(prev_){heap_caps_free(prev_);prev_=nullptr;}if(shadow_){shadowCanvas_.deleteSprite();heap_caps_free(shadow_);shadow_=nullptr;}}
+ bool setMode(PresentMode m){
+  settle();size_t bytes=size_t(w_)*h_*2;
+  if(m==PresentMode::Diff&&!prev_){prev_=(uint8_t*)heap_caps_malloc(bytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);if(!prev_)return false;}
+  if(m!=PresentMode::Diff&&prev_){heap_caps_free(prev_);prev_=nullptr;}
+  bool wantShadow=m==PresentMode::Dbuf||m==PresentMode::DbufDiff;
+  if(wantShadow&&!shadow_){shadow_=(uint8_t*)heap_caps_malloc(bytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);if(!shadow_)return false;shadowCanvas_.setColorDepth(16);shadowCanvas_.setBuffer(shadow_,w_,h_,16);}
+  if(!wantShadow&&shadow_){shadowCanvas_.deleteSprite();heap_caps_free(shadow_);shadow_=nullptr;}
+  mode_=m;prevValid_=shadowValid_=false;return true;
+ }
+ void invalidate(){prevValid_=shadowValid_=false;}
+ void push(){
+  if(!cv_||!cv_->getBuffer())return;
+  uint32_t t0=micros();const size_t bytes=size_t(w_)*h_*2;const uint16_t* cur=(const uint16_t*)cv_->getBuffer();
+  engine::Rect rects[16];engine::DiffStats st;
+  auto fullPush=[&](M5Canvas&src,bool dma){if(dma){M5.Display.startWrite();src.pushSprite(sx_,sy_);dmaOpen_=true;}else src.pushSprite(sx_,sy_);if(perf){++perf->presentFull;perf->presentBytes+=bytes;}};
+  auto rectPush=[&](M5Canvas&src,const engine::Rect*r,int n,bool dma){
+   if(dma)M5.Display.startWrite();
+   for(int i=0;i<n;i++){M5.Display.setClipRect(sx_+r[i].x,sy_+r[i].y,r[i].w,r[i].h);src.pushSprite(sx_,sy_);if(perf)perf->presentBytes+=uint64_t(r[i].w)*r[i].h*2;}
+   M5.Display.clearClipRect();if(dma)dmaOpen_=true;if(perf){++perf->presentDiff;perf->presentRects+=n;}
+  };
+  switch(mode_){
+   case PresentMode::Full:fullPush(*cv_,false);break;
+   case PresentMode::Dma:settle();fullPush(*cv_,true);break;
+   case PresentMode::Dbuf:if(!shadow_){fullPush(*cv_,false);break;}settle();std::memcpy(shadow_,cur,bytes);fullPush(shadowCanvas_,true);break;
+   case PresentMode::Diff:{
+    if(prev_&&prevValid_){int n=engine::diffRects(cur,(const uint16_t*)prev_,w_,h_,w_,rects,opts,&st);if(perf)perf->dirtyTiles+=st.dirtyTiles;
+     if(n==0){if(perf)++perf->presentSkipped;break;}
+     if(n>0){rectPush(*cv_,rects,n,false);for(int i=0;i<n;i++)for(int r=rects[i].y;r<rects[i].y+rects[i].h;r++)std::memcpy(prev_+(size_t(r)*w_+rects[i].x)*2,(const uint8_t*)cur+(size_t(r)*w_+rects[i].x)*2,size_t(rects[i].w)*2);break;}}
+    fullPush(*cv_,false);if(prev_){std::memcpy(prev_,cur,bytes);prevValid_=true;}break;}
+   case PresentMode::DbufDiff:{
+    if(!shadow_){fullPush(*cv_,false);break;}settle();
+    if(shadowValid_){int n=engine::diffRects(cur,(const uint16_t*)shadow_,w_,h_,w_,rects,opts,&st);if(perf)perf->dirtyTiles+=st.dirtyTiles;
+     if(n==0){if(perf)++perf->presentSkipped;break;}
+     if(n>0){for(int i=0;i<n;i++)for(int r=rects[i].y;r<rects[i].y+rects[i].h;r++)std::memcpy(shadow_+(size_t(r)*w_+rects[i].x)*2,(const uint8_t*)cur+(size_t(r)*w_+rects[i].x)*2,size_t(rects[i].w)*2);
+      rectPush(shadowCanvas_,rects,n,true);break;}}
+    std::memcpy(shadow_,cur,bytes);fullPush(shadowCanvas_,true);shadowValid_=true;break;}
+  }
+  if(perf)perf->stats[chaos::Present].add(micros()-t0);
+ }
+};
+// ---- 音の出力: Mixer を 2048 サンプル（32kHz で 64ms）ずつ M5.Speaker のチャンネルへ。キューは 2 つまで。
+struct AudioOut{
+ static constexpr size_t kBlock=2048;static constexpr int kBufs=4;static constexpr uint8_t kChannel=2;static constexpr uint32_t kRate=32000;
+ int16_t* buf=nullptr;unsigned slot=0;uint32_t blocks=0,gaps=0;bool hadQueue=false;
+ bool begin(){
+  if(buf)return true;
+  buf=(int16_t*)heap_caps_malloc(kBufs*kBlock*2,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);if(!buf)buf=(int16_t*)heap_caps_malloc(kBufs*kBlock*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+  if(buf)std::memset(buf,0,kBufs*kBlock*2);return buf!=nullptr;
+ }
+ // loop() から毎回。黙っている間は何もしない（スピーカーを起こさない）
+ void pump(engine::Mixer&m,chaos::Performance*perf){
+  if(!buf)return;
+  if(m.idle()){hadQueue=false;return;}
+  uint32_t t0=micros();
+  for(int i=0;i<3;i++){
+   size_t q=M5.Speaker.isPlaying(kChannel);
+   if(q>=2)break;
+   if(q==0&&hadQueue)++gaps;      // 空になってから補充した = 途切れた
+   m.render(buf+slot*kBlock,kBlock);
+   if(!M5.Speaker.playRaw(buf+slot*kBlock,kBlock,kRate,false,1,kChannel,false))break;
+   slot=(slot+1)%kBufs;hadQueue=true;++blocks;
+  }
+  if(perf)perf->stats[chaos::Mix].add(micros()-t0);
+ }
+ void stop(){M5.Speaker.stop(kChannel);hadQueue=false;}
+};
+}

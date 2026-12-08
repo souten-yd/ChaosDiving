@@ -1,10 +1,46 @@
-import json, pathlib, struct, zlib, hashlib, base64
+import json, pathlib, struct, zlib, hashlib, base64, sys, tempfile, re
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+try:
+    import cdpack, make_placeholder_v2   # PIL が要る（pip install pillow）
+except ImportError as e:
+    cdpack = None; V2_IMPORT_ERROR = e
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 def rgb(s):
     r,g,b=bytes.fromhex(s[1:])
     return ((r>>3)<<11)|((g>>2)<<5)|(b>>3)
 def header(name,data,extra=''):
     return '#pragma once\n#include <stdint.h>\nstatic const uint8_t k'+name+'[] = {'+','.join(map(str,data))+'};\nstatic constexpr uint32_t k'+name+'CRC = '+str(zlib.crc32(data))+'u;\n'+extra
+def build_v2(out):
+    """engine v2 の素材。assets/v2/pack.json があればそれ（デザイン担当の素材）、無ければ仮素材。
+    out へ全ファイル（+ manifest2.bin）を書き、本体の予備の表を include/generated_engine.h に作る。manifest.json 用の一覧を返す。"""
+    if cdpack is None:   # PIL が無い環境（pio 既定の venv）: v2 の素材を作らず、予備は空。engine は手続きの形・トーンで動く
+        print('WARNING: engine v2 の素材を作れない（%s）。pip install pillow'%V2_IMPORT_ERROR,file=sys.stderr)
+        (ROOT/'include/generated_engine.h').write_text('#pragma once\n#include <stdint.h>\nstruct EngineFile {const char* path; const uint8_t* data; uint32_t size;};\nstatic const EngineFile kEngineFiles[] = {{"", nullptr, 0}};\nstatic constexpr unsigned kEngineFileCount = 0;\n')
+        return {}
+    spec_path=ROOT/'assets/v2/pack.json'
+    stamp=hashlib.sha256()
+    for f in [ROOT/'tools/cdpack.py',ROOT/'tools/make_placeholder_v2.py']+(sorted((ROOT/'assets/v2').rglob('*')) if (ROOT/'assets/v2').exists() else []):
+        if f.is_file(): stamp.update(f.name.encode()+f.read_bytes())
+    stampfile=out.parent/'.v2stamp'; header=ROOT/'include/generated_engine.h'
+    if stampfile.exists() and stampfile.read_text()==stamp.hexdigest() and header.exists() and (out/'manifest2.bin').exists():
+        files={p.name:p.read_bytes() for p in out.iterdir() if p.is_file() and p.name not in ('palette.bin','art.bin','audio.bin','manifest.json')}
+        return files
+    if spec_path.exists():
+        files,builtin=cdpack.build_pack(json.loads(spec_path.read_text()),spec_path.parent,out)
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            spec=make_placeholder_v2.make(tmp)
+            files,builtin=cdpack.build_pack(spec,tmp,out)
+    lines=['#pragma once','#include <stdint.h>','// 自動生成（tools/pack_assets.py）。本体の予備の素材（外の道が全部だめなときの最小の組）','struct EngineFile {const char* path; const uint8_t* data; uint32_t size;};']
+    names=[]
+    for i,(name,blob) in enumerate(sorted(builtin.items())):
+        lines.append('alignas(4) static const uint8_t kEng%d[] = {%s};'%(i,','.join(map(str,blob))))
+        names.append('{"%s", kEng%d, %d}'%(name,i,len(blob)))
+    lines.append('static const EngineFile kEngineFiles[] = {%s};'%','.join(names))
+    lines.append('static constexpr unsigned kEngineFileCount = %d;'%len(names))
+    header.write_text('\n'.join(lines)+'\n')
+    stampfile.write_text(stamp.hexdigest())
+    return files
 def pack():
     colors=json.loads((ROOT/'assets/palette.json').read_text())['colors']
     assert len(colors)==12
@@ -70,6 +106,8 @@ def pack():
     (preview/'icon.png').write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',32,32,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(pixels))+chunk(b'IEND',b''))
     (preview/'icon.rgb565').write_bytes(icon565)
     (preview/'icon.base64').write_text(base64.b64encode(icon565).decode('ascii'))
+    for path,buf in sorted(build_v2(out).items()):
+        manifest.append({'path':path,'size':len(buf),'sha256':hashlib.sha256(buf).hexdigest(),'crc32':zlib.crc32(buf)})
     (out/'manifest.json').write_text(json.dumps({'files':manifest},indent=2)+'\n')
     (ROOT/'include/generated_palette.h').write_text(header('Palette',palette))
     (ROOT/'include/generated_art.h').write_text(header('Art',data,extra))

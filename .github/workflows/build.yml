@@ -11,8 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow
       - run: cmake -S test -B build/test && cmake --build build/test && ctest --test-dir build/test --output-on-failure -V
+      - run: pip install pillow
       - run: python tools/test_assemble_eval.py
+      - run: python tools/test_cdpack.py
       - uses: actions/upload-artifact@v4
         with:
           name: chaosdiving-host-preview
@@ -27,6 +33,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow
       - run: cmake -S test -B build/sanitizer -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer -g -O1' && cmake --build build/sanitizer && ctest --test-dir build/sanitizer --output-on-failure
   firmware:
     runs-on: ubuntu-latest
@@ -39,7 +49,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install platformio
+      - run: pip install platformio pillow
       - run: pio run -e ${{ matrix.env }}
       - name: Package and validate
         run: |

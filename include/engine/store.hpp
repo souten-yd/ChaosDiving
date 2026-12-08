@@ -1,0 +1,128 @@
+#pragma once
+// 素材の入れ物。道の順は「外（SD→Wi-Fi。launcher::assets が選ぶ）→ 本体の予備」。
+// 外の素材は目録（CDM2）の大きさ・CRC と照合し、合わなければ（または無ければ・予算を超えるなら）本体の予備へ落とす。
+// 予備にも無ければ nullptr を返す（呼び出し側は手続きの絵・無音で動く）。落ちない。
+#include <algorithm>
+#include <cstdlib>
+#include <utility>
+#include <cstring>
+#include "mixer.hpp"
+#include "layers.hpp"
+namespace engine {
+struct Allocator{void*(*alloc)(size_t)=nullptr;void(*release)(void*)=nullptr;};
+inline Allocator heapAllocator(){return {[](size_t n)->void*{return std::malloc(n);},[](void*p){std::free(p);}};}
+// 本体へ埋め込んだ表（launcher::assets::Builtin と同じ形）
+struct BuiltinFile{const char*path;const uint8_t*data;uint32_t size;};
+class MemReader:public Reader{
+ const BuiltinFile* t_=nullptr;size_t n_=0;
+ public:
+ MemReader()=default;MemReader(const BuiltinFile*t,size_t n):t_(t),n_(n){}
+ const BuiltinFile* find(const char*p)const{while(*p=='/')p++;for(size_t i=0;i<n_;i++)if(!std::strcmp(t_[i].path,p))return &t_[i];return nullptr;}
+ bool size(const char*p,uint32_t&n)override{auto*f=find(p);if(!f)return false;n=f->size;return true;}
+ bool read(const char*p,uint32_t off,void*out,size_t n)override{auto*f=find(p);if(!f||uint64_t(off)+n>f->size)return false;std::memcpy(out,f->data+off,n);return true;}
+};
+enum class Route:uint8_t{None,External,Builtin};
+struct StoreStats{uint32_t externalOk=0,builtinUsed=0,failed=0,crcMismatch=0,sizeMismatch=0,overBudget=0,streams=0;size_t used=0;char lastFail[29]{};};
+struct ClipHandle{ClipInfo info;BlockProvider* blocks=nullptr;Route route=Route::None;bool streamed=false;};
+class Store{
+ struct Entry{char path[29]{};Kind kind=Kind::Sprite;bool used=false,streamed=false;Route route=Route::None;const uint8_t* data=nullptr;uint8_t* owned=nullptr;uint32_t size=0;
+  SpriteSet ss;LayerView lv;ClipInfo ci;MemBlocks mb;StreamBlocks sb;uint8_t* ring=nullptr;uint32_t* tags=nullptr;};
+ static constexpr int kMax=32;
+ Entry e_[kMax];Reader* ext_=nullptr;MemReader* bi_=nullptr;Allocator al_;size_t budget_=0;
+ Manifest extM_,biM_;uint8_t* extMData_=nullptr;uint32_t queued_[16]{};int queueN_=0;const char* queuePaths_[16]{};
+ public:
+ StoreStats stats;unsigned ringBlocks=32;bool verifyStream=false;bool externalManifest()const{return extM_.count()>0;}
+ uint32_t packVersion()const{return extM_.count()?extM_.packVersion():biM_.packVersion();}
+ // 外の読み出し口・本体の表・確保関数・使ってよい予算（バイト）
+ void init(Reader*ext,MemReader*builtin,Allocator a,size_t budget){ext_=ext;bi_=builtin;al_=a;budget_=budget;}
+ // 目録を読む。外が無い・壊れていれば本体の目録だけで動く
+ void begin(const char*manifestPath="manifest2.bin"){
+  extM_=Manifest{};biM_=Manifest{};
+  if(bi_){auto*f=bi_->find(manifestPath);if(f)biM_.parse(f->data,f->size);}
+  uint32_t n=0;
+  if(ext_&&ext_->size(manifestPath,n)&&n>=16&&n<=16+40*512){
+   uint8_t*buf=(uint8_t*)al_.alloc(n);
+   if(buf&&ext_->read(manifestPath,0,buf,n)&&extM_.parse(buf,n))extMData_=buf;
+   else{extM_=Manifest{};if(buf)al_.release(buf);}
+  }
+ }
+ void clear(){for(auto&e:e_){if(e.owned)al_.release(e.owned);if(e.ring)al_.release(e.ring);if(e.tags)al_.release(e.tags);e=Entry{};}stats.used=0;queueN_=0;}
+ ~Store(){clear();if(extMData_)al_.release(extMData_);}
+ const SpriteSet* sprites(const char*path){Entry*e=get(path,Kind::Sprite);return e?&e->ss:nullptr;}
+ const LayerView* layer(const char*path){Entry*e=get(path,Kind::Layer);return e?&e->lv:nullptr;}
+ bool clip(const char*path,ClipHandle&h){
+  ManifestEntry me;if(!lookup(path,me)||(me.kind!=Kind::Sfx&&me.kind!=Kind::Music)){fail(path);return false;}
+  Entry*e=get(path,me.kind);if(!e)return false;
+  h.info=e->ci;h.route=e->route;h.streamed=e->streamed;h.blocks=e->streamed?(BlockProvider*)&e->sb:(BlockProvider*)&e->mb;return true;
+ }
+ // ストリーム中のものを少しずつ読む（loop() から毎回）。読んだブロック数を返す
+ unsigned pump(unsigned maxBlocks=8){unsigned n=0;for(auto&e:e_)if(e.used&&e.streamed)n+=e.sb.pump(maxBlocks);return n;}
+ unsigned streamMisses()const{unsigned n=0;for(auto&e:e_)if(e.used&&e.streamed)n+=e.sb.misses;return n;}
+ // 場面の始まりに、要る素材を 1 つずつ読む（Wi-Fi は 1 つが数百 ms。呼び出しの合間に進捗の絵を出せる）
+ void enqueue(const char*path){if(queueN_<16)queuePaths_[queueN_++]=path;}
+ bool loadNext(){ // まだ残りがあれば true
+  if(!queueN_)return false;const char*p=queuePaths_[0];for(int i=1;i<queueN_;i++)queuePaths_[i-1]=queuePaths_[i];--queueN_;
+  ManifestEntry me;if(lookup(p,me))get(p,me.kind);return queueN_>0;
+ }
+ private:
+ bool lookup(const char*path,ManifestEntry&m)const{return (extM_.count()&&extM_.find(path,m))||biM_.find(path,m);}
+ Entry* get(const char*path,Kind want){
+  for(auto&e:e_)if(e.used&&e.kind==want&&!std::strncmp(e.path,path,28))return &e;
+  ManifestEntry me;if(!lookup(path,me)||me.kind!=want)return fail(path);
+  Entry*slot=nullptr;for(auto&e:e_)if(!e.used){slot=&e;break;}
+  if(!slot)return fail(path);
+  Entry tmp;std::strncpy(tmp.path,path,28);tmp.kind=want;
+  if(externalManifest()&&ext_){ManifestEntry xe;if(extM_.find(path,xe)&&xe.kind==want&&tryExternal(tmp,xe)){commit(slot,tmp,Route::External);return slot;}}
+  ManifestEntry be;
+  if(bi_&&biM_.find(path,be)&&be.kind==want&&tryBuiltin(tmp,be)){commit(slot,tmp,Route::Builtin);return slot;}
+  return fail(path);
+ }
+ Entry* fail(const char*path){++stats.failed;std::strncpy(stats.lastFail,path,28);return nullptr;}
+ void commit(Entry*slot,Entry&t,Route r){
+  *slot=std::move(t);slot->used=true;slot->route=r;
+  // 中の参照（MemBlocks など）は slot の上で作り直す
+  fixup(*slot);if(r==Route::External)++stats.externalOk;else ++stats.builtinUsed;
+ }
+ void fixup(Entry&e){
+  if(e.kind==Kind::Sprite)e.ss.parse(e.data,e.size,false);
+  else if(e.kind==Kind::Layer)e.lv.parse(e.data,e.size,false);
+  else if(!e.streamed)e.mb=MemBlocks(e.data,e.ci);
+  else e.sb.open(ext_,e.path,e.ci,e.ring,e.tags,ringBlocks);
+ }
+ bool parseAll(Entry&e,const uint8_t*d,uint32_t n,bool crc){
+  switch(e.kind){
+   case Kind::Sprite:{SpriteSet s;return s.parse(d,n,crc);}
+   case Kind::Layer:{LayerView l;return l.parse(d,n,crc);}
+   default:return ClipInfo::parse(d,n,e.ci,crc);
+  }
+ }
+ bool tryBuiltin(Entry&e,const ManifestEntry&m){
+  auto*f=bi_->find(e.path);if(!f||f->size!=m.size)return false;
+  if(!parseAll(e,f->data,f->size,true))return false;
+  e.data=f->data;e.size=f->size;return true;
+ }
+ bool tryExternal(Entry&e,const ManifestEntry&m){
+  uint32_t n=0;if(!ext_->size(e.path,n)){return false;}
+  if(n!=m.size){++stats.sizeMismatch;return false;}
+  if(e.kind==Kind::Music&&m.stream()&&ext_->cheapRandomRead()){ // ストリーム: 先頭だけ読み、輪を確保
+   uint8_t h[kAudioHeader];
+   if(!ext_->read(e.path,0,h,sizeof h)||!ClipInfo::header(h,sizeof h,e.ci)||e.ci.dataOff+e.ci.dataBytes!=n)return false;
+   size_t ring=size_t(ringBlocks)*e.ci.blockBytes+size_t(ringBlocks)*4;if(stats.used+ring>budget_){++stats.overBudget;return false;}
+   if(verifyStream&&!verifyWhole(e.path,n,m.crc))return false;
+   e.ring=(uint8_t*)al_.alloc(size_t(ringBlocks)*e.ci.blockBytes);e.tags=(uint32_t*)al_.alloc(size_t(ringBlocks)*4);
+   if(!e.ring||!e.tags){if(e.ring)al_.release(e.ring);if(e.tags)al_.release(e.tags);e.ring=nullptr;e.tags=nullptr;return false;}
+   e.streamed=true;e.size=n;e.data=nullptr;stats.used+=ring;++stats.streams;return true;
+  }
+  if(stats.used+n>budget_){++stats.overBudget;return false;}
+  uint8_t*buf=(uint8_t*)al_.alloc(n);if(!buf)return false;
+  if(!ext_->read(e.path,0,buf,n)){al_.release(buf);return false;}
+  if(crc32(buf,n)!=m.crc){++stats.crcMismatch;al_.release(buf);return false;}
+  if(!parseAll(e,buf,n,false)){al_.release(buf);return false;}
+  e.owned=buf;e.data=buf;e.size=n;stats.used+=n;return true;
+ }
+ bool verifyWhole(const char*path,uint32_t n,uint32_t want){
+  uint8_t chunk[1024];uint32_t crc=0;for(uint32_t off=0;off<n;off+=sizeof chunk){size_t k=std::min<uint32_t>(sizeof chunk,n-off);if(!ext_->read(path,off,chunk,k))return false;crc=crc32(chunk,k,crc);}
+  return crc==want;
+ }
+};
+}

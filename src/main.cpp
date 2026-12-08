@@ -16,6 +16,7 @@
 #include "chaos/guide.hpp"
 #include <cstring>
 using namespace chaos;
+namespace v2{bool active();bool playCue(chaos::Cue);bool musicTick(bool);void audioTick(bool);void printStats();void resetStats();void command(const char*);} // 定義は dive_v2.h
 static Game game;
 static Guide guide;static bool guideSeen=false;
 static Performance performance;
@@ -27,9 +28,10 @@ static int screenY(int y){return menuMode()?board::menuY(y):board::oy()+y;}
 static void printPerf(){
  Serial.printf("CHAOSDIVING PERF scene=%u heap=%lu psram=%lu stack_words=%lu tiles=%lu worlds=%lu\n",unsigned(game.scene),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),(unsigned long)uxTaskGetStackHighWaterMark(nullptr),(unsigned long)performance.tiles,(unsigned long)performance.fullWorlds);
  Serial.printf("render requests=%lu skipped_tiles=%lu skipped_hud=%lu tile_banner_bytes=%llu\n",(unsigned long)performance.tileRequests,(unsigned long)performance.tileSkipped,(unsigned long)performance.hudSkipped,(unsigned long long)performance.pixelBytes);
+ v2::printStats();
  for(unsigned i=0;i<MetricCount;i++){const auto&t=performance.stats[i];Serial.printf("%s n=%lu avg_us=%lu p95_upper_us=%lu max_us=%lu\n",metricNames[i],(unsigned long)t.count,(unsigned long)t.mean(),(unsigned long)t.p95(),(unsigned long)t.maximum);}
 }
-static void pollPerf(){static char command[24];static unsigned len=0;static bool overflow=false;for(int i=0;i<32&&Serial.available();i++){int c=Serial.read();if(c=='\r'||c=='\n'){if(!overflow){command[len]=0;if(!strcmp(command,"perf"))printPerf();else if(!strcmp(command,"perf reset")){performance.clear();Serial.println("PERF RESET");}}len=0;overflow=false;}else if(len+1<sizeof(command)&&!overflow)command[len++]=char(c);else overflow=true;}}
+static void pollPerf(){static char command[48];static unsigned len=0;static bool overflow=false;for(int i=0;i<32&&Serial.available();i++){int c=Serial.read();if(c=='\r'||c=='\n'){if(!overflow){command[len]=0;if(!strcmp(command,"perf"))printPerf();else if(!strcmp(command,"perf reset")){performance.clear();v2::resetStats();Serial.println("PERF RESET");}else v2::command(command);}len=0;overflow=false;}else if(len+1<sizeof(command)&&!overflow)command[len++]=char(c);else overflow=true;}}
 static SaveCursor saveCursor;static bool loadBlocked=false;
 static uint32_t boot=0,lastTick=0;
 static bool confirmed=false,saveOK=true;
@@ -52,7 +54,9 @@ static unsigned visualFrame=0;static bool facingLeft=false;static uint32_t lastV
 static int shownAir=-1,shownReserve=-1;
 static uint32_t resultStart=0,lastResultFrame=0;
 static bool resultSkipped=false;
-static const launcher::assets::Builtin builtin[]={{"palette.bin",kPalette,sizeof(kPalette)},{"art.bin",kArt,sizeof(kArt)},{"audio.bin",kAudio,sizeof(kAudio)}};
+#include "generated_engine.h"
+static launcher::assets::Builtin builtin[3+32];static size_t builtinCount=0;
+static void buildBuiltin(){builtin[0]={"palette.bin",kPalette,sizeof(kPalette)};builtin[1]={"art.bin",kArt,sizeof(kArt)};builtin[2]={"audio.bin",kAudio,sizeof(kAudio)};builtinCount=3;for(unsigned i=0;i<kEngineFileCount&&builtinCount<sizeof(builtin)/sizeof(builtin[0]);i++)builtin[builtinCount++]={kEngineFiles[i].path,kEngineFiles[i].data,kEngineFiles[i].size};}
 static void loadAudio(){
  uint32_t n=0;if(!launcher::assets::size("audio.bin",n)||n!=sizeof(audioData)||!launcher::assets::read("audio.bin",0,audioData,n)||checksum(audioData,n)!=kAudioCRC)memcpy(audioData,kAudio,sizeof(audioData));
  Preferences p;if(p.begin("chaosdiving",true)){soundMode=p.getUChar("sound",1);p.end();}if(soundMode>2)soundMode=1;
@@ -63,15 +67,17 @@ static void toggleAudio(uint32_t now){
  if(soundMode){if(!speakerOK)speakerOK=board::soundBegin();if(speakerOK)board::soundVolume(soundMode==1?32:64);}
  Preferences p;if(p.begin("chaosdiving",false)){p.putUChar("sound",soundMode);p.end();}
 }
-static void cue(Cue c,uint32_t now){if(soundMode&&speakerOK)sound.trigger(c,now);}
+static void cue(Cue c,uint32_t now){if(!(soundMode&&speakerOK))return;if(v2::playCue(c))return;sound.trigger(c,now);}
 static void audioTick(uint32_t now){PerfScope timing(Audio);
- if(!soundMode||!speakerOK)return;
+ if(!soundMode||!speakerOK){v2::audioTick(false);return;}
  Track t=Track::Harbor;
  if(!saveOK)t=Track::Silent;
  else if(game.scene==Scene::Dive)t=Track::Dive;
  else if(game.scene==Scene::Fishing)t=Track::Fishing;
  else if(game.scene==Scene::Drone)t=Track::Drone;
  else if(game.scene==Scene::Result){auto phase=resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics);t=phase==ResultPhase::Sales?Track::Sales:phase==ResultPhase::Storm||phase==ResultPhase::Rescue?Track::Storm:Track::Silent;}
+ bool engineMusic=v2::musicTick(t==Track::Dive);v2::audioTick(true);
+ if(engineMusic)t=Track::Silent; // engine の音楽が鳴る場面は、古い音（トーン）を黙らせる
  if(sound.select(t,now))board::soundStop(0);
  auto play=[](SoundNote note,uint8_t channel){if(!note.changed)return;if(note.midi&&note.duration)board::soundTone(frequency(note.midi),note.duration,channel);else board::soundStop(channel);};
  play(sound.music(now),0);play(sound.effect(now),1);
@@ -137,8 +143,11 @@ static bool beginDive(){
  game.start();return true;
 }
 static void enterDrone(){droneTarget=0;droneUpgradeTab=0;droneUpgradePage=droneConfirm=false;game.openDrone();}
-static void rect(int x,int y,int w,int h,int c){M5.Display.fillRect(board::ox()+x,screenY(y),w,screenY(y+h)-screenY(y),pal[c]);}
-static void textAt(int x,int y,const char*s,int color=10,int size=2){M5.Display.setTextSize(size);M5.Display.setTextColor(pal[color]);M5.Display.setCursor(board::ox()+x,screenY(y));M5.Display.print(s);}
+static constexpr int v2cx0(){return board::round?-32:0;}
+static constexpr int v2cy0(){return board::round?-74:0;}
+static M5Canvas* hudCanvas=nullptr; // engine v2 の面へ描くとき（HUD を同じ関数で描く）
+static void rect(int x,int y,int w,int h,int c){if(hudCanvas){hudCanvas->fillRect(x-v2cx0(),y-v2cy0(),w,h,pal[c]);return;}M5.Display.fillRect(board::ox()+x,screenY(y),w,screenY(y+h)-screenY(y),pal[c]);}
+static void textAt(int x,int y,const char*s,int color=10,int size=2){if(hudCanvas){hudCanvas->setTextSize(size);hudCanvas->setTextColor(pal[color]);hudCanvas->setCursor(x-v2cx0(),y-v2cy0());hudCanvas->print(s);return;}M5.Display.setTextSize(size);M5.Display.setTextColor(pal[color]);M5.Display.setCursor(board::ox()+x,screenY(y));M5.Display.print(s);}
 static void cell(int p){
  if(p<0||p>=N)return;
  int tx=p%W-view.x,ty=p/W-view.y;
@@ -152,14 +161,14 @@ static void cell(int p){
  for(int y=0;y<16;y++)for(int x=0;x<16;x++){auto c=artColor(art,t[y*16+x]);int i=y*64+x*2;pixels[i]=pixels[i+1]=pixels[i+32]=pixels[i+33]=c;}
  M5.Display.pushImage(board::ox()+viewport.x+tx*32,board::oy()+viewport.y+ty*32,32,32,pixels);
 }
-static void world(){PerfScope timing(World);++performance.fullWorlds;
+static void world(){if(game.scene==Scene::Dive&&v2::active())return;PerfScope timing(World);++performance.fullWorlds;
  view=camera(game.pos,viewport);tileCache.clear();
  M5.Display.startWrite();
  for(int y=0;y<viewport.rows;y++)for(int x=0;x<viewport.cols;x++)cell((view.y+y)*W+view.x+x);
  M5.Display.endWrite();
 }
 static void updateDive(const DiveVisual&before){
- if(game.scene!=Scene::Dive)return;
+ if(game.scene!=Scene::Dive||v2::active())return;
  auto next=camera(game.pos,viewport);
  if(next.x!=view.x||next.y!=view.y||before.region!=game.region||before.anchor!=game.anchor){world();return;}
  auto dirty=dirtyCells(before,diveVisual(game,visualFrame,facingLeft));
@@ -183,21 +192,29 @@ static void spriteIcon(unsigned off,int x,int y){
  for(int j=0;j<24;j++)for(int i=0;i<24;i++){auto p=art[off+(j*16/24)*16+i*16/24];pixels[j*24+i]=p==255?pal[0]:artColor(art,p);}
  M5.Display.pushImage(board::ox()+x,screenY(y),24,24,pixels);
 }
+static int hudSX=0,hudSY=0,hudW=0,hudH=0; // engine v2 の面の画面上の位置と大きさ（hudCanvas があるとき）
 static void roundAir(){
  if(!board::round)return;
  int air=std::clamp(game.air*100/game.airMax(),0,100);
  int reserve=int(std::min<int64_t>(100,int64_t(game.reserve())*100/game.airMax()));
- if(air==shownAir&&reserve==shownReserve)return;
+ bool changed=!(air==shownAir&&reserve==shownReserve);
+ if(!changed&&!hudCanvas)return;
  int cx=M5.Display.width()/2,cy=M5.Display.height()/2;
- M5.Display.startWrite();
+ bool direct=changed;if(direct){if(hudCanvas)M5.Display.waitDMA();M5.Display.startWrite();}
  for(int i=0;i<100;i++){
   auto color=[&](int a,int r){return i>=a?pal[0]:i<std::min(a,r)?(i%2?pal[9]:pal[0]):pal[6];};
-  uint16_t c=color(air,reserve);if(shownAir>=0&&c==color(shownAir,shownReserve))continue;
+  uint16_t c=color(air,reserve);
   float theta=(float(i)*2.6f+140.f)*3.14159265f/180.f;
   int x=cx+int(224*cosf(theta)),y=cy+int(224*sinf(theta));
+  if(hudCanvas){ // 面に重なる点は面へ（画面へ直接描くと次の転送で消える）。完全に外の点だけ画面へ直接
+   hudCanvas->fillCircle(x-hudSX,y-hudSY,3,c);
+   bool inside=x-3>=hudSX&&x+3<hudSX+hudW&&y-3>=hudSY&&y+3<hudSY+hudH;
+   if(inside||!changed||(shownAir>=0&&c==color(shownAir,shownReserve)))continue;
+  }else if(shownAir>=0&&c==color(shownAir,shownReserve))continue;
   M5.Display.fillCircle(x,y,3,c);
  }
- M5.Display.endWrite();shownAir=air;shownReserve=reserve;
+ if(direct)M5.Display.endWrite();
+ shownAir=air;shownReserve=reserve;
 }
 static const char* diveHint(){
  if(game.selectedFish>=0)return "HOLD / RELEASE";
@@ -210,7 +227,8 @@ static const char* diveHint(){
  if(game.map.facility!=Facility::None&&game.facilityAvailable()){int id=relicId(game.map,game.region);if(id>=0&&!((game.permanent.relics|game.relicHaul)&(1u<<id)))return "RELIC / ARCHIVE";return facilityName(game.map.facility);}
  return biomeRisk[localBiome(game.map,game.pos)];
 }
-static void hud(){PerfScope timing(Hud);
+static void hudToCanvas();
+static void hudImpl(){PerfScope timing(Hud);
  int air=game.air*100/game.airMax(),reserve=game.reserve();
  int w=308*game.air/game.airMax(),r=int(std::min<int64_t>(w,int64_t(308)*reserve/game.airMax()));
  int biome=localBiome(game.map,game.pos),seaTide=int(tide(game.permanent));
@@ -222,7 +240,7 @@ static void hud(){PerfScope timing(Hud);
  else{bottom.biome=biome;bottom.tide=seaTide;bottom.region=game.region;}
  bool drawTop=topCache.changed(top),drawBottom=bottomCache.changed(bottom);
  if(!drawTop&&!drawBottom)++performance.hudSkipped;
- char s[72];M5.Display.startWrite();
+ char s[72];if(!hudCanvas)M5.Display.startWrite();
  if(board::round){
   if(drawTop){rect(0,-74,320,88,11);snprintf(s,sizeof(s),"O2 %d%%  DAY %u/7",air,game.permanent.day);textAt(70,-47,s,10,2);
    // Split the region and tide from biome to avoid clipping long names.
@@ -236,8 +254,12 @@ static void hud(){PerfScope timing(Hud);
   if(drawBottom){rect(0,192,320,48,11);textAt(8,196,biomeNames[biome],10,1);snprintf(s,sizeof(s),"#%lu %s",(unsigned long)game.region,tideName(tide(game.permanent)));textAt(8,207,s,7,1);
    textAt(8,221,bottom.hint,bottom.warning?8:7,1);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"RETURN",7,2);}
  }
- M5.Display.endWrite();if(board::round)roundAir();
+ if(!hudCanvas)M5.Display.endWrite();if(board::round)roundAir();
 }
+#include "dive_v2.h"
+static void hudToCanvas(){hudCanvas=&v2::C.canvas;hudSX=v2::C.pres.screenX();hudSY=v2::C.pres.screenY();hudW=v2::cw;hudH=v2::ch;hudImpl();hudCanvas=nullptr;}
+static bool diveV2(){return saveOK&&game.scene==Scene::Dive&&v2::active();}
+static void hud(){if(diveV2())return;hudImpl();} // v2 の潜水画面は frame() の中で描く
 static void fishingMotion(){
  unsigned available=0;for(int i=0;i<3;i++)if(game.fishingAvailable(game.fishingSite,i))available|=1u<<i;
  fishingBanner(picture,game.fishProgress,visualFrame,art,game.fishingSite!=0,game.fishingSpecies,game.fishingPhase,available,game.fishingSlot);
@@ -253,7 +275,8 @@ static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
 static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  if(board::round)M5.Display.fillScreen(0);
  rect(0,0,320,240,11);char s[72];
- if(saveOK&&game.scene==Scene::Dive){if(board::round){shownAir=shownReserve=-1;}world();hud();return;}
+ if(saveOK&&game.scene==Scene::Dive){if(board::round){shownAir=shownReserve=-1;}if(v2::active()){if(board::round)M5.Display.fillScreen(0);topCache.clear();bottomCache.clear();v2::enter(game,viewport);return;}world();hud();return;}
+ if(v2::C.inDive)v2::leave();
  snprintf(s,sizeof(s),"DAY %u/7  SEA %lu",game.permanent.day,(unsigned long)game.permanent.epoch+1);textAt(8,8,s,10);
  snprintf(s,sizeof(s),"COINS %lu",(unsigned long)game.permanent.coins);textAt(8,30,s,9);
  if(!saveOK){textAt(8,70,loadBlocked?"SAVE UNREADABLE":"SAVE FAILED",8);textAt(8,104,loadBlocked?"Data preserved. Retry load.":"Progress held in memory.",7,1);if(loadBlocked){button(8,194,148,"RETRY");button(164,194,148,"EXIT");}else button(8,190,304,"RETRY SAVE");return;}
@@ -469,8 +492,8 @@ void setup(){
  launcher::begin("chaosdiving","0.0.28");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
- launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
- loadPalette();loadArt();loadAudio();saveOK=restoreCampaign();draw();lastTick=millis();
+ buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
+ loadPalette();loadArt();loadAudio();v2::init(&performance);saveOK=restoreCampaign();draw();lastTick=millis();
 }
 void loop(){
  uint32_t loopStart=micros();M5.update();uint32_t now=millis();int x,y;
@@ -491,7 +514,7 @@ void loop(){
   else if(game.scene==Scene::Dive){
    auto before=diveVisual(game,visualFrame,facingLeft);
    if(board::round?HitBox{164,220,132,48}.contains(x,y):HitBox{204,194,116,44}.contains(x,y)){game.goHome();bubbleGesture=false;}
-   else if(screenCell(view,x,y,viewport)>=0){int q=screenCell(view,x,y,viewport);
+   else if((v2::active()?v2::cellAt(x,y):screenCell(view,x,y,viewport))>=0){int q=(v2::active()?v2::cellAt(x,y):screenCell(view,x,y,viewport));
     if(game.beginBubble(q)){bubbleGesture=true;bubbleDown=now;bubbleX=x;bubbleY=y;}
     else game.tap(q);
    }
@@ -580,7 +603,8 @@ void loop(){
   if(game.scene!=Scene::Dive){resultStart=lastResultFrame=now;resultSkipped=false;saveOK=save();draw();}
   else{updateDive(before);hud();}
  }
- if(saveOK&&game.scene==Scene::Dive&&now-lastVisual>=100){lastVisual=now;auto before=diveVisual(game,visualFrame,facingLeft);++visualFrame;updateDive(before);}
+ if(diveV2()){if(!v2::C.inDive)draw();if(now-v2::C.last>=v2::kFrameMs){uint32_t t=micros();static uint32_t prevFrame=0;if(prevFrame&&t-prevFrame<500000)performance.frame(t-prevFrame);prevFrame=t;v2::frame(now,game,facingLeft,visualFrame);++visualFrame;}}
+ else if(saveOK&&game.scene==Scene::Dive&&now-lastVisual>=100){lastVisual=now;auto before=diveVisual(game,visualFrame,facingLeft);++visualFrame;updateDive(before);}
  audioTick(millis());
  if(!confirmed&&now-boot>=30000){launcher::confirm();confirmed=true;}
  performance.stats[LoopWork].add(micros()-loopStart);pollPerf();delay(5);

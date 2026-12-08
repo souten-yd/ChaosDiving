@@ -23,6 +23,7 @@ for item in manifest['files']:
     expected.add(name)
     buf=(sd/'data'/name).read_bytes()
     assert len(buf)==item['size'] and hashlib.sha256(buf).hexdigest()==item['sha256'] and zlib.crc32(buf)==item['crc32']
-assert expected=={'palette.bin','art.bin','audio.bin'}
+assert {'palette.bin','art.bin','audio.bin','manifest2.bin'}<=expected  # engine v2 の素材（assets/v2 か仮素材）も目録に入る
+assert len(expected)<=64
 assert {p.name for p in (sd/'data').iterdir()}==expected|{'manifest.json'}
 assert hashlib.sha256((sd/'app.bin').read_bytes()).hexdigest()==json.loads((sd/'app.json').read_text())['sha256']
