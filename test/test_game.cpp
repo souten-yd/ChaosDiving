@@ -52,7 +52,7 @@ int main(){
  Game empty;empty.start();int move=4*W+1;for(auto& f:empty.map.fish)if(f.cell==move)f.cell=4*W+2;
  empty.tap(move);assert(empty.targetFish==-1);empty.tick();assert(empty.cargo==0);
  // Stable catalogue IDs and habitats. Catch quality persists only on safe return.
- uint32_t all=0;for(uint32_t i=0;i<2000;i++){Campaign c;auto r=generate(c,i);for(auto f:r.fish){assert(f.speciesId<SpeciesCount&&f.kind==species[f.speciesId].kind);all|=1u<<f.speciesId;}}assert(all==((1u<<SpeciesCount)-1));
+ uint64_t all=0;for(uint32_t i=0;i<2000;i++){Campaign c;auto r=generate(c,i);for(auto f:r.fish){assert(f.speciesId<SpeciesCount&&f.kind==species[f.speciesId].kind);all|=speciesBit(f.speciesId);}}assert(all==SpeciesMask);
  Game quality;quality.start();quality.haul={2,0,0,0};quality.premiumHaul={1,0,0,0};quality.speciesHaul=1u<<4;quality.finish(false);
  assert(quality.permanent.speciesSeen&(1u<<4));assert(!(quality.permanent.speciesSeen&1));assert(quality.requestDone&&quality.permanent.request==1);
  quality.next();quality.openMenu();assert(quality.chooseSignature(1));assert(!quality.chooseExcluded(1));quality.permanent.research=true;quality.permanent.discovered|=8;quality.permanent.speciesSeen|=8;assert(quality.chooseExcluded(1));assert(quality.permanent.signature!=quality.permanent.excluded);
@@ -74,8 +74,8 @@ int main(){
  // New generator activates only at an epoch boundary; old maps retain their layout.
  Campaign legacyWorld;legacyWorld.worldVersion=2;auto oldWorld=encode(legacyWorld,110);assert(decode(oldWorld,dc,n)&&dc.worldVersion==2);
  for(uint32_t i=0;i<100;i++){auto r=generate(legacyWorld,i);assert(r.secondary==255&&r.facility==Facility::None);}
- Game migration(legacyWorld);migration.start();migration.finish(true);assert(migration.permanent.worldVersion==3);
- auto currentWorld=encode(migration.permanent,111);assert(decode(currentWorld,dc,n)&&dc.worldVersion==3);
+ Game migration(legacyWorld);migration.start();migration.finish(true);assert(migration.permanent.worldVersion==4);
+ auto currentWorld=encode(migration.permanent,111);assert(decode(currentWorld,dc,n)&&dc.worldVersion==4);
  bool compound=false,archive=false,salvage=false;uint32_t salvageRegion=0;
  for(uint32_t i=4;i<500;i++){auto r=generate(legacyWorld,i);auto fresh=generate(Campaign{},i);if(fresh.secondary<BiomeCount){compound=true;assert(localBiome(fresh,0)==fresh.biome&&localBiome(fresh,W-1)==fresh.secondary);}
   if(fresh.facility==Facility::Archive)archive=true;if(fresh.facility==Facility::Salvage){salvage=true;salvageRegion=i;}
@@ -106,5 +106,14 @@ int main(){
  }
  Game poor;poor.permanent.records=7;poor.openWorkshop();poor.openLab();assert(!poor.unlockTech(BubbleLens)&&poor.permanent.tech==0);
  Game pricing;pricing.permanent.tech=1u<<MenuLens;pricing.deposit(0);assert(pricing.takePrice(0,true)==13);
+ // Expanded IDs use 64-bit discovery; old worlds keep their exact original species distribution.
+ Campaign legacySpecies;legacySpecies.worldVersion=3;
+ for(uint32_t i=0;i<500;i++){auto r=generate(legacySpecies,i);for(auto f:r.fish)assert(f.speciesId<LegacySpeciesCount);}
+ Game expanded;expanded.start();expanded.speciesHaul=speciesBit(47)|speciesBit(32)|speciesBit(0);expanded.haul={1,0,0,2};expanded.finish(false);
+ assert(expanded.permanent.speciesSeen==(speciesBit(47)|speciesBit(32)|speciesBit(0)));
+ auto expandedSave=encode(expanded.permanent,120);assert(decode(expandedSave,dc,n)&&dc.speciesSeen==expanded.permanent.speciesSeen);
+ auto old7=encodeV7(expanded.permanent,119);assert(decode(old7,dc,n)&&dc.speciesSeen==1);
+ expandedSave[151]=128;put(expandedSave,153,checksum(expandedSave.data(),153),4);assert(!decode(expandedSave,dc,n));
+ expanded.next();expanded.start();expanded.speciesHaul=speciesBit(46);expanded.finish(true);assert(!(expanded.permanent.speciesSeen&speciesBit(46))&&(expanded.permanent.speciesSeen&speciesBit(47)));
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }

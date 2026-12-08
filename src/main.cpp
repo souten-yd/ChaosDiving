@@ -39,8 +39,9 @@ static void loadPalette(){
 }
 static void load(){
  Preferences p;if(!p.begin("chaosdiving",true))return;
- for(const char* key:{"a","b"}){Record r{};RecordV6 v6{};RecordV5 v5{};RecordV4 v4{};RecordV3 v3{};RecordV2 v2{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
+ for(const char* key:{"a","b"}){Record r{};RecordV7 v7{};RecordV6 v6{};RecordV5 v5{};RecordV4 v4{};RecordV3 v3{};RecordV2 v2{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
   if(len==r.size())ok=p.getBytes(key,r.data(),r.size())==r.size()&&decode(r,c,g);
+  else if(len==v7.size())ok=p.getBytes(key,v7.data(),v7.size())==v7.size()&&decode(v7,c,g);
   else if(len==v6.size())ok=p.getBytes(key,v6.data(),v6.size())==v6.size()&&decode(v6,c,g);
   else if(len==v5.size())ok=p.getBytes(key,v5.data(),v5.size())==v5.size()&&decode(v5,c,g);
   else if(len==v4.size())ok=p.getBytes(key,v4.data(),v4.size())==v4.size()&&decode(v4,c,g);
@@ -133,8 +134,8 @@ static void draw(){
  if(!saveOK){textAt(8,70,"SAVE FAILED",8);button(8,190,304,"RETRY SAVE");return;}
  if(game.scene==Scene::Journal){
   textAt(8,54,"FIELD JOURNAL",6);
-  for(int k=0;k<4;k++){int id=journalPage*4+k,y=80+k*24;bool found=game.permanent.speciesSeen&(1u<<id);snprintf(s,sizeof(s),"%02d %s",id+1,found?species[id].name:"UNKNOWN");textAt(12,y,s,found?10:5);}
-  snprintf(s,sizeof(s),"PAGE %d/4  NEXT >",journalPage+1);textAt(180,58,s,7,1);
+  for(int k=0;k<4;k++){int id=journalPage*4+k,y=80+k*24;bool found=game.permanent.speciesSeen&speciesBit(id);if(found)spriteIcon(speciesSprite(id),8,y);else rect(8,y,24,24,0);snprintf(s,sizeof(s),"%02d %s",id+1,found?species[id].name:"UNKNOWN");textAt(40,y+5,s,found?10:5,1);if(found){snprintf(s,sizeof(s),"SIZE %u",species[id].size);textAt(244,y+5,s,7,1);}}
+  snprintf(s,sizeof(s),"%d/%d  NEXT >",journalPage+1,JournalPages);textAt(180,58,s,7,1);
   snprintf(s,sizeof(s),"SHOP REP %u/30",game.permanent.reputation);textAt(8,176,s,7,1);textAt(188,176,"RECORDS >",6,1);
   button(8,194,148,"MAP");button(164,194,148,"BACK");return;
  }
@@ -264,7 +265,7 @@ static void draw(){
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.12");
+ launcher::begin("chaosdiving","0.0.13");
  board::init();board::restoreClock();boot=millis();
  textAt(8,10,"",10); // palette loaded below before visible scene
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
@@ -292,7 +293,7 @@ void loop(){
    else if(y>=108&&y<150){if(x<156){game.start();lastTick=now;}else if(x>=164)game.openMenu();draw();}
    else if(y>=151&&y<193){if(x<156)game.openFishing();else if(x>=164)game.openDrone();draw();}
    else if(y>=194&&y<236){if(x<156){game.openWorkshop();draw();}else if(x>=164){M5.Speaker.stop();launcher::back();}}
-  }else if(game.scene==Scene::Journal&&y>=54&&y<80&&x>=172){journalPage=(journalPage+1)%4;draw();}
+  }else if(game.scene==Scene::Journal&&y>=54&&y<80&&x>=172){journalPage=(journalPage+1)%JournalPages;draw();}
   else if(game.scene==Scene::Journal&&y>=164&&y<194&&x>=180){recordPage=0;game.openResearch();draw();}
   else if((game.scene==Scene::Journal||game.scene==Scene::Research)&&y>=194){if(x<156){chartIndex=game.permanent.beacon;game.openChart();}else if(x>=164)game.next();draw();}
   else if(game.scene==Scene::Research&&y>=54&&y<80&&x>=220){recordPage=(recordPage+1)%3;draw();}

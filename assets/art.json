@@ -863,6 +863,567 @@
         "..OS..SO..",
         "..OS..SO.."
       ]
+    },
+    "SARDINE": {
+      "map": {
+        "h": "D1",
+        "b": "GY",
+        "t": "GY",
+        "o": "K0"
+      },
+      "rows": [
+        "...h.......",
+        "..hbb......",
+        "t.hbhbbh...",
+        "ttbbbbhbbo.",
+        "t.bbbbbbh..",
+        "...hhhh...."
+      ]
+    },
+    "FLATFISH": {
+      "map": {
+        "h": "LT",
+        "b": "G0",
+        "t": "G0",
+        "o": "K0"
+      },
+      "rows": [
+        "....hhhhh....",
+        "..hbbhbbbbh..",
+        "tbbbbbbhbbbbo",
+        "ttbbbbbbbhbbb",
+        "t.hbbbbbbbh..",
+        "....hhhhh...."
+      ]
+    },
+    "REEF_WRASSE": {
+      "map": {
+        "h": "PK",
+        "b": "AL",
+        "t": "AL",
+        "o": "K0"
+      },
+      "rows": [
+        ".....hhh.....",
+        "....hbbbh....",
+        "t..hbbbbbb...",
+        "ttbbbbbbbbbo.",
+        "ttbhbbbbbbbb.",
+        "t..hbhbbbh...",
+        ".....hhh....."
+      ]
+    },
+    "KELP_EEL": {
+      "map": {
+        "h": "LT",
+        "b": "AD",
+        "t": "AD",
+        "o": "K0"
+      },
+      "rows": [
+        "....hh......",
+        "...hbbh...hh",
+        "..hbbbbh.hbo",
+        "t.hbhbbbbbbh",
+        "ttbbh..hbbh.",
+        "tbh........."
+      ]
+    },
+    "LEAF_DRAGON": {
+      "map": {
+        "h": "CR",
+        "b": "AL",
+        "t": "AL",
+        "o": "K0"
+      },
+      "rows": [
+        "...hh.......",
+        "..hhbh......",
+        "hhbbbhh.....",
+        "..hbbbbh....",
+        "...hbbboh...",
+        "..hbbbbh....",
+        "...hbbh.....",
+        "...h.h......"
+      ]
+    },
+    "LANTERN_SQUID": {
+      "map": {
+        "h": "C2",
+        "b": "P1",
+        "t": "P1",
+        "o": "K0"
+      },
+      "rows": [
+        ".....hh.....",
+        "...hbbhbh...",
+        "..hbbbbbhh..",
+        "..hbbbobbh.",
+        "...hbbbbh...",
+        "...hbhbh....",
+        "..h.h.h.h...",
+        "..h...h..h.."
+      ]
+    },
+    "WRECK_GOBY": {
+      "map": {
+        "h": "OR",
+        "b": "GD",
+        "t": "GD",
+        "o": "K0"
+      },
+      "rows": [
+        "...h.......",
+        "..hbb......",
+        "t.hbbbbh...",
+        "tthbbbbbbo.",
+        "t.bbhbbbb..",
+        "...hhhh...."
+      ]
+    },
+    "GEAR_LOBSTER": {
+      "map": {
+        "h": "C1",
+        "b": "H3",
+        "t": "H3",
+        "o": "K0"
+      },
+      "rows": [
+        "h.h.....h.h.",
+        "hhh.....hbh.",
+        ".hbh...hbh..",
+        "..hbbhbbh...",
+        "..hbbobhh..",
+        "..hbbbbbh...",
+        "..h.h.h.h...",
+        "..h.h.h.h..."
+      ]
+    },
+    "PRISM_JELLY": {
+      "map": {
+        "h": "C2",
+        "b": "P2",
+        "t": "P2",
+        "o": "K0"
+      },
+      "rows": [
+        "...hhhh.....",
+        "..hbhbbh....",
+        ".hbbbbhbh...",
+        "hbbbbbbbhh..",
+        "hhhhhhhhhh..",
+        "..b.b.b.....",
+        "..b.b.b.....",
+        ".b..b..b...."
+      ]
+    },
+    "GLASS_TETRA": {
+      "map": {
+        "h": "C1",
+        "b": "D1",
+        "t": "D1",
+        "o": "K0"
+      },
+      "rows": [
+        "...h.......",
+        "..hbb......",
+        "t.hbbbbh...",
+        "ttbbbbbbbo.",
+        "t.hbbbbbb..",
+        "...hhhh...."
+      ]
+    },
+    "FROST_RAY": {
+      "map": {
+        "h": "WH",
+        "b": "B4",
+        "t": "B4",
+        "o": "K0"
+      },
+      "rows": [
+        ".....h......",
+        "....hbh.....",
+        "...hbbbh....",
+        "..hhbbbbh...",
+        "hbbbbobbbbh.",
+        "..hbbbbhh...",
+        "....hbh.....",
+        ".....h......",
+        ".....h......"
+      ]
+    },
+    "ICE_CRAB": {
+      "map": {
+        "h": "B4",
+        "b": "D1",
+        "t": "D1",
+        "o": "K0"
+      },
+      "rows": [
+        "h.h.....h.h.",
+        "hbh.....hbh.",
+        ".hbh...hbh..",
+        "..hbbbhbh...",
+        "..hbbobbh..",
+        "..hbbbbbh...",
+        "..h.h.h.h...",
+        "..h.h.h.h..."
+      ]
+    },
+    "VENT_WORM": {
+      "map": {
+        "h": "OR",
+        "b": "OD",
+        "t": "OD",
+        "o": "K0"
+      },
+      "rows": [
+        "....hh......",
+        "...hbhh...hh",
+        "..hbbbbh.hbo",
+        "t.hbbbbbbhbh",
+        "ttbbh..hbbh.",
+        "tbh........."
+      ]
+    },
+    "EMBER_FISH": {
+      "map": {
+        "h": "LT",
+        "b": "WA",
+        "t": "WA",
+        "o": "K0"
+      },
+      "rows": [
+        ".....hhh.....",
+        "....hbbbh....",
+        "t..hbbbbbb...",
+        "ttbbbbbbbbbo.",
+        "ttbhbbbbbbbb.",
+        "t..hbhbbbh...",
+        ".....hhh....."
+      ]
+    },
+    "FOSSIL_EEL": {
+      "map": {
+        "h": "GD",
+        "b": "CR",
+        "t": "CR",
+        "o": "K0"
+      },
+      "rows": [
+        "....hh......",
+        "...hbbh...hh",
+        "..hbbbbh.hbo",
+        "t.hbhbbbbbbh",
+        "ttbbh..hbbh.",
+        "tbh........."
+      ]
+    },
+    "BONE_RAY": {
+      "map": {
+        "h": "CR",
+        "b": "G1",
+        "t": "G1",
+        "o": "K0"
+      },
+      "rows": [
+        ".....h......",
+        "....hbh.....",
+        "...hbhbh....",
+        "..hbbbbhh...",
+        "hbbbbobbbhh.",
+        "..hbbbbbh...",
+        "....hbh.....",
+        ".....h......",
+        ".....h......"
+      ]
+    },
+    "DUNE_SOLE": {
+      "map": {
+        "h": "CR",
+        "b": "G1",
+        "t": "G1",
+        "o": "K0"
+      },
+      "rows": [
+        "....hhhhh....",
+        "..hbbbhbbbh..",
+        "tbbbbbbbhbbbo",
+        "ttbbbbbbbbhbb",
+        "t.hbbbbbbbh..",
+        "....hhhhh...."
+      ]
+    },
+    "SAND_LOBSTER": {
+      "map": {
+        "h": "LT",
+        "b": "G0",
+        "t": "G0",
+        "o": "K0"
+      },
+      "rows": [
+        "h.h.....h.h.",
+        "hbh.....hhh.",
+        ".hbh...hbh..",
+        "..hbbbbbh...",
+        "..hbhobbh..",
+        "..hbbbhbh...",
+        "..h.h.h.h...",
+        "..h.h.h.h..."
+      ]
+    },
+    "FLUX_JELLY": {
+      "map": {
+        "h": "P3",
+        "b": "P1",
+        "t": "P1",
+        "o": "K0"
+      },
+      "rows": [
+        "...hhhh.....",
+        "..hbbbbh....",
+        ".hbhbbbbh...",
+        "hbbbbhbbbh..",
+        "hhhhhhhhhh..",
+        "..b.b.b.....",
+        "..b.b.b.....",
+        ".b..b..b...."
+      ]
+    },
+    "COMPASS_FISH": {
+      "map": {
+        "h": "C2",
+        "b": "P2",
+        "t": "P2",
+        "o": "K0"
+      },
+      "rows": [
+        ".....hhh.....",
+        "....hbbbh....",
+        "t..hbbhbbb...",
+        "ttbbbbbbhbbo.",
+        "ttbbbbbbbbhb.",
+        "t..hbbbbbh...",
+        ".....hhh....."
+      ]
+    },
+    "DUCT_SHRIMP": {
+      "map": {
+        "h": "OR",
+        "b": "H3",
+        "t": "H3",
+        "o": "K0"
+      },
+      "rows": [
+        "h.h.....h.h.",
+        "hbh.....hbh.",
+        ".hbh...hbh..",
+        "..hbbbbbh...",
+        "..hbbobbh..",
+        "..hbhbbbh...",
+        "..h.h.h.h...",
+        "..h.h.h.h..."
+      ]
+    },
+    "CIRCUIT_EEL": {
+      "map": {
+        "h": "C2",
+        "b": "H2",
+        "t": "H2",
+        "o": "K0"
+      },
+      "rows": [
+        "....hh......",
+        "...hbbh...hh",
+        "..hbbbbh.hbo",
+        "t.hhbbbbbbbh",
+        "ttbbh..hbbh.",
+        "tbh........."
+      ]
+    },
+    "ABYSS_ANGLER": {
+      "map": {
+        "h": "LT",
+        "b": "H0",
+        "t": "H0",
+        "o": "K0"
+      },
+      "rows": [
+        ".....hh.....",
+        "...hbbbbh...",
+        "..hbhbbbbh..",
+        "thbbbbhbbbo.",
+        "ttbbbbbbhbh.",
+        "t.hbbbbbbh..",
+        "...hhhh.....",
+        "........h...",
+        ".......hh..."
+      ]
+    },
+    "GHOST_SQUID": {
+      "map": {
+        "h": "WH",
+        "b": "GY",
+        "t": "GY",
+        "o": "K0"
+      },
+      "rows": [
+        ".....hh.....",
+        "...hbhbbh...",
+        "..hbbbbhbh..",
+        "..hbbbobbh.",
+        "...hbbbbh...",
+        "...hbhbh....",
+        "..h.h.h.h...",
+        "..h...h..h.."
+      ]
+    },
+    "CORE_MEDUSA": {
+      "map": {
+        "h": "C2",
+        "b": "OR",
+        "t": "OR",
+        "o": "K0"
+      },
+      "rows": [
+        "...hhhh.....",
+        "..hbbbbh....",
+        ".hbbbbbbh...",
+        "hhbbbbbbbh..",
+        "hhhhhhhhhh..",
+        "..b.b.b.....",
+        "..b.b.b.....",
+        ".b..b..b...."
+      ]
+    },
+    "SOLAR_RAY": {
+      "map": {
+        "h": "WH",
+        "b": "G1",
+        "t": "G1",
+        "o": "K0"
+      },
+      "rows": [
+        ".....h......",
+        "....hbh.....",
+        "...hbbbh....",
+        "..hbhbbbh...",
+        "hbbbbohbbbh.",
+        "..hbbbbbh...",
+        "....hbh.....",
+        ".....h......",
+        ".....h......"
+      ]
+    },
+    "MOON_FISH": {
+      "map": {
+        "h": "P2",
+        "b": "D1",
+        "t": "D1",
+        "o": "K0"
+      },
+      "rows": [
+        ".....hh.....",
+        "...hbbbbh...",
+        "..hbbhbbbh..",
+        "thbbbbbhbbo.",
+        "ttbbbbbbbhh.",
+        "t.hbbbbbbh..",
+        "...hhhh.....",
+        "........h...",
+        ".......hh..."
+      ]
+    },
+    "STAR_NAUTILUS": {
+      "map": {
+        "h": "LT",
+        "b": "P2",
+        "t": "P2",
+        "o": "K0"
+      },
+      "rows": [
+        "....hhhh....",
+        "..hhbbhbhh..",
+        ".hbbbbbbhbh.",
+        "hbbbbbbbbbo.",
+        "hhbbbhbbbbh.",
+        "hbbhbbhbbbh.",
+        ".hbbbhbbbh..",
+        "..hhhhhhh...",
+        "...b.b.b...."
+      ]
+    },
+    "HARBOR_SHRIMP": {
+      "map": {
+        "h": "CR",
+        "b": "PK",
+        "t": "PK",
+        "o": "K0"
+      },
+      "rows": [
+        "h.h.....h.h.",
+        "hbh.....hhh.",
+        ".hbh...hbh..",
+        "..hbbbbbh...",
+        "..hbhobbh..",
+        "..hbbbhbh...",
+        "..h.h.h.h...",
+        "..h.h.h.h..."
+      ]
+    },
+    "CORAL_BREAM": {
+      "map": {
+        "h": "WA",
+        "b": "PK",
+        "t": "PK",
+        "o": "K0"
+      },
+      "rows": [
+        ".....hhh.....",
+        "....hbbbh....",
+        "t..hbbbbbb...",
+        "ttbbbhbbbbbo.",
+        "ttbbbbbhbbbb.",
+        "t..hbbbbbh...",
+        ".....hhh....."
+      ]
+    },
+    "MIRROR_KOI": {
+      "map": {
+        "h": "OR",
+        "b": "D1",
+        "t": "D1",
+        "o": "K0"
+      },
+      "rows": [
+        "...hh.......",
+        "..hbhh......",
+        "hhbbbbh.....",
+        "..hbbbbh....",
+        "...hbbboh...",
+        "..hbbbbh....",
+        "...hbbh.....",
+        "...h.h......"
+      ]
+    },
+    "DEEP_ORBIT": {
+      "map": {
+        "h": "C2",
+        "b": "H3",
+        "t": "H3",
+        "o": "K0"
+      },
+      "rows": [
+        "....hhhh....",
+        "..hhbbbhhh..",
+        ".hbbbbbbbhh.",
+        "hbbbbbbbbbo.",
+        "hbhbbhbbbbh.",
+        "hbbhhbhbbbh.",
+        ".hbbbbhbbh..",
+        "..hhhhhhh...",
+        "...b.b.b...."
+      ]
     }
   }
 }
