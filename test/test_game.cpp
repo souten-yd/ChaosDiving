@@ -189,7 +189,7 @@ int main(){
   auto with=simulate(plan,0);plan.backup=false;auto without=simulate(plan,0);
   assert(with.rooms>=without.rooms&&with.parts>=without.parts&&with.parts<=(duration==0?3:duration==1?7:16));
   improved|=with.rooms>without.rooms;
-  plan.rules=1;auto legacyReward=simulate(plan,0);assert(legacyReward.parts>=without.parts);
+  plan.rules=1;auto legacyReward=simulate(plan,0);unsigned expectedLegacy=0;for(unsigned room=0;room<legacyReward.rooms;room++)expectedLegacy+=1+((random64(plan.seed^random64(room+1))>>12)%2);assert(legacyReward.parts==expectedLegacy);
  }
  assert(improved);
  std::cout<<"100000 regions and lifecycle checks passed\n";
