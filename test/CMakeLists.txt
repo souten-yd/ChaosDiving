@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(chaos_tests LANGUAGES CXX)
+enable_testing()
+add_executable(test_game test_game.cpp)
+target_include_directories(test_game PRIVATE ../include)
+target_compile_features(test_game PRIVATE cxx_std_17)
+add_test(NAME game COMMAND test_game)

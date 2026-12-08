@@ -1,0 +1,78 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <algorithm>
+namespace chaos {
+constexpr int W=20,H=10,N=W*H,ENTRY=4*W,EXIT=ENTRY+W-1,AirMax=900,CargoMax=6,FishCount=6,MaxRegions=64;
+enum class Scene:uint8_t{Harbor,Dive,Result};
+enum class End:uint8_t{None,Returned,Storm,Lost};
+struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;};
+inline uint64_t mix(uint64_t v){v+=0x9e3779b97f4a7c15ULL;v=(v^(v>>30))*0xbf58476d1ce4e5b9ULL;v=(v^(v>>27))*0x94d049bb133111ebULL;return v^(v>>31);}
+struct Fish{int cell=-1;uint8_t kind=0;};
+struct Region{uint8_t biome=0;std::array<uint8_t,N> solid{};std::array<Fish,FishCount> fish{};};
+inline Region generate(const Campaign& c,uint32_t i){
+ Region a;const auto k=mix(c.seed^mix(c.epoch)^mix(i)^0x100ULL);
+ a.biome=i==0?0:uint8_t(mix(k^13)%3);
+ for(int x=0;x<W;x++){auto v=mix(k^uint64_t(x+100));int top=v%3,bottom=7+((v>>8)%3);
+  for(int y=0;y<H;y++)a.solid[y*W+x]=uint8_t(x==0||x==W-1?y!=4:y<top||y>bottom);}
+ auto life=mix(k^mix(c.day)^0x46495348ULL);
+ for(int j=0;j<FishCount;j++){int cell=-1;for(int n=0;n<N;n++){int p=int((mix(life^uint64_t(j+1))+uint64_t(n))%N);
+  if(p%W==0||p%W==W-1||a.solid[p])continue;bool used=false;for(int q=0;q<j;q++)used|=a.fish[q].cell==p;
+  if(!used){cell=p;break;}}
+  a.fish[j]={cell,uint8_t(j==5&&i>0?3:mix(life^uint64_t(100+j))%3)};}
+ return a;
+}
+inline std::array<int16_t,N> distances(const Region& r,int start){
+ std::array<int16_t,N>d;d.fill(-1);if(start<0||start>=N||r.solid[start])return d;
+ std::array<int16_t,N>q{};int h=0,t=0;q[t++]=start;d[start]=0;
+ while(h<t){int p=q[h++],x=p%W,y=p/W;int ns[]={x?p-1:-1,x<W-1?p+1:-1,y?p-W:-1,y<H-1?p+W:-1};
+ for(int n:ns)if(n>=0&&!r.solid[n]&&d[n]<0){d[n]=d[p]+1;q[t++]=n;}}
+ return d;
+}
+inline int nextStep(const Region&r,int from,int to){
+ auto d=distances(r,to);if(from<0||from>=N||d[from]<=0)return -1;
+ int x=from%W,y=from/W;int ns[]={x?from-1:-1,x<W-1?from+1:-1,y?from-W:-1,y<H-1?from+W:-1};
+ for(int n:ns)if(n>=0&&d[n]>=0&&d[n]<d[from])return n;return -1;
+}
+class Game{
+public:
+ Campaign permanent{};Scene scene=Scene::Harbor;End outcome=End::None;Region map{};
+ uint32_t region=0;int pos=ENTRY,target=-1,air=AirMax,cargo=0,stars=0,value=0,lastValue=0,bubble=-1;
+ bool returning=false;std::array<uint8_t,MaxRegions> caught{};
+ explicit Game(Campaign c={}):permanent(c){if(permanent.day<1||permanent.day>7)permanent.day=1;}
+ void start(){if(scene==Scene::Dive)return;region=0;pos=ENTRY;target=-1;air=AirMax;cargo=stars=value=lastValue=0;bubble=-1;returning=false;outcome=End::None;caught.fill(0);map=generate(permanent,region);scene=Scene::Dive;}
+ bool present(int i)const{return i>=0&&i<FishCount&&map.fish[i].cell>=0&&!(caught[region]&(1u<<i));}
+ int cost()const{return 3+cargo/2+stars;}
+ int reserve()const{if(scene!=Scene::Dive)return 0;auto d=distances(map,ENTRY);return (d[pos]+int(region)*W)*cost();}
+ void tap(int cell){if(scene==Scene::Dive&&!returning&&cell>=0&&cell<N&&!map.solid[cell])target=cell;}
+ void goHome(){if(scene==Scene::Dive){returning=true;target=-1;}}
+ void next(){if(scene==Scene::Result)scene=Scene::Harbor;}
+ void finish(bool lost){
+  lastValue=lost?0:value;
+  if(!lost){permanent.coins=uint32_t(std::min<uint64_t>(0xffffffffULL,uint64_t(permanent.coins)+value));permanent.best=std::max(permanent.best,region);}
+  if(lost||permanent.day==7){permanent.epoch++;permanent.day=1;outcome=lost?End::Lost:End::Storm;}else{permanent.day++;outcome=End::Returned;}
+  scene=Scene::Result;returning=false;
+ }
+ void tick(){
+  if(scene!=Scene::Dive)return;bubble=-1;
+  if(returning&&region==0&&pos==ENTRY){finish(false);return;}
+  const int before=cost();bool moved=false;
+  if(returning&&pos==ENTRY&&region>0){--region;map=generate(permanent,region);pos=EXIT;moved=true;}
+  else if(!returning&&target==EXIT&&pos==EXIT&&region+1<MaxRegions){++region;map=generate(permanent,region);pos=ENTRY;target=-1;moved=true;}
+  else{
+   int aim=returning?ENTRY:target;
+   if(aim>=0&&aim!=pos){int p=nextStep(map,pos,aim);if(p>=0){pos=p;moved=true;}}
+   if(!returning&&target==pos&&target!=EXIT){
+    for(int i=0;i<FishCount;i++)if(present(i)&&map.fish[i].cell==pos&&cargo<CargoMax){
+     int k=map.fish[i].kind;int capture=k==3?25:12;
+     if(air>capture){air-=capture;caught[region]|=uint8_t(1u<<i);cargo++;stars+=(k==3);value+=k==3?65:10+5*k;bubble=pos;}break;
+    }target=-1;
+   }
+   if(!returning&&target==EXIT&&pos==EXIT&&region+1>=MaxRegions)target=-1;
+  }
+  air-=moved?before:1+stars;
+  if(air<=0){air=0;finish(true);return;}
+  if(returning&&region==0&&pos==ENTRY)finish(false);
+ }
+};
+}

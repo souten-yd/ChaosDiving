@@ -1,0 +1,35 @@
+name: ChaosDiving builds
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S test -B build/test && cmake --build build/test && ctest --test-dir build/test --output-on-failure
+  firmware:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [cores3-launcher, stopwatch-launcher]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install platformio
+      - run: pio run -e ${{ matrix.env }}
+      - name: Package and validate
+        run: |
+          mkdir -p dist
+          python tools/package.py "${{ matrix.env }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chaosdiving-${{ matrix.env }}
+          path: dist/
