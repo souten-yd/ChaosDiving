@@ -3,13 +3,16 @@
 #include "generated_art.h"
 namespace chaos {
 using Tile=std::array<uint8_t,256>;
+struct Viewport {int x,y,cols,rows;};
+constexpr Viewport coreView{0,32,10,5};
+constexpr Viewport roundView{-32,24,12,6}; // relative to centered 320x240 UI
 constexpr int ViewW=10,ViewH=5;
 struct Camera {int x=0,y=0;};
-inline Camera camera(int p){return {std::clamp(p%W-4,0,W-ViewW),std::clamp(p/W-2,0,H-ViewH)};}
-inline int screenCell(Camera c,int x,int y){if(x<0||x>=320||y<32||y>=192)return -1;return (c.y+(y-32)/32)*W+c.x+x/32;}
+inline Camera camera(int p,Viewport v=coreView){return {std::clamp(p%W-(v.cols-1)/2,0,W-v.cols),std::clamp(p/W-(v.rows-1)/2,0,H-v.rows)};}
+inline int screenCell(Camera c,int x,int y,Viewport v=coreView){if(x<v.x||x>=v.x+32*v.cols||y<v.y||y>=v.y+32*v.rows)return -1;return (c.y+(y-v.y)/32)*W+c.x+(x-v.x)/32;}
 inline uint16_t artColor(const uint8_t*a,int n){return uint16_t(a[n*2])|(uint16_t(a[n*2+1])<<8);}
 inline void stamp(Tile&t,const uint8_t*a,unsigned off){for(int p=0;p<256;p++)if(a[off+p]!=255)t[p]=a[off+p];}
-inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt){
+inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0,bool left=false){
  Tile t{};int cx=cell%W,cy=cell/W;auto seed=mix(uint64_t(cell)^mix(g.region)^mix(g.permanent.epoch));
  constexpr uint8_t water[12]={C_B3,C_AD,C_B2,C_P0,C_B4,C_H0,C_GD,C_G0,C_P1,C_H1,C_K1,C_H0};
  constexpr uint8_t rocks[12]={C_TL,C_TL,C_H2,C_P1,C_D1,C_OD,C_G0,C_G1,C_H2,C_H2,C_H1,C_GD};
@@ -55,7 +58,12 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt){
   if(cell==g.target||cell==g.bubble||cell==g.riskyFish){
    for(int y=0;y<16;y++)for(int x=0;x<16;x++){int d=(x-8)*(x-8)+(y-8)*(y-8);if(d>=43&&d<=58&&((x+y)%3||cell==g.bubble))t[y*16+x]=cell==g.riskyFish?C_WA:C_WH;}
   }
-  if(cell==g.pos)stamp(t,a,ART_DIVER);
+  if(cell==g.pos){
+   unsigned off=frame%2?ART_DIVER_SWIM:ART_DIVER;
+   for(int y=0;y<16;y++)for(int x=0;x<16;x++){auto pixel=a[off+y*16+(left?15-x:x)];if(pixel!=255)t[y*16+x]=pixel;}
+   if(frame%4==1)t[2*16+(left?13:2)]=C_C1;
+   if(frame%4==2)t[1*16+(left?12:3)]=C_WH;
+  }
  }
  return t;
 }

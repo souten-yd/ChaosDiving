@@ -213,6 +213,206 @@
         "........OcO.....",
         ".........O......"
       ]
+    },
+    "DIVER_SWIM": {
+      "map": {
+        "O": "K1",
+        "W": "CR",
+        "w": "G1",
+        "C": "C1",
+        "h": "WH",
+        "c": "B4",
+        "S": "OR",
+        "s": "OD",
+        "T": "GY",
+        "t": "GD",
+        "A": "C2",
+        "a": "B2",
+        "F": "LT",
+        "f": "G1",
+        "k": "CR",
+        "B": "WK"
+      },
+      "rows": [
+        ".............OOOOOO.....",
+        "............OWWWWWWO....",
+        "...........OWWWWWWWWO...",
+        "..........OwWWOOOOOOOO..",
+        "..........OwWOCChCCCCO..",
+        "..........OwWOCCChCCCO..",
+        "..........OwWOcCCCCCcO..",
+        "......OOO.OwWWOOOOOOO...",
+        ".....OTTTOOOwwWWWWO.....",
+        "....OTTATTOSOOOOOO......",
+        "....OTAATOSSSSSSO.......",
+        ".....OTaOSSSOSSSkO......",
+        "......OOsSSSSSO.........",
+        "......OsSSSSSO..........",
+        ".....OsBBBBBO...........",
+        "....OsSSSSSO............",
+        "...OsSSSSSO.............",
+        "..OSSSOSSO..............",
+        ".OSSOOSSO...............",
+        "OFFOOFFO................",
+        "OFFFOFFFO...............",
+        "OFFFOFFFO...............",
+        "OfFFOfFFO...............",
+        "OfFOOfFO................",
+        ".OO..OO................."
+      ]
+    },
+    "UKI": {
+      "map": {
+        "O": "K1",
+        "R": "WA",
+        "W": "CR",
+        "G": "G1",
+        "g": "G0",
+        "H": "H3",
+        "h": "GY",
+        "d": "H2",
+        "C": "C2",
+        "c": "C1",
+        "w": "WH",
+        "y": "GY",
+        "Y": "GD",
+        "L": "LT"
+      },
+      "rows": [
+        ".......OOO..............",
+        "......ORRRO.............",
+        "......ORRRO.............",
+        "......OWWWO.............",
+        ".......OGO..............",
+        "......OOGOOOOOOOOO......",
+        ".....OhhhhhhhhhhhhO.....",
+        "....OhHHHHHHHHOOOOHO....",
+        ".OOOHHHgGGGgHOcCCcOHO...",
+        "OyYOHHHGgGgGOcCwwCcOHO..",
+        ".OOOHHHgGGGgHOcCCcOHO...",
+        "....OdHHHHHHHHOOOOHO....",
+        ".....OdcdcddddddddO.....",
+        "......OOOOOOOOOOOO......",
+        ".......OdO....OdO.......",
+        "......OGGO....OGGO......",
+        "......OOOO....OOOO......"
+      ]
+    },
+    "SUSHI_AJI": {
+      "map": {
+        "O": "K1",
+        "r": "CR",
+        "n": "G1",
+        "w": "WL",
+        "k": "WD",
+        "t": "D1",
+        "u": "G1"
+      },
+      "rows": [
+        "................",
+        "................",
+        "................",
+        "....OOOOOOOO....",
+        "..OOttttttttOO..",
+        ".OtttttttttttuO.",
+        ".OttttttttttuuO.",
+        ".OOttttttttuuOO.",
+        ".OrOOOOOOOOOOrO.",
+        ".OrrrrrrrrrrrnO.",
+        "..OOrrrrrrrnOO..",
+        "....OOOOOOOO....",
+        "OOOOOOOOOOOOOOOO",
+        "OwwwwwwwwwwwwwwO",
+        "OOOOOOOOOOOOOOOO",
+        ".OkO........OkO."
+      ]
+    },
+    "SUSHI_TAI": {
+      "map": {
+        "O": "K1",
+        "r": "CR",
+        "n": "G1",
+        "w": "WL",
+        "k": "WD",
+        "t": "PK",
+        "u": "G1"
+      },
+      "rows": [
+        "................",
+        "................",
+        "................",
+        "....OOOOOOOO....",
+        "..OOttttttttOO..",
+        ".OtttttttttttuO.",
+        ".OttttttttttuuO.",
+        ".OOttttttttuuOO.",
+        ".OrOOOOOOOOOOrO.",
+        ".OrrrrrrrrrrrnO.",
+        "..OOrrrrrrrnOO..",
+        "....OOOOOOOO....",
+        "OOOOOOOOOOOOOOOO",
+        "OwwwwwwwwwwwwwwO",
+        "OOOOOOOOOOOOOOOO",
+        ".OkO........OkO."
+      ]
+    },
+    "SUSHI_TAKO": {
+      "map": {
+        "O": "K1",
+        "r": "CR",
+        "n": "G1",
+        "w": "WL",
+        "k": "WD",
+        "t": "WA",
+        "u": "G1"
+      },
+      "rows": [
+        "................",
+        "................",
+        "................",
+        "....OOOOOOOO....",
+        "..OOttttttttOO..",
+        ".OtttttttttttuO.",
+        ".OttttttttttuuO.",
+        ".OOttttttttuuOO.",
+        ".OrOOOOOOOOOOrO.",
+        ".OrrrrrrrrrrrnO.",
+        "..OOrrrrrrrnOO..",
+        "....OOOOOOOO....",
+        "OOOOOOOOOOOOOOOO",
+        "OwwwwwwwwwwwwwwO",
+        "OOOOOOOOOOOOOOOO",
+        ".OkO........OkO."
+      ]
+    },
+    "SUSHI_STAR": {
+      "map": {
+        "O": "K1",
+        "r": "CR",
+        "n": "G1",
+        "w": "WL",
+        "k": "WD",
+        "t": "C2",
+        "u": "G1"
+      },
+      "rows": [
+        "................",
+        "................",
+        "................",
+        "....OOOOOOOO....",
+        "..OOttttttttOO..",
+        ".OtttttttttttuO.",
+        ".OttttttttttuuO.",
+        ".OOttttttttuuOO.",
+        ".OrOOOOOOOOOOrO.",
+        ".OrrrrrrrrrrrnO.",
+        "..OOrrrrrrrnOO..",
+        "....OOOOOOOO....",
+        "OOOOOOOOOOOOOOOO",
+        "OwwwwwwwwwwwwwwO",
+        "OOOOOOOOOOOOOOOO",
+        ".OkO........OkO."
+      ]
     }
   }
 }

@@ -6,6 +6,8 @@
 #include "launcher_assets.h"
 #include "generated_palette.h"
 #include "chaos/art.hpp"
+#include "chaos/scene_art.hpp"
+#include <cmath>
 #include "chaos/game.hpp"
 #include "chaos/save.hpp"
 using namespace chaos;
@@ -17,6 +19,10 @@ static uint32_t lastDroneDraw=0;
 static uint16_t pal[12];
 static uint8_t art[sizeof(kArt)];
 static Camera view{};
+static constexpr Viewport viewport=board::round?roundView:coreView;
+static unsigned visualFrame=0;static bool facingLeft=false;static uint32_t lastVisual=0;
+static int shownAir=-1,shownReserve=-1;
+static uint32_t resultStart=0;
 static const launcher::assets::Builtin builtin[]={{"palette.bin",kPalette,sizeof(kPalette)},{"art.bin",kArt,sizeof(kArt)}};
 static void loadArt(){memcpy(art,kArt,sizeof(art));uint32_t n=0;uint8_t tmp[sizeof(kArt)];if(launcher::assets::size("art.bin",n)&&n==sizeof(art)&&launcher::assets::read("art.bin",0,tmp,n)&&checksum(tmp,n)==kArtCRC)memcpy(art,tmp,n);}
 static void loadPalette(){
@@ -48,20 +54,54 @@ static void textAt(int x,int y,const char*s,int color=10,int size=2){M5.Display.
 static void cell(int p){
  if(p<0||p>=N)return;
  int tx=p%W-view.x,ty=p/W-view.y;
- if(tx<0||tx>=ViewW||ty<0||ty>=ViewH)return;
- auto t=drawTile(game,p,art);
+ if(tx<0||tx>=viewport.cols||ty<0||ty>=viewport.rows)return;
+ auto t=drawTile(game,p,art,visualFrame,facingLeft);
  // Internal RAM small tile; no full PSRAM framebuffer or per-pixel panel transactions.
  static lgfx::rgb565_t pixels[32*32];
  for(int y=0;y<32;y++)for(int x=0;x<32;x++)pixels[y*32+x]=artColor(art,t[(y/2)*16+x/2]);
- M5.Display.pushImage(board::ox()+tx*32,board::oy()+32+ty*32,32,32,pixels);
+ M5.Display.pushImage(board::ox()+viewport.x+tx*32,board::oy()+viewport.y+ty*32,32,32,pixels);
 }
 static void world(){
- view=camera(game.pos);
+ view=camera(game.pos,viewport);
  M5.Display.startWrite();
- for(int y=0;y<ViewH;y++)for(int x=0;x<ViewW;x++)cell((view.y+y)*W+view.x+x);
+ for(int y=0;y<viewport.rows;y++)for(int x=0;x<viewport.cols;x++)cell((view.y+y)*W+view.x+x);
  M5.Display.endWrite();
 }
+static void banner(const Banner& b,int x,int y){
+ static lgfx::rgb565_t line[320];
+ M5.Display.startWrite();
+ for(int row=0;row<52;row++){for(int j=0;j<320;j++)line[j]=artColor(art,b.data[row*160+j/2]);for(int repeat=0;repeat<2;repeat++)M5.Display.pushImage(board::ox()+x,board::oy()+y+row*2+repeat,320,1,line);}
+ M5.Display.endWrite();
+}
+static void spriteIcon(unsigned off,int x,int y){
+ static lgfx::rgb565_t pixels[24*24];
+ for(int j=0;j<24;j++)for(int i=0;i<24;i++){auto p=art[off+(j*16/24)*16+i*16/24];pixels[j*24+i]=p==255?pal[0]:artColor(art,p);}
+ M5.Display.pushImage(board::ox()+x,board::oy()+y,24,24,pixels);
+}
+static void roundAir(){
+ if(!board::round)return;
+ int air=std::clamp(game.air*100/game.airMax(),0,100);
+ int reserve=int(std::min<int64_t>(100,int64_t(game.reserve())*100/game.airMax()));
+ if(air==shownAir&&reserve==shownReserve)return;
+ int cx=M5.Display.width()/2,cy=M5.Display.height()/2;
+ M5.Display.startWrite();
+ for(int i=0;i<100;i++){
+  auto color=[&](int a,int r){return i>=a?pal[0]:i<std::min(a,r)?(i%2?pal[9]:pal[0]):pal[6];};
+  uint16_t c=color(air,reserve);if(shownAir>=0&&c==color(shownAir,shownReserve))continue;
+  float theta=(float(i)*2.6f+140.f)*3.14159265f/180.f;
+  int x=cx+int(224*cosf(theta)),y=cy+int(224*sinf(theta));
+  M5.Display.fillCircle(x,y,3,c);
+ }
+ M5.Display.endWrite();shownAir=air;shownReserve=reserve;
+}
 static void hud(){
+ if(board::round){
+  char s[60];rect(0,-74,320,88,11);snprintf(s,sizeof(s),"O2 %d%%  DAY %u/7",game.air*100/game.airMax(),game.permanent.day);textAt(70,-47,s,10,2);
+  snprintf(s,sizeof(s),"%s  #%lu",biomeNames[game.map.biome],(unsigned long)game.region);textAt(84,-21,s,7,1);
+  rect(8,220,304,44,11);snprintf(s,sizeof(s),"BAG %d/%d",game.cargo,game.capacity());textAt(12,225,s,10,1);
+  textAt(12,241,game.riskyFish>=0?"RISK: TAP AGAIN":game.air<=game.reserve()?"LOW RETURN AIR":biomeRisk[game.map.biome],game.riskyFish>=0||game.air<=game.reserve()?8:7,1);
+  rect(164,220,132,48,0);textAt(182,237,game.returning?"...":"RETURN",7,2);roundAir();return;
+ }
  rect(0,0,320,32,11);char s[60];snprintf(s,sizeof(s),"O2 %d  BAG %d/%d D%d",game.air*100/game.airMax(),game.cargo,game.capacity(),game.permanent.day);textAt(6,4,s,10,2);
  int w=308*game.air/game.airMax(),r=int(std::min<int64_t>(w,int64_t(308)*game.reserve()/game.airMax()));rect(6,24,308,5,0);if(w>0)rect(6,24,w,5,6);for(int x=6;x<6+r;x+=4)rect(x,24,2,5,9);
  rect(0,192,320,48,11);snprintf(s,sizeof(s),"%s %lu",biomeNames[game.map.biome],(unsigned long)game.region);textAt(8,196,s,10,2);textAt(8,219,game.riskyFish>=0?"RISK: TAP AGAIN":game.air<=game.reserve()?"LOW RETURN AIR":biomeRisk[game.map.biome],game.riskyFish>=0||game.air<=game.reserve()?8:7,1);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"RETURN",7,2);
@@ -70,7 +110,8 @@ static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0)
 static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
 static void draw(){
  rect(0,0,320,240,11);char s[72];
- if(game.scene==Scene::Dive){world();hud();return;}
+ if(game.scene==Scene::Dive){if(board::round){M5.Display.fillScreen(pal[11]);shownAir=shownReserve=-1;}world();hud();return;}
+ if(board::round)M5.Display.fillScreen(0);
  snprintf(s,sizeof(s),"DAY %u/7  SEA %lu",game.permanent.day,(unsigned long)game.permanent.epoch+1);textAt(8,8,s,10);
  snprintf(s,sizeof(s),"COINS %lu",(unsigned long)game.permanent.coins);textAt(8,30,s,9);
  if(!saveOK){textAt(8,70,"SAVE FAILED",8);button(8,190,304,"RETRY SAVE");return;}
@@ -96,7 +137,7 @@ static void draw(){
  }
  if(game.scene==Scene::Drone){
   const char* mods[]={"LIGHT","CUTTER","THRUST","QUIET"};
-  textAt(8,54,"UKI EXPEDITION",6);
+  textAt(8,54,"UKI EXPEDITION",6);spriteIcon(ART_UKI,276,50);
   auto& c=game.permanent;
   if(c.rewardReady){
    snprintf(s,sizeof(s),"ROOMS %u  PARTS %u",c.pending.rooms,c.pending.parts);textAt(8,82,s);
@@ -107,8 +148,8 @@ static void draw(){
   if(c.mission.active){
    auto reward=simulate(c.mission,game.now);auto remain=durations[c.mission.duration]-elapsed(c.mission,game.now);
    snprintf(s,sizeof(s),"ROOMS %u/8  %lus",reward.rooms,(unsigned long)remain);textAt(8,88,s);
-   rect(8,118,304,14,0);rect(8,118,reward.rooms*38,14,6);
-   textAt(8,150,"STORM ENDS MISSION",7,1);
+   rect(8,108,304,8,0);rect(8,108,reward.rooms*38,8,6);
+   spriteIcon(ART_UKI,12+int(reward.rooms)*30,124);textAt(8,155,"STORM ENDS MISSION",7,1);
    button(164,194,148,"BACK");return;
   }
   if(!c.beacon)textAt(8,76,"LIGHT A BEACON",8,1);
@@ -121,17 +162,19 @@ static void draw(){
  }
  if(game.scene==Scene::Menu){
   textAt(8,56,"AWAYA: 3 DISHES",6);
+  constexpr unsigned dishes[]={ART_SUSHI_AJI,ART_SUSHI_TAI,ART_SUSHI_TAKO,ART_SUSHI_STAR};
   for(int k=0;k<4;k++){
    int y=80+k*27;rect(8,y,304,25,0);
-   snprintf(s,sizeof(s),"%s %s %u",game.permanent.excluded==k?"-":"*",kinds[k],game.permanent.stock[k]);textAt(12,y+4,s,game.permanent.excluded==k?5:10,2);
+   snprintf(s,sizeof(s),"%s %s %u",game.permanent.excluded==k?"-":"*",kinds[k],game.permanent.stock[k]);spriteIcon(dishes[k],12,y);textAt(44,y+4,s,game.permanent.excluded==k?5:10,2);
    textAt(240,y+4,"SELL",7,2);
   }
   button(8,194,304,"BACK");return;
  }
  if(game.scene==Scene::Fishing){
-  textAt(8,58,"PIER FISHING",6,2);rect(8,82,304,40,1);
-  // Pixel float and waterline; bars remain independent of color.
-  rect(12,101,296,2,6);rect(145,87,12,15,8);rect(145,97,12,5,10);
+  textAt(8,58,"PIER FISHING",6,2);
+  // Clip the shared scene to its upper 24 logical rows for the compact fishing UI.
+  auto fb=fishingBanner(game.fishProgress,visualFrame,art);
+  static lgfx::rgb565_t strip[320];for(int row=14;row<38;row++){for(int j=0;j<320;j++)strip[j]=artColor(art,fb.data[row*160+j/2]);M5.Display.pushImage(board::ox(),board::oy()+80+(row-14)*2,320,1,strip);M5.Display.pushImage(board::ox(),board::oy()+81+(row-14)*2,320,1,strip);}
   if(game.fishingTick>=0){
    rect(12,132,296,10,0);rect(86,132,163,10,6);rect(12+game.tension*292/100,128,4,18,10);
    rect(12,152,296,8,0);rect(12,152,std::min(296,game.fishProgress*296/100),8,9);
@@ -147,13 +190,15 @@ static void draw(){
   snprintf(s,sizeof(s),"SOLD %u / %u / %u / %u",game.sold[0],game.sold[1],game.sold[2],game.sold[3]);textAt(8,132,s,10);
   snprintf(s,sizeof(s),"BEACON %lu",(unsigned long)game.permanent.beacon);textAt(8,154,s,6);button(8,194,304,"CONTINUE");return;
  }
- textAt(8,58,"AWAYA HARBOR",6);textAt(235,61,"BOOK >",7,1);
- snprintf(s,sizeof(s),"BEACON %lu  BEST %lu",(unsigned long)game.permanent.beacon,(unsigned long)game.permanent.best);textAt(8,82,s,7,1);
- if(game.permanent.day==7)textAt(8,98,"STORM AFTER THIS DIVE!",8,1);
+ banner(harbor(game.permanent.reputation,game.permanent.day==7,0,art),0,0);
+ rect(0,0,320,20,11);snprintf(s,sizeof(s),"DAY %u/7   %lu G",game.permanent.day,(unsigned long)game.permanent.coins);textAt(8,4,s,10,2);
+ rect(0,76,320,30,11);textAt(235,80,"BOOK >",7,1);
+ snprintf(s,sizeof(s),"BEACON %lu  BEST %lu",(unsigned long)game.permanent.beacon,(unsigned long)game.permanent.best);textAt(8,80,s,7,1);
+ if(game.permanent.day==7)textAt(8,94,"STORM AFTER THIS DIVE!",8,1);
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.5");
+ launcher::begin("chaosdiving","0.0.6");
  board::init();board::restoreClock();boot=millis();
  textAt(8,10,"",10); // palette loaded below before visible scene
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
@@ -164,13 +209,13 @@ void loop(){
  game.observeClock(board::clock());
  if(saveOK&&game.scene!=Scene::Dive&&game.settle()){saveOK=save();draw();}
  if(game.scene==Scene::Drone&&game.permanent.mission.active&&now-lastDroneDraw>=1000){lastDroneDraw=now;draw();}
- if(board::tap(x,y)){
+ if(game.scene==Scene::Dive?board::tapDive(x,y):board::tap(x,y)){
   if(!saveOK){if(y>=190){saveOK=save();draw();}}
   else if(game.scene==Scene::Dive){
-   if(y>=192&&x>=204){int prev=game.target;game.goHome();cell(prev);}
-   else if(y>=32&&y<192){int prev=game.target,risk=game.riskyFish;game.tap(screenCell(view,x,y));cell(prev);cell(risk);cell(game.target);}
+   if(board::round?(y>=220&&y<268&&x>=164&&x<296):(y>=192&&x>=204)){int prev=game.target,risk=game.riskyFish;game.goHome();cell(prev);cell(risk);}
+   else if(screenCell(view,x,y,viewport)>=0){int prev=game.target,risk=game.riskyFish;game.tap(screenCell(view,x,y,viewport));cell(prev);cell(risk);cell(game.target);}
   }else if(game.scene==Scene::Harbor){
-   if(y>=50&&y<80&&x>=224){game.openJournal();draw();}
+   if(y>=76&&y<106&&x>=224){game.openJournal();draw();}
    else if(y>=108&&y<150){if(x<156){game.start();lastTick=now;}else if(x>=164)game.openMenu();draw();}
    else if(y>=151&&y<193){if(x<156)game.openFishing();else if(x>=164)game.openDrone();draw();}
    else if(y>=194&&y<236){if(x<156){game.openWorkshop();draw();}else if(x>=164){M5.Speaker.stop();launcher::back();}}
@@ -195,13 +240,14 @@ void loop(){
    else if(y>=160&&y<192&&x>=208){game.assist=!game.assist;draw();}
   }else if(game.scene==Scene::Result&&y>=194){game.next();draw();}
  }
- if(game.scene==Scene::Fishing&&game.fishingTick>=0&&now-lastTick>=100){lastTick=now;game.fishTick(board::heldIn(8,194,156,236));if(game.fishingCaught&&game.fishingTick<0)saveOK=save();draw();}
+ if(game.scene==Scene::Fishing&&game.fishingTick>=0&&now-lastTick>=100){lastTick=now;++visualFrame;game.fishTick(board::heldIn(8,194,156,236));if(game.fishingCaught&&game.fishingTick<0)saveOK=save();draw();}
  if(game.scene==Scene::Dive&&now-lastTick>=200){
-  lastTick=now;auto old=game.region;int p=game.pos,b=game.bubble,target=game.target,risk=game.riskyFish;auto prevAnchor=game.anchor;game.tick();
-  if(game.scene!=Scene::Dive){saveOK=save();draw();}
+  lastTick=now;auto old=game.region;int p=game.pos,b=game.bubble,target=game.target,risk=game.riskyFish;auto prevAnchor=game.anchor;game.tick();if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;
+  if(game.scene!=Scene::Dive){resultStart=now;saveOK=save();draw();}
   else if(old!=game.region||prevAnchor!=game.anchor)draw();
-  else{auto c=camera(game.pos);if(c.x!=view.x||c.y!=view.y)world();else{cell(p);if(b>=0&&b!=p)cell(b);if(target!=game.target)cell(target);if(risk!=game.riskyFish)cell(risk);if(game.pos!=p)cell(game.pos);}hud();}
+  else{auto c=camera(game.pos,viewport);if(c.x!=view.x||c.y!=view.y)world();else{cell(p);if(b>=0&&b!=p)cell(b);if(target!=game.target)cell(target);if(risk!=game.riskyFish)cell(risk);if(game.pos!=p)cell(game.pos);}hud();}
  }
+ if(game.scene==Scene::Dive&&now-lastVisual>=100){lastVisual=now;++visualFrame;cell(game.pos);}
  if(!confirmed&&now-boot>=30000){launcher::confirm();confirmed=true;}
  delay(5);
 }
