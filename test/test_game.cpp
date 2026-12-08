@@ -147,5 +147,27 @@ int main(){
  resumedAngler.next();resumedAngler.start();resumedAngler.goHome();resumedAngler.tick();assert(resumedAngler.permanent.fished==0);
  auto v9=encodeV9(angler.permanent,131);assert(decode(v9,dc,n)&&dc.fished==0);
  fishedSave[170]=64;put(fishedSave,171,checksum(fishedSave.data(),171),4);assert(!decode(fishedSave,dc,n));
+ // New expedition snapshots, destination constraints, upgrades and manual-dive pause.
+ Game uki;uki.permanent.beacon=uki.permanent.best=uki.permanent.epochBest=9;uki.permanent.coins=400;uki.permanent.parts=12;uki.permanent.speciesSeen=7;uki.openDrone();uki.observeClock(1800000000);
+ assert(!uki.dispatch(1,0,0,4)&&!uki.dispatch(1,0,0,12));
+ assert(uki.upgradeDrone()&&uki.upgradeDrone()&&!uki.upgradeDrone());
+ assert(uki.permanent.coins==100&&uki.permanent.parts==3);
+ auto preview=uki.planMission(0,0,0,3);assert(uki.dispatch(0,0,recommendedOmit(preview),3));
+ auto snap=uki.permanent.mission;assert(snap.region==3&&snap.level==2&&snap.rules==1&&!uki.upgradeDrone());
+ uki.observeClock(1800000100);assert(uki.permanent.mission.elapsed==100);
+ uki.next();uki.start();assert(uki.permanent.mission.paused);uki.observeClock(1800000400);assert(uki.permanent.mission.elapsed==100);
+ auto paused=encode(uki.permanent,140);assert(decode(paused,dc,n)&&dc.mission.paused&&dc.mission.level==2);
+ Game rebooted(dc);rebooted.observeClock(1800000900);assert(rebooted.permanent.mission.elapsed==100);
+ resumeMission(rebooted.permanent.mission,rebooted.now);rebooted.observeClock(1800000950);assert(rebooted.permanent.mission.elapsed==150);
+ rebooted.observeClock(1800000900);assert(rebooted.permanent.mission.elapsed==150);
+ rebooted.observeClock(1800000960);assert(rebooted.permanent.mission.elapsed==160);
+ rebooted.observeClock(1800002000);assert(rebooted.settle());rebooted.openDrone();assert(rebooted.claim()&&!rebooted.claim());
+ auto legacyMission=encodeV10(uki.permanent,139);assert(decode(legacyMission,dc,n)&&dc.droneLevel==0&&dc.mission.rules==0&&!dc.mission.paused);
+ paused[175]=3;put(paused,188,checksum(paused.data(),188),4);assert(!decode(paused,dc,n));
+ for(unsigned duration=0;duration<3;duration++)for(unsigned biome=0;biome<12;biome++){
+  Mission plan=snap;plan.duration=duration;plan.biome=biome;plan.excluded=recommendedOmit(plan);plan.elapsed=durations[duration];plan.clockAnchor=0;
+  auto out=simulate(plan,0);int sum=out.fish[0]+out.fish[1]+out.fish[2];assert(sum<=(duration==0?4:duration==1?12:24)&&out.rooms<=8);
+  Mission basic=plan;basic.level=0;assert(out.rooms>=simulate(basic,0).rooms);
+ }
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }

@@ -11,27 +11,50 @@ struct Mission {
  bool active=false;
  uint8_t mode=0,duration=0,excluded=3,known=0;
  uint32_t epoch=0,region=0,serial=0,elapsed=0;
- uint64_t started=0,seed=0;
+ uint64_t started=0,seed=0,clockAnchor=0;
+ uint8_t rules=0,level=0,biome=0;bool paused=false;
 };
 struct Reward {std::array<uint8_t,3> fish{};uint8_t parts=0,rooms=0,obstacle=255;};
 inline uint32_t elapsed(const Mission&m,uint64_t now){
  if(!m.active||m.duration>2)return 0;
- uint64_t delta=validClock(now)&&now>=m.started?now-m.started:0;
- return uint32_t(std::min<uint64_t>(durations[m.duration],std::max<uint64_t>(delta,m.elapsed)));
+ uint64_t delta=!m.paused&&validClock(m.clockAnchor)&&validClock(now)&&now>=m.clockAnchor?now-m.clockAnchor:0;
+ return uint32_t(std::min<uint64_t>(durations[m.duration],uint64_t(m.elapsed)+delta));
+}
+inline void observeMission(Mission&m,uint64_t now){
+ if(!m.active||m.paused||!validClock(now))return;
+ if(!validClock(m.clockAnchor)){m.clockAnchor=now;return;}
+ if(now<m.clockAnchor)return;
+ m.elapsed=elapsed(m,now);m.clockAnchor=now;
+}
+inline void pauseMission(Mission&m,uint64_t now){if(m.active&&!m.paused){observeMission(m,now);m.paused=true;}}
+inline void resumeMission(Mission&m,uint64_t now){
+ if(!m.active||!m.paused)return;
+ m.paused=false;m.clockAnchor=validClock(now)?std::max(now,m.clockAnchor):0;
+}
+inline unsigned obstacleAt(const Mission&m,int room){
+ auto v=random64(m.seed^random64(room+1));
+ if(!m.rules)return v%4;
+ // Primary habitat biases half of rooms towards its typical obstacle.
+ constexpr uint8_t bias[]={0,2,1,0,2,2,1,2,3,1,0,3};
+ return ((v>>16)&1)?bias[m.biome%12]:v%4;
+}
+inline unsigned recommendedOmit(const Mission&m){
+ std::array<unsigned,4> counts{};for(int i=0;i<8;i++)++counts[obstacleAt(m,i)];
+ return unsigned(std::min_element(counts.begin(),counts.end())-counts.begin());
 }
 inline Reward simulate(const Mission&m,uint64_t now){
  Reward out;if(!m.active||m.duration>2||m.excluded>3)return out;
- int steps=int(uint64_t(elapsed(m,now))*8/durations[m.duration]);int durability=2;
+ int steps=int(uint64_t(elapsed(m,now))*8/durations[m.duration]);int durability=2+(m.rules?m.level:0);
  for(int i=0;i<steps;i++){
-  auto v=random64(m.seed^random64(i+1));int obstacle=int(v%4);
+  auto v=random64(m.seed^random64(i+1));int obstacle=int(obstacleAt(m,i));
   if(obstacle==m.excluded&&--durability<=0){out.obstacle=uint8_t(obstacle);break;}
   out.rooms++;
   if(m.mode==1){out.parts+=uint8_t(1+((v>>12)%2));}
   else {int known[3],count=0;for(int k=0;k<3;k++)if(m.known&(1<<k))known[count++]=k;
-   if(count)out.fish[known[(v>>8)%count]]+=uint8_t(1+m.duration);
+   if(count){constexpr int caps[]={4,12,24};int amount=m.rules?caps[m.duration]*(i+1)/8-caps[m.duration]*i/8:1+m.duration;out.fish[known[(v>>8)%count]]+=uint8_t(amount);}
   }
  }
  return out;
 }
-inline bool finished(const Mission&m,uint64_t now){return m.active&&(elapsed(m,now)>=durations[m.duration]||simulate(m,now).obstacle!=255);}
+inline bool finished(const Mission&m,uint64_t now){return m.active&&m.duration<=2&&(elapsed(m,now)>=durations[m.duration]||simulate(m,now).obstacle!=255);}
 }

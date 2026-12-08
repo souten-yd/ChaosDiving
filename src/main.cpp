@@ -28,6 +28,8 @@ static void pollPerf(){static char command[24];static unsigned len=0;static bool
 static uint32_t generation=0,boot=0,lastTick=0;
 static bool confirmed=false,saveOK=true;
 static int droneMode=1,droneDuration=0,droneExcluded=3;
+static uint32_t droneTarget=0;static bool droneUpgradePage=false,droneConfirm=false;
+static uint32_t droneDestination(){return game.validDestination(droneTarget)?droneTarget:game.permanent.beacon;}
 static uint32_t lastDroneDraw=0;
 static uint16_t pal[12];
 static uint8_t art[sizeof(kArt)];
@@ -78,8 +80,9 @@ static void loadPalette(){
 }
 static void load(){
  Preferences p;if(!p.begin("chaosdiving",true))return;
- for(const char* key:{"a","b"}){Record r{};RecordV9 v9{};RecordV8 v8{};RecordV7 v7{};RecordV6 v6{};RecordV5 v5{};RecordV4 v4{};RecordV3 v3{};RecordV2 v2{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
+ for(const char* key:{"a","b"}){Record r{};RecordV10 v10{};RecordV9 v9{};RecordV8 v8{};RecordV7 v7{};RecordV6 v6{};RecordV5 v5{};RecordV4 v4{};RecordV3 v3{};RecordV2 v2{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
   if(len==r.size())ok=p.getBytes(key,r.data(),r.size())==r.size()&&decode(r,c,g);
+  else if(len==v10.size())ok=p.getBytes(key,v10.data(),v10.size())==v10.size()&&decode(v10,c,g);
   else if(len==v9.size())ok=p.getBytes(key,v9.data(),v9.size())==v9.size()&&decode(v9,c,g);
   else if(len==v8.size())ok=p.getBytes(key,v8.data(),v8.size())==v8.size()&&decode(v8,c,g);
   else if(len==v7.size())ok=p.getBytes(key,v7.data(),v7.size())==v7.size()&&decode(v7,c,g);
@@ -97,6 +100,12 @@ static bool save(){PerfScope timing(Save);
  auto r=encode(game.permanent,generation+1);const char* key=(generation+1)&1?"a":"b";
  bool ok=p.putBytes(key,r.data(),r.size())==r.size();Record check{};ok=ok&&p.getBytes(key,check.data(),check.size())==check.size()&&check==r;p.end();if(ok)generation++;return ok;
 }
+static bool beginDive(){
+ // Persist paused state before the player can enter the sea. On failure remain at harbor.
+ if(game.permanent.mission.active){pauseMission(game.permanent.mission,game.now);if(!save()){resumeMission(game.permanent.mission,game.now);saveOK=false;return false;}}
+ game.start();return true;
+}
+static void enterDrone(){droneTarget=0;droneUpgradePage=droneConfirm=false;game.openDrone();}
 static void rect(int x,int y,int w,int h,int c){M5.Display.fillRect(board::ox()+x,screenY(y),w,screenY(y+h)-screenY(y),pal[c]);}
 static void textAt(int x,int y,const char*s,int color=10,int size=2){M5.Display.setTextSize(size);M5.Display.setTextColor(pal[color]);M5.Display.setCursor(board::ox()+x,screenY(y));M5.Display.print(s);}
 static void cell(int p){
@@ -249,7 +258,7 @@ static void draw(){PerfScope timing(Draw);
   }
   if(c.mission.active){
    auto reward=simulate(c.mission,game.now);auto remain=durations[c.mission.duration]-elapsed(c.mission,game.now);
-   snprintf(s,sizeof(s),"ROOMS %u/8  %lus",reward.rooms,(unsigned long)remain);textAt(8,88,s);
+   snprintf(s,sizeof(s),"#%lu %u/8 %lus",(unsigned long)c.mission.region,reward.rooms,(unsigned long)remain);textAt(8,88,s);
    rect(8,108,304,8,0);rect(8,108,reward.rooms*38,8,6);
    droneBanner(picture,reward.rooms,visualFrame,art);
    static lgfx::rgb565_t line[320];M5.Display.startWrite();
@@ -257,12 +266,23 @@ static void draw(){PerfScope timing(Draw);
    M5.Display.endWrite();
    button(164,194,148,"BACK");return;
   }
+  if(droneUpgradePage){
+   snprintf(s,sizeof(s),"HULL LEVEL %u / 2",c.droneLevel);textAt(8,84,s,9,2);
+   snprintf(s,sizeof(s),"DURABILITY %u",2+c.droneLevel);textAt(8,110,s,6,2);
+   if(c.droneLevel<2){snprintf(s,sizeof(s),"%uG + %uP",100*(c.droneLevel+1),3*(c.droneLevel+1));textAt(8,140,s,10,2);}
+   else textAt(8,140,"MAX LEVEL",7,2);
+   if(!c.beacon)textAt(8,164,"LIGHT A BEACON",8,1);
+   button(8,194,148,droneConfirm?"CONFIRM":"UPGRADE");button(164,194,148,"BACK");return;
+  }
   if(!c.beacon)textAt(8,76,"LIGHT A BEACON",8,1);
   else if(!validClock(game.now))textAt(8,76,"RTC NOT SET",8,1);
   else if(!droneMode&&!(c.speciesSeen&7))textAt(8,76,"DISCOVER FISH FIRST",8,1);
+  else textAt(8,76,"HULL > (TOP RIGHT)",7,1);
   button(8,88,148,droneMode?"SURVEY":"COLLECT");
   const char* times[]={"5 MIN","1 HOUR","8 HOURS"};button(164,88,148,times[droneDuration]);
-  snprintf(s,sizeof(s),"OMIT %s",mods[droneExcluded]);button(8,140,304,s);
+  auto dest=droneDestination();snprintf(s,sizeof(s),"TO %lu",(unsigned long)dest);button(8,134,148,s);
+  snprintf(s,sizeof(s),"- %s",mods[droneExcluded]);button(164,134,148,s);
+  if(dest){auto plan=game.planMission(droneMode,droneDuration,droneExcluded,dest);snprintf(s,sizeof(s),"%s  OMIT TIP %s",biomeNames[plan.biome],mods[recommendedOmit(plan)]);textAt(8,180,s,7,1);}
   button(8,194,148,"SEND");button(164,194,148,"BACK");return;
  }
  if(game.scene==Scene::Menu){
@@ -340,11 +360,11 @@ static void draw(){PerfScope timing(Draw);
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.17");
+ launcher::begin("chaosdiving","0.0.18");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
- loadPalette();loadArt();loadAudio();load();game.observeClock(board::clock());if(game.settle())saveOK=save();draw();lastTick=millis();
+ loadPalette();loadArt();loadAudio();load();game.observeClock(board::clock());if(game.permanent.mission.paused){resumeMission(game.permanent.mission,game.now);saveOK=save();}if(saveOK&&game.settle())saveOK=save();draw();lastTick=millis();
 }
 void loop(){
  uint32_t loopStart=micros();M5.update();uint32_t now=millis();int x,y;
@@ -365,10 +385,10 @@ void loop(){
     cell(prev);cell(risk);cell(game.target);hud();}
   }else if(game.scene==Scene::Harbor&&board::round){
    switch(harborHit(x,y)){
-    case HarborAction::Dive:game.start();lastTick=now;break;
+    case HarborAction::Dive:if(beginDive())lastTick=now;break;
     case HarborAction::Menu:menuPage=0;game.openMenu();break;
     case HarborAction::Fish:game.openFishing();break;
-    case HarborAction::Drone:game.openDrone();break;
+    case HarborAction::Drone:enterDrone();break;
     case HarborAction::Gear:gearPage=0;gearConfirm=-1;game.openWorkshop();break;
     case HarborAction::Book:journalPage=0;game.openJournal();break;
     case HarborAction::Sound:toggleAudio(now);break;
@@ -379,8 +399,8 @@ void loop(){
   }else if(game.scene==Scene::Harbor){
    if(y>=0&&y<44&&x>=232){toggleAudio(now);draw();}
    else if(y>=76&&y<106&&x>=224){journalPage=0;game.openJournal();draw();}
-   else if(y>=108&&y<150){if(x<156){game.start();lastTick=now;}else if(x>=164){menuPage=0;game.openMenu();}draw();}
-   else if(y>=151&&y<193){if(x<156)game.openFishing();else if(x>=164)game.openDrone();draw();}
+   else if(y>=108&&y<150){if(x<156){if(beginDive())lastTick=now;}else if(x>=164){menuPage=0;game.openMenu();}draw();}
+   else if(y>=151&&y<193){if(x<156)game.openFishing();else if(x>=164)enterDrone();draw();}
    else if(y>=194&&y<236){if(x<156){gearPage=0;gearConfirm=-1;game.openWorkshop();draw();}else if(x>=164){board::soundStop();launcher::back();}}
   }else if(game.scene==Scene::Journal&&y>=54&&y<80&&x>=172){journalPage=(journalPage+1)%JournalPages;draw();}
   else if(game.scene==Scene::Journal&&y>=164&&y<194&&x>=180){recordPage=0;game.openResearch();draw();}
@@ -401,11 +421,15 @@ void loop(){
     if(game.canResearch(k)){if(techConfirm==k){if(game.unlockTech(k)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}techConfirm=-1;}else techConfirm=k;}
     else techConfirm=-1;draw();}
   }else if(game.scene==Scene::Drone){
-   if(y>=194&&x>=164){game.next();draw();}
-   else if(y>=194&&x<156){if(game.permanent.rewardReady){if(game.claim()){saveOK=save();if(saveOK)cue(Cue::Reward,now);}}else if(game.dispatch(droneMode,droneDuration,droneExcluded))saveOK=save();draw();}
+   if(droneUpgradePage&&!game.permanent.mission.active&&!game.permanent.rewardReady){
+    if(y>=194&&x>=164){droneUpgradePage=droneConfirm=false;draw();}
+    else if(y>=194&&x<156){if(droneConfirm){if(game.upgradeDrone()){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}droneConfirm=false;}else droneConfirm=true;draw();}
+   }else if(y>=194&&x>=164){game.next();draw();}
+   else if(y>=194&&x<156){if(game.permanent.rewardReady){if(game.claim()){saveOK=save();if(saveOK)cue(Cue::Reward,now);}}else if(game.dispatch(droneMode,droneDuration,droneExcluded,droneDestination()))saveOK=save();draw();}
    else if(!game.permanent.mission.active&&!game.permanent.rewardReady){
-    if(y>=88&&y<130){if(x<156)droneMode=1-droneMode;else if(x>=164)droneDuration=(droneDuration+1)%3;draw();}
-    else if(y>=140&&y<182){droneExcluded=(droneExcluded+1)%4;draw();}
+    if(y>=50&&y<88&&x>=232){droneUpgradePage=true;droneConfirm=false;draw();}
+    else if(y>=88&&y<130){if(x<156)droneMode=1-droneMode;else if(x>=164)droneDuration=(droneDuration+1)%3;draw();}
+    else if(y>=134&&y<176){if(x<156){auto dest=droneDestination();droneTarget=dest>3?dest-3:game.permanent.beacon;}else if(x>=164)droneExcluded=(droneExcluded+1)%4;draw();}
    }
   }else if(game.scene==Scene::Menu){
    if(y>=194&&y<236){game.next();draw();}
