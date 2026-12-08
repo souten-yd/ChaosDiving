@@ -35,6 +35,9 @@ inline void harbor(Banner& b,unsigned rep,bool storm,unsigned frame=0,const uint
  b.rect(111,35,32,3,C_WD);b.rect(114,38,26,2,C_WK);b.rect(123,31,9,4,C_CR);b.dot(133,31,C_C2);b.rect(79,31,16,2,C_C1);
  b.sprite(82,23,a,ART_UKI);
  for(unsigned i=0;i<1+rep/10;i++){int x=15+int(i)*16;b.rect(x,22,3,6,C_LT);b.dot(x+1,23,C_WH);}
+ if(rep>=10){b.rect(14,12,53,3,C_G1);b.rect(28,26,28,6,C_NV);b.rect(30,27,24,1,C_C2);}
+ if(rep>=20){b.rect(76,19,21,7,C_CR);b.rect(78,20,17,3,C_LT);b.sprite(4,25,a,ART_GUEST_A);}
+ if(rep>=30){b.rect(34,5,18,8,C_H0);b.rect(36,6,14,5,C_C2);b.sprite(58,24,a,ART_GUEST_B);}
  if(storm){for(int i=0;i<15;i++){int x=(i*17+int(frame)*3)%160,y=(i*11+int(frame)*2)%50;b.line(x,y,x-3,y+5,C_GY);}b.line(138,2,130,12,C_WH);b.line(130,12,138,12,C_WH);b.line(138,12,127,22,C_C2);}
  return;
 }
@@ -66,12 +69,20 @@ inline void fishingBanner(Banner& b,unsigned progress,unsigned frame,const uint8
  return;
 }
 
-enum class ResultPhase:uint8_t{Sales,Storm,Rescue,Summary};
-constexpr ResultPhase resultPhase(End end,uint32_t ms,bool skip=false){
+enum class ResultPhase:uint8_t{Sales,Storm,Rescue,Summary,Discovery};
+constexpr ResultPhase resultPhase(End end,uint32_t ms,bool skip=false,bool discovery=false){
  if(skip)return ResultPhase::Summary;
  if(end==End::Lost)return ms<1200?ResultPhase::Rescue:ms<2400?ResultPhase::Storm:ResultPhase::Summary;
- if(end==End::Storm)return ms<1600?ResultPhase::Sales:ms<3200?ResultPhase::Storm:ResultPhase::Summary;
- return end==End::Returned&&ms<1600?ResultPhase::Sales:ResultPhase::Summary;
+ if(end==End::Storm)return ms<1600?ResultPhase::Sales:discovery&&ms<3000?ResultPhase::Discovery:ms<(discovery?4600u:3200u)?ResultPhase::Storm:ResultPhase::Summary;
+ return end==End::Returned?(ms<1600?ResultPhase::Sales:discovery&&ms<3000?ResultPhase::Discovery:ResultPhase::Summary):ResultPhase::Summary;
+}
+inline void discoveryBanner(Banner&b,uint64_t fish,unsigned relic,unsigned records,unsigned frame,const uint8_t*a=kArt){
+ b.data.fill(C_H0);
+ for(int y=0;y<52;y++)for(int x=0;x<160;x++){int dx=x-80,dy=y-26,d=dx*dx+dy*dy;if(d>400&&d<550)b.dot(x,y,C_P1);if((x*17+y*13+frame)%71==0)b.dot(x,y,C_C1);}
+ b.rect(23,40,114,4,C_G1);b.rect(32,44,96,3,C_H2);
+ if(relic){for(int y=7;y<37;y++)for(int x=65;x<95;x++)if(abs(x-80)+abs(y-22)<14)b.dot(x,y,abs(x-80)+abs(y-22)>10?C_G1:C_P3);b.dot(80,22,C_WH);}
+ else if(records){b.rect(68,8,24,30,C_G1);b.rect(71,11,18,18,C_H2);for(int i=0;i<3;i++)b.rect(74,14+i*5,12-i*2,2,C_C2);}
+ else{unsigned n=0;for(unsigned id=0;id<SpeciesCount&&n<5;id++)if(fish&speciesBit(id)){b.sprite(28+int(n)*22,17+int((n+frame)%2),a,speciesSprite(id));++n;}}
 }
 // Render committed sale results only; no campaign state mutation.
 inline void salesBanner(Banner& b,const std::array<uint8_t,4>& sold,unsigned rep,unsigned frame,const uint8_t*a=kArt,const std::array<uint8_t,SpecialtyCount>&special={}){

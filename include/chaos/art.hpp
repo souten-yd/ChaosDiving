@@ -101,6 +101,7 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
    for(int y=5;y<14;y++)for(int x=5;x<11;x++)if(y>=11||x==7||x==8)t[y*16+x]=C_G1;
    for(int y=1;y<7;y++)for(int x=4;x<12;x++)if((x-8)*(x-8)+(y-4)*(y-4)<=10)t[y*16+x]=g.region<=g.anchor?C_C2:C_P2;
    t[4*16+8]=C_WH;
+   if(g.canRefill()){t[11*16+3]=C_C1;t[10*16+3]=C_WH;t[8*16+4]=C_C1;}
   }
   if(cell==g.map.facilityCell){
    // Distinct salvage chest / archive terminal silhouette; dark once recovered.

@@ -18,7 +18,7 @@ template<unsigned Slots> struct TileCache{
 // record/facility state and the diver's animation. Each dirty cell occurs once.
 struct DiveVisual{
  int pos=-1,target=-1,bubble=-1,risk=-1,selected=-1,record=-1,facility=-1;
- int charge=0,need=0;bool facilityActive=false,left=false;
+ int charge=0,need=0;bool facilityActive=false,left=false,refill=false;
  unsigned frame=0;uint32_t region=0,anchor=0;
  std::array<int,FishCount> fish{};
 };
@@ -26,7 +26,7 @@ inline DiveVisual diveVisual(const Game&g,unsigned frame,bool left){
  DiveVisual v;v.pos=g.pos;v.target=g.target;v.bubble=g.bubble;v.risk=g.riskyFish;
  if(g.present(g.selectedFish)){v.selected=g.map.fish[g.selectedFish].cell;v.charge=g.chargeLevel;v.need=g.fishSize(g.selectedFish);}
  v.record=g.recordAvailable()?RecordCell:-1;v.facility=g.map.facilityCell;v.facilityActive=g.facilityAvailable();
- v.region=g.region;v.anchor=g.anchor;v.frame=frame%4;v.left=left;
+ v.refill=g.canRefill();v.region=g.region;v.anchor=g.anchor;v.frame=frame%4;v.left=left;
  for(int i=0;i<FishCount;i++)v.fish[i]=g.present(i)?g.map.fish[i].cell:-1;
  return v;
 }
@@ -43,6 +43,7 @@ inline DirtyCells dirtyCells(const DiveVisual&a,const DiveVisual&b){
  d.pair(a.selected,b.selected);if(a.charge!=b.charge||a.need!=b.need)d.add(b.selected);
  d.pair(a.record,b.record);d.pair(a.facility,b.facility);
  if(a.facilityActive!=b.facilityActive)d.add(b.facility);
+ if(a.refill!=b.refill)d.add(BeaconCell);
  for(int i=0;i<FishCount;i++)d.pair(a.fish[i],b.fish[i]);
  return d;
 }

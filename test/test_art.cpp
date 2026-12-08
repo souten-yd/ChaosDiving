@@ -12,6 +12,10 @@ int main(){
  assert(resultPhase(End::Storm,1599)==ResultPhase::Sales&&resultPhase(End::Storm,1600)==ResultPhase::Storm&&resultPhase(End::Storm,3200)==ResultPhase::Summary);
  assert(resultPhase(End::Lost,1199)==ResultPhase::Rescue&&resultPhase(End::Lost,1200)==ResultPhase::Storm&&resultPhase(End::Lost,2400)==ResultPhase::Summary);
  assert(resultPhase(End::Storm,1,true)==ResultPhase::Summary);
+ assert(resultPhase(End::Returned,1600,false,true)==ResultPhase::Discovery&&resultPhase(End::Returned,3000,false,true)==ResultPhase::Summary);
+ assert(resultPhase(End::Storm,2999,false,true)==ResultPhase::Discovery&&resultPhase(End::Storm,3000,false,true)==ResultPhase::Storm&&resultPhase(End::Storm,4600,false,true)==ResultPhase::Summary);
+ assert(resultPhase(End::Lost,1600,false,true)==ResultPhase::Storm);
+ Banner discovery;discoveryBanner(discovery,speciesBit(4),0,0,2);writeBanner("biome-discovery-fish.ppm",discovery);auto fishDiscovery=discovery.data;discoveryBanner(discovery,0,1,0,2);assert(discovery.data!=fishDiscovery);writeBanner("biome-discovery-relic.ppm",discovery);assert(harbor(0,false).data!=harbor(30,false).data);
  std::array<uint8_t,4> sold={3,2,2,2};
  assert(salesBanner(sold,30,0).data!=salesBanner(sold,30,8).data);
  assert(stormBanner(30,0).data!=stormBanner(30,3).data);

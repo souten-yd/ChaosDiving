@@ -1,5 +1,5 @@
 # ChaosDiving
-M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.19。
+M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は実機評価前の開発候補 v0.0.28。
 - [設計](docs/GAME_DESIGN_PLAN.md) / [無限海域・嵐](docs/PROCEDURAL_WORLD_V0_5.md) / [実装状況](docs/IMPLEMENTATION_STATUS.md)
 - [M5BootLoader規約](https://github.com/souten-yd/M5BootLoader/blob/main/docs/app-guide.md) に従う。
 ## ビルド（書き込み禁止）
@@ -89,3 +89,6 @@ A/B保存は実際に復元したスロットの反対へ書く。207B外包CRC�
 
 ## v0.0.27 星船遺物と探索目標
 アーカイブ施設に3種の遺物（安全帰還で恒久登録）。BOOK→RECORDSの後半3ページで閲覧。BOOK→GOALSで8種の達成報酬を一度だけ受取。214B journal、旧207B/旧payload読込。実機未検証。
+
+## v0.0.28 企画の残差対応
+固定酸素、ビーコン補給、海図SCAN、MENU第4ページ販売予測、評判による港外観、発見演出、Day7確認。企画との差分・合格ゲートは [PLAN_ACCEPTANCE](docs/PLAN_ACCEPTANCE.md)。実機未検証。

@@ -228,5 +228,23 @@ int main(){
   }
  }
  std::cout<<"ecology: "<<checks<<" deterministic swim steps across 576 regions\n";
+ // Fixed tank and finite beacon refills, independent of upgrades.
+ Game oxygen;oxygen.permanent.gear[3]=2;oxygen.start();assert(oxygen.air==AirMax&&oxygen.airMax()==AirMax);
+ oxygen.region=oxygen.anchor=3;oxygen.map=generate(oxygen.permanent,3);oxygen.pos=BeaconCell;oxygen.air=100;
+ assert(oxygen.refillAir()&&oxygen.air==100+Game::AirRefill&&!oxygen.refillAir());
+ oxygen.region=oxygen.anchor=6;oxygen.map=generate(oxygen.permanent,6);assert(oxygen.refillAir()&&oxygen.airUsed==2);
+ oxygen.region=oxygen.anchor=9;oxygen.map=generate(oxygen.permanent,9);assert(!oxygen.refillAir());
+ assert((AirMax+Game::AirRefillLimit*Game::AirRefill)*200<=240000);
+ oxygen.goHome();assert(!oxygen.refillAir());
+ Game forecast;forecast.permanent.stock={6,3,4,0};forecast.permanent.specialtyStock={2,1};auto before=encode(forecast.permanent,1);
+ auto prediction=forecast.forecast();assert(encode(forecast.permanent,1)==before);forecast.sellHaul();assert(forecast.sold==prediction.sold&&forecast.specialtySold==prediction.specialty&&forecast.lastValue==prediction.coins);
+ Game survey;survey.start();auto scan=survey.scan(survey.map);assert(scan.unknown>0&&scan.unknown<=FishCount&&scan.rare==survey.map.fish[FishCount-1].speciesId&&!scan.rareKnown);
+ survey.speciesHaul=speciesBit(scan.rare);survey.finish(false);assert(survey.newSpecies==speciesBit(scan.rare));survey.next();survey.start();survey.speciesHaul=speciesBit(scan.rare);survey.finish(false);assert(survey.newSpecies==0);
+ // Stream 1000 consecutive regions without keeping a world-sized cache; reverse order agrees.
+ Campaign stream;std::array<uint64_t,1000> hashes{};
+ auto hashRegion=[](const Region&r){uint64_t h=0;for(auto x:r.solid)h=mix(h^x);for(auto f:r.fish)h=mix(h^uint64_t(f.cell*64+f.speciesId));return mix(h^r.biome^uint64_t(r.secondary)<<8);};
+ for(unsigned i=0;i<hashes.size();i++){auto r=generate(stream,i);assert(distances(r,ENTRY)[EXIT]==W-1);hashes[i]=hashRegion(r);}
+ for(unsigned i=hashes.size();i-->0;)assert(hashes[i]==hashRegion(generate(stream,i)));
+ std::cout<<"1000 streamed regions and fixed oxygen/forecast checks passed\n";
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }
