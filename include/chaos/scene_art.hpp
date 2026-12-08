@@ -47,12 +47,22 @@ b.data.fill(C_H0);
  b.sprite(px,18+(frame%2),a,ART_UKI);
  return;
 }
-inline void fishingBanner(Banner& b,unsigned progress,unsigned frame,const uint8_t*a=kArt,bool buoy=false,unsigned fish=0){
+inline void fishingBanner(Banner& b,unsigned progress,unsigned frame,const uint8_t*a=kArt,bool buoy=false,unsigned fish=0,FishingPhase phase=FishingPhase::Reeling,unsigned available=7,unsigned selected=0){
 
  for(int y=0;y<52;y++)for(int x=0;x<160;x++)b.dot(x,y,y<13?C_D0:y<25?C_D1:((x+y*7+frame)%31<3?C_C1:C_B3));
  if(!buoy){b.rect(0,22,46,4,C_WD);b.rect(8,26,3,26,C_WK);b.rect(37,26,3,26,C_WK);}else{b.rect(4,21,42,5,C_H2);b.rect(13,13,24,8,C_G1);b.rect(24,4,3,9,C_C1);b.rect(21,3,9,4,C_C2);b.rect(8,26,34,3,C_WA);}
- b.line(40,18,79,8,C_CR);b.line(79,8,106,29,C_WH);b.rect(104,25+(frame%2),5,8,C_WA);b.rect(104,30+(frame%2),5,3,C_WH);
- b.sprite(100-int(std::min(progress,100u)/5),25,a,speciesSprite(fish));
+ if(phase!=FishingPhase::Idle){
+  int bx=104,by=25+int(frame%2)+(phase==FishingPhase::Bite?4:0);
+  b.line(40,18,79,8,C_CR);b.line(79,8,bx+2,by+4,C_WH);b.rect(bx,by,5,8,C_WA);b.rect(bx,by+5,5,3,C_WH);
+  if(phase==FishingPhase::Bite){b.line(97,by-4,101,by-1,C_LT);b.line(112,by-1,116,by-4,C_LT);b.rect(105,by-8,3,5,C_LT);}
+ }
+ if(phase==FishingPhase::Reeling)b.sprite(100-int(std::min(progress,100u)/5),22,a,speciesSprite(fish));
+ else for(unsigned slot=0;slot<3;slot++)if(available&(1u<<slot)){
+  int x=55+int(slot)*32+int((frame+slot*3)%7)-3,y=31+int((frame/3+slot)%3);
+  for(int j=-2;j<=2;j++)for(int i=-6;i<=6;i++)if(i*i+5*j*j<=36)b.dot(x+i,y+j,C_B1);
+  b.line(x-6,y,x-10,y-3,C_B1);b.line(x-6,y,x-10,y+3,C_B1);
+  if(slot==selected){b.line(x-9,y-5,x-5,y-5,C_C2);b.line(x+5,y-5,x+9,y-5,C_C2);}
+ }
  return;
 }
 

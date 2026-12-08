@@ -2,8 +2,10 @@
 #include <cstdint>
 namespace chaos {
 // Stable IDs 0..3 are the original species. kind is the inventory/recipe family.
-constexpr int LegacySpeciesCount=16,SpeciesCount=48;
-constexpr int JournalPages=SpeciesCount/4;
+constexpr int LegacySpeciesCount=16,DiveSpeciesCount=48,SpeciesCount=50;
+constexpr unsigned PierExclusive=48,BuoyExclusive=49;
+constexpr uint64_t DiveSpeciesMask=(uint64_t(1)<<DiveSpeciesCount)-1;
+constexpr int JournalPages=(SpeciesCount+3)/4;
 constexpr uint64_t speciesBit(unsigned id){return id<SpeciesCount?uint64_t(1)<<id:0;}
 constexpr uint64_t SpeciesMask=(uint64_t(1)<<SpeciesCount)-1;
 struct Species {const char* name;uint8_t kind,period,size;};
@@ -43,7 +45,8 @@ inline constexpr Species species[SpeciesCount]={
  {"HARBOR SHRIMP",2,7,1},
  {"CORAL BREAM",1,6,2},
  {"MIRROR KOI",0,5,2},
- {"DEEP ORBIT",3,9,3}
+ {"DEEP ORBIT",3,9,3},
+ {"GOLDEN KISU",0,5,1},{"RING BREAM",1,8,2}
 };
 inline constexpr uint8_t habitat[12][5]={
  {0,1,2,0,1},{0,5,10,2,10},{1,2,15,4,15},{1,5,3,13,3},

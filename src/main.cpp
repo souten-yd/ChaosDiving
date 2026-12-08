@@ -235,11 +235,13 @@ static void hud(){PerfScope timing(Hud);
  M5.Display.endWrite();if(board::round)roundAir();
 }
 static void fishingMotion(){
- fishingBanner(picture,game.fishProgress,visualFrame,art,game.fishingSite!=0,game.fishingTick>=0||game.fishingCaught?game.fishingSpecies:0);
+ unsigned available=0;for(int i=0;i<3;i++)if(game.fishingAvailable(game.fishingSite,i))available|=1u<<i;
+ fishingBanner(picture,game.fishProgress,visualFrame,art,game.fishingSite!=0,game.fishingSpecies,game.fishingPhase,available,game.fishingSlot);
  bannerRows(picture,0,80,14,38);
- if(game.fishingTick>=0){M5.Display.startWrite();rect(8,128,304,36,11);
-  rect(12,132,296,10,0);rect(86,132,163,10,6);rect(12+game.tension*292/100,128,4,18,10);
+ if(game.fishingPhase==FishingPhase::Reeling){M5.Display.startWrite();rect(8,128,304,36,11);
+  rect(12,132,296,10,0);rect(86,132,163,10,6);rect(12+std::clamp(game.tension,0,100)*292/100,128,4,18,10);
   rect(12,152,296,8,0);rect(12,152,std::min(296,game.fishProgress*296/100),8,9);M5.Display.endWrite();}
+ else if(game.fishingTick>=0){rect(8,128,304,36,11);textAt(12,139,game.fishingPhase==FishingPhase::Bite?"BITE! TAP HOOK":"WAIT FOR A BITE",game.fishingPhase==FishingPhase::Bite?9:7,2);}
 }
 static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0);textAt(x+8,y+14,label,c);}
 static int journalPage=0,recordPage=0,techPage=0,techConfirm=-1;static uint32_t chartIndex=0;
@@ -254,7 +256,8 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  if(guide.active){
   const auto& page=guidePages[guide.page];
   textAt(8,56,page.title,6,2);
-  constexpr unsigned icons[]={ART_DIVER,ART_DIVER,ART_SUSHI_AJI,ART_UKI,ART_STAR,ART_UKI};
+  constexpr unsigned icons[]={ART_DIVER,ART_DIVER,ART_SUSHI_AJI,ART_UKI,ART_STAR,ART_UKI,ART_GOLDEN_KISU};
+  static_assert(sizeof(icons)/sizeof(icons[0])==GuideCount);
   spriteIcon(icons[guide.page],280,54);
   for(int i=0;i<4;i++)textAt(8,84+i*20,page.lines[i],10,1);
   rect(8,166,304,4,0);rect(8,166,304*(guide.page+1)/GuideCount,4,6);
@@ -268,7 +271,7 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  }
  if(game.scene==Scene::Journal){
   textAt(8,54,"FIELD JOURNAL",6);
-  for(int k=0;k<4;k++){int id=journalPage*4+k,y=80+k*24;bool found=game.permanent.speciesSeen&speciesBit(id);if(found)spriteIcon(speciesSprite(id),8,y);else rect(8,y,24,24,0);snprintf(s,sizeof(s),"%02d %s",id+1,found?species[id].name:"UNKNOWN");textAt(40,y+5,s,found?10:5,1);if(found){snprintf(s,sizeof(s),"SIZE %u",species[id].size);textAt(244,y+5,s,7,1);}}
+  for(int k=0;k<4;k++){int id=journalPage*4+k,y=80+k*24;if(id>=SpeciesCount)continue;bool found=game.permanent.speciesSeen&speciesBit(id);if(found)spriteIcon(speciesSprite(id),8,y);else rect(8,y,24,24,0);snprintf(s,sizeof(s),"%02d %s",id+1,found?species[id].name:"UNKNOWN");textAt(40,y+5,s,found?10:5,1);if(found){snprintf(s,sizeof(s),"SIZE %u",species[id].size);textAt(244,y+5,id>=DiveSpeciesCount?"LINE ONLY":s,7,1);}}
   snprintf(s,sizeof(s),"%d/%d  NEXT >",journalPage+1,JournalPages);textAt(180,58,s,7,1);
   textAt(8,176,"HELP >",6,1);snprintf(s,sizeof(s),"REP %u/30",game.permanent.reputation);textAt(84,176,s,7,1);textAt(188,176,"RECORDS >",6,1);
   button(8,194,148,"MAP");button(164,194,148,"BACK");return;
@@ -395,14 +398,14 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
   if(game.permanent.beacon&&game.fishingTick<0)textAt(224,60,"SITE >",7,1);
   fishingMotion();
   if(game.fishingTick>=0){
-   textAt(12,168,"HOLD / RELEASE",10,1);
+   textAt(12,168,game.fishingPhase==FishingPhase::Reeling?"HOLD / RELEASE":"WATCH THE FLOAT",10,1);
   }else{
    for(int j=0;j<3;j++){int x=8+j*104;bool avail=game.fishingAvailable(game.fishingSite,j);rect(x,130,100,30,0);
     textAt(x+8,139,avail?(j==game.fishingSlot?"* SHADOW":"SHADOW"):"EMPTY",avail?6:5,1);}
-   snprintf(s,sizeof(s),"%s %d/3",game.fishingCaught?"CAUGHT":"FISH",game.fishingRemaining());textAt(12,168,s,7,1);
+   if(game.fishingCaught)snprintf(s,sizeof(s),"+%s %d/3",species[game.fishingSpecies].name,game.fishingRemaining());else snprintf(s,sizeof(s),"FISH %d/3",game.fishingRemaining());textAt(12,168,s,7,1);
   }
   textAt(224,168,game.assist?"AUTO ON":"AUTO OFF",6,1);
-  button(8,194,148,game.fishingTick>=0?"HOLD":game.fishingRemaining()?"CAST":"EMPTY");button(164,194,148,"BACK",7);return;
+  button(8,194,148,game.fishingPhase==FishingPhase::Reeling?"HOLD":game.fishingPhase==FishingPhase::Bite?"HOOK":game.fishingPhase==FishingPhase::Waiting?"WAIT":game.fishingRemaining()?"CAST":"EMPTY");button(164,194,148,"BACK",7);return;
  }
  if(game.scene==Scene::Result){
   auto ms=millis()-resultStart;
@@ -441,7 +444,7 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.24");
+ launcher::begin("chaosdiving","0.0.25");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
@@ -527,6 +530,8 @@ void loop(){
   }else if(game.scene==Scene::Fishing){
    if(rightBottom.contains(x,y)){game.next();draw();}
    else if(leftBottom.contains(x,y)&&game.fishingTick<0){game.cast();lastTick=now;draw();}
+   else if((leftBottom.contains(x,y)||HitBox{8,80,304,48}.contains(x,y))&&(game.fishingPhase==FishingPhase::Waiting||game.fishingPhase==FishingPhase::Bite)){if(game.hookFish())cue(Cue::Capture,now);else cue(Cue::FishMissed,now);lastTick=now;draw();}
+   else if(HitBox{8,80,304,48}.contains(x,y)&&game.fishingTick<0&&x>=84){int slot=std::clamp((x-84)/64,0,2);game.selectShadow(slot);draw();}
    else if(y>=50&&y<80&&x>=216){game.selectSite(1-game.fishingSite);draw();}
    else if(y>=130&&y<160&&x>=8&&x<312&&(x-8)%104<100&&game.fishingTick<0){game.selectShadow((x-8)/104);draw();}
    else if(y>=160&&y<192&&x>=208){game.assist=!game.assist;draw();}
@@ -543,7 +548,7 @@ void loop(){
    }else{game.releaseBubble(now-bubbleDown);if(game.smallBubble)cue(Cue::Warning,now);bubbleGesture=false;updateDive(before);hud();}
   }
  }
- if(saveOK&&game.scene==Scene::Fishing&&game.fishingTick>=0&&now-lastTick>=100){lastTick=now;++visualFrame;{PerfScope timing(Simulation);game.fishTick(board::heldIn(8,194,156,236));}if(game.fishingTick<0){if(game.fishingCaught){saveOK=save();if(saveOK)cue(Cue::FishCaught,now);}else cue(Cue::FishMissed,now);draw();}else fishingMotion();}
+ if(saveOK&&game.scene==Scene::Fishing&&now-lastTick>=100){lastTick=now;++visualFrame;auto phase=game.fishingPhase;if(game.fishingTick>=0){PerfScope timing(Simulation);game.fishTick(board::heldIn(8,194,156,236));}if(phase!=game.fishingPhase){if(game.fishingPhase==FishingPhase::Idle){if(game.fishingCaught){saveOK=save();if(saveOK)cue(Cue::FishCaught,now);}else cue(Cue::FishMissed,now);}else if(game.fishingPhase==FishingPhase::Bite)cue(Cue::Capture,now);draw();}else fishingMotion();}
  if(saveOK&&game.scene==Scene::Dive&&now-lastTick>=200){
   lastTick=now;auto before=diveVisual(game,visualFrame,facingLeft);auto old=game.region;int p=game.pos,risk=game.riskyFish;auto prevAnchor=game.anchor;auto oldRecords=game.recordHaul;auto oldRecovered=game.recoveredCount;int oldCargo=game.cargo;{PerfScope timing(Simulation);game.tick();}
   if(game.scene==Scene::Dive){if(game.anchor!=prevAnchor)cue(Cue::Beacon,now);else if(game.recordHaul!=oldRecords)cue(Cue::Record,now);else if(game.recoveredCount!=oldRecovered)cue(Cue::Reward,now);else if(game.cargo>oldCargo)cue(Cue::Capture,now);else if(game.riskyFish>=0&&risk<0)cue(Cue::Warning,now);}if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;

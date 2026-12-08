@@ -1414,6 +1414,47 @@
         "t": "WH",
         "u": "D1"
       }
+    },
+    "GOLDEN_KISU": {
+      "map": {
+        "o": "K1",
+        "g": "G1",
+        "h": "LT",
+        "s": "CR",
+        "d": "G0",
+        "w": "WH"
+      },
+      "rows": [
+        "......oooo......",
+        "oo..ooggggoo....",
+        "ogooghhgggggoo..",
+        "ogggggghhggwgo..",
+        "ogoosssssggdgoo.",
+        "oo..oodddddoo...",
+        "......oooo......"
+      ]
+    },
+    "RING_BREAM": {
+      "map": {
+        "o": "K1",
+        "b": "B4",
+        "c": "C1",
+        "h": "C2",
+        "p": "P2",
+        "w": "WH",
+        "s": "B1"
+      },
+      "rows": [
+        "......ooo.......",
+        ".....obcboo.....",
+        "oo..obchcboo....",
+        "oboobchpchbo....",
+        "obbbchpppchbwo..",
+        "obobbchpchbbso..",
+        "oo..obchcboo....",
+        ".....obcboo.....",
+        "......ooo......."
+      ]
     }
   }
 }

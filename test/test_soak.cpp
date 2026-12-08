@@ -11,7 +11,7 @@ int main(){
    g.observeClock(clock);
    if(g.permanent.beacon){g.openDrone();if(g.permanent.rewardReady)g.claim();if(!g.permanent.mission.active)g.dispatch(1,rnd()%3,rnd()%4);g.next();}
    g.openWorkshop();for(int k=0;k<4;k++)g.upgrade(k);g.next();
-   if(day%3==0){g.openFishing();g.assist=true;g.cast();for(int i=0;i<150&&g.fishingTick>=0;i++)g.fishTick();g.next();}
+   if(day%3==0){g.openFishing();g.assist=true;g.cast();for(int i=0;i<240&&g.fishingTick>=0;i++)g.fishTick();g.next();}
    g.start();++dives;
    for(unsigned i=0;i<3000&&g.scene==Scene::Dive;i++){
     if(!g.returning){

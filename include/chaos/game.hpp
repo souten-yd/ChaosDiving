@@ -13,6 +13,7 @@ constexpr bool hasBeacon(uint32_t i){return i>0&&i%3==0;}
 constexpr int price(int kind){return kind==3?65:10+5*kind;}
 enum class Scene:uint8_t{Harbor,Dive,Result,Menu,Fishing,Drone,Workshop,Journal,Chart,Research,Lab};
 enum class End:uint8_t{None,Returned,Storm,Lost};
+enum class FishingPhase:uint8_t{Idle,Waiting,Bite,Reeling};
 struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;std::array<uint16_t,SpecialtyCount> specialtyStock{},specialtyPremium{};uint8_t specialtyEnabled=3,fished=0,droneLevel=0,droneModules=0;};
 inline uint64_t mix(uint64_t v){v+=0x9e3779b97f4a7c15ULL;v=(v^(v>>30))*0xbf58476d1ce4e5b9ULL;v=(v^(v>>27))*0x94d049bb133111ebULL;return v^(v>>31);}
 enum class Tide:uint8_t{Clear,Haze,Current};
@@ -113,7 +114,7 @@ public:
  Campaign permanent{};Scene scene=Scene::Harbor;End outcome=End::None;Region map{};
  uint32_t region=0,farthest=0,anchor=0;int pos=ENTRY,target=-1,air=AirMax,cargo=0,stars=0,value=0,lastValue=0,bubble=-1;
  uint64_t now=0;
- int fishingTick=-1,fishingCenter=0,fishingKind=0;bool fishingCaught=false;uint32_t fishingRoll=0;uint8_t fishingSite=0,fishingSlot=0,fishingSpecies=0;
+ int fishingTick=-1,fishingKind=0,biteDelay=0;FishingPhase fishingPhase=FishingPhase::Idle;bool fishingCaught=false;uint32_t fishingRoll=0;uint8_t fishingSite=0,fishingSlot=0,fishingSpecies=0;
  std::array<uint8_t,4> haul{},premiumHaul{};std::array<uint8_t,SpecialtyCount> specialtyHaul{},specialtyHigh{},specialtySold{};uint64_t speciesHaul=0;uint8_t recordHaul=0,newRecords=0;
  std::array<uint32_t,FacilityLimit> recovered{};uint8_t recoveredCount=0,facilityParts=0,coastalParts=0;uint16_t facilityCoins=0;bool requestDone=false;std::array<uint8_t,4> sold{};bool analyzed=false;
  uint16_t visited=0;int riskyFish=-1;bool riskConfirmed=false;
@@ -252,7 +253,7 @@ public:
   cancelBubble();targetFish=-1;riskId=-1;riskyFish=-1;riskConfirmed=false;smallBubble=false;target=cell;
  }
  void goHome(){if(scene==Scene::Dive){returning=true;target=-1;targetFish=-1;riskId=-1;riskyFish=-1;riskConfirmed=false;cancelBubble();smallBubble=false;}}
- void next(){if(scene==Scene::Result||scene==Scene::Menu||scene==Scene::Fishing||scene==Scene::Drone||scene==Scene::Workshop||scene==Scene::Journal||scene==Scene::Chart||scene==Scene::Research||scene==Scene::Lab){scene=Scene::Harbor;fishingTick=-1;}}
+ void next(){if(scene==Scene::Result||scene==Scene::Menu||scene==Scene::Fishing||scene==Scene::Drone||scene==Scene::Workshop||scene==Scene::Journal||scene==Scene::Chart||scene==Scene::Research||scene==Scene::Lab){scene=Scene::Harbor;fishingTick=-1;fishingPhase=FishingPhase::Idle;}}
  void openMenu(){if(scene==Scene::Harbor)scene=Scene::Menu;}
  bool chooseExcluded(int k){if(scene!=Scene::Menu||k<0||k>3||(!permanent.research&&k!=3))return false;permanent.excluded=uint8_t(k);if(permanent.signature==k)for(int j=0;j<4;j++)if(j!=k){permanent.signature=uint8_t(j);break;}return true;}
  void credit(uint64_t n){permanent.coins=uint32_t(std::min<uint64_t>(0xffffffffULL,uint64_t(permanent.coins)+n));}
@@ -283,23 +284,47 @@ public:
  unsigned shadowSpecies(int site,int slot)const{
   auto h=mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(600+site*3+slot));
   constexpr uint8_t pier[]={0,1,2},buoy[]={16,17,18,25,44,45};
+  // One exclusive slot per site, not necessarily the same visible shadow.
+  unsigned special=unsigned(mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(700+site))%3);
+  if(unsigned(slot)==special)return site?BuoyExclusive:PierExclusive;
   return site?buoy[h%6]:pier[h%3];
  }
- void openFishing(){if(scene==Scene::Harbor){scene=Scene::Fishing;fishingTick=-1;fishingCaught=false;fishingSite=0;fishingSlot=0;selectFirstShadow();}}
+ void openFishing(){if(scene==Scene::Harbor){scene=Scene::Fishing;fishingTick=-1;fishingPhase=FishingPhase::Idle;fishingCaught=false;fishingSite=0;fishingSlot=0;selectFirstShadow();}}
  void cast(){
   if(scene!=Scene::Fishing||fishingTick>=0||!fishingAvailable(fishingSite,fishingSlot))return;
   fishingSpecies=uint8_t(shadowSpecies(fishingSite,fishingSlot));fishingKind=species[fishingSpecies].kind;
-  fishingTick=0;fishingCaught=false;tension=45;fishProgress=0;
+  fishingTick=0;fishingPhase=FishingPhase::Waiting;fishingCaught=false;tension=45;fishProgress=0;
+  biteDelay=12+int(mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(++fishingRoll)^mix(fishingSite*3+fishingSlot))%19);
+ }
+ void endFishing(bool caughtFish){
+  fishingTick=-1;fishingPhase=FishingPhase::Idle;fishingCaught=caughtFish;
+  if(caughtFish){permanent.fished|=uint8_t(1u<<(fishingSite*3+fishingSlot));permanent.speciesSeen|=speciesBit(fishingSpecies);deposit(fishingKind,false,false);selectFirstShadow();}
+ }
+ bool hookFish(){
+  if(scene!=Scene::Fishing||fishingTick<0)return false;
+  if(fishingPhase==FishingPhase::Waiting){endFishing(false);return false;}
+  if(fishingPhase!=FishingPhase::Bite)return false;
+  fishingPhase=FishingPhase::Reeling;fishingTick=0;tension=45;return true;
  }
  void fishTick(bool held=false){
   if(scene!=Scene::Fishing||fishingTick<0)return;
   ++fishingTick;
+  if(fishingPhase==FishingPhase::Waiting){
+   if(fishingTick>=biteDelay){fishingPhase=FishingPhase::Bite;fishingTick=0;}
+   return;
+  }
+  if(fishingPhase==FishingPhase::Bite){
+   if(assist){hookFish();return;}
+   if(fishingTick>=14)endFishing(false);
+   return;
+  }
+  if(fishingPhase!=FishingPhase::Reeling){endFishing(false);return;}
   if(assist)held=tension<55;
   tension+=held?5+(fishingKind==2):-(3+fishingKind);
   if(fishingTick%11==0)tension+=6+fishingKind*2+(tide(permanent)==Tide::Current?3:0);
-  if(held&&tension>=25&&tension<=80)fishProgress+=4;
-  if(fishProgress>=100){fishingTick=-1;fishingCaught=true;permanent.fished|=uint8_t(1u<<(fishingSite*3+fishingSlot));permanent.speciesSeen|=speciesBit(fishingSpecies);deposit(fishingKind,false,false);selectFirstShadow();return;}
-  if(tension>=100||tension<=0||fishingTick>=150){fishingTick=-1;fishingCaught=false;}
+  if(held&&tension>=25&&tension<=80)fishProgress=std::min(100,fishProgress+3);
+  if(fishProgress>=100){endFishing(true);return;}
+  if(tension>=100||tension<=0||fishingTick>=180)endFishing(false);
  }
  void sellHaul(){
   uint32_t before=permanent.coins;
