@@ -43,12 +43,12 @@ b.data.fill(C_H0);
  b.sprite(px,18+(frame%2),a,ART_UKI);
  return;
 }
-inline void fishingBanner(Banner& b,unsigned progress,unsigned frame,const uint8_t*a=kArt){
+inline void fishingBanner(Banner& b,unsigned progress,unsigned frame,const uint8_t*a=kArt,bool buoy=false,unsigned fish=0){
 
  for(int y=0;y<52;y++)for(int x=0;x<160;x++)b.dot(x,y,y<13?C_D0:y<25?C_D1:((x+y*7+frame)%31<3?C_C1:C_B3));
- b.rect(0,22,46,4,C_WD);b.rect(8,26,3,26,C_WK);b.rect(37,26,3,26,C_WK);
+ if(!buoy){b.rect(0,22,46,4,C_WD);b.rect(8,26,3,26,C_WK);b.rect(37,26,3,26,C_WK);}else{b.rect(4,21,42,5,C_H2);b.rect(13,13,24,8,C_G1);b.rect(24,4,3,9,C_C1);b.rect(21,3,9,4,C_C2);b.rect(8,26,34,3,C_WA);}
  b.line(40,18,79,8,C_CR);b.line(79,8,106,29,C_WH);b.rect(104,25+(frame%2),5,8,C_WA);b.rect(104,30+(frame%2),5,3,C_WH);
- b.sprite(100-int(std::min(progress,100u)/5),35,a,ART_AJI);
+ b.sprite(100-int(std::min(progress,100u)/5),25,a,speciesSprite(fish));
  return;
 }
 

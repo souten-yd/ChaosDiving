@@ -1,5 +1,5 @@
 # ChaosDiving
-M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.16。
+M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.17。
 - [設計](docs/GAME_DESIGN_PLAN.md) / [無限海域・嵐](docs/PROCEDURAL_WORLD_V0_5.md) / [実装状況](docs/IMPLEMENTATION_STATUS.md)
 - [M5BootLoader規約](https://github.com/souten-yd/M5BootLoader/blob/main/docs/app-guide.md) に従う。
 ## ビルド（書き込み禁止）
@@ -56,3 +56,6 @@ StopWatchの非潜水画面は縦288pxの共通レイアウト、港は円形専
 
 ## v0.0.16 特選料理
 マグロ（28G）とイカ系3種（34G）を独立在庫へ。MENUの3ページ目で自動提供ON/OFFと個別売却。各系統の既存需要・席数・看板価格・依頼を共有し、特選を優先提供。上質+50%。旧在庫は従来4系統のまま。実機未検証。
+
+## v0.0.17 潮・釣り場
+ゲーム内1〜7日の潮（CLEAR/HAZE/CURRENT）。星霞では背景の霞と希少魚枠、逆流では中央経路以外の空気消費増。港FISH→SITEでビーコン沖合へ（点灯済み時）。魚影3枠/地点、成功で消費、失敗無料、ダイブ終了で補充。釣りは日数を進めない。実機未検証。

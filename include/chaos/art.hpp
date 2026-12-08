@@ -18,7 +18,7 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
  constexpr uint8_t water[12]={C_B3,C_AD,C_B2,C_P0,C_B4,C_H0,C_GD,C_G0,C_P1,C_H1,C_K1,C_H0};
  constexpr uint8_t rocks[12]={C_TL,C_TL,C_H2,C_P1,C_D1,C_OD,C_G0,C_G1,C_H2,C_H2,C_H1,C_GD};
  constexpr uint8_t lights[12]={C_C1,C_AL,C_C1,C_P3,C_WH,C_OR,C_CR,C_LT,C_P2,C_C2,C_B3,C_C2};
- const auto biome=localBiome(g.map,cell);
+ const auto biome=localBiome(g.map,cell);const auto seaTide=tide(g.permanent);
  bool rock=g.map.solid[cell];bool ledge=rock&&cy>0&&!g.map.solid[cell-W];
  for(int y=0;y<16;y++)for(int x=0;x<16;x++){
   uint8_t c;
@@ -55,9 +55,12 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
     if(biome==0&&y>=11&&((x==2&&y!=14)||(x==3&&y>13)||(x==5&&y==12)))c=C_PK;
    }
   }
+  // Haze reduces background contrast, never the foreground fish or controls.
+  if(!rock&&seaTide==Tide::Haze&&((x+y+int(seed%4))%7==0))c=C_H2;
   t[y*16+x]=c;
  }
  if(!rock){
+  if(tideDrag(g.map,cell,seaTide)>0){for(int x=0;x<16;x+=7){t[2*16+x]=C_C1;t[3*16+x+1]=C_C1;t[4*16+x]=C_C1;}}
   if(hazard(g.map,cell)>0){for(int x=0;x<16;x+=4){t[15*16+x]=C_WA;t[14*16+x+1]=C_G1;}}
   for(int i=0;i<FishCount;i++)if(g.present(i)&&g.map.fish[i].cell==cell){
    stamp(t,a,speciesSprite(g.map.fish[i].speciesId));}

@@ -18,6 +18,9 @@ int main(){
  assert(rescueBanner(0).data!=rescueBanner(7).data);
  for(unsigned f=0;f<16;f++){for(auto p:salesBanner(sold,30,f).data)assert(p<=C_BK);for(auto p:stormBanner(30,f).data)assert(p<=C_BK);for(auto p:rescueBanner(f).data)assert(p<=C_BK);}
  writeBanner("biome-sales.ppm",salesBanner(sold,30,8));writeBanner("biome-storm-active.ppm",stormBanner(30,4));writeBanner("biome-rescue.ppm",rescueBanner(4));
+ Banner buoy;fishingBanner(buoy,40,2,kArt,true,44);writeBanner("biome-buoy.ppm",buoy);
+ Game tideArt; tideArt.start();int testCell=5*W+1;while(tideArt.map.solid[testCell]&&testCell<6*W-1)++testCell;
+ auto normal=drawTile(tideArt,testCell);tideArt.permanent.day=2;assert(normal!=drawTile(tideArt,testCell));tideArt.permanent.day=3;assert(normal!=drawTile(tideArt,testCell));
  writeBanner("biome-harbor.ppm",harbor(0,false));writeBanner("biome-storm.ppm",harbor(30,true));writeBanner("biome-drone.ppm",droneBanner(4,1));writeBanner("biome-fishing.ppm",fishingBanner(25,0));
  // Preview an actual generated compound sector with a facility, using runtime renderer.
  Game compound;compound.start();bool found=false;

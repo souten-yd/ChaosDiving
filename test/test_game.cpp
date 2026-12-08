@@ -129,5 +129,23 @@ int main(){
  put(specialtyRecord,161,1000,2);put(specialtyRecord,166,checksum(specialtyRecord.data(),166),4);assert(!decode(specialtyRecord,dc,n));
  Game disabled;disabled.permanent.specialtyEnabled=0;disabled.start();disabled.specialtyHaul={1,1};disabled.finish(false);assert(disabled.permanent.specialtyStock[0]==1&&disabled.permanent.specialtyStock[1]==1&&disabled.specialtySold[0]==0);
  disabled.next();disabled.start();disabled.specialtyHaul={1,1};disabled.finish(true);assert(disabled.permanent.specialtyStock[0]==1&&disabled.permanent.specialtyStock[1]==1);
+ // The tide is stable for an entire game day and doesn't change terrain.
+ Campaign sea;sea.day=1;auto calm=generate(sea,8);assert(tide(sea)==Tide::Clear);sea.day=2;assert(tide(sea)==Tide::Haze);sea.day=3;assert(tide(sea)==Tide::Current);assert(generate(sea,8).solid==calm.solid);
+ for(uint32_t i=0;i<20;i++){Game h(sea);h.start();h.region=i;h.anchor=i;h.map=generate(h.permanent,i);
+  for(int p=0;p<N;p++)if(!h.map.solid[p]&&p!=ENTRY){Game k=h;k.pos=p;k.air=k.reserve();k.goHome();for(int q=0;q<40&&k.scene==Scene::Dive;q++)k.tick();assert(k.outcome==End::Returned);}
+ }
+ Game angler;angler.openFishing();assert(!angler.selectSite(1));assert(angler.fishingRemaining()==3);angler.assist=true;
+ for(int i=0;i<3;i++){angler.cast();assert(angler.fishingTick>=0);for(int j=0;j<150&&angler.fishingTick>=0;j++)angler.fishTick();assert(angler.fishingCaught);}
+ assert(angler.permanent.fished==7&&angler.fishingRemaining()==0);angler.cast();assert(angler.fishingTick<0);
+ auto fishedSave=encode(angler.permanent,132);assert(decode(fishedSave,dc,n)&&dc.fished==7);
+ Game resumedAngler(dc);resumedAngler.openFishing();assert(resumedAngler.fishingRemaining()==0);
+ resumedAngler.next();resumedAngler.permanent.beacon=resumedAngler.permanent.best=resumedAngler.permanent.epochBest=3;
+ resumedAngler.openFishing();assert(resumedAngler.selectSite(1)&&resumedAngler.fishingRemaining()==3);
+ resumedAngler.permanent.day=3;resumedAngler.assist=true;resumedAngler.cast();int id=resumedAngler.fishingSpecies;assert(id>=16&&species[id].kind!=3);
+ for(int j=0;j<150&&resumedAngler.fishingTick>=0;j++)resumedAngler.fishTick();
+ assert(resumedAngler.fishingCaught&&(resumedAngler.permanent.speciesSeen&speciesBit(id))&&resumedAngler.permanent.fished==15);
+ resumedAngler.next();resumedAngler.start();resumedAngler.goHome();resumedAngler.tick();assert(resumedAngler.permanent.fished==0);
+ auto v9=encodeV9(angler.permanent,131);assert(decode(v9,dc,n)&&dc.fished==0);
+ fishedSave[170]=64;put(fishedSave,171,checksum(fishedSave.data(),171),4);assert(!decode(fishedSave,dc,n));
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }
