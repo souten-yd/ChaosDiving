@@ -4,7 +4,7 @@
 #include <iostream>
 using namespace chaos;
 int main(){
- for(uint64_t s=0;s<1000;s++){Campaign c;c.seed=s;for(uint32_t i=0;i<100;i++){auto r=generate(c,i),r2=generate(c,i);assert(r.solid==r2.solid);auto d=distances(r,ENTRY);assert(d[EXIT]==W-1);if(hasBeacon(i))assert(d[BeaconCell]>=0);for(int p=0;p<N;p++)if(!r.solid[p])assert(d[p]>=0);for(auto f:r.fish)assert(f.cell>=0&&!r.solid[f.cell]&&(!hasBeacon(i)||f.cell!=BeaconCell));}}
+ for(uint64_t s=0;s<1000;s++){Campaign c;c.seed=s;for(uint32_t i=0;i<100;i++){auto r=generate(c,i),r2=generate(c,i);assert(r.solid==r2.solid&&r.secondary==r2.secondary&&r.facilityCell==r2.facilityCell&&r.facility==r2.facility);if(r.secondary<BiomeCount)assert(r.secondary!=r.biome);if(r.facilityCell>=0)assert(!r.solid[r.facilityCell]);auto d=distances(r,ENTRY);assert(d[EXIT]==W-1);if(hasBeacon(i))assert(d[BeaconCell]>=0);for(int p=0;p<N;p++)if(!r.solid[p])assert(d[p]>=0);for(auto f:r.fish)assert(f.cell>=0&&!r.solid[f.cell]&&f.cell!=r.facilityCell&&(!hasBeacon(i)||f.cell!=BeaconCell));}}
  Game g;for(int i=1;i<=7;i++){assert(g.permanent.day==i);g.start();g.goHome();g.tick();assert(g.scene==Scene::Result);g.next();}assert(g.permanent.epoch==1&&g.permanent.day==1);
  g.start();g.air=1;g.tick();assert(g.outcome==End::Lost&&g.permanent.epoch==2);
  g.next();g.start();g.tap(EXIT);for(int i=0;i<20;i++)g.tick();assert(g.region==1);g.goHome();int reserve=g.reserve();int air=g.air;while(g.scene==Scene::Dive)g.tick();assert(g.outcome==End::Returned&&air>=reserve);assert(g.permanent.best==1);
@@ -71,5 +71,19 @@ int main(){
  assert(lore.permanent.records==1&&lore.permanent.parts==2&&lore.permanent.epochBest==0&&!lore.chartRegion(2,chart));
  auto lr=encode(lore.permanent,100);assert(decode(lr,dc,n)&&dc.records==1&&n==100);lr[135]^=1;assert(!decode(lr,dc,n));
  auto v5=encodeV5(lore.permanent,99);assert(decode(v5,dc,n)&&dc.records==0&&dc.parts==2);
+ // New generator activates only at an epoch boundary; old maps retain their layout.
+ Campaign legacyWorld;legacyWorld.worldVersion=2;auto oldWorld=encode(legacyWorld,110);assert(decode(oldWorld,dc,n)&&dc.worldVersion==2);
+ for(uint32_t i=0;i<100;i++){auto r=generate(legacyWorld,i);assert(r.secondary==255&&r.facility==Facility::None);}
+ Game migration(legacyWorld);migration.start();migration.finish(true);assert(migration.permanent.worldVersion==3);
+ auto currentWorld=encode(migration.permanent,111);assert(decode(currentWorld,dc,n)&&dc.worldVersion==3);
+ bool compound=false,archive=false,salvage=false;uint32_t salvageRegion=0;
+ for(uint32_t i=4;i<500;i++){auto r=generate(legacyWorld,i);auto fresh=generate(Campaign{},i);if(fresh.secondary<BiomeCount){compound=true;assert(localBiome(fresh,0)==fresh.biome&&localBiome(fresh,W-1)==fresh.secondary);}
+  if(fresh.facility==Facility::Archive)archive=true;if(fresh.facility==Facility::Salvage){salvage=true;salvageRegion=i;}
+  auto d=distances(fresh,ENTRY);if(fresh.facilityCell>=0)assert(d[fresh.facilityCell]>=0);
+ }
+ assert(compound&&archive&&salvage);
+ Game cache;cache.start();cache.region=cache.farthest=salvageRegion;cache.map=generate(cache.permanent,salvageRegion);cache.pos=cache.map.facilityCell;
+ assert(cache.facilityAvailable()&&cache.fishAt(cache.pos)<0);cache.tap(cache.pos);cache.tick();assert(cache.facilityParts==2&&!cache.facilityAvailable());assert(!cache.collectFacility());cache.map=generate(cache.permanent,salvageRegion);assert(!cache.facilityAvailable());
+ cache.finish(false);assert(cache.permanent.parts==2);cache.next();cache.start();cache.region=salvageRegion;cache.map=generate(cache.permanent,salvageRegion);cache.pos=cache.map.facilityCell;assert(cache.collectFacility());cache.finish(true);assert(cache.permanent.parts==2);
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }

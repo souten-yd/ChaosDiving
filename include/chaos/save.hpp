@@ -23,7 +23,7 @@ template<class R> inline bool extended(const R&r,Campaign&next,uint32_t&n){
  common(r,next,n);next.beacon=get(r,29,4);if(next.beacon!=0&&(!hasBeacon(next.beacon)||next.beacon>next.best))return false;
  for(int i=0;i<4;i++){next.stock[i]=get(r,33+i*2,2);if(next.stock[i]>999)return false;}next.excluded=r[41];next.discovered=r[42];next.research=r[43];return true;}
 inline bool decode(const RecordV2&r,Campaign&c,uint32_t&gen){Campaign next;uint32_t n;if(get(r,0,4)!=0x32445643||get(r,44,4)!=checksum(r.data(),44)||!extended(r,next,n))return false;next.worldVersion=1;next.epochBest=next.beacon;next.speciesSeen=next.discovered;next.signature=next.excluded==0?1:0;c=next;gen=n;return true;}
-inline bool decode(const RecordV3&r,Campaign&c,uint32_t&gen){Campaign next;uint32_t n;if(get(r,0,4)!=0x33445643||get(r,102,4)!=checksum(r.data(),102)||!extended(r,next,n)||r[44]<1||r[44]>2||r[55]>1||r[92]>1)return false;
+inline bool decode(const RecordV3&r,Campaign&c,uint32_t&gen){Campaign next;uint32_t n;if(get(r,0,4)!=0x33445643||get(r,102,4)!=checksum(r.data(),102)||!extended(r,next,n)||r[44]<1||r[44]>3||r[55]>1||r[92]>1)return false;
  next.worldVersion=r[44];for(int i=0;i<4;i++){if(r[45+i]>2)return false;next.gear[i]=r[45+i];}next.parts=get(r,49,2);next.serial=get(r,51,4);if(next.parts>999)return false;
  auto&m=next.mission;m.active=r[55];m.mode=r[56];m.duration=r[57];m.excluded=r[58];m.known=r[59];m.epoch=get(r,60,4);m.region=get(r,64,4);m.serial=get(r,68,4);m.elapsed=get(r,72,4);m.started=get(r,76,8);m.seed=get(r,84,8);
  if(m.mode>1||m.duration>2||m.excluded>3||m.known>7||m.elapsed>durations[m.duration])return false;

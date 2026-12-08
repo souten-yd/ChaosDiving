@@ -1,5 +1,5 @@
 # ChaosDiving
-M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.10。
+M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.11。
 - [設計](docs/GAME_DESIGN_PLAN.md) / [無限海域・嵐](docs/PROCEDURAL_WORLD_V0_5.md) / [実装状況](docs/IMPLEMENTATION_STATUS.md)
 - [M5BootLoader規約](https://github.com/souten-yd/M5BootLoader/blob/main/docs/app-guide.md) に従う。
 ## ビルド（書き込み禁止）
@@ -38,3 +38,6 @@ StopWatchの潜水は384×192の視野と外周空気計、下部RETURNに変更
 
 ## v0.0.10 演出
 帰還時に営業・嵐・救助のドット絵を再生。SKIPで結果、CONTINUEで港へ。報酬と世界更新は演出前に保存。ウキ稼働中は星船通路を描画。実機未検証。
+
+## v0.0.11 複合海域と施設
+新生成器は第4区画以降に2バイオームの混在と回収施設を生成。SALVAGEは部品2、ARCHIVEは24G、無事帰還で確定。1潜水最大3施設、同一施設は1回、次の日に再出現。旧周期は次のリセットまで従来地形。実機未検証。

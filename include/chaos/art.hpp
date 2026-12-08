@@ -17,7 +17,7 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
  constexpr uint8_t water[12]={C_B3,C_AD,C_B2,C_P0,C_B4,C_H0,C_GD,C_G0,C_P1,C_H1,C_K1,C_H0};
  constexpr uint8_t rocks[12]={C_TL,C_TL,C_H2,C_P1,C_D1,C_OD,C_G0,C_G1,C_H2,C_H2,C_H1,C_GD};
  constexpr uint8_t lights[12]={C_C1,C_AL,C_C1,C_P3,C_WH,C_OR,C_CR,C_LT,C_P2,C_C2,C_B3,C_C2};
- const auto biome=g.map.biome;
+ const auto biome=localBiome(g.map,cell);
  bool rock=g.map.solid[cell];bool ledge=rock&&cy>0&&!g.map.solid[cell-W];
  for(int y=0;y<16;y++)for(int x=0;x<16;x++){
   uint8_t c;
@@ -30,10 +30,10 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
    if(biome==4&&x==y)c=C_WH;
    if(biome==5&&y>=11&&x%5==0)c=C_OR;
   }else{
-   c=g.map.biome==0?(cy<3?C_B4:cy<6?C_B3:C_B2):g.map.biome==1?(cy<5?C_AD:C_B2):biome==2?(cy<4?C_B2:C_H1):water[biome];
+   c=biome==0?(cy<3?C_B4:cy<6?C_B3:C_B2):biome==1?(cy<5?C_AD:C_B2):biome==2?(cy<4?C_B2:C_H1):water[biome];
    if(biome>=3&&((x+int(seed%7))%13==0&&y%6==0))c=lights[biome];
-   if(g.map.biome==0&&cy<5&&(cx*16+x-(cy*16+y)/3+256)%43<3)c=cy<3?C_C1:C_B4;
-   if(g.map.biome==2&&((cx*16+x)%53<2||(cy*16+y)%47==0))c=C_B3;
+   if(biome==0&&cy<5&&(cx*16+x-(cy*16+y)/3+256)%43<3)c=cy<3?C_C1:C_B4;
+   if(biome==2&&((cx*16+x)%53<2||(cy*16+y)%47==0))c=C_B3;
    // Decorative structures in world coordinates. Collision and hazard costs stay unchanged.
    int wx=cx*16+x,wy=cy*16+y;
    if(biome==2||biome==9||biome==11){
@@ -51,7 +51,7 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
    if(cy+1<H&&g.map.solid[cell+W]&&cx>0&&cx<W-1){
     int stem=4+int(seed%7);
     if(y>6&&((x==stem+(y%4==0))||(y>10&&x==stem+2)))c=lights[biome];
-    if(g.map.biome==0&&y>=11&&((x==2&&y!=14)||(x==3&&y>13)||(x==5&&y==12)))c=C_PK;
+    if(biome==0&&y>=11&&((x==2&&y!=14)||(x==3&&y>13)||(x==5&&y==12)))c=C_PK;
    }
   }
   t[y*16+x]=c;
@@ -67,6 +67,18 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
    for(int y=5;y<14;y++)for(int x=5;x<11;x++)if(y>=11||x==7||x==8)t[y*16+x]=C_G1;
    for(int y=1;y<7;y++)for(int x=4;x<12;x++)if((x-8)*(x-8)+(y-4)*(y-4)<=10)t[y*16+x]=g.region<=g.anchor?C_C2:C_P2;
    t[4*16+8]=C_WH;
+  }
+  if(cell==g.map.facilityCell){
+   // Distinct salvage chest / archive terminal silhouette; dark once recovered.
+   bool active=g.facilityAvailable();uint8_t glow=active?C_C2:C_H2;
+   if(g.map.facility==Facility::Salvage){
+    for(int y=6;y<13;y++)for(int x=2;x<14;x++)t[y*16+x]=(y==6||y==12||x==2||x==13)?C_G1:C_H1;
+    for(int x=4;x<12;x++)t[8*16+x]=glow;t[10*16+8]=C_LT;
+   }else{
+    for(int y=3;y<14;y++)for(int x=4;x<12;x++)t[y*16+x]=(x==4||x==11||y==13)?C_G1:C_H0;
+    for(int y=5;y<10;y++)for(int x=6;x<10;x++)t[y*16+x]=glow;
+    t[11*16+7]=C_WH;
+   }
   }
   if(cell==RecordCell&&g.recordAvailable()){
    // Brass terminal with luminous diamond and two data contacts.

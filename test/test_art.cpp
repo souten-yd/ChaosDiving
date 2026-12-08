@@ -19,6 +19,13 @@ int main(){
  for(unsigned f=0;f<16;f++){for(auto p:salesBanner(sold,30,f).data)assert(p<=C_BK);for(auto p:stormBanner(30,f).data)assert(p<=C_BK);for(auto p:rescueBanner(f).data)assert(p<=C_BK);}
  writeBanner("biome-sales.ppm",salesBanner(sold,30,8));writeBanner("biome-storm-active.ppm",stormBanner(30,4));writeBanner("biome-rescue.ppm",rescueBanner(4));
  writeBanner("biome-harbor.ppm",harbor(0,false));writeBanner("biome-storm.ppm",harbor(30,true));writeBanner("biome-drone.ppm",droneBanner(4,1));writeBanner("biome-fishing.ppm",fishingBanner(25,0));
+ // Preview an actual generated compound sector with a facility, using runtime renderer.
+ Game compound;compound.start();bool found=false;
+ for(uint32_t i=4;i<2000;i++){auto r=generate(compound.permanent,i);if(r.secondary<BiomeCount&&r.facilityCell>=0){compound.region=i;compound.map=r;compound.pos=4*W+9;found=true;break;}}
+ assert(found);
+ std::ofstream cf("biome-compound.ppm",std::ios::binary);cf<<"P6\n160 80\n255\n";
+ auto cc=camera(compound.pos);
+ for(int ty=0;ty<5;ty++)for(int py=0;py<16;py++)for(int tx=0;tx<10;tx++){auto tile=drawTile(compound,(cc.y+ty)*W+cc.x+tx);for(int x=0;x<16;x++){assert(tile[py*16+x]<=C_BK);auto col=artColor(kArt,tile[py*16+x]);unsigned char rgb[]={static_cast<unsigned char>(((col>>11)&31)*255/31),static_cast<unsigned char>(((col>>5)&63)*255/63),static_cast<unsigned char>((col&31)*255/31)};cf.write(reinterpret_cast<char*>(rgb),3);}}
  for(unsigned biome=0;biome<BiomeCount;biome++){
   g.map.biome=biome;g.pos=4*W+5;auto c=camera(g.pos);
   assert(screenCell(c,0,32)==c.y*W+c.x);

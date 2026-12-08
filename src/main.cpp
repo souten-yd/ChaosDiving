@@ -99,17 +99,26 @@ static void roundAir(){
  }
  M5.Display.endWrite();shownAir=air;shownReserve=reserve;
 }
+static const char* diveHint(){
+ if(game.selectedFish>=0)return "HOLD / RELEASE";
+ if(game.smallBubble)return "BUBBLE TOO SMALL";
+ if(game.riskyFish>=0)return "RISK: TAP AGAIN";
+ if(game.air<=game.reserve())return "LOW RETURN AIR";
+ if(game.pos==game.map.facilityCell&&!game.facilityAvailable())return "CACHE / RECOVERED";
+ if(game.map.facility!=Facility::None&&game.facilityAvailable())return facilityName(game.map.facility);
+ return biomeRisk[localBiome(game.map,game.pos)];
+}
 static void hud(){
  if(board::round){
   char s[60];rect(0,-74,320,88,11);snprintf(s,sizeof(s),"O2 %d%%  DAY %u/7",game.air*100/game.airMax(),game.permanent.day);textAt(70,-47,s,10,2);
-  snprintf(s,sizeof(s),"%s  #%lu",biomeNames[game.map.biome],(unsigned long)game.region);textAt(84,-21,s,7,1);
+  snprintf(s,sizeof(s),"%s  #%lu",biomeNames[localBiome(game.map,game.pos)],(unsigned long)game.region);textAt(84,-21,s,7,1);
   rect(8,220,304,44,11);snprintf(s,sizeof(s),"BAG %d/%d",game.cargo,game.capacity());textAt(12,225,s,10,1);
-  textAt(12,241,game.selectedFish>=0?"HOLD / RELEASE":game.smallBubble?"BUBBLE TOO SMALL":game.riskyFish>=0?"RISK: TAP AGAIN":game.air<=game.reserve()?"LOW RETURN AIR":biomeRisk[game.map.biome],game.riskyFish>=0||game.air<=game.reserve()?8:7,1);
+  textAt(12,241,diveHint(),game.riskyFish>=0||game.air<=game.reserve()?8:7,1);
   rect(164,220,132,48,0);textAt(182,237,game.returning?"...":"RETURN",7,2);roundAir();return;
  }
  rect(0,0,320,32,11);char s[60];snprintf(s,sizeof(s),"O2 %d  BAG %d/%d D%d",game.air*100/game.airMax(),game.cargo,game.capacity(),game.permanent.day);textAt(6,4,s,10,2);
  int w=308*game.air/game.airMax(),r=int(std::min<int64_t>(w,int64_t(308)*game.reserve()/game.airMax()));rect(6,24,308,5,0);if(w>0)rect(6,24,w,5,6);for(int x=6;x<6+r;x+=4)rect(x,24,2,5,9);
- rect(0,192,320,48,11);snprintf(s,sizeof(s),"%s %lu",biomeNames[game.map.biome],(unsigned long)game.region);textAt(8,196,s,10,2);textAt(8,219,game.selectedFish>=0?"HOLD / RELEASE":game.smallBubble?"BUBBLE TOO SMALL":game.riskyFish>=0?"RISK: TAP AGAIN":game.air<=game.reserve()?"LOW RETURN AIR":biomeRisk[game.map.biome],game.riskyFish>=0||game.air<=game.reserve()?8:7,1);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"RETURN",7,2);
+ rect(0,192,320,48,11);snprintf(s,sizeof(s),"%s %lu",biomeNames[localBiome(game.map,game.pos)],(unsigned long)game.region);textAt(8,196,s,10,2);textAt(8,219,diveHint(),game.riskyFish>=0||game.air<=game.reserve()?8:7,1);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"RETURN",7,2);
 }
 static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0);textAt(x+8,y+14,label,c);}
 static int journalPage=0,recordPage=0;static uint32_t chartIndex=0;
@@ -141,12 +150,13 @@ static void draw(){
   Region preview;
   if(!game.chartRegion(chartIndex,preview)){chartIndex=game.permanent.epochBest;game.chartRegion(chartIndex,preview);}
   snprintf(s,sizeof(s),"MAP %lu / %lu",(unsigned long)chartIndex,(unsigned long)game.permanent.epochBest);textAt(8,54,s,6,2);
-  textAt(250,58,biomeNames[preview.biome],7,1);
+  if(preview.secondary<BiomeCount){snprintf(s,sizeof(s),"%s/%s",biomeNames[preview.biome],biomeNames[preview.secondary]);textAt(204,70,s,7,1);}else textAt(250,58,biomeNames[preview.biome],7,1);
   // Actual terrain, not illustrative map. 14x8 screen pixels per cell.
   M5.Display.startWrite();
-  for(int p=0;p<N;p++){int x=20+(p%W)*14,y=80+(p/W)*8;int c=preview.solid[p]?4:hazard(preview,p)?8:1;rect(x,y,13,7,c);}
+  for(int p=0;p<N;p++){int x=20+(p%W)*14,y=80+(p/W)*8;int c=preview.solid[p]?4:hazard(preview,p)?8:localBiome(preview,p)==preview.biome?1:2;rect(x,y,13,7,c);}
   if(hasBeacon(chartIndex))rect(20+(BeaconCell%W)*14,80+(BeaconCell/W)*8,13,7,chartIndex<=game.permanent.beacon?6:9);
   int id=recordId(chartIndex);if(id>=0&&!(game.permanent.records&(1u<<id)))rect(20+(RecordCell%W)*14,80+(RecordCell/W)*8,13,7,9);
+  if(preview.facilityCell>=0)rect(20+(preview.facilityCell%W)*14,80+(preview.facilityCell/W)*8,13,7,6);
   M5.Display.endWrite();
   textAt(8,172,"< PREV",7,2);textAt(212,172,"NEXT >",7,2);textAt(114,174,"RECORDS",6,1);
   button(8,194,304,"BACK");return;
@@ -227,7 +237,7 @@ static void draw(){
   snprintf(s,sizeof(s),"+%d COINS",game.lastValue);textAt(8,86,s,9);
   if(game.newRecords)textAt(8,108,"NEW STARSHIP RECORD",6);else if(game.analyzed)textAt(8,108,"STAR RESEARCH!",6);else if(game.requestDone)textAt(8,108,"REQUEST +12 G",6);
   snprintf(s,sizeof(s),"SOLD %u / %u / %u / %u",game.sold[0],game.sold[1],game.sold[2],game.sold[3]);textAt(8,132,s,10);
-  snprintf(s,sizeof(s),"BEACON %lu",(unsigned long)game.permanent.beacon);textAt(8,154,s,6);button(8,194,304,"CONTINUE");return;
+  snprintf(s,sizeof(s),"BEACON %lu",(unsigned long)game.permanent.beacon);textAt(8,154,s,6);if(game.outcome!=End::Lost&&game.recoveredCount){snprintf(s,sizeof(s),"SALVAGE +%uP / +%uG",game.facilityParts,game.facilityCoins);textAt(8,179,s,7,1);}button(8,194,304,"CONTINUE");return;
  }
  harbor(picture,game.permanent.reputation,game.permanent.day==7,0,art);banner(picture,0,0);
  rect(0,0,320,20,11);snprintf(s,sizeof(s),"DAY %u/7   %lu G",game.permanent.day,(unsigned long)game.permanent.coins);textAt(8,4,s,10,2);
@@ -237,7 +247,7 @@ static void draw(){
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.10");
+ launcher::begin("chaosdiving","0.0.11");
  board::init();board::restoreClock();boot=millis();
  textAt(8,10,"",10); // palette loaded below before visible scene
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
