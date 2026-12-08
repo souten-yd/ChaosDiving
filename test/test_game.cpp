@@ -236,8 +236,8 @@ int main(){
  oxygen.region=oxygen.anchor=9;oxygen.map=generate(oxygen.permanent,9);assert(!oxygen.refillAir());
  assert((AirMax+Game::AirRefillLimit*Game::AirRefill)*200<=240000);
  oxygen.goHome();assert(!oxygen.refillAir());
- Game forecast;forecast.permanent.stock={6,3,4,0};forecast.permanent.specialtyStock={2,1};auto before=encode(forecast.permanent,1);
- auto prediction=forecast.forecast();assert(encode(forecast.permanent,1)==before);forecast.sellHaul();assert(forecast.sold==prediction.sold&&forecast.specialtySold==prediction.specialty&&forecast.lastValue==prediction.coins);
+ Game forecast;forecast.permanent.stock={6,3,4,0};forecast.permanent.specialtyStock={2,1};auto beforeForecast=encode(forecast.permanent,1);
+ auto prediction=forecast.forecast();assert(encode(forecast.permanent,1)==beforeForecast);forecast.sellHaul();assert(forecast.sold==prediction.sold&&forecast.specialtySold==prediction.specialty&&forecast.lastValue==prediction.coins);
  Game survey;survey.start();auto scan=survey.scan(survey.map);assert(scan.unknown>0&&scan.unknown<=FishCount&&scan.rare==survey.map.fish[FishCount-1].speciesId&&!scan.rareKnown);
  survey.speciesHaul=speciesBit(scan.rare);survey.finish(false);assert(survey.newSpecies==speciesBit(scan.rare));survey.next();survey.start();survey.speciesHaul=speciesBit(scan.rare);survey.finish(false);assert(survey.newSpecies==0);
  // Stream 1000 consecutive regions without keeping a world-sized cache; reverse order agrees.

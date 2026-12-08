@@ -21,6 +21,7 @@ static Guide guide;static bool guideSeen=false;
 static Performance performance;
 struct PerfScope{Metric metric;uint32_t started;explicit PerfScope(Metric m):metric(m),started(micros()){}~PerfScope(){performance.stats[metric].add(micros()-started);}};
 static int menuPage=0,gearPage=0,gearConfirm=-1;
+static bool stormConfirm=false;
 static bool menuMode(){return game.scene!=Scene::Dive;}
 static int screenY(int y){return menuMode()?board::menuY(y):board::oy()+y;}
 static void printPerf(){
@@ -247,7 +248,7 @@ static void fishingMotion(){
  else if(game.fishingTick>=0){rect(8,128,304,36,11);textAt(12,139,game.fishingPhase==FishingPhase::Bite?"BITE! TAP HOOK":"WAIT FOR A BITE",game.fishingPhase==FishingPhase::Bite?9:7,2);}
 }
 static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0);textAt(x+8,y+14,label,c);}
-static int journalPage=0,recordPage=0,goalPage=0,techPage=0,techConfirm=-1;static uint32_t chartIndex=0;static bool chartScan=false,stormConfirm=false;
+static int journalPage=0,recordPage=0,goalPage=0,techPage=0,techConfirm=-1;static uint32_t chartIndex=0;static bool chartScan=false;
 static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
 static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  if(board::round)M5.Display.fillScreen(0);
