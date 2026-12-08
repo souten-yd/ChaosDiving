@@ -13,6 +13,25 @@ inline int screenCell(Camera c,int x,int y,Viewport v=coreView){if(x<v.x||x>=v.x
 inline uint16_t artColor(const uint8_t*a,int n){return uint16_t(a[n*2])|(uint16_t(a[n*2+1])<<8);}
 inline void stamp(Tile&t,const uint8_t*a,unsigned off){for(int p=0;p<256;p++)if(a[off+p]!=255)t[p]=a[off+p];}
 inline unsigned speciesSprite(unsigned id){constexpr unsigned offsets[SpeciesCount]={ART_AJI,ART_TAI,ART_TAKO,ART_STAR,ART_MAGURO,ART_IKA,ART_ICE_FISH,ART_VENT_SHRIMP,ART_SAND_FISH,ART_BONE_FISH,ART_KELP_FISH,ART_TRENCH_FISH,ART_MAGNET_FISH,ART_HOSHIEI,ART_CORE_FISH,ART_DUCT_CRAB,ART_SARDINE,ART_FLATFISH,ART_REEF_WRASSE,ART_KELP_EEL,ART_LEAF_DRAGON,ART_LANTERN_SQUID,ART_WRECK_GOBY,ART_GEAR_LOBSTER,ART_PRISM_JELLY,ART_GLASS_TETRA,ART_FROST_RAY,ART_ICE_CRAB,ART_VENT_WORM,ART_EMBER_FISH,ART_FOSSIL_EEL,ART_BONE_RAY,ART_DUNE_SOLE,ART_SAND_LOBSTER,ART_FLUX_JELLY,ART_COMPASS_FISH,ART_DUCT_SHRIMP,ART_CIRCUIT_EEL,ART_ABYSS_ANGLER,ART_GHOST_SQUID,ART_CORE_MEDUSA,ART_SOLAR_RAY,ART_MOON_FISH,ART_STAR_NAUTILUS,ART_HARBOR_SHRIMP,ART_CORAL_BREAM,ART_MIRROR_KOI,ART_DEEP_ORBIT,ART_GOLDEN_KISU,ART_RING_BREAM};return offsets[id<SpeciesCount?id:0];}
+// Fixed, low-contrast habitat silhouettes in world coordinates. No per-frame
+// background invalidation, extra assets, physics, or collision changes.
+inline uint8_t habitatDetail(unsigned b,int x,int y,uint8_t c){
+ switch(b){
+ case 0: if(y<42&&(x+y/3)%67==0)return C_C1;break;
+ case 1: {int stem=x%37-18+(y/6)%5-2;if(y>55&&(stem==0||((y%13)<3&&abs(stem)<5)))return C_AL;break;}
+ case 2: if(y>24&&y<110&&((x%78==7&&y%12<9)||(y%37==8&&x%78<19)))return C_H3;break;
+ case 3: {int dx=x%57-28,dy=y%41-20;if(abs(dx)+abs(dy)==9)return C_P1;if(dx==0&&dy==0)return C_P3;break;}
+ case 4: if(y<48&&abs(x%36-18)<(48-y)/9&&y%4==0)return C_D1;break;
+ case 5: if(y>95&&x%58>25&&x%58<32&&((y+x)%9)<2)return C_OD;break;
+ case 6: if(y>45&&y<110&&((x%26==4&&y%32<20)||(y%32==19&&x%26<8)))return C_G0;break;
+ case 7: if(y>80&&(y+(x%52)/5)%17==0)return C_G1;break;
+ case 8: if((x+y)%47==0&&y%20<9)return C_P3;break;
+ case 9: if(y%42==7&&x%64<42)return C_H3;if(x%64==42&&y%42<8)return C_GD;break;
+ case 10: if(y>40&&x%53==((y/9)%4)+11&&y%17<3)return C_H2;break;
+ case 11: {int dx=x%88-44,dy=y-72,d=dx*dx+dy*dy;if(d>=420&&d<=470)return C_H3;if(d>=180&&d<=200)return C_C1;break;}
+ }
+ return c;
+}
 inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0,bool left=false){
  Tile t{};int cx=cell%W,cy=cell/W;auto seed=mix(uint64_t(cell)^mix(g.region)^mix(g.permanent.epoch));
  constexpr uint8_t water[12]={C_B3,C_AD,C_B2,C_P0,C_B4,C_H0,C_GD,C_G0,C_P1,C_H1,C_K1,C_H0};
@@ -53,6 +72,7 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
     if(wy>86&&q==0)c=lights[biome];
    }else if(biome==6){int dx=wx%96-48,dy=wy-76,d=dx*dx+dy*dy;if(d>1600&&d<1820&&wy<100)c=C_GD;}
    else if(biome==8&&((wx+wy/2)%51)<2&&wy%18<12)c=C_P2;
+   c=habitatDetail(biome,wx,wy,c);
    if(y==13&&x==int(seed%12))c=C_GY;
    if(cy+1<H&&g.map.solid[cell+W]&&cx>0&&cx<W-1){
     int stem=4+int(seed%7);

@@ -97,6 +97,27 @@ inline int tideDrag(const Region&r,int p,Tide t){
  if(t!=Tide::Current||p<0||p>=N||r.solid[p]||p/W==4)return 0;
  return 1+((p%W+p/W)%5==0);
 }
+inline int gridDistance(int a,int b){return abs(a%W-b%W)+abs(a/W-b/W);}
+inline unsigned swimPeriod(unsigned id,int distance,Tide t){
+ unsigned p=species[id].period;
+ if(swimStyle(id)==SwimStyle::Skittish&&distance<=3)p=std::max(2u,p/2);
+ if(swimStyle(id)==SwimStyle::Drift&&t==Tide::Current)p=std::max(2u,p/2);
+ return p;
+}
+// A local preference, not a new collision rule. Equal scores use seeded order.
+inline int swimPreference(const Region&r,SwimStyle style,int p,int q,int diver,int group,unsigned phase,Tide seaTide){
+ int dx=q%W-p%W,dy=q/W-p/W;
+ int score=localBiome(r,p)==localBiome(r,q)?2:0;
+ switch(style){
+ case SwimStyle::School: if(group>=0)score+=3*(gridDistance(p,group)-gridDistance(q,group));score+=dx?1:0;break;
+ case SwimStyle::Skittish:score+=gridDistance(p,diver)<=4?5*(gridDistance(q,diver)-gridDistance(p,diver)):0;break;
+ case SwimStyle::Crawl:score+=(q/W+1<H&&r.solid[q+W])?8:0;score+=dy>0?3:dy<0?-3:0;break;
+ case SwimStyle::Drift:score+=dy?2:0;if(seaTide==Tide::Current)score+=dx>0?5:0;break;
+ case SwimStyle::Patrol:score+=(phase%2?dy:dx)?4:0;break;
+ default:score+=dx?3:0;break;
+ }
+ return score;
+}
 inline std::array<int16_t,N> distances(const Region& r,int start){
  std::array<int16_t,N>d;d.fill(-1);if(start<0||start>=N||r.solid[start])return d;
  std::array<int16_t,N>q{};int h=0,t=0;q[t++]=start;d[start]=0;
@@ -170,15 +191,22 @@ public:
   ++swimTick;
   for(int i=0;i<FishCount;i++){
    if(!present(i)||i==selectedFish||i==targetFish||i==riskId)continue;
-   auto& f=map.fish[i];unsigned period=species[f.speciesId].period;
+   auto& f=map.fish[i];unsigned period=swimPeriod(f.speciesId,gridDistance(f.cell,pos),tide(permanent));
    if((swimTick+unsigned(i)*2)%period)continue;
    int p=f.cell,x=p%W,y=p/W;
    int ns[]={x>1?p-1:-1,x<W-2?p+1:-1,y>0?p-W:-1,y<H-1?p+W:-1};
    unsigned order=unsigned(mix(permanent.seed^mix(region)^mix(swimTick)^mix(i+100))%4);
+   auto style=swimStyle(f.speciesId);int group=-1;
+   if(style==SwimStyle::School)for(int j=0;j<FishCount;j++)if(j!=i&&present(j)&&swimStyle(map.fish[j].speciesId)==SwimStyle::School){
+    int other=map.fish[j].cell;if(group<0||gridDistance(p,other)<gridDistance(p,group))group=other;
+   }
+   int best=-1,score=-1000;
    for(unsigned n=0;n<4;n++){int q=ns[(order+n)%4];
     if(q<0||q>=N||map.solid[q]||q==pos||q==target||(hasBeacon(region)&&q==BeaconCell)||(recordId(region)>=0&&q==RecordCell)||q==map.facilityCell||fishAt(q)>=0)continue;
-    f.cell=q;break;
+    int v=swimPreference(map,style,p,q,pos,group,swimTick/period,tide(permanent));
+    if(v>score){best=q;score=v;}
    }
+   if(best>=0)f.cell=best;
   }
  }
  int airMax()const{return AirMax+180*permanent.gear[3];}

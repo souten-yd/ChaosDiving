@@ -210,5 +210,23 @@ int main(){
  }
  auto exclusiveSave=encode(fishing.permanent,155);assert(decode(exclusiveSave,dc,n)&&dc.speciesSeen==fishing.permanent.speciesSeen&&dc.fished==fishing.permanent.fished);
  for(unsigned seed=0;seed<64;seed++){Campaign c;c.seed=seed;Game a(c);a.permanent.beacon=3;for(int site=0;site<2;site++){unsigned exclusive=0;for(int j=0;j<3;j++)exclusive+=a.shadowSpecies(site,j)==(site?BuoyExclusive:PierExclusive);assert(exclusive==1);}}
+ // Distinct behavior preferences and safety across the twelve local habitats.
+ Region arena;int p=4*W+8;
+ assert(swimPreference(arena,SwimStyle::Cruise,p,p+1,ENTRY,-1,0,Tide::Clear)>swimPreference(arena,SwimStyle::Cruise,p,p+W,ENTRY,-1,0,Tide::Clear));
+ assert(swimPreference(arena,SwimStyle::Skittish,p,p+1,p-1,-1,0,Tide::Clear)>swimPreference(arena,SwimStyle::Skittish,p,p-1,p-1,-1,0,Tide::Clear));
+ assert(swimPreference(arena,SwimStyle::School,p,p+1,ENTRY,p+3,0,Tide::Clear)>swimPreference(arena,SwimStyle::School,p,p-1,ENTRY,p+3,0,Tide::Clear));
+ arena.solid[p+W*2]=1;assert(swimPreference(arena,SwimStyle::Crawl,p,p+W,ENTRY,-1,0,Tide::Clear)>swimPreference(arena,SwimStyle::Crawl,p,p-W,ENTRY,-1,0,Tide::Clear));
+ assert(swimPeriod(4,2,Tide::Clear)<swimPeriod(4,9,Tide::Clear));assert(swimPeriod(3,9,Tide::Current)<swimPeriod(3,9,Tide::Clear));
+ unsigned styles=0;for(int id=0;id<DiveSpeciesCount;id++)styles|=1u<<unsigned(swimStyle(id));assert(styles==63);
+ unsigned checks=0;for(unsigned seed=0;seed<12;seed++)for(unsigned sector=0;sector<48;sector++){
+  Campaign c;c.seed=seed;c.day=3;Game a(c);a.start();a.region=sector;a.map=generate(c,sector);auto twin=a;
+  int locked=a.map.fish[0].cell;assert(a.beginBubble(locked)&&twin.beginBubble(locked));
+  for(int n=0;n<60;n++){a.swim();twin.swim();assert(a.map.fish[0].cell==locked);
+   for(int i=0;i<FishCount;i++){int q=a.map.fish[i].cell;assert(q==twin.map.fish[i].cell&&q>=0&&q<N&&!a.map.solid[q]&&q%W>0&&q%W<W-1&&q!=a.pos&&q!=a.map.facilityCell&&(!hasBeacon(sector)||q!=BeaconCell)&&(recordId(sector)<0||q!=RecordCell));
+    for(int j=i+1;j<FishCount;j++)assert(q!=a.map.fish[j].cell);
+   }++checks;
+  }
+ }
+ std::cout<<"ecology: "<<checks<<" deterministic swim steps across 576 regions\n";
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }

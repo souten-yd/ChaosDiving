@@ -271,7 +271,7 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  }
  if(game.scene==Scene::Journal){
   textAt(8,54,"FIELD JOURNAL",6);
-  for(int k=0;k<4;k++){int id=journalPage*4+k,y=80+k*24;if(id>=SpeciesCount)continue;bool found=game.permanent.speciesSeen&speciesBit(id);if(found)spriteIcon(speciesSprite(id),8,y);else rect(8,y,24,24,0);snprintf(s,sizeof(s),"%02d %s",id+1,found?species[id].name:"UNKNOWN");textAt(40,y+5,s,found?10:5,1);if(found){snprintf(s,sizeof(s),"SIZE %u",species[id].size);textAt(244,y+5,id>=DiveSpeciesCount?"LINE ONLY":s,7,1);}}
+  for(int k=0;k<4;k++){int id=journalPage*4+k,y=80+k*24;if(id>=SpeciesCount)continue;bool found=game.permanent.speciesSeen&speciesBit(id);if(found)spriteIcon(speciesSprite(id),8,y);else rect(8,y,24,24,0);snprintf(s,sizeof(s),"%02d %s",id+1,found?species[id].name:"UNKNOWN");textAt(40,y+5,s,found?10:5,1);if(found){snprintf(s,sizeof(s),"S%u",species[id].size);textAt(214,y+5,s,7,1);textAt(244,y+5,id>=DiveSpeciesCount?"LINE ONLY":swimName(swimStyle(id)),7,1);}}
   snprintf(s,sizeof(s),"%d/%d  NEXT >",journalPage+1,JournalPages);textAt(180,58,s,7,1);
   textAt(8,176,"HELP >",6,1);snprintf(s,sizeof(s),"REP %u/30",game.permanent.reputation);textAt(84,176,s,7,1);textAt(188,176,"RECORDS >",6,1);
   button(8,194,148,"MAP");button(164,194,148,"BACK");return;
@@ -444,7 +444,7 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.25");
+ launcher::begin("chaosdiving","0.0.26");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));

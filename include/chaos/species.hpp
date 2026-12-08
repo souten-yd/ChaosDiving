@@ -48,6 +48,25 @@ inline constexpr Species species[SpeciesCount]={
  {"DEEP ORBIT",3,9,3},
  {"GOLDEN KISU",0,5,1},{"RING BREAM",1,8,2}
 };
+enum class SwimStyle:uint8_t{Cruise,School,Skittish,Crawl,Drift,Patrol};
+inline constexpr SwimStyle swimStyles[DiveSpeciesCount]={
+ SwimStyle::School,SwimStyle::Cruise,SwimStyle::Crawl,SwimStyle::Drift,
+ SwimStyle::Skittish,SwimStyle::Cruise,SwimStyle::School,SwimStyle::Crawl,
+ SwimStyle::Crawl,SwimStyle::Cruise,SwimStyle::School,SwimStyle::Patrol,
+ SwimStyle::Patrol,SwimStyle::Drift,SwimStyle::Patrol,SwimStyle::Crawl,
+ SwimStyle::School,SwimStyle::Crawl,SwimStyle::Skittish,SwimStyle::Cruise,
+ SwimStyle::Drift,SwimStyle::Drift,SwimStyle::Skittish,SwimStyle::Crawl,
+ SwimStyle::Drift,SwimStyle::School,SwimStyle::Cruise,SwimStyle::Crawl,
+ SwimStyle::Crawl,SwimStyle::Skittish,SwimStyle::Patrol,SwimStyle::Cruise,
+ SwimStyle::Crawl,SwimStyle::Crawl,SwimStyle::Drift,SwimStyle::Patrol,
+ SwimStyle::Crawl,SwimStyle::Patrol,SwimStyle::Skittish,SwimStyle::Drift,
+ SwimStyle::Drift,SwimStyle::Cruise,SwimStyle::School,SwimStyle::Drift,
+ SwimStyle::Crawl,SwimStyle::Cruise,SwimStyle::School,SwimStyle::Patrol
+};
+constexpr SwimStyle swimStyle(unsigned id){return id<DiveSpeciesCount?swimStyles[id]:SwimStyle::Cruise;}
+inline constexpr const char* swimName(SwimStyle s){
+ switch(s){case SwimStyle::School:return "SCHOOL";case SwimStyle::Skittish:return "SHY";case SwimStyle::Crawl:return "BOTTOM";case SwimStyle::Drift:return "DRIFT";case SwimStyle::Patrol:return "PATROL";default:return "CRUISE";}
+}
 inline constexpr uint8_t habitat[12][5]={
  {0,1,2,0,1},{0,5,10,2,10},{1,2,15,4,15},{1,5,3,13,3},
  {0,6,1,6,4},{2,7,7,1,4},{1,9,2,9,4},{0,8,8,5,1},

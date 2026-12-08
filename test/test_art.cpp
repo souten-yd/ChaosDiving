@@ -39,6 +39,7 @@ int main(){
  auto cc=camera(compound.pos);
  for(int ty=0;ty<5;ty++)for(int py=0;py<16;py++)for(int tx=0;tx<10;tx++){auto tile=drawTile(compound,(cc.y+ty)*W+cc.x+tx);for(int x=0;x<16;x++){assert(tile[py*16+x]<=C_BK);auto col=artColor(kArt,tile[py*16+x]);unsigned char rgb[]={static_cast<unsigned char>(((col>>11)&31)*255/31),static_cast<unsigned char>(((col>>5)&63)*255/63),static_cast<unsigned char>((col&31)*255/31)};cf.write(reinterpret_cast<char*>(rgb),3);}}
  for(unsigned biome=0;biome<BiomeCount;biome++){
+  unsigned detail=0;for(int y=0;y<160;y++)for(int x=0;x<320;x++)detail+=habitatDetail(biome,x,y,255)!=255;assert(detail>0);
   g.map.biome=biome;g.pos=4*W+5;auto c=camera(g.pos);
   assert(screenCell(c,0,32)==c.y*W+c.x);
   assert(screenCell(c,319,191)==(c.y+4)*W+c.x+9);
