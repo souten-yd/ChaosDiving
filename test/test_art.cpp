@@ -21,6 +21,14 @@ int main(){
  Banner buoy;fishingBanner(buoy,40,2,kArt,true,44);writeBanner("biome-buoy.ppm",buoy);
  Game tideArt; tideArt.start();int testCell=5*W+1;while(tideArt.map.solid[testCell]&&testCell<6*W-1)++testCell;
  auto normal=drawTile(tideArt,testCell);tideArt.permanent.day=2;assert(normal!=drawTile(tideArt,testCell));tideArt.permanent.day=3;assert(normal!=drawTile(tideArt,testCell));
+ Banner specials;std::array<uint8_t,SpecialtyCount> special={2,2};salesBanner(specials,sold,30,8,kArt,special);
+ assert(specials.data!=salesBanner(sold,30,8).data);writeBanner("biome-special-sushi.ppm",specials);
+ // Contact sheet of exact packed sprites, not mockups.
+ std::ofstream sheet("biome-species-sheet.ppm",std::ios::binary);sheet<<"P6\n192 64\n255\n";
+ for(int row=0;row<4;row++)for(int y=0;y<16;y++)for(int col=0;col<12;col++)for(int x=0;x<16;x++){
+  auto p=kArt[speciesSprite(row*12+col)+y*16+x];assert(p==255||p<=C_BK);auto c=artColor(kArt,p==255?C_B1:p);
+  unsigned char rgb[]={static_cast<unsigned char>(((c>>11)&31)*255/31),static_cast<unsigned char>(((c>>5)&63)*255/63),static_cast<unsigned char>((c&31)*255/31)};sheet.write(reinterpret_cast<char*>(rgb),3);
+ }
  writeBanner("biome-harbor.ppm",harbor(0,false));writeBanner("biome-storm.ppm",harbor(30,true));writeBanner("biome-drone.ppm",droneBanner(4,1));writeBanner("biome-fishing.ppm",fishingBanner(25,0));
  // Preview an actual generated compound sector with a facility, using runtime renderer.
  Game compound;compound.start();bool found=false;

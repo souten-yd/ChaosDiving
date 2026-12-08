@@ -15,7 +15,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: chaosdiving-host-preview
-          path: build/test/biome-*.ppm
+          path: |
+            build/test/biome-*.ppm
+            build/launcher-icon/icon.png
       - uses: actions/upload-artifact@v4
         with:
           name: chaosdiving-balance

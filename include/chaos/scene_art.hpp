@@ -23,12 +23,16 @@ inline void harbor(Banner& b,unsigned rep,bool storm,unsigned frame=0,const uint
  for(int y=2;y<28;y++)for(int x=103;x<151;x++){int dx=x-127,dy=(y-15)*2;int d=dx*dx+dy*dy;if(d>=390&&d<=500)b.dot(x,y,C_H3);if(d>=420&&d<=448)b.dot(x,y,C_C2);}
  b.rect(0,39,160,5,C_WD);b.rect(0,39,160,1,C_G1);
  for(int x=3;x<160;x+=12)b.rect(x,44,2,8,C_WK);
- b.rect(13,22,61,17,C_WD);b.rect(15,24,57,12,C_WK);
+ b.rect(13,22,61,17,C_WD);
+ for(int x=16;x<74;x+=7)b.rect(x,23,1,15,C_WL);b.rect(15,24,57,12,C_WK);
  for(int y=0;y<8;y++)b.rect(8+y*2,14+y,71-y*4,1,y%2?C_H1:C_TL);
  b.rect(21,25,14,10,C_LT);b.rect(43,25,23,11,C_CR);
  b.rect(43,30,23,6,C_NV);b.rect(53,30,2,6,C_G1);
  b.rect(17,26,2,8,C_WD);b.rect(32,26,2,8,C_WD);
- b.rect(76,28,22,11,C_H2);b.rect(79,31,16,2,C_C1);
+ b.rect(76,28,22,11,C_H2);
+ // Small harbor lanterns and moored skiff.
+ for(int x=4;x<160;x+=26){b.rect(x,34,2,5,C_WK);b.dot(x,33,C_LT);}
+ b.rect(111,35,32,3,C_WD);b.rect(114,38,26,2,C_WK);b.rect(123,31,9,4,C_CR);b.dot(133,31,C_C2);b.rect(79,31,16,2,C_C1);
  b.sprite(82,23,a,ART_UKI);
  for(unsigned i=0;i<1+rep/10;i++){int x=15+int(i)*16;b.rect(x,22,3,6,C_LT);b.dot(x+1,23,C_WH);}
  if(storm){for(int i=0;i<15;i++){int x=(i*17+int(frame)*3)%160,y=(i*11+int(frame)*2)%50;b.line(x,y,x-3,y+5,C_GY);}b.line(138,2,130,12,C_WH);b.line(130,12,138,12,C_WH);b.line(138,12,127,22,C_C2);}
@@ -60,7 +64,7 @@ constexpr ResultPhase resultPhase(End end,uint32_t ms,bool skip=false){
  return end==End::Returned&&ms<1600?ResultPhase::Sales:ResultPhase::Summary;
 }
 // Render committed sale results only; no campaign state mutation.
-inline void salesBanner(Banner& b,const std::array<uint8_t,4>& sold,unsigned rep,unsigned frame,const uint8_t*a=kArt){
+inline void salesBanner(Banner& b,const std::array<uint8_t,4>& sold,unsigned rep,unsigned frame,const uint8_t*a=kArt,const std::array<uint8_t,SpecialtyCount>&special={}){
 b.data.fill(C_WK);
  b.rect(0,0,160,8,C_NV);b.rect(0,8,160,2,C_G1);
  for(int x=0;x<160;x+=20){b.rect(x,10,18,24,C_WD);b.rect(x+1,11,16,22,C_WL);}
@@ -73,7 +77,7 @@ b.data.fill(C_WK);
  b.sprite(72,9,a,ART_UKI);
  for(unsigned j=0;j<seats;j++){int x=4+int(j)*17;b.rect(x+3,39,10,5,C_H2);if(j<total)b.sprite(x,24+(j%2),a,j%2?ART_GUEST_B:ART_GUEST_A);}
  b.rect(0,31,160,4,C_CR);b.rect(0,35,160,4,C_WD);
- unsigned i=0;for(unsigned k=0;k<4;k++)for(unsigned n=0;n<sold[k]&&i<served;n++,i++){int x=4+int(i)*17;b.sprite(x,20,a,dishes[k]);if(i+1==served){b.dot(x+13,21,C_C2);b.dot(x+12,19,C_WH);}}
+ unsigned i=0;for(unsigned k=0;k<4;k++)for(unsigned n=0;n<sold[k]&&i<served;n++,i++){int x=4+int(i)*17;unsigned dish=dishes[k];for(unsigned s=0;s<SpecialtyCount;s++)if(specialties[s].family==k&&n<special[s])dish=s==0?ART_SUSHI_MAGURO:ART_SUSHI_IKA;b.sprite(x,20,a,dish);if(i+1==served){b.dot(x+13,21,C_C2);b.dot(x+12,19,C_WH);}}
  return;
 }
 inline void stormBanner(Banner& b,unsigned rep,unsigned frame,const uint8_t*a=kArt){

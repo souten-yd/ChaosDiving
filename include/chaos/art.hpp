@@ -27,6 +27,11 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
    if((x+3*(y/6)+(seed&7))%11==0||((y+int(seed%5))%7==0&&x%11<7))c=C_K1;
    else if(((x/3+y/4+seed)&3)==0)c=C_H3;
    if(ledge&&y<2)c=lights[biome];
+   // Layered edges and inset shadow give the tiny terrain more visual depth.
+   if(ledge&&y==2)c=C_H2;
+   if(cy+1<H&&!g.map.solid[cell+W]&&y>=14)c=y==15?C_K1:C_H2;
+   if(cx>0&&!g.map.solid[cell-1]&&x==0)c=C_H3;
+   if(cx+1<W&&!g.map.solid[cell+1]&&x==15)c=C_K1;
    if((biome==2||biome>=8)&&y==10&&x>=4&&x<=11)c=lights[biome];
    if(biome==4&&x==y)c=C_WH;
    if(biome==5&&y>=11&&x%5==0)c=C_OR;
@@ -52,7 +57,12 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
    if(cy+1<H&&g.map.solid[cell+W]&&cx>0&&cx<W-1){
     int stem=4+int(seed%7);
     if(y>6&&((x==stem+(y%4==0))||(y>10&&x==stem+2)))c=lights[biome];
-    if(biome==0&&y>=11&&((x==2&&y!=14)||(x==3&&y>13)||(x==5&&y==12)))c=C_PK;
+    if(biome==0){
+     int base=4+int(seed%6),height=4+int(seed%5);
+     if(y>=15-height&&((x==base)||(y>=12&&x==base-2)||(y>=10&&y<=13&&x==base+2)))c=C_PK;
+     if(y==15-height&&x==base)c=C_CR;
+     if(y==12&&x==base-2)c=C_CR;
+    }
    }
   }
   // Haze reduces background contrast, never the foreground fish or controls.

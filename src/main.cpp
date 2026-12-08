@@ -318,7 +318,7 @@ static void draw(){PerfScope timing(Draw);
   snprintf(s,sizeof(s),"REQUEST %s",kinds[game.permanent.request]);textAt(8,56,s,6);textAt(232,59,"NEXT >",7,1);
   constexpr unsigned dishes[]={ART_SUSHI_AJI,ART_SUSHI_TAI,ART_SUSHI_TAKO,ART_SUSHI_STAR};
   if(menuPage==2){
-   for(int j=0;j<SpecialtyCount;j++){int y=80+j*54;const auto& sp=specialties[j];rect(8,y,304,50,0);spriteIcon(j==0?ART_MAGURO:ART_IKA,12,y+3);
+   for(int j=0;j<SpecialtyCount;j++){int y=80+j*54;const auto& sp=specialties[j];rect(8,y,304,50,0);spriteIcon(j==0?ART_SUSHI_MAGURO:ART_SUSHI_IKA,12,y+3);
     snprintf(s,sizeof(s),"%s %u+%u %uG",sp.name,game.permanent.specialtyStock[j]-game.permanent.specialtyPremium[j],game.permanent.specialtyPremium[j],sp.price);textAt(44,y+4,s,10,1);
     rect(12,y+27,188,22,11);textAt(18,y+34,game.specialtyOn(j)?"AUTO ON":"AUTO OFF",game.specialtyOn(j)?6:5,1);
     rect(212,y+15,96,34,11);textAt(228,y+24,"SELL",9,2);
@@ -359,7 +359,7 @@ static void draw(){PerfScope timing(Draw);
    unsigned f=ms/200;
    textAt(8,54,phase==ResultPhase::Sales?"AWAYA / OPEN":phase==ResultPhase::Storm?"CHAOS STORM":"RESCUE",phase==ResultPhase::Storm?8:6,2);
    // Banner is 8320 bytes, allocate static scratch instead of on the loop stack.
-   if(phase==ResultPhase::Sales)salesBanner(picture,game.sold,game.permanent.reputation,f,art);
+   if(phase==ResultPhase::Sales)salesBanner(picture,game.sold,game.permanent.reputation,f,art,game.specialtySold);
    else if(phase==ResultPhase::Storm)stormBanner(picture,game.permanent.reputation,f,art);
    else rescueBanner(picture,f,art);
    banner(picture,0,76);button(8,194,304,"SKIP");return;
@@ -389,7 +389,7 @@ static void draw(){PerfScope timing(Draw);
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.20");
+ launcher::begin("chaosdiving","0.0.21");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
