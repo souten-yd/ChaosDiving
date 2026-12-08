@@ -39,5 +39,17 @@ int main(){
  auto bookRecord=encode(book.permanent,77);assert(decode(bookRecord,dc,n)&&dc.biomesSeen==0x0fff&&n==77);bookRecord[106]^=1;assert(!decode(bookRecord,dc,n));
  auto legacy3=encodeV3(book.permanent,76);assert(decode(legacy3,dc,n)&&dc.biomesSeen==0&&n==76);
  Game risky;risky.start();auto f0=risky.map.fish[0];risky.pos=f0.cell;risky.air=1+risky.captureCost(f0.kind);risky.tap(f0.cell);risky.tick();assert(risky.cargo==0&&risky.riskyFish==f0.cell);risky.goHome();assert(risky.riskyFish==-1);
+ // Gesture locks a stable ID; undersized or cancelled bubbles never consume capture air.
+ Game gestures;gestures.start();int fish=0;int q=gestures.map.fish[fish].cell;gestures.map.fish[fish].kind=2;
+ assert(gestures.beginBubble(q));for(int i=0;i<25;i++)gestures.swim();assert(gestures.map.fish[fish].cell==q);
+ int beforeAir=gestures.air;assert(!gestures.releaseBubble(300));assert(gestures.air==beforeAir&&gestures.smallBubble&&gestures.cargo==0);
+ assert(gestures.beginBubble(q));gestures.cancelBubble();assert(!gestures.releaseBubble(1000)&&gestures.air==beforeAir);
+ assert(gestures.beginBubble(q));assert(gestures.releaseBubble(700));assert(gestures.targetFish==fish);
+ for(int i=0;i<40&&gestures.target>=0;i++)gestures.tick();assert(gestures.cargo==1&&!gestures.present(fish));
+ Game swimmers;swimmers.start();auto twin=swimmers;auto initial=swimmers.map.fish;bool any=false;
+ for(int i=0;i<200;i++){swimmers.swim();twin.swim();for(int j=0;j<FishCount;j++){int p=swimmers.map.fish[j].cell;assert(p==twin.map.fish[j].cell&&p%W>0&&p%W<W-1&&!swimmers.map.solid[p]&&p!=swimmers.pos);for(int k=j+1;k<FishCount;k++)assert(p!=swimmers.map.fish[k].cell);any|=p!=initial[j].cell;}}
+ assert(any);
+ Game empty;empty.start();int move=4*W+1;for(auto& f:empty.map.fish)if(f.cell==move)f.cell=4*W+2;
+ empty.tap(move);assert(empty.targetFish==-1);empty.tick();assert(empty.cargo==0);
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }

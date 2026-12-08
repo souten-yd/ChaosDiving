@@ -20,6 +20,7 @@ static uint16_t pal[12];
 static uint8_t art[sizeof(kArt)];
 static Camera view{};
 static constexpr Viewport viewport=board::round?roundView:coreView;
+static bool bubbleGesture=false;static uint32_t bubbleDown=0;static int bubbleX=0,bubbleY=0;
 static unsigned visualFrame=0;static bool facingLeft=false;static uint32_t lastVisual=0;
 static int shownAir=-1,shownReserve=-1;
 static uint32_t resultStart=0;
@@ -99,12 +100,12 @@ static void hud(){
   char s[60];rect(0,-74,320,88,11);snprintf(s,sizeof(s),"O2 %d%%  DAY %u/7",game.air*100/game.airMax(),game.permanent.day);textAt(70,-47,s,10,2);
   snprintf(s,sizeof(s),"%s  #%lu",biomeNames[game.map.biome],(unsigned long)game.region);textAt(84,-21,s,7,1);
   rect(8,220,304,44,11);snprintf(s,sizeof(s),"BAG %d/%d",game.cargo,game.capacity());textAt(12,225,s,10,1);
-  textAt(12,241,game.riskyFish>=0?"RISK: TAP AGAIN":game.air<=game.reserve()?"LOW RETURN AIR":biomeRisk[game.map.biome],game.riskyFish>=0||game.air<=game.reserve()?8:7,1);
+  textAt(12,241,game.selectedFish>=0?"HOLD / RELEASE":game.smallBubble?"BUBBLE TOO SMALL":game.riskyFish>=0?"RISK: TAP AGAIN":game.air<=game.reserve()?"LOW RETURN AIR":biomeRisk[game.map.biome],game.riskyFish>=0||game.air<=game.reserve()?8:7,1);
   rect(164,220,132,48,0);textAt(182,237,game.returning?"...":"RETURN",7,2);roundAir();return;
  }
  rect(0,0,320,32,11);char s[60];snprintf(s,sizeof(s),"O2 %d  BAG %d/%d D%d",game.air*100/game.airMax(),game.cargo,game.capacity(),game.permanent.day);textAt(6,4,s,10,2);
  int w=308*game.air/game.airMax(),r=int(std::min<int64_t>(w,int64_t(308)*game.reserve()/game.airMax()));rect(6,24,308,5,0);if(w>0)rect(6,24,w,5,6);for(int x=6;x<6+r;x+=4)rect(x,24,2,5,9);
- rect(0,192,320,48,11);snprintf(s,sizeof(s),"%s %lu",biomeNames[game.map.biome],(unsigned long)game.region);textAt(8,196,s,10,2);textAt(8,219,game.riskyFish>=0?"RISK: TAP AGAIN":game.air<=game.reserve()?"LOW RETURN AIR":biomeRisk[game.map.biome],game.riskyFish>=0||game.air<=game.reserve()?8:7,1);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"RETURN",7,2);
+ rect(0,192,320,48,11);snprintf(s,sizeof(s),"%s %lu",biomeNames[game.map.biome],(unsigned long)game.region);textAt(8,196,s,10,2);textAt(8,219,game.selectedFish>=0?"HOLD / RELEASE":game.smallBubble?"BUBBLE TOO SMALL":game.riskyFish>=0?"RISK: TAP AGAIN":game.air<=game.reserve()?"LOW RETURN AIR":biomeRisk[game.map.biome],game.riskyFish>=0||game.air<=game.reserve()?8:7,1);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"RETURN",7,2);
 }
 static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0);textAt(x+8,y+14,label,c);}
 static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
@@ -198,7 +199,7 @@ static void draw(){
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.6");
+ launcher::begin("chaosdiving","0.0.7");
  board::init();board::restoreClock();boot=millis();
  textAt(8,10,"",10); // palette loaded below before visible scene
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
@@ -213,7 +214,10 @@ void loop(){
   if(!saveOK){if(y>=190){saveOK=save();draw();}}
   else if(game.scene==Scene::Dive){
    if(board::round?(y>=220&&y<268&&x>=164&&x<296):(y>=192&&x>=204)){int prev=game.target,risk=game.riskyFish;game.goHome();cell(prev);cell(risk);}
-   else if(screenCell(view,x,y,viewport)>=0){int prev=game.target,risk=game.riskyFish;game.tap(screenCell(view,x,y,viewport));cell(prev);cell(risk);cell(game.target);}
+   else if(screenCell(view,x,y,viewport)>=0){int prev=game.target,risk=game.riskyFish,q=screenCell(view,x,y,viewport);
+    if(game.beginBubble(q)){bubbleGesture=true;bubbleDown=now;bubbleX=x;bubbleY=y;cell(q);}
+    else game.tap(q);
+    cell(prev);cell(risk);cell(game.target);hud();}
   }else if(game.scene==Scene::Harbor){
    if(y>=76&&y<106&&x>=224){game.openJournal();draw();}
    else if(y>=108&&y<150){if(x<156){game.start();lastTick=now;}else if(x>=164)game.openMenu();draw();}
@@ -240,12 +244,23 @@ void loop(){
    else if(y>=160&&y<192&&x>=208){game.assist=!game.assist;draw();}
   }else if(game.scene==Scene::Result&&y>=194){game.next();draw();}
  }
+ if(bubbleGesture){
+  if(game.scene!=Scene::Dive||game.selectedFish<0){bubbleGesture=false;game.cancelBubble();}
+  else{
+   int q=game.map.fish[game.selectedFish].cell;
+   if(board::touchHeld()){
+    int gx,gy;bool inside=board::divePoint(gx,gy);
+    if(!inside||abs(gx-bubbleX)>24||abs(gy-bubbleY)>24){game.cancelBubble();bubbleGesture=false;cell(q);hud();}
+    else{int previous=game.chargeLevel;game.updateCharge(now-bubbleDown);if(previous!=game.chargeLevel){cell(q);hud();}}
+   }else{game.releaseBubble(now-bubbleDown);bubbleGesture=false;cell(q);hud();}
+  }
+ }
  if(game.scene==Scene::Fishing&&game.fishingTick>=0&&now-lastTick>=100){lastTick=now;++visualFrame;game.fishTick(board::heldIn(8,194,156,236));if(game.fishingCaught&&game.fishingTick<0)saveOK=save();draw();}
  if(game.scene==Scene::Dive&&now-lastTick>=200){
-  lastTick=now;auto old=game.region;int p=game.pos,b=game.bubble,target=game.target,risk=game.riskyFish;auto prevAnchor=game.anchor;game.tick();if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;
+  lastTick=now;auto old=game.region;int p=game.pos,b=game.bubble,target=game.target,risk=game.riskyFish;auto prevAnchor=game.anchor;auto oldFish=game.map.fish;game.tick();if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;
   if(game.scene!=Scene::Dive){resultStart=now;saveOK=save();draw();}
   else if(old!=game.region||prevAnchor!=game.anchor)draw();
-  else{auto c=camera(game.pos,viewport);if(c.x!=view.x||c.y!=view.y)world();else{cell(p);if(b>=0&&b!=p)cell(b);if(target!=game.target)cell(target);if(risk!=game.riskyFish)cell(risk);if(game.pos!=p)cell(game.pos);}hud();}
+  else{auto c=camera(game.pos,viewport);if(c.x!=view.x||c.y!=view.y)world();else{cell(p);if(b>=0&&b!=p)cell(b);if(target!=game.target)cell(target);if(risk!=game.riskyFish)cell(risk);if(game.pos!=p)cell(game.pos);for(int i=0;i<FishCount;i++)if(oldFish[i].cell!=game.map.fish[i].cell){cell(oldFish[i].cell);cell(game.map.fish[i].cell);}}hud();}
  }
  if(game.scene==Scene::Dive&&now-lastVisual>=100){lastVisual=now;++visualFrame;cell(game.pos);}
  if(!confirmed&&now-boot>=30000){launcher::confirm();confirmed=true;}

@@ -58,6 +58,13 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
   if(cell==g.target||cell==g.bubble||cell==g.riskyFish){
    for(int y=0;y<16;y++)for(int x=0;x<16;x++){int d=(x-8)*(x-8)+(y-8)*(y-8);if(d>=43&&d<=58&&((x+y)%3||cell==g.bubble))t[y*16+x]=cell==g.riskyFish?C_WA:C_WH;}
   }
+  if(g.selectedFish>=0&&g.present(g.selectedFish)&&g.map.fish[g.selectedFish].cell==cell){
+   int radius=3+g.chargeLevel;int need=Game::requiredBubble(g.map.fish[g.selectedFish].kind)+3;
+   for(int y=0;y<16;y++)for(int x=0;x<16;x++){int d=(x-8)*(x-8)+(y-8)*(y-8);
+    if(d>=need*need-need&&d<=need*need+need&&((x+y)%2==0))t[y*16+x]=C_G1;
+    if(d>=radius*radius-radius&&d<=radius*radius+radius)t[y*16+x]=g.chargeLevel>=need-3?C_C2:C_WH;
+   }
+  }
   if(cell==g.pos){
    unsigned off=frame%2?ART_DIVER_SWIM:ART_DIVER;
    for(int y=0;y<16;y++)for(int x=0;x<16;x++){auto pixel=a[off+y*16+(left?15-x:x)];if(pixel!=255)t[y*16+x]=pixel;}

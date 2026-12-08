@@ -16,6 +16,8 @@ inline void init(){auto cfg=M5.config();M5.begin(cfg);if(!round)M5.Display.setRo
 inline void restoreClock(){setenv("TZ","UTC0",1);tzset();if(time(nullptr)>=1735689600||!M5.Rtc.isEnabled())return;m5::rtc_datetime_t dt;if(!M5.Rtc.getDateTime(&dt)||dt.date.year<2025||dt.date.year>=2100||dt.date.month<1||dt.date.month>12||dt.date.date<1||dt.date.date>31||dt.time.hours>23||dt.time.minutes>59||dt.time.seconds>59)return;tm t{};t.tm_year=dt.date.year-1900;t.tm_mon=dt.date.month-1;t.tm_mday=dt.date.date;t.tm_hour=dt.time.hours;t.tm_min=dt.time.minutes;t.tm_sec=dt.time.seconds;timeval v={mktime(&t),0};settimeofday(&v,nullptr);}
 inline uint64_t clock(){auto t=time(nullptr);return t>0?uint64_t(t):0;}
 inline bool heldIn(int x0,int y0,int x1,int y1){auto d=M5.Touch.getDetail();int x=d.x-ox(),y=d.y-oy();return d.isPressed()&&x>=x0&&x<x1&&y>=y0&&y<y1;}
+inline bool touchHeld(){return M5.Touch.getDetail().isPressed();}
+inline bool divePoint(int&x,int&y){auto d=M5.Touch.getDetail();x=d.x-ox();y=d.y-oy();if(!round)return x>=0&&x<320&&y>=0&&y<240;int dx=d.x-M5.Display.width()/2,dy=d.y-M5.Display.height()/2;return dx*dx+dy*dy<=217*217;}
 inline bool tapDive(int&x,int&y){auto d=M5.Touch.getDetail();if(!d.wasPressed())return false;x=d.x-ox();y=d.y-oy();if(!round)return x>=0&&x<320&&y>=0&&y<240;int dx=d.x-M5.Display.width()/2,dy=d.y-M5.Display.height()/2;return dx*dx+dy*dy<=217*217;}
 inline bool tap(int&x,int&y){auto d=M5.Touch.getDetail();if(!d.wasPressed())return false;x=d.x-ox();y=d.y-oy();return x>=0&&x<320&&y>=0&&y<240;}
 }
