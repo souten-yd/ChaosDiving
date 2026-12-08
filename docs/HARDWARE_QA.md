@@ -21,3 +21,6 @@ USBシリアル115200: perf reset → 操作 → perf。scene/world/tile/hud/sav
 
 ## v0.0.23 追加確認
 H04/H06/H09でタイル残像・HUD更新漏れ・釣りの部分描画を確認。perf の render requests/skipped_tiles/skipped_hud/tile_banner_bytes とheapを記録。静的キャッシュ分のRAM増加あり。配布方法は DEVICE_EVAL_DISTRIBUTION.md。
+
+## v0.0.24 追加確認
+H03/H04/H06: ボタン間の空白・行間・SELL以外のタップが購入/売却を起こさないこと。危険マーカーの出現/解除、泡キャンセル、記録回収、魚消失で残像がないこと。
