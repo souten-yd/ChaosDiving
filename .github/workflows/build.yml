@@ -11,11 +11,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S test -B build/test && cmake --build build/test && ctest --test-dir build/test --output-on-failure
+      - run: cmake -S test -B build/test && cmake --build build/test && ctest --test-dir build/test --output-on-failure -V
       - uses: actions/upload-artifact@v4
         with:
           name: chaosdiving-host-preview
           path: build/test/biome-*.ppm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chaosdiving-balance
+          path: build/test/balance.csv
   firmware:
     runs-on: ubuntu-latest
     strategy:

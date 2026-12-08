@@ -1,5 +1,5 @@
 # ChaosDiving
-M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.18。
+M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.19。
 - [設計](docs/GAME_DESIGN_PLAN.md) / [無限海域・嵐](docs/PROCEDURAL_WORLD_V0_5.md) / [実装状況](docs/IMPLEMENTATION_STATUS.md)
 - [M5BootLoader規約](https://github.com/souten-yd/M5BootLoader/blob/main/docs/app-guide.md) に従う。
 ## ビルド（書き込み禁止）
@@ -62,3 +62,6 @@ StopWatchの非潜水画面は縦288pxの共通レイアウト、港は円形専
 
 ## v0.0.18 ウキ遠征
 DRONEでTOを切替（確定済みビーコン）、- MODULEで外す装備を選択。OMIT TIPは予測障害から算出。右上ウキをタップして船体強化（2段階）。手動潜水中は遠征時間を停止、潜水開始前に停止状態を保存。旧遠征は旧報酬ルールを維持。実機未検証。
+
+## v0.0.19 ガイド・バランス検証
+新規起動時に6ページの操作ガイド。SKIP/NEXT/PREV、BOOK→HELPで再閲覧。既存セーブ利用者には自動表示しない。native balanceテストは24シード×2方針×14日を本体コードで実行し、CI成果物balance.csvに集計。人間のプレイテストとは異なる。

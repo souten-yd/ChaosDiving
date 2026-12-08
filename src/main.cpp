@@ -12,9 +12,11 @@
 #include "chaos/save.hpp"
 #include "chaos/audio.hpp"
 #include "chaos/perf.hpp"
+#include "chaos/guide.hpp"
 #include <cstring>
 using namespace chaos;
 static Game game;
+static Guide guide;static bool guideSeen=false;
 static Performance performance;
 struct PerfScope{Metric metric;uint32_t started;explicit PerfScope(Metric m):metric(m),started(micros()){}~PerfScope(){performance.stats[metric].add(micros()-started);}};
 static int menuPage=0,gearPage=0,gearConfirm=-1;
@@ -100,6 +102,14 @@ static bool save(){PerfScope timing(Save);
  auto r=encode(game.permanent,generation+1);const char* key=(generation+1)&1?"a":"b";
  bool ok=p.putBytes(key,r.data(),r.size())==r.size();Record check{};ok=ok&&p.getBytes(key,check.data(),check.size())==check.size()&&check==r;p.end();if(ok)generation++;return ok;
 }
+static void loadGuide(){
+ Preferences p;if(p.begin("chaosdiving",true)){guideSeen=p.getBool("guide1",false);p.end();}
+ if(autoGuide(guideSeen,generation!=0))guide.open();
+}
+static void finishGuide(){
+ guide.skip();
+ if(!guideSeen){Preferences p;if(p.begin("chaosdiving",false)){guideSeen=p.putBool("guide1",true)==1;p.end();}}
+}
 static bool beginDive(){
  // Persist paused state before the player can enter the sea. On failure remain at harbor.
  if(game.permanent.mission.active){pauseMission(game.permanent.mission,game.now);if(!save()){resumeMission(game.permanent.mission,game.now);saveOK=false;return false;}}
@@ -184,6 +194,16 @@ static void draw(){PerfScope timing(Draw);
  snprintf(s,sizeof(s),"DAY %u/7  SEA %lu",game.permanent.day,(unsigned long)game.permanent.epoch+1);textAt(8,8,s,10);
  snprintf(s,sizeof(s),"COINS %lu",(unsigned long)game.permanent.coins);textAt(8,30,s,9);
  if(!saveOK){textAt(8,70,"SAVE FAILED",8);button(8,190,304,"RETRY SAVE");return;}
+ if(guide.active){
+  const auto& page=guidePages[guide.page];
+  textAt(8,56,page.title,6,2);
+  constexpr unsigned icons[]={ART_DIVER,ART_DIVER,ART_SUSHI_AJI,ART_UKI,ART_STAR,ART_UKI};
+  spriteIcon(icons[guide.page],280,54);
+  for(int i=0;i<4;i++)textAt(8,84+i*20,page.lines[i],10,1);
+  rect(8,166,304,4,0);rect(8,166,304*(guide.page+1)/GuideCount,4,6);
+  if(guide.page)textAt(8,178,"< PREV",7,1);
+  button(8,194,148,"SKIP",7);button(164,194,148,guide.page+1==GuideCount?"PLAY":"NEXT");return;
+ }
  if(board::round&&game.scene!=Scene::Harbor){
   textAt(96,-27,"CHAOS DIVING",6,2);
   rect(100,250,120,5,0);rect(100,250,int(game.permanent.day)*120/7,5,game.permanent.day==7?8:6);
@@ -193,7 +213,7 @@ static void draw(){PerfScope timing(Draw);
   textAt(8,54,"FIELD JOURNAL",6);
   for(int k=0;k<4;k++){int id=journalPage*4+k,y=80+k*24;bool found=game.permanent.speciesSeen&speciesBit(id);if(found)spriteIcon(speciesSprite(id),8,y);else rect(8,y,24,24,0);snprintf(s,sizeof(s),"%02d %s",id+1,found?species[id].name:"UNKNOWN");textAt(40,y+5,s,found?10:5,1);if(found){snprintf(s,sizeof(s),"SIZE %u",species[id].size);textAt(244,y+5,s,7,1);}}
   snprintf(s,sizeof(s),"%d/%d  NEXT >",journalPage+1,JournalPages);textAt(180,58,s,7,1);
-  snprintf(s,sizeof(s),"SHOP REP %u/30",game.permanent.reputation);textAt(8,176,s,7,1);textAt(188,176,"RECORDS >",6,1);
+  textAt(8,176,"HELP >",6,1);snprintf(s,sizeof(s),"REP %u/30",game.permanent.reputation);textAt(84,176,s,7,1);textAt(188,176,"RECORDS >",6,1);
   button(8,194,148,"MAP");button(164,194,148,"BACK");return;
  }
  if(game.scene==Scene::Research){
@@ -360,11 +380,11 @@ static void draw(){PerfScope timing(Draw);
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.18");
+ launcher::begin("chaosdiving","0.0.19");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
- loadPalette();loadArt();loadAudio();load();game.observeClock(board::clock());if(game.permanent.mission.paused){resumeMission(game.permanent.mission,game.now);saveOK=save();}if(saveOK&&game.settle())saveOK=save();draw();lastTick=millis();
+ loadPalette();loadArt();loadAudio();load();loadGuide();game.observeClock(board::clock());if(game.permanent.mission.paused){resumeMission(game.permanent.mission,game.now);saveOK=save();}if(saveOK&&game.settle())saveOK=save();draw();lastTick=millis();
 }
 void loop(){
  uint32_t loopStart=micros();M5.update();uint32_t now=millis();int x,y;
@@ -377,6 +397,10 @@ void loop(){
  }
  if((game.scene==Scene::Dive?board::tapDive(x,y):board::tap(x,y))&&(game.scene==Scene::Dive||game.scene==Scene::Harbor||(y>=0&&y<240))){PerfScope timing(TouchWork);
   if(!saveOK){if(y>=190){saveOK=save();draw();}}
+  else if(guide.active){
+   if(y>=194&&y<236){if(x<156)finishGuide();else if(x>=164&&guide.advance())finishGuide();draw();}
+   else if(y>=172&&y<194&&x<100&&guide.back())draw();
+  }
   else if(game.scene==Scene::Dive){
    if(board::round?(y>=220&&y<268&&x>=164&&x<296):(y>=192&&x>=204)){int prev=game.target,risk=game.riskyFish;game.goHome();cell(prev);cell(risk);}
    else if(screenCell(view,x,y,viewport)>=0){int prev=game.target,risk=game.riskyFish,q=screenCell(view,x,y,viewport);
@@ -403,6 +427,7 @@ void loop(){
    else if(y>=151&&y<193){if(x<156)game.openFishing();else if(x>=164)enterDrone();draw();}
    else if(y>=194&&y<236){if(x<156){gearPage=0;gearConfirm=-1;game.openWorkshop();draw();}else if(x>=164){board::soundStop();launcher::back();}}
   }else if(game.scene==Scene::Journal&&y>=54&&y<80&&x>=172){journalPage=(journalPage+1)%JournalPages;draw();}
+  else if(game.scene==Scene::Journal&&y>=164&&y<194&&x<80){guide.open();draw();}
   else if(game.scene==Scene::Journal&&y>=164&&y<194&&x>=180){recordPage=0;game.openResearch();draw();}
   else if((game.scene==Scene::Journal||game.scene==Scene::Research)&&y>=194){if(x<156){chartIndex=game.permanent.beacon;game.openChart();}else if(x>=164)game.next();draw();}
   else if(game.scene==Scene::Research&&y>=54&&y<80&&x>=220){recordPage=(recordPage+1)%3;draw();}
