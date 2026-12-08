@@ -12,7 +12,7 @@ struct Mission {
  uint8_t mode=0,duration=0,excluded=3,known=0;
  uint32_t epoch=0,region=0,serial=0,elapsed=0;
  uint64_t started=0,seed=0,clockAnchor=0;
- uint8_t rules=0,level=0,biome=0;bool paused=false;
+ uint8_t rules=0,level=0,biome=0;bool paused=false,backup=false;
 };
 struct Reward {std::array<uint8_t,3> fish{};uint8_t parts=0,rooms=0,obstacle=255;};
 inline uint32_t elapsed(const Mission&m,uint64_t now){
@@ -44,12 +44,12 @@ inline unsigned recommendedOmit(const Mission&m){
 }
 inline Reward simulate(const Mission&m,uint64_t now){
  Reward out;if(!m.active||m.duration>2||m.excluded>3)return out;
- int steps=int(uint64_t(elapsed(m,now))*8/durations[m.duration]);int durability=2+(m.rules?m.level:0);
+ int steps=int(uint64_t(elapsed(m,now))*8/durations[m.duration]);int durability=2+(m.rules?m.level:0);bool backup=m.rules>=2&&m.backup;
  for(int i=0;i<steps;i++){
   auto v=random64(m.seed^random64(i+1));int obstacle=int(obstacleAt(m,i));
-  if(obstacle==m.excluded&&--durability<=0){out.obstacle=uint8_t(obstacle);break;}
+  if(obstacle==m.excluded){if(backup)backup=false;else if(--durability<=0){out.obstacle=uint8_t(obstacle);break;}}
   out.rooms++;
-  if(m.mode==1){out.parts+=uint8_t(1+((v>>12)%2));}
+  if(m.mode==1){constexpr int caps[]={3,7,16};out.parts+=uint8_t(m.rules>=2?caps[m.duration]*(i+1)/8-caps[m.duration]*i/8:1+((v>>12)%2));}
   else {int known[3],count=0;for(int k=0;k<3;k++)if(m.known&(1<<k))known[count++]=k;
    if(count){constexpr int caps[]={4,12,24};int amount=m.rules?caps[m.duration]*(i+1)/8-caps[m.duration]*i/8:1+m.duration;out.fish[known[(v>>8)%count]]+=uint8_t(amount);}
   }

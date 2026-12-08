@@ -6,7 +6,7 @@
 using namespace chaos;
 // Runs the actual tick/return/sales/upgrade code. A trial action is simulated
 // on a copy before choosing it; this is an ideal informed policy, not a human benchmark.
-struct Totals{unsigned dives=0,lost=0,storms=0,ticks=0,fish=0,beacons=0,records=0,gear=0,drone=0;uint64_t sales=0,parts=0;};
+struct Totals{unsigned dives=0,lost=0,storms=0,ticks=0,fish=0,beacons=0,records=0,gear=0,drone=0,modules=0;uint64_t sales=0,parts=0;};
 bool move(Game&g,int cell,unsigned& ticks,bool precise=false){
  Game trial=g;auto before=trial.region;int oldCargo=trial.cargo;
  if(precise){if(!trial.beginBubble(cell))return false;int size=trial.fishSize(trial.selectedFish);trial.releaseBubble(size==1?350:size==2?700:1000);}
@@ -31,11 +31,13 @@ void harbor(Game&g,uint64_t& clock){
   if(g.permanent.rewardReady)g.claim();
   if(!g.permanent.mission.active&&!g.permanent.rewardReady){
    auto plan=g.planMission(1,0,0,g.permanent.beacon);
-   if(g.dispatch(1,0,recommendedOmit(plan))){clock+=300;g.observeClock(clock);if(g.settle())g.claim();}
+   if(g.dispatch(1,0,g.recommendedModuleOmit(plan))){clock+=300;g.observeClock(clock);if(g.settle())g.claim();}
   }
   g.next();
  }
  g.openWorkshop();for(int k:{0,3,2,1})g.upgrade(k);g.next();
+ bool maxGear=true;for(auto lv:g.permanent.gear)maxGear&=lv==2;
+ if(maxGear&&g.permanent.beacon){g.openDrone();for(unsigned k=0;k<4;k++)g.upgradeModule(k);g.next();}
 }
 Totals simulatePolicy(uint64_t seed,bool deep){
  Campaign c;c.seed=seed;Game g(c);Totals out;uint64_t clock=1800000000;
@@ -62,19 +64,19 @@ Totals simulatePolicy(uint64_t seed,bool deep){
   assert(restored.coins==g.permanent.coins&&restored.speciesSeen==g.permanent.speciesSeen);
   g=Game(restored);clock+=uint64_t(ticks)/5;
  }
- out.parts=g.permanent.parts;out.records=__builtin_popcount(unsigned(g.permanent.records));for(auto x:g.permanent.gear)out.gear+=x;out.drone=g.permanent.droneLevel;
+ out.parts=g.permanent.parts;out.records=__builtin_popcount(unsigned(g.permanent.records));for(auto x:g.permanent.gear)out.gear+=x;out.drone=g.permanent.droneLevel;out.modules=__builtin_popcount(unsigned(g.permanent.droneModules));
  return out;
 }
 int main(){
- std::ofstream csv("balance.csv");assert(csv);csv<<"policy,seed,dives,lost,storms,ticks,fish,sales,beacon,records,gear,parts\n";
+ std::ofstream csv("balance.csv");assert(csv);csv<<"policy,seed,dives,lost,storms,ticks,fish,sales,beacon,records,gear,parts,modules\n";
  for(bool deep:{false,true}){
   Totals total;
   for(unsigned seed=0;seed<24;seed++){
    auto t=simulatePolicy(seed,deep);assert(t.dives==14&&t.lost==0&&t.storms==2&&t.fish>0&&t.sales>0);
-   csv<<(deep?"deep":"coastal")<<','<<seed<<','<<t.dives<<','<<t.lost<<','<<t.storms<<','<<t.ticks<<','<<t.fish<<','<<t.sales<<','<<t.beacons<<','<<t.records<<','<<t.gear<<','<<t.parts<<'\n';
-   total.dives+=t.dives;total.lost+=t.lost;total.storms+=t.storms;total.ticks+=t.ticks;total.fish+=t.fish;total.sales+=t.sales;total.beacons+=t.beacons;total.records+=t.records;total.gear+=t.gear;total.parts+=t.parts;
+   csv<<(deep?"deep":"coastal")<<','<<seed<<','<<t.dives<<','<<t.lost<<','<<t.storms<<','<<t.ticks<<','<<t.fish<<','<<t.sales<<','<<t.beacons<<','<<t.records<<','<<t.gear<<','<<t.parts<<','<<t.modules<<'\n';
+   total.dives+=t.dives;total.lost+=t.lost;total.storms+=t.storms;total.ticks+=t.ticks;total.fish+=t.fish;total.sales+=t.sales;total.beacons+=t.beacons;total.records+=t.records;total.gear+=t.gear;total.parts+=t.parts;total.modules+=t.modules;
   }
-  if(deep)assert(total.beacons>0&&total.records>0&&total.gear>0);
-  std::cout<<(deep?"deep":"coastal")<<" dives="<<total.dives<<" lost="<<total.lost<<" storms="<<total.storms<<" fish="<<total.fish<<" sales="<<total.sales<<" ticks="<<total.ticks<<" sum_peak_beacons="<<total.beacons<<" records="<<total.records<<" gear="<<total.gear<<" remaining_parts="<<total.parts<<"\n";
+  if(deep)assert(total.beacons>0&&total.records>0&&total.gear>0);else assert(total.gear>0);
+  std::cout<<(deep?"deep":"coastal")<<" dives="<<total.dives<<" lost="<<total.lost<<" storms="<<total.storms<<" fish="<<total.fish<<" sales="<<total.sales<<" ticks="<<total.ticks<<" sum_peak_beacons="<<total.beacons<<" records="<<total.records<<" gear="<<total.gear<<" remaining_parts="<<total.parts<<" modules="<<total.modules<<"\n";
  }
 }

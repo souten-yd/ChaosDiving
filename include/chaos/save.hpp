@@ -12,7 +12,8 @@ using RecordV7=std::array<uint8_t,145>;
 using RecordV8=std::array<uint8_t,157>;
 using RecordV9=std::array<uint8_t,170>;
 using RecordV10=std::array<uint8_t,175>;
-using Record=std::array<uint8_t,192>;
+using RecordV11=std::array<uint8_t,192>;
+using Record=std::array<uint8_t,199>;
 template<class R> inline void put(R&r,int off,uint64_t v,int n){for(int i=0;i<n;i++)r[off+i]=uint8_t(v>>(8*i));}
 template<class R> inline uint64_t get(const R&r,int off,int n){uint64_t v=0;for(int i=0;i<n;i++)v|=uint64_t(r[off+i])<<(8*i);return v;}
 inline uint32_t checksum(const uint8_t*p,size_t n){uint32_t crc=0xffffffffu;while(n--){crc^=*p++;for(int i=0;i<8;i++)crc=(crc>>1)^(0xedb88320u & (0u-(crc&1u)));}return ~crc;}
@@ -107,16 +108,25 @@ inline bool decode(const RecordV10&r,Campaign&c,uint32_t&gen){
  RecordV9 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n)||(!next.beacon&&(r[170]&56)))return false;
  next.fished=r[170];c=next;gen=n;return true;
 }
-inline Record encode(const Campaign&c,uint32_t gen){
- Record r{};auto p=encodeV10(c,gen);std::copy(p.begin(),p.end(),r.begin());
- const auto&m=c.mission;r[175]=c.droneLevel;r[176]=m.rules;r[177]=m.level;r[178]=m.biome;r[179]=m.paused;
+inline RecordV11 encodeV11(const Campaign&c,uint32_t gen){
+ RecordV11 r{};auto p=encodeV10(c,gen);std::copy(p.begin(),p.end(),r.begin());
+ const auto&m=c.mission;r[175]=c.droneLevel;r[176]=std::min<uint8_t>(1,m.rules);r[177]=m.level;r[178]=m.biome;r[179]=m.paused;
  put(r,180,m.clockAnchor,8);put(r,188,checksum(r.data(),188),4);return r;
 }
-inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+inline bool decode(const RecordV11&r,Campaign&c,uint32_t&gen){
  if(get(r,188,4)!=checksum(r.data(),188)||r[175]>2||r[176]>1||r[177]>r[175]||r[178]>=BiomeCount||r[179]>1)return false;
  RecordV10 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
  auto&m=next.mission;next.droneLevel=r[175];m.rules=r[176];m.level=r[177];m.biome=r[178];m.paused=r[179];m.clockAnchor=get(r,180,8);
  if((m.clockAnchor&&!validClock(m.clockAnchor))||(!m.active&&(m.rules||m.level||m.biome||m.paused||m.clockAnchor))||(!m.rules&&(m.level||m.biome)))return false;
  c=next;gen=n;return true;
+}
+inline Record encode(const Campaign&c,uint32_t gen){
+ Record r{};auto p=encodeV11(c,gen);std::copy(p.begin(),p.end(),r.begin());r[192]=c.droneModules;r[193]=c.mission.rules;r[194]=c.mission.backup;put(r,195,checksum(r.data(),195),4);return r;
+}
+inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+ if(get(r,195,4)!=checksum(r.data(),195)||r[192]>15||r[193]>2||r[194]>1)return false;
+ RecordV11 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
+ auto&m=next.mission;if(std::min<uint8_t>(1,r[193])!=m.rules||(!m.active&&(r[193]||r[194]))||(r[194]&&(r[193]!=2||!(r[192]&(1u<<m.excluded)))))return false;
+ next.droneModules=r[192];m.rules=r[193];m.backup=r[194];c=next;gen=n;return true;
 }
 }

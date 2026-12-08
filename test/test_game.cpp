@@ -153,7 +153,7 @@ int main(){
  assert(uki.upgradeDrone()&&uki.upgradeDrone()&&!uki.upgradeDrone());
  assert(uki.permanent.coins==100&&uki.permanent.parts==3);
  auto preview=uki.planMission(0,0,0,3);assert(uki.dispatch(0,0,recommendedOmit(preview),3));
- auto snap=uki.permanent.mission;assert(snap.region==3&&snap.level==2&&snap.rules==1&&!uki.upgradeDrone());
+ auto snap=uki.permanent.mission;assert(snap.region==3&&snap.level==2&&snap.rules==2&&!uki.upgradeDrone());
  uki.observeClock(1800000100);assert(uki.permanent.mission.elapsed==100);
  uki.next();uki.start();assert(uki.permanent.mission.paused);uki.observeClock(1800000400);assert(uki.permanent.mission.elapsed==100);
  auto paused=encode(uki.permanent,140);assert(decode(paused,dc,n)&&dc.mission.paused&&dc.mission.level==2);
@@ -169,5 +169,28 @@ int main(){
   auto out=simulate(plan,0);int sum=out.fish[0]+out.fish[1]+out.fish[2];assert(sum<=(duration==0?4:duration==1?12:24)&&out.rooms<=8);
   Mission basic=plan;basic.level=0;assert(out.rooms>=simulate(basic,0).rooms);
  }
+ // Coastal reward is tied to a real haul and a safe return; no empty-dive or death farming.
+ Game coast;coast.start();coast.cargo=3;coast.haul[0]=3;coast.finish(false);assert(coast.coastalParts==1&&coast.permanent.parts==1);
+ coast.finish(false);assert(coast.permanent.parts==1);
+ coast.next();coast.start();coast.finish(false);assert(coast.coastalParts==0&&coast.permanent.parts==1);
+ coast.next();coast.start();coast.cargo=3;coast.finish(true);assert(coast.coastalParts==0&&coast.permanent.parts==1);
+ coast.next();coast.start();coast.cargo=3;coast.farthest=3;coast.finish(false);assert(coast.coastalParts==0&&coast.permanent.parts==1);
+ assert(Game::upgradeCost(1)==180&&Game::upgradeParts(1)==3);
+ Game mod;mod.permanent.beacon=mod.permanent.best=mod.permanent.epochBest=3;mod.permanent.coins=1000;mod.permanent.parts=32;mod.openDrone();mod.observeClock(1800000000);
+ assert(mod.upgradeModule(0)&&!mod.upgradeModule(0)&&mod.upgradeModule(3)&&!mod.upgradeModule(4));
+ assert(mod.permanent.droneModules==9&&mod.permanent.coins==640&&mod.permanent.parts==16);
+ assert(mod.dispatch(1,0,0,3)&&mod.permanent.mission.backup&&!mod.upgradeModule(1));
+ auto upgraded=encode(mod.permanent,151);assert(decode(upgraded,dc,n)&&dc.droneModules==9&&dc.mission.backup&&dc.mission.rules==2);
+ auto legacy11=encodeV11(mod.permanent,150);assert(decode(legacy11,dc,n)&&dc.droneModules==0&&!dc.mission.backup&&dc.mission.rules==1);
+ upgraded[194]=2;put(upgraded,195,checksum(upgraded.data(),195),4);assert(!decode(upgraded,dc,n));
+ bool improved=false;
+ for(unsigned seed=0;seed<100;seed++)for(unsigned duration=0;duration<3;duration++){
+  Mission plan=mod.permanent.mission;plan.seed=seed;plan.duration=duration;plan.elapsed=durations[duration];plan.clockAnchor=0;
+  auto with=simulate(plan,0);plan.backup=false;auto without=simulate(plan,0);
+  assert(with.rooms>=without.rooms&&with.parts>=without.parts&&with.parts<=(duration==0?3:duration==1?7:16));
+  improved|=with.rooms>without.rooms;
+  plan.rules=1;auto legacyReward=simulate(plan,0);assert(legacyReward.parts>=without.parts);
+ }
+ assert(improved);
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }
