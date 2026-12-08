@@ -37,8 +37,9 @@ static void loadPalette(){
 }
 static void load(){
  Preferences p;if(!p.begin("chaosdiving",true))return;
- for(const char* key:{"a","b"}){Record r{};RecordV4 v4{};RecordV3 v3{};RecordV2 v2{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
+ for(const char* key:{"a","b"}){Record r{};RecordV5 v5{};RecordV4 v4{};RecordV3 v3{};RecordV2 v2{};LegacyRecord legacy{};Campaign c;uint32_t g=0;bool ok=false;auto len=p.getBytesLength(key);
   if(len==r.size())ok=p.getBytes(key,r.data(),r.size())==r.size()&&decode(r,c,g);
+  else if(len==v5.size())ok=p.getBytes(key,v5.data(),v5.size())==v5.size()&&decode(v5,c,g);
   else if(len==v4.size())ok=p.getBytes(key,v4.data(),v4.size())==v4.size()&&decode(v4,c,g);
   else if(len==v3.size())ok=p.getBytes(key,v3.data(),v3.size())==v3.size()&&decode(v3,c,g);
   else if(len==v2.size())ok=p.getBytes(key,v2.data(),v2.size())==v2.size()&&decode(v2,c,g);
@@ -109,7 +110,7 @@ static void hud(){
  rect(0,192,320,48,11);snprintf(s,sizeof(s),"%s %lu",biomeNames[game.map.biome],(unsigned long)game.region);textAt(8,196,s,10,2);textAt(8,219,game.selectedFish>=0?"HOLD / RELEASE":game.smallBubble?"BUBBLE TOO SMALL":game.riskyFish>=0?"RISK: TAP AGAIN":game.air<=game.reserve()?"LOW RETURN AIR":biomeRisk[game.map.biome],game.riskyFish>=0||game.air<=game.reserve()?8:7,1);rect(204,194,116,44,0);textAt(216,207,game.returning?"...":"RETURN",7,2);
 }
 static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0);textAt(x+8,y+14,label,c);}
-static int journalPage=0;
+static int journalPage=0,recordPage=0;static uint32_t chartIndex=0;
 static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
 static void draw(){
  rect(0,0,320,240,11);char s[72];
@@ -122,13 +123,30 @@ static void draw(){
   textAt(8,54,"FIELD JOURNAL",6);
   for(int k=0;k<4;k++){int id=journalPage*4+k,y=80+k*24;bool found=game.permanent.speciesSeen&(1u<<id);snprintf(s,sizeof(s),"%02d %s",id+1,found?species[id].name:"UNKNOWN");textAt(12,y,s,found?10:5);}
   snprintf(s,sizeof(s),"PAGE %d/4  NEXT >",journalPage+1);textAt(180,58,s,7,1);
-  snprintf(s,sizeof(s),"SHOP REP %u/30",game.permanent.reputation);textAt(8,176,s,7,1);
+  snprintf(s,sizeof(s),"SHOP REP %u/30",game.permanent.reputation);textAt(8,176,s,7,1);textAt(188,176,"RECORDS >",6,1);
+  button(8,194,148,"MAP");button(164,194,148,"BACK");return;
+ }
+ if(game.scene==Scene::Research){
+  textAt(8,54,"STARSHIP ARCHIVE",6);
+  snprintf(s,sizeof(s),"%d/3  NEXT >",recordPage+1);textAt(226,59,s,7,1);
+  bool known=game.permanent.records&(1u<<recordPage);
+  textAt(8,86,known?recordTitles[recordPage]:"ENCRYPTED",known?9:5,2);
+  for(int i=0;i<3;i++)textAt(8,120+i*17,known?recordLines[recordPage][i]:"----",known?10:5,1);
+  snprintf(s,sizeof(s),"TERMINAL SECTOR %d",2+recordPage*3);textAt(8,176,s,7,1);
   button(8,194,148,"MAP");button(164,194,148,"BACK");return;
  }
  if(game.scene==Scene::Chart){
-  textAt(8,54,"OCEAN CHART",6);
-  for(int k=0;k<12;k++){int x=8+(k%3)*104,y=80+(k/3)*23;rect(x,y,100,21,0);textAt(x+3,y+6,biomeNames[k],game.permanent.biomesSeen&(1<<k)?6:5,1);}
-  snprintf(s,sizeof(s),"THIS SEA %lu  BEST %lu",(unsigned long)game.permanent.epochBest,(unsigned long)game.permanent.best);textAt(8,176,s,7,1);
+  Region preview;
+  if(!game.chartRegion(chartIndex,preview)){chartIndex=game.permanent.epochBest;game.chartRegion(chartIndex,preview);}
+  snprintf(s,sizeof(s),"MAP %lu / %lu",(unsigned long)chartIndex,(unsigned long)game.permanent.epochBest);textAt(8,54,s,6,2);
+  textAt(250,58,biomeNames[preview.biome],7,1);
+  // Actual terrain, not illustrative map. 14x8 screen pixels per cell.
+  M5.Display.startWrite();
+  for(int p=0;p<N;p++){int x=20+(p%W)*14,y=80+(p/W)*8;int c=preview.solid[p]?4:hazard(preview,p)?8:1;rect(x,y,13,7,c);}
+  if(hasBeacon(chartIndex))rect(20+(BeaconCell%W)*14,80+(BeaconCell/W)*8,13,7,chartIndex<=game.permanent.beacon?6:9);
+  int id=recordId(chartIndex);if(id>=0&&!(game.permanent.records&(1u<<id)))rect(20+(RecordCell%W)*14,80+(RecordCell/W)*8,13,7,9);
+  M5.Display.endWrite();
+  textAt(8,172,"< PREV",7,2);textAt(212,172,"NEXT >",7,2);textAt(114,174,"RECORDS",6,1);
   button(8,194,304,"BACK");return;
  }
  if(game.scene==Scene::Workshop){
@@ -191,7 +209,7 @@ static void draw(){
  if(game.scene==Scene::Result){
   textAt(8,60,game.outcome==End::Storm?"CHAOS STORM":game.outcome==End::Lost?"RESCUED / NEW SEA":"SUSHI SALES",7);
   snprintf(s,sizeof(s),"+%d COINS",game.lastValue);textAt(8,86,s,9);
-  if(game.analyzed)textAt(8,108,"STAR RESEARCH!",6);else if(game.requestDone)textAt(8,108,"REQUEST +12 G",6);
+  if(game.newRecords)textAt(8,108,"NEW STARSHIP RECORD",6);else if(game.analyzed)textAt(8,108,"STAR RESEARCH!",6);else if(game.requestDone)textAt(8,108,"REQUEST +12 G",6);
   snprintf(s,sizeof(s),"SOLD %u / %u / %u / %u",game.sold[0],game.sold[1],game.sold[2],game.sold[3]);textAt(8,132,s,10);
   snprintf(s,sizeof(s),"BEACON %lu",(unsigned long)game.permanent.beacon);textAt(8,154,s,6);button(8,194,304,"CONTINUE");return;
  }
@@ -203,7 +221,7 @@ static void draw(){
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
 void setup(){
- launcher::begin("chaosdiving","0.0.8");
+ launcher::begin("chaosdiving","0.0.9");
  board::init();board::restoreClock();boot=millis();
  textAt(8,10,"",10); // palette loaded below before visible scene
  launcher::assets::begin("chaosdiving",builtin,sizeof(builtin)/sizeof(builtin[0]));
@@ -228,8 +246,13 @@ void loop(){
    else if(y>=151&&y<193){if(x<156)game.openFishing();else if(x>=164)game.openDrone();draw();}
    else if(y>=194&&y<236){if(x<156){game.openWorkshop();draw();}else if(x>=164){M5.Speaker.stop();launcher::back();}}
   }else if(game.scene==Scene::Journal&&y>=54&&y<80&&x>=172){journalPage=(journalPage+1)%4;draw();}
-  else if(game.scene==Scene::Journal&&y>=194){if(x<156)game.openChart();else if(x>=164)game.next();draw();}
-  else if(game.scene==Scene::Chart&&y>=194){game.next();draw();}
+  else if(game.scene==Scene::Journal&&y>=164&&y<194&&x>=180){recordPage=0;game.openResearch();draw();}
+  else if((game.scene==Scene::Journal||game.scene==Scene::Research)&&y>=194){if(x<156){chartIndex=game.permanent.beacon;game.openChart();}else if(x>=164)game.next();draw();}
+  else if(game.scene==Scene::Research&&y>=54&&y<80&&x>=220){recordPage=(recordPage+1)%3;draw();}
+  else if(game.scene==Scene::Chart){
+   if(y>=194){game.next();draw();}
+   else if(y>=164&&y<194){if(x<100&&chartIndex>0)--chartIndex;else if(x>=208&&chartIndex<game.permanent.epochBest)++chartIndex;else if(x>=100&&x<208){recordPage=0;game.openResearch();}draw();}
+  }
   else if(game.scene==Scene::Workshop){
    if(y>=194){game.next();draw();}
    else if(y>=80&&y<188){if(game.upgrade((y-80)/27))saveOK=save();draw();}

@@ -9,10 +9,18 @@ constexpr int W=20,H=10,N=W*H,ENTRY=4*W,EXIT=ENTRY+W-1,AirMax=900,CargoMax=10,Fi
 inline constexpr const char* biomeNames[]={"BAY","KELP","WRECK","GLOW","ICE","VENT","BONES","SAND","MAGNET","DUCT","TRENCH","CORE"};
 constexpr bool hasBeacon(uint32_t i){return i>0&&i%3==0;}
 constexpr int price(int kind){return kind==3?65:10+5*kind;}
-enum class Scene:uint8_t{Harbor,Dive,Result,Menu,Fishing,Drone,Workshop,Journal,Chart};
+enum class Scene:uint8_t{Harbor,Dive,Result,Menu,Fishing,Drone,Workshop,Journal,Chart,Research};
 enum class End:uint8_t{None,Returned,Storm,Lost};
-struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=2;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint32_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0;};
+struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=2;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint32_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0;};
 inline uint64_t mix(uint64_t v){v+=0x9e3779b97f4a7c15ULL;v=(v^(v>>30))*0xbf58476d1ce4e5b9ULL;v=(v^(v>>27))*0x94d049bb133111ebULL;return v^(v>>31);}
+constexpr int RecordCell=4*W+12;
+constexpr int recordId(uint32_t region){return region==2?0:region==5?1:region==8?2:-1;}
+inline constexpr const char* recordTitles[]={"FALLEN STAR","UKI PROTOCOL","CORE SIGNAL"};
+inline constexpr const char* recordLines[][3]={
+ {"It was not a meteor.","A vessel fell here.","Its systems still glow."},
+ {"UKI maintained beacons.","The network guides","travelers to safety."},
+ {"A signal still calls","from the starship core.","The sea remembers."}
+};
 struct Fish{int cell=-1;uint8_t kind=0,speciesId=0;};
 inline constexpr const char* biomeRisk[]={"CALM","KELP DRAG","DEBRIS","STAR FIELD","ICE","HEAT","NARROW","SAND","MAGNET","DUCT","DEPTH","CORE FIELD"};
 struct Region{uint8_t biome=0;std::array<uint8_t,N> solid{};std::array<Fish,FishCount> fish{};};
@@ -37,7 +45,7 @@ inline Region generate(const Campaign& c,uint32_t i){
   for(int y=0;y<H;y++)a.solid[y*W+x]=uint8_t(x==0||x==W-1?y!=4:y<top||y>bottom);}
  auto life=mix(k^mix(c.day)^0x46495348ULL);
  for(int j=0;j<FishCount;j++){int cell=-1;for(int n=0;n<N;n++){int p=int((mix(life^uint64_t(j+1))+uint64_t(n))%N);
-  if(p%W==0||p%W==W-1||a.solid[p]||(hasBeacon(i)&&p==BeaconCell))continue;bool used=false;for(int q=0;q<j;q++)used|=a.fish[q].cell==p;
+  if(p%W==0||p%W==W-1||a.solid[p]||(hasBeacon(i)&&p==BeaconCell)||(recordId(i)>=0&&p==RecordCell))continue;bool used=false;for(int q=0;q<j;q++)used|=a.fish[q].cell==p;
   if(!used){cell=p;break;}}
   uint8_t id=chooseSpecies(a.biome,j,mix(life^uint64_t(100+j)));a.fish[j]={cell,species[id].kind,id};}
  return a;
@@ -79,7 +87,7 @@ public:
  uint32_t region=0,farthest=0,anchor=0;int pos=ENTRY,target=-1,air=AirMax,cargo=0,stars=0,value=0,lastValue=0,bubble=-1;
  uint64_t now=0;
  int fishingTick=-1,fishingCenter=0,fishingKind=0;bool fishingCaught=false;uint32_t fishingRoll=0;
- std::array<uint8_t,4> haul{},premiumHaul{};uint32_t speciesHaul=0;bool requestDone=false;std::array<uint8_t,4> sold{};bool analyzed=false;
+ std::array<uint8_t,4> haul{},premiumHaul{};uint32_t speciesHaul=0;uint8_t recordHaul=0,newRecords=0;bool requestDone=false;std::array<uint8_t,4> sold{};bool analyzed=false;
  uint16_t visited=0;int riskyFish=-1;bool riskConfirmed=false;
  int selectedFish=-1,targetFish=-1,riskId=-1,bubbleLevel=0,chargeLevel=0;
  uint32_t swimTick=0;
@@ -91,8 +99,10 @@ public:
  struct Capture {uint32_t region=0;uint8_t fish=0;};
  std::array<Capture,CargoMax> caught{};
  explicit Game(Campaign c={}):permanent(c){if(permanent.day<1||permanent.day>7)permanent.day=1;}
- void start(){if(scene==Scene::Dive)return;region=anchor=permanent.beacon;farthest=region;pos=ENTRY;target=-1;air=airMax();cargo=stars=value=lastValue=0;bubble=-1;returning=false;outcome=End::None;caught.fill(Capture{});haul.fill(0);premiumHaul.fill(0);speciesHaul=0;requestDone=false;preciseBubble=false;sold.fill(0);analyzed=false;map=generate(permanent,region);visited=uint16_t(1u<<map.biome);riskyFish=-1;riskConfirmed=false;selectedFish=targetFish=riskId=-1;bubbleLevel=chargeLevel=0;swimTick=0;smallBubble=false;scene=Scene::Dive;}
+ void start(){if(scene==Scene::Dive)return;region=anchor=permanent.beacon;farthest=region;pos=ENTRY;target=-1;air=airMax();cargo=stars=value=lastValue=0;bubble=-1;returning=false;outcome=End::None;caught.fill(Capture{});haul.fill(0);premiumHaul.fill(0);speciesHaul=0;recordHaul=newRecords=0;requestDone=false;preciseBubble=false;sold.fill(0);analyzed=false;map=generate(permanent,region);visited=uint16_t(1u<<map.biome);riskyFish=-1;riskConfirmed=false;selectedFish=targetFish=riskId=-1;bubbleLevel=chargeLevel=0;swimTick=0;smallBubble=false;scene=Scene::Dive;}
  bool present(int i)const{if(i<0||i>=FishCount||map.fish[i].cell<0)return false;for(int j=0;j<cargo;j++)if(caught[j].region==region&&caught[j].fish==i)return false;return true;}
+ bool recordAvailable()const{int id=recordId(region);return id>=0&&!((permanent.records|recordHaul)&(1u<<id));}
+ void openResearch(){if(scene==Scene::Journal||scene==Scene::Chart)scene=Scene::Research;}
  int fishSize(int i)const{const auto&f=map.fish[i];return species[f.speciesId].kind==f.kind?species[f.speciesId].size:requiredBubble(f.kind);}
  int fishAt(int cell)const{for(int i=0;i<FishCount;i++)if(present(i)&&map.fish[i].cell==cell)return i;return -1;}
  // Only a direct fish touch creates a capture intent. Lock the local ID until release,
@@ -125,7 +135,7 @@ public:
    int ns[]={x>1?p-1:-1,x<W-2?p+1:-1,y>0?p-W:-1,y<H-1?p+W:-1};
    unsigned order=unsigned(mix(permanent.seed^mix(region)^mix(swimTick)^mix(i+100))%4);
    for(unsigned n=0;n<4;n++){int q=ns[(order+n)%4];
-    if(q<0||q>=N||map.solid[q]||q==pos||q==target||(hasBeacon(region)&&q==BeaconCell)||fishAt(q)>=0)continue;
+    if(q<0||q>=N||map.solid[q]||q==pos||q==target||(hasBeacon(region)&&q==BeaconCell)||(recordId(region)>=0&&q==RecordCell)||fishAt(q)>=0)continue;
     f.cell=q;break;
    }
   }
@@ -158,14 +168,15 @@ public:
   return air-captureCost(k)-std::max(0,level-need)*6-reserveFor(pos,nextCost)-(1+stars+(k==3)+hazardCost(pos));
  }
  void openJournal(){if(scene==Scene::Harbor)scene=Scene::Journal;}
- void openChart(){if(scene==Scene::Harbor||scene==Scene::Journal)scene=Scene::Chart;}
+ void openChart(){if(scene==Scene::Harbor||scene==Scene::Journal||scene==Scene::Research)scene=Scene::Chart;}
+ bool chartRegion(uint32_t index,Region& out)const{if(index>permanent.epochBest)return false;out=generate(permanent,index);return true;}
  void tap(int cell){
   if(scene!=Scene::Dive||returning||cell<0||cell>=N||map.solid[cell]||(cell==ENTRY&&region==anchor&&pos==ENTRY))return;
   if(beginBubble(cell)){releaseBubble(0);return;}
   cancelBubble();targetFish=-1;riskId=-1;riskyFish=-1;riskConfirmed=false;smallBubble=false;target=cell;
  }
  void goHome(){if(scene==Scene::Dive){returning=true;target=-1;targetFish=-1;riskId=-1;riskyFish=-1;riskConfirmed=false;cancelBubble();smallBubble=false;}}
- void next(){if(scene==Scene::Result||scene==Scene::Menu||scene==Scene::Fishing||scene==Scene::Drone||scene==Scene::Workshop||scene==Scene::Journal||scene==Scene::Chart){scene=Scene::Harbor;fishingTick=-1;}}
+ void next(){if(scene==Scene::Result||scene==Scene::Menu||scene==Scene::Fishing||scene==Scene::Drone||scene==Scene::Workshop||scene==Scene::Journal||scene==Scene::Chart||scene==Scene::Research){scene=Scene::Harbor;fishingTick=-1;}}
  void openMenu(){if(scene==Scene::Harbor)scene=Scene::Menu;}
  bool chooseExcluded(int k){if(scene!=Scene::Menu||k<0||k>3||(!permanent.research&&k!=3))return false;permanent.excluded=uint8_t(k);if(permanent.signature==k)for(int j=0;j<4;j++)if(j!=k){permanent.signature=uint8_t(j);break;}return true;}
  void credit(uint64_t n){permanent.coins=uint32_t(std::min<uint64_t>(0xffffffffULL,uint64_t(permanent.coins)+n));}
@@ -201,7 +212,7 @@ public:
  void finish(bool lost){
   if(scene!=Scene::Dive)return;
   lastValue=0;
-  if(!lost){sellHaul();permanent.beacon=anchor;permanent.best=std::max(permanent.best,farthest);permanent.epochBest=std::max(permanent.epochBest,farthest);permanent.biomesSeen|=visited;}
+  if(!lost){sellHaul();newRecords=recordHaul&~permanent.records;permanent.records|=newRecords;for(int i=0;i<3;i++)if(newRecords&(1u<<i))permanent.parts=uint16_t(std::min(999,int(permanent.parts)+2+i));permanent.beacon=anchor;permanent.best=std::max(permanent.best,farthest);permanent.epochBest=std::max(permanent.epochBest,farthest);permanent.biomesSeen|=visited;}
   if(lost||permanent.day==7){settle(true);permanent.epoch++;permanent.day=1;permanent.beacon=0;permanent.epochBest=0;permanent.worldVersion=2;outcome=lost?End::Lost:End::Storm;}else{permanent.day++;outcome=End::Returned;}
   scene=Scene::Result;returning=false;cancelBubble();targetFish=-1;riskId=-1;
  }
@@ -217,6 +228,7 @@ public:
    if(aim>=0&&aim!=pos){int p=returning?(pos/W==4?pos-1:pos+(pos/W<4?W:-W)):nextStep(map,pos,aim);if(p>=0){pos=p;moved=true;}}
    if(!returning&&target==pos&&target!=EXIT&&!(target==ENTRY&&region>anchor)){
     if(hasBeacon(region)&&pos==BeaconCell&&region>anchor)anchor=region;
+    if(pos==RecordCell&&recordAvailable())recordHaul|=uint8_t(1u<<recordId(region));
     int i=targetFish;
     if(present(i)&&map.fish[i].cell==pos&&cargo<capacity()){
      int k=map.fish[i].kind;int need=fishSize(i);int capture=captureCost(k)+std::max(0,bubbleLevel-need)*6;

@@ -55,6 +55,13 @@ inline Tile drawTile(const Game&g,int cell,const uint8_t*a=kArt,unsigned frame=0
    for(int y=1;y<7;y++)for(int x=4;x<12;x++)if((x-8)*(x-8)+(y-4)*(y-4)<=10)t[y*16+x]=g.region<=g.anchor?C_C2:C_P2;
    t[4*16+8]=C_WH;
   }
+  if(cell==RecordCell&&g.recordAvailable()){
+   // Brass terminal with luminous diamond and two data contacts.
+   for(int y=4;y<14;y++)for(int x=3;x<13;x++)if(y>=12||x==3||x==12)t[y*16+x]=C_G1;
+   for(int y=3;y<=11;y++)for(int x=4;x<=12;x++)if(abs(x-8)+abs(y-7)<=4)t[y*16+x]=C_P3;
+   for(int y=5;y<=9;y++)for(int x=6;x<=10;x++)if(abs(x-8)+abs(y-7)<=2)t[y*16+x]=C_C2;
+   t[7*16+8]=C_WH;t[13*16+5]=C_C1;t[13*16+10]=C_C1;
+  }
   if(cell==g.target||cell==g.bubble||cell==g.riskyFish){
    for(int y=0;y<16;y++)for(int x=0;x<16;x++){int d=(x-8)*(x-8)+(y-8)*(y-8);if(d>=43&&d<=58&&((x+y)%3||cell==g.bubble))t[y*16+x]=cell==g.riskyFish?C_WA:C_WH;}
   }

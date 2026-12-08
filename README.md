@@ -1,5 +1,5 @@
 # ChaosDiving
-M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.8。
+M5Stack CoreS3 / StopWatch 向け海洋レトロSFゲーム。現在は初期試作 v0.0.9。
 - [設計](docs/GAME_DESIGN_PLAN.md) / [無限海域・嵐](docs/PROCEDURAL_WORLD_V0_5.md) / [実装状況](docs/IMPLEMENTATION_STATUS.md)
 - [M5BootLoader規約](https://github.com/souten-yd/M5BootLoader/blob/main/docs/app-guide.md) に従う。
 ## ビルド（書き込み禁止）
@@ -32,3 +32,6 @@ StopWatchの潜水は384×192の視野と外周空気計、下部RETURNに変更
 
 ## v0.0.8 生態系・経営
 16魚種、12バイオームの生息分布。魚種は図鑑で個別記録、在庫は従来4食材系統。適正サイズの長押し泡は上質、売却価格+50%。MENUのSIGは看板料理（需要+1、基準価格+20%）、左側は除外皿、SELLは個別売却。REQUESTは通常3系統の求む札、営業販売で+12G、期限なし。図鑑NEXTで4ページ。旧セーブ互換。
+
+## v0.0.9 海図と記録
+第2/5/8区画の発光端末をタップして回収し、無事帰還すると記録と部品が確定。BOOK→RECORDSで閲覧。MAPは確定到達済み区画の実地形をPREV/NEXTで閲覧。嵐・死亡で海図を初期化、確定研究は維持。旧セーブ互換。

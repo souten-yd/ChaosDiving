@@ -60,5 +60,16 @@ int main(){
  quality.deposit(0,true);auto qrec=encode(quality.permanent,99);assert(decode(qrec,dc,n)&&dc.premium==quality.permanent.premium&&dc.speciesSeen==quality.permanent.speciesSeen&&dc.signature==quality.permanent.signature);
  auto old4=encodeV4(quality.permanent,98);assert(decode(old4,dc,n)&&dc.speciesSeen==dc.discovered&&dc.premium[0]==0);
  qrec[121]^=1;assert(!decode(qrec,dc,n));
+ // Terminal acquisition is transactional and cannot duplicate rewards across storms.
+ Game lore;lore.start();lore.region=2;lore.farthest=2;lore.map=generate(lore.permanent,2);lore.pos=RecordCell;
+ assert(lore.recordAvailable());assert(lore.fishAt(RecordCell)<0);lore.tap(RecordCell);lore.tick();assert(lore.recordHaul==1&&!lore.recordAvailable()&&lore.permanent.records==0);
+ lore.finish(true);assert(lore.permanent.records==0&&lore.permanent.parts==0);
+ lore.next();lore.start();lore.region=2;lore.farthest=2;lore.map=generate(lore.permanent,2);lore.pos=RecordCell;lore.tap(RecordCell);lore.tick();lore.finish(false);
+ assert(lore.permanent.records==1&&lore.permanent.parts==2&&lore.newRecords==1);
+ Region chart;assert(lore.chartRegion(2,chart)&&chart.solid==generate(lore.permanent,2).solid);assert(!lore.chartRegion(3,chart));
+ lore.next();lore.permanent.day=7;lore.start();lore.region=2;lore.map=generate(lore.permanent,2);lore.pos=RecordCell;assert(!lore.recordAvailable());lore.tap(RecordCell);lore.tick();lore.finish(false);
+ assert(lore.permanent.records==1&&lore.permanent.parts==2&&lore.permanent.epochBest==0&&!lore.chartRegion(2,chart));
+ auto lr=encode(lore.permanent,100);assert(decode(lr,dc,n)&&dc.records==1&&n==100);lr[135]^=1;assert(!decode(lr,dc,n));
+ auto v5=encodeV5(lore.permanent,99);assert(decode(v5,dc,n)&&dc.records==0&&dc.parts==2);
  std::cout<<"100000 regions and lifecycle checks passed\n";
 }
