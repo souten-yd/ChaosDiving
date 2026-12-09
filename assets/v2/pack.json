@@ -323,7 +323,21 @@
   {
    "out": "bg_wide.cdl",
    "type": "layer",
-   "image": "bg/dive_clear.png",
+   "image": "bg/dive_clear_c.png",
+   "mode": "opaque",
+   "parallax": [
+    0,
+    0
+   ],
+   "wrap": [
+    false,
+    false
+   ]
+  },
+  {
+   "out": "bg_wide_r.cdl",
+   "type": "layer",
+   "image": "bg/dive_clear_r.png",
    "mode": "opaque",
    "parallax": [
     0,

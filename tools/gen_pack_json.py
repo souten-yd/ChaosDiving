@@ -1,5 +1,5 @@
 import json,glob,os
-os.chdir('/data1tb/ControlDeck/ChaosDiving-wt/engine/assets/v2')
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','assets','v2'))
 def fr(d,n): return sorted(glob.glob(f'{d}/{n}_[0-9].png'))
 def sp(name,d,n,ms,origin=None,loop='loop',step=1):
     s={'name':name,'frames':fr(d,n)[::step],'ms':ms*step,'trim':True}
@@ -20,7 +20,8 @@ items=[
    sp('bubble_ring','props','bubble_ring',120),sp('sbub_ring','props','starbubble_ring',120),sp('sbub_core','props','starbubble_core',120),
    sp('holo_sign','props','holo_sign',200),sp('wanted_card','props','wanted_card',1000),
    sp('sushi_aji','props','sushi_aji',1000),sp('sushi_ika','props','sushi_ika',1000),sp('sushi_tako','props','sushi_tako',1000),sp('sushi_star','props','sushi_star',1000)]},
- {'out':'bg_wide.cdl','type':'layer','image':'bg/dive_clear.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},
+ {'out':'bg_wide.cdl','type':'layer','image':'bg/dive_clear_c.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},   # CoreS3 の視野 320x160 に合わせて切り出し済み
+ {'out':'bg_wide_r.cdl','type':'layer','image':'bg/dive_clear_r.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},   # StopWatch の視野 384x192
 ]
 builtin={'basket_in','beacon_chime','bubble_wrap','bubble_miss','warn_near'}
 for f in sorted(glob.glob('snd/*.wav')):
