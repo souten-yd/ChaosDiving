@@ -335,6 +335,21 @@
    ]
   },
   {
+   "out": "tiles.cdl",
+   "type": "tilemap",
+   "tileset": "bg/rock_tiles.png",
+   "tileSize": [
+    48,
+    48
+   ],
+   "map": [
+    [
+     0
+    ]
+   ],
+   "mode": "key"
+  },
+  {
    "out": "bg_wide_r.cdl",
    "type": "layer",
    "image": "bg/dive_clear_r.png",

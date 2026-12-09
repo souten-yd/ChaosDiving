@@ -21,6 +21,7 @@ items=[
    sp('holo_sign','props','holo_sign',200),sp('wanted_card','props','wanted_card',1000),
    sp('sushi_aji','props','sushi_aji',1000),sp('sushi_ika','props','sushi_ika',1000),sp('sushi_tako','props','sushi_tako',1000),sp('sushi_star','props','sushi_star',1000)]},
  {'out':'bg_wide.cdl','type':'layer','image':'bg/dive_clear_c.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},   # CoreS3 の視野 320x160 に合わせて切り出し済み
+ {'out':'tiles.cdl','type':'tilemap','tileset':'bg/rock_tiles.png','tileSize':[48,48],'map':[[0]],'mode':'key'},   # tools/make_rock_tiles.py の出力（32 枚: 変種 x 16 通りの隣接）
  {'out':'bg_wide_r.cdl','type':'layer','image':'bg/dive_clear_r.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},   # StopWatch の視野 384x192
 ]
 builtin={'basket_in','beacon_chime','bubble_wrap','bubble_miss','warn_near'}

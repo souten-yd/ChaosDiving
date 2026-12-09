@@ -60,10 +60,10 @@ inline void glowAt(const Scene&C,Surface&s,int x,int y,unsigned a=16,bool add=tr
  if(C.fx&&C.idGlow>=0){SpriteInfo si;C.fx->sprite(unsigned(C.idGlow),si);Frame f;if(C.fx->frame(si.first+(C.frames/4)%si.count,f)){blitFrame(s,f,C.fx->key(),x,y,false,a,add);return;}}
  fillRect(s,{x-2,y-2,4,4},rgb565(170,235,255));
 }
-inline int tileIndex(const chaos::Region&r,int c,int row){
- int p=row*chaos::W+c;if(!(row>0&&r.solid[p-chaos::W]))return 1;
- if(!(row+1<chaos::H&&r.solid[p+chaos::W]))return 2;
- bool ol=c>0&&!r.solid[p-1],orr=c+1<chaos::W&&!r.solid[p+1];return ol||orr?3:0;
+// 岩のタイルの番号（tools/make_rock_tiles.py と同じ約束）: mask = 隣が岩なら立つビット（上 1・下 2・左 4・右 8。マップの外は岩）。変種は位置で決める
+inline int rockMask(const chaos::Region&r,int c,int row){
+ auto rock=[&](int cc,int rr){return cc<0||rr<0||cc>=chaos::W||rr>=chaos::H||r.solid[rr*chaos::W+cc];};
+ return (rock(c,row-1)?1:0)|(rock(c,row+1)?2:0)|(rock(c-1,row)?4:0)|(rock(c+1,row)?8:0);
 }
 inline uint32_t sceneFrame(Scene&C,Surface&full,uint32_t now,const chaos::Game&g,bool&facingLeft,unsigned visual){
  using namespace chaos;
@@ -105,10 +105,13 @@ inline uint32_t sceneFrame(Scene&C,Surface&full,uint32_t now,const chaos::Game&g
   for(int r=r0;r<=r0+C.vh/kCell&&r<H;r++)for(int c=c0;c<=c0+C.vw/kCell&&c<W;c++){
    int cell=r*W+c,sx=c*kCell-C.camX,sy=r*kCell-C.camY;
    if(g.map.solid[cell]){
-    if(C.tiles&&C.tiles->w==kCell&&C.tiles->h==kCell){Src ts=tileSrc(*C.tiles,unsigned(tileIndex(g.map,c,r))%C.tiles->tileCount);blitRegion(view,ts,0,0,kCell,kCell,sx,sy);}
-    else{ // 手続きの岩: 面＋上辺の明るい縁＋下辺の暗い縁（隣が岩なら縁は付けない）
-     fillRect(view,{sx,sy,kCell,kCell},rockColor);int t=tileIndex(g.map,c,r);
-     if(t==1)fillRect(view,{sx,sy,kCell,S(3)},rgb565(110,118,140));if(t==2)fillRect(view,{sx,sy+kCell-S(3),kCell,S(3)},rgb565(34,38,52));}
+    int rm=rockMask(g.map,c,r);
+    if(C.tiles&&C.tiles->w==kCell&&C.tiles->h==kCell&&C.tiles->tileCount>=16){
+     unsigned vr=C.tiles->tileCount>=32?(unsigned((c*7+r*13)>>1)&1u):0u;   // 変種 0/1（飾りが違う）
+     Src ts=tileSrc(*C.tiles,vr*16u+unsigned(rm));blitRegion(view,ts,0,0,kCell,kCell,sx,sy);}
+    else{ // タイルが無いときの手続きの岩: 面＋上辺の明るい縁＋下辺の暗い縁
+     fillRect(view,{sx,sy,kCell,kCell},rockColor);
+     if(!(rm&1))fillRect(view,{sx,sy,kCell,S(3)},rgb565(110,118,140));if(!(rm&2))fillRect(view,{sx,sy+kCell-S(3),kCell,S(3)},rgb565(34,38,52));}
     continue;
    }
    if(hazard(g.map,cell)>0)for(int k=0;k<kCell;k+=S(8))fillRect(view,{sx+k+S(2),sy+S(28),S(3),S(2)},rgb565(250,120,60));
