@@ -321,6 +321,129 @@
    ]
   },
   {
+   "out": "spr_hazard.cds",
+   "type": "sprites",
+   "sprites": [
+    {
+     "name": "hz_kelp",
+     "frames": [
+      "props/hz_kelp_0.png",
+      "props/hz_kelp_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_debris",
+     "frames": [
+      "props/hz_debris_0.png",
+      "props/hz_debris_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_crystal",
+     "frames": [
+      "props/hz_crystal_0.png",
+      "props/hz_crystal_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_ice",
+     "frames": [
+      "props/hz_ice_0.png",
+      "props/hz_ice_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_vent",
+     "frames": [
+      "props/hz_vent_0.png",
+      "props/hz_vent_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_crack",
+     "frames": [
+      "props/hz_crack_0.png",
+      "props/hz_crack_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_urchin",
+     "frames": [
+      "props/hz_urchin_0.png",
+      "props/hz_urchin_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_magnet",
+     "frames": [
+      "props/hz_magnet_0.png",
+      "props/hz_magnet_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_duct",
+     "frames": [
+      "props/hz_duct_0.png",
+      "props/hz_duct_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_depth",
+     "frames": [
+      "props/hz_depth_0.png",
+      "props/hz_depth_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_core",
+     "frames": [
+      "props/hz_core_0.png",
+      "props/hz_core_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_current1",
+     "frames": [
+      "props/hz_current1_0.png",
+      "props/hz_current1_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    },
+    {
+     "name": "hz_current2",
+     "frames": [
+      "props/hz_current2_0.png",
+      "props/hz_current2_1.png"
+     ],
+     "ms": 300,
+     "trim": true
+    }
+   ]
+  },
+  {
    "out": "bg_wide.cdl",
    "type": "layer",
    "image": "bg/dive_clear_c.png",

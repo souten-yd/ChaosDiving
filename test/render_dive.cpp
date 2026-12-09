@@ -19,15 +19,16 @@ int main(int argc,char**argv){
    if(sc>best){best=sc;region=r;}}
   if(rs!="rocky"&&rs!="star")region=uint32_t(atoi(rs.c_str()));}int cell=argc>5?atoi(argv[5]):-1;int frames=argc>6?atoi(argv[6]):40;
  const int cx0=round?-32:0,cy0=round?-74:0,cw=round?384:320,ch=round?342:240;
- Scene C;static SpriteSet main_,dv,fh,pr;static LayerView wide;
+ Scene C;static SpriteSet main_,dv,fh,pr,hz;static LayerView wide;
  auto spr=[&](SpriteSet&s,const char*n)->const SpriteSet*{std::string p=dir+"/"+n;if(!exists(p))return nullptr;size_t i=blobs.size();keep(p);return s.parse(blobs[i].data(),blobs[i].size())?&s:nullptr;};
  {std::string p=dir+"/tiles.cdl";static LayerView tl;if(exists(p)){size_t i=blobs.size();keep(p);if(tl.parse(blobs[i].data(),blobs[i].size()))C.tiles=&tl;}}
- C.main=spr(main_,"spr_main.cds");C.dv=spr(dv,"spr_diver.cds");C.fh=spr(fh,"spr_fish.cds");C.pr=spr(pr,"spr_props.cds");
+ C.main=spr(main_,"spr_main.cds");C.dv=spr(dv,"spr_diver.cds");C.fh=spr(fh,"spr_fish.cds");C.pr=spr(pr,"spr_props.cds");C.hz=spr(hz,"spr_hazard.cds");
  {std::string p=dir+(round?"/bg_wide_r.cdl":"/bg_wide.cdl");if(exists(p)){size_t i=blobs.size();keep(p);if(wide.parse(blobs[i].data(),blobs[i].size()))C.wide=&wide;}}
  for(int i=0;i<int(Move::Count);i++)C.move[i]=findSprite(C,kMoveNames[i]);
  const char*fn[4]={"fish_aji","fish_ika","fish_tako","fish_star"};for(int i=0;i<4;i++)C.fish[i]=findSprite(C,fn[i]);
+ {const char*hn[12]={"","hz_kelp","hz_debris","hz_crystal","hz_ice","hz_vent","hz_crack","hz_urchin","hz_magnet","hz_duct","hz_depth","hz_core"};for(int i=0;i<12;i++)C.hzBiome[i]=hn[i][0]?findSprite(C,hn[i]):Ref{};C.hzCur[0]=findSprite(C,"hz_current1");C.hzCur[1]=findSprite(C,"hz_current2");}
  C.beaconOff=findSprite(C,"beacon_off");C.beaconOn=findSprite(C,"beacon_on");C.bubbleRing=findSprite(C,"bubble_ring");C.holo=findSprite(C,"holo_sign");
- chaos::Game g;g.start();g.region=region;g.map=chaos::generate(g.permanent,region);
+ chaos::Game g;if(argc>8)g.permanent.day=uint32_t(atoi(argv[8]));g.start();g.region=region;g.map=chaos::generate(g.permanent,region);
  if(cell<0){int bd=1<<30;for(int i=0;i<chaos::N;i++){if(g.map.solid[i])continue;int dx=i%chaos::W-chaos::W/2,dy=i/chaos::W-chaos::H/2;int d=dx*dx+dy*dy;if(d<bd){bd=d;cell=i;}}}
  if(cell==-2)cell=chaos::W+1;
  g.pos=cell;g.bubble=-1;

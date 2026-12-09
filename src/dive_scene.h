@@ -29,16 +29,16 @@ enum class Move:uint8_t{Swim,Idle,Bubble,Tired,Ascend,Hit,Count};
 static const char* const kMoveNames[int(Move::Count)]={"diver_swim","diver_idle","diver_bubble","diver_tired","diver_ascend","diver_hit"};
 struct Ref{const SpriteSet*set=nullptr;int id=-1;bool ok()const{return set&&id>=0;}};
 struct Scene{
- const SpriteSet *main=nullptr,*fx=nullptr,*dv=nullptr,*fh=nullptr,*pr=nullptr;   // main=予備の小さな組・dv=潜水士の全部・fh=魚・pr=小物
+ const SpriteSet *main=nullptr,*fx=nullptr,*dv=nullptr,*fh=nullptr,*pr=nullptr,*hz=nullptr;   // main=予備の小さな組・dv=潜水士の全部・fh=魚・pr=小物
  const LayerView *far=nullptr,*mid=nullptr,*tiles=nullptr,*wide=nullptr;   // nullptr = 取れなかった
- Ref move[int(Move::Count)],fish[4],uki,beaconOff,beaconOn,bubbleRing,holo;int idGlow=-1;Move curMove=Move::Idle;uint32_t hitUntil=0;int lastRow=-1;bool movingUp=false;
+ Ref hzBiome[12],hzCur[2],move[int(Move::Count)],fish[4],uki,beaconOff,beaconOn,bubbleRing,holo;int idGlow=-1;Move curMove=Move::Idle;uint32_t hitUntil=0;int lastRow=-1;bool movingUp=false;
  Animator diver;Animator fishAnim[chaos::FishCount];Tween tx,ty;float dx=0,dy=0;int lastPos=-1,camX=0,camY=0,vx=0,vy=0,vw=0,vh=0;uint32_t lastRegion=0xFFFFFFFFu,lastAnchor=0xFFFFFFFFu;
  bool left=false;CameraFollow cam;ParticlePool<128> pool;uint32_t nextBubble=0,nextGlow=0,last=0;Transition tr;int stress=0;
  uint32_t frames=0;
 };
 // 名前から絵を探す。全部入りの組（潜水士・魚・小物）を先に、予備の小さな組（main）は最後
 inline Ref findSprite(const Scene&C,const char*name){
- const SpriteSet*sets[4]={C.dv,C.fh,C.pr,C.main};
+ const SpriteSet*sets[5]={C.dv,C.fh,C.pr,C.hz,C.main};
  for(auto*s:sets)if(s){int id=s->find(name);if(id>=0)return Ref{s,id};}
  return Ref{};
 }
@@ -114,8 +114,12 @@ inline uint32_t sceneFrame(Scene&C,Surface&full,uint32_t now,const chaos::Game&g
      if(!(rm&1))fillRect(view,{sx,sy,kCell,S(3)},rgb565(110,118,140));if(!(rm&2))fillRect(view,{sx,sy+kCell-S(3),kCell,S(3)},rgb565(34,38,52));}
     continue;
    }
-   if(hazard(g.map,cell)>0)for(int k=0;k<kCell;k+=S(8))fillRect(view,{sx+k+S(2),sy+S(28),S(3),S(2)},rgb565(250,120,60));
-   if(tideDrag(g.map,cell,tide(g.permanent))>0)for(int k=0;k<3;k++)fillRect(view,{sx+S(4)+((visual*3+k*9)%S(24)),sy+S(6)+k*S(8),S(6),S(1)},rgb565(200,255,255));
+   // 危険なマス: 群ごとの絵（三角の数 = 空気の消費 1〜3）。絵が無いときは従来の橙の点線
+   if(int hzv=hazard(g.map,cell);hzv>0){
+    const Ref&hr=C.hzBiome[std::min<int>(11,localBiome(g.map,cell))];
+    if(!blitRef(view,hr,now/300,sx+kCell/2,sy+kCell/2,false,15))for(int k=0;k<kCell;k+=S(8))fillRect(view,{sx+k+S(2),sy+S(28),S(3),S(2)},rgb565(250,120,60));}
+   if(int td=tideDrag(g.map,cell,tide(g.permanent));td>0){   // 逆流: 白い流れの線 3 本
+    if(!blitRef(view,C.hzCur[td>1?1:0],now/300,sx+kCell/2,sy+kCell/2,false,td>1?11:4))for(int k=0;k<3;k++)fillRect(view,{sx+S(4)+((visual*3+k*9)%S(24)),sy+S(6)+k*S(8),S(6),S(1)},rgb565(200,255,255));}
    if(cell==EXIT||(cell==ENTRY&&g.region>g.anchor)){ // 出入口の矢印
     for(int k=0;k<8*kCell/32;k++){int kk=k*32/kCell;int w=(std::min(kk,7-kk)+1)*kCell/32;fillRect(view,{sx+S(cell==EXIT?12:20)+(cell==EXIT?k:-k-w+1),sy+S(10)+k,w,1},rgb565(255,230,120));}
    }

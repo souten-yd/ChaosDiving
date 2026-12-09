@@ -45,11 +45,13 @@ inline void enter(const chaos::Game&g,const chaos::Viewport&vp){
  C.pres.settle();
  C.main=C.store.sprites("spr_main.cds");C.fx=C.store.sprites("spr_fx.cds");C.far=C.store.layer("bg_far.cdl");C.mid=C.store.layer("bg_mid.cdl");C.tiles=C.store.layer("tiles.cdl");
  C.wide=C.store.layer(board::round?"bg_wide_r.cdl":"bg_wide.cdl");   // 面（CoreS3 320x240・StopWatch 384x342）に合わせて作った固定の背景
- C.dv=C.store.sprites("spr_diver.cds");C.fh=C.store.sprites("spr_fish.cds");C.pr=C.store.sprites("spr_props.cds");
+ C.dv=C.store.sprites("spr_diver.cds");C.fh=C.store.sprites("spr_fish.cds");C.pr=C.store.sprites("spr_props.cds");C.hz=C.store.sprites("spr_hazard.cds");
  for(auto&r:C.move)r=Ref{};for(auto&r:C.fish)r=Ref{};C.idGlow=-1;C.curMove=Move::Idle;C.hitUntil=0;C.lastRow=-1;C.movingUp=false;
  for(int i=0;i<int(Move::Count);i++)C.move[i]=findSprite(C,kMoveNames[i]);
  // 魚の種類 0..3 = AJI・TAI・TAKO・STAR。TAI の絵は無いので ika で代用
  const char*fn[4]={"fish_aji","fish_ika","fish_tako","fish_star"};for(int i=0;i<4;i++)C.fish[i]=findSprite(C,fn[i]);
+ {const char*hn[12]={"","hz_kelp","hz_debris","hz_crystal","hz_ice","hz_vent","hz_crack","hz_urchin","hz_magnet","hz_duct","hz_depth","hz_core"};
+  for(int i=0;i<12;i++)C.hzBiome[i]=hn[i][0]?findSprite(C,hn[i]):Ref{};C.hzCur[0]=findSprite(C,"hz_current1");C.hzCur[1]=findSprite(C,"hz_current2");}
  C.uki=findSprite(C,"uki");C.beaconOff=findSprite(C,"beacon_off");C.beaconOn=findSprite(C,"beacon_on");C.bubbleRing=findSprite(C,"bubble_ring");C.holo=findSprite(C,"holo_sign");
  if(C.fx)C.idGlow=C.fx->find("glow");
  C.vx=0;C.vy=0;C.vw=cw;C.vh=ch;   // 潜水の絵は面の全面（重ね表示は dive_hud.h）。vp は旧描画の視野で、ここでは使わない
