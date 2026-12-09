@@ -1,0 +1,547 @@
+{
+ "packVersion": 3,
+ "items": [
+  {
+   "out": "spr_main.cds",
+   "type": "sprites",
+   "builtin": true,
+   "sprites": [
+    {
+     "name": "diver_swim",
+     "frames": [
+      "diver/swim_0.png",
+      "diver/swim_2.png",
+      "diver/swim_4.png",
+      "diver/swim_6.png"
+     ],
+     "ms": 200,
+     "trim": true,
+     "origin": [
+      48,
+      24
+     ]
+    },
+    {
+     "name": "diver_idle",
+     "frames": [
+      "diver/idle_0.png",
+      "diver/idle_2.png",
+      "diver/idle_4.png"
+     ],
+     "ms": 334,
+     "trim": true,
+     "origin": [
+      48,
+      24
+     ]
+    },
+    {
+     "name": "fish_aji",
+     "frames": [
+      "props/aji_0.png",
+      "props/aji_2.png"
+     ],
+     "ms": 300,
+     "trim": true
+    }
+   ]
+  },
+  {
+   "out": "spr_diver.cds",
+   "type": "sprites",
+   "sprites": [
+    {
+     "name": "diver_swim",
+     "frames": [
+      "diver/swim_0.png",
+      "diver/swim_1.png",
+      "diver/swim_2.png",
+      "diver/swim_3.png",
+      "diver/swim_4.png",
+      "diver/swim_5.png",
+      "diver/swim_6.png",
+      "diver/swim_7.png"
+     ],
+     "ms": 100,
+     "trim": true,
+     "origin": [
+      48,
+      24
+     ]
+    },
+    {
+     "name": "diver_idle",
+     "frames": [
+      "diver/idle_0.png",
+      "diver/idle_1.png",
+      "diver/idle_2.png",
+      "diver/idle_3.png",
+      "diver/idle_4.png",
+      "diver/idle_5.png"
+     ],
+     "ms": 167,
+     "trim": true,
+     "origin": [
+      48,
+      24
+     ]
+    },
+    {
+     "name": "diver_bubble",
+     "frames": [
+      "diver/bubble_0.png",
+      "diver/bubble_1.png",
+      "diver/bubble_2.png",
+      "diver/bubble_3.png",
+      "diver/bubble_4.png",
+      "diver/bubble_5.png"
+     ],
+     "ms": 100,
+     "trim": true,
+     "origin": [
+      48,
+      24
+     ]
+    },
+    {
+     "name": "diver_tired",
+     "frames": [
+      "diver/tired_0.png",
+      "diver/tired_1.png",
+      "diver/tired_2.png",
+      "diver/tired_3.png",
+      "diver/tired_4.png",
+      "diver/tired_5.png"
+     ],
+     "ms": 167,
+     "trim": true,
+     "origin": [
+      48,
+      24
+     ]
+    },
+    {
+     "name": "diver_ascend",
+     "frames": [
+      "diver/ascend_0.png",
+      "diver/ascend_1.png",
+      "diver/ascend_2.png",
+      "diver/ascend_3.png",
+      "diver/ascend_4.png",
+      "diver/ascend_5.png"
+     ],
+     "ms": 100,
+     "trim": true,
+     "origin": [
+      32,
+      47
+     ]
+    },
+    {
+     "name": "diver_hit",
+     "frames": [
+      "diver/hit_0.png",
+      "diver/hit_1.png",
+      "diver/hit_2.png"
+     ],
+     "ms": 100,
+     "trim": true,
+     "origin": [
+      45,
+      29
+     ],
+     "loop": "once"
+    }
+   ]
+  },
+  {
+   "out": "spr_fish.cds",
+   "type": "sprites",
+   "sprites": [
+    {
+     "name": "fish_tako",
+     "frames": [
+      "props/tako_0.png",
+      "props/tako_1.png",
+      "props/tako_2.png",
+      "props/tako_3.png"
+     ],
+     "ms": 150,
+     "trim": true
+    },
+    {
+     "name": "fish_ika",
+     "frames": [
+      "props/ika_0.png",
+      "props/ika_1.png",
+      "props/ika_2.png",
+      "props/ika_3.png"
+     ],
+     "ms": 150,
+     "trim": true
+    },
+    {
+     "name": "fish_star",
+     "frames": [
+      "props/star_0.png",
+      "props/star_1.png",
+      "props/star_2.png",
+      "props/star_3.png"
+     ],
+     "ms": 150,
+     "trim": true
+    }
+   ]
+  },
+  {
+   "out": "spr_props.cds",
+   "type": "sprites",
+   "sprites": [
+    {
+     "name": "uki",
+     "frames": [
+      "props/uki_0.png",
+      "props/uki_1.png",
+      "props/uki_2.png",
+      "props/uki_3.png"
+     ],
+     "ms": 150,
+     "trim": true
+    },
+    {
+     "name": "beacon_off",
+     "frames": [
+      "props/beacon_off_0.png"
+     ],
+     "ms": 1000,
+     "trim": true,
+     "origin": [
+      39,
+      72
+     ]
+    },
+    {
+     "name": "beacon_on",
+     "frames": [
+      "props/beacon_on_0.png",
+      "props/beacon_on_1.png",
+      "props/beacon_on_2.png",
+      "props/beacon_on_3.png"
+     ],
+     "ms": 150,
+     "trim": true,
+     "origin": [
+      39,
+      72
+     ]
+    },
+    {
+     "name": "bubble_ring",
+     "frames": [
+      "props/bubble_ring_0.png",
+      "props/bubble_ring_1.png",
+      "props/bubble_ring_2.png",
+      "props/bubble_ring_3.png"
+     ],
+     "ms": 120,
+     "trim": true
+    },
+    {
+     "name": "sbub_ring",
+     "frames": [
+      "props/starbubble_ring_0.png",
+      "props/starbubble_ring_1.png",
+      "props/starbubble_ring_2.png",
+      "props/starbubble_ring_3.png"
+     ],
+     "ms": 120,
+     "trim": true
+    },
+    {
+     "name": "sbub_core",
+     "frames": [
+      "props/starbubble_core_0.png",
+      "props/starbubble_core_1.png",
+      "props/starbubble_core_2.png",
+      "props/starbubble_core_3.png"
+     ],
+     "ms": 120,
+     "trim": true
+    },
+    {
+     "name": "holo_sign",
+     "frames": [
+      "props/holo_sign_0.png",
+      "props/holo_sign_1.png",
+      "props/holo_sign_2.png"
+     ],
+     "ms": 200,
+     "trim": true
+    },
+    {
+     "name": "wanted_card",
+     "frames": [
+      "props/wanted_card_0.png"
+     ],
+     "ms": 1000,
+     "trim": true
+    },
+    {
+     "name": "sushi_aji",
+     "frames": [
+      "props/sushi_aji_0.png"
+     ],
+     "ms": 1000,
+     "trim": true
+    },
+    {
+     "name": "sushi_ika",
+     "frames": [
+      "props/sushi_ika_0.png"
+     ],
+     "ms": 1000,
+     "trim": true
+    },
+    {
+     "name": "sushi_tako",
+     "frames": [
+      "props/sushi_tako_0.png"
+     ],
+     "ms": 1000,
+     "trim": true
+    },
+    {
+     "name": "sushi_star",
+     "frames": [
+      "props/sushi_star_0.png"
+     ],
+     "ms": 1000,
+     "trim": true
+    }
+   ]
+  },
+  {
+   "out": "bg_wide.cdl",
+   "type": "layer",
+   "image": "bg/dive_clear.png",
+   "mode": "opaque",
+   "parallax": [
+    0,
+    0
+   ],
+   "wrap": [
+    false,
+    false
+   ]
+  },
+  {
+   "out": "sfx_air_zero.cda",
+   "type": "sfx",
+   "wav": "snd/air_zero.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_basket_in.cda",
+   "type": "sfx",
+   "wav": "snd/basket_in.wav",
+   "rate": 16000,
+   "builtin": true
+  },
+  {
+   "out": "sfx_basket_star_leak.cda",
+   "type": "sfx",
+   "wav": "snd/basket_star_leak.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_beacon_air.cda",
+   "type": "sfx",
+   "wav": "snd/beacon_air.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_beacon_chime.cda",
+   "type": "sfx",
+   "wav": "snd/beacon_chime.wav",
+   "rate": 16000,
+   "builtin": true
+  },
+  {
+   "out": "sfx_beacon_ignite.cda",
+   "type": "sfx",
+   "wav": "snd/beacon_ignite.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_bubble_emit.cda",
+   "type": "sfx",
+   "wav": "snd/bubble_emit.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_bubble_grow.cda",
+   "type": "sfx",
+   "wav": "snd/bubble_grow.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_bubble_miss.cda",
+   "type": "sfx",
+   "wav": "snd/bubble_miss.wav",
+   "rate": 16000,
+   "builtin": true
+  },
+  {
+   "out": "sfx_bubble_wrap.cda",
+   "type": "sfx",
+   "wav": "snd/bubble_wrap.wav",
+   "rate": 16000,
+   "builtin": true
+  },
+  {
+   "out": "sfx_coin.cda",
+   "type": "sfx",
+   "wav": "snd/coin.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_fish_bite.cda",
+   "type": "sfx",
+   "wav": "snd/fish_bite.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_holo_open.cda",
+   "type": "sfx",
+   "wav": "snd/holo_open.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_line_tension.cda",
+   "type": "sfx",
+   "wav": "snd/line_tension.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_plate_set.cda",
+   "type": "sfx",
+   "wav": "snd/plate_set.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_record_fragment.cda",
+   "type": "sfx",
+   "wav": "snd/record_fragment.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_reel_tick.cda",
+   "type": "sfx",
+   "wav": "snd/reel_tick.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_starbubble_first.cda",
+   "type": "sfx",
+   "wav": "snd/starbubble_first.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_starbubble_resonance.cda",
+   "type": "sfx",
+   "wav": "snd/starbubble_resonance.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_surface_break.cda",
+   "type": "sfx",
+   "wav": "snd/surface_break.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_surface_start.cda",
+   "type": "sfx",
+   "wav": "snd/surface_start.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_tide_clear.cda",
+   "type": "sfx",
+   "wav": "snd/tide_clear.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_tide_counter.cda",
+   "type": "sfx",
+   "wav": "snd/tide_counter.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_tide_haze.cda",
+   "type": "sfx",
+   "wav": "snd/tide_haze.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_ui_back.cda",
+   "type": "sfx",
+   "wav": "snd/ui_back.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_ui_confirm.cda",
+   "type": "sfx",
+   "wav": "snd/ui_confirm.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_ui_page.cda",
+   "type": "sfx",
+   "wav": "snd/ui_page.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_ui_tap.cda",
+   "type": "sfx",
+   "wav": "snd/ui_tap.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_uki_comm_1.cda",
+   "type": "sfx",
+   "wav": "snd/uki_comm_1.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_uki_comm_2.cda",
+   "type": "sfx",
+   "wav": "snd/uki_comm_2.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_uki_propeller.cda",
+   "type": "sfx",
+   "wav": "snd/uki_propeller.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_uki_rescue.cda",
+   "type": "sfx",
+   "wav": "snd/uki_rescue.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_warn_limit.cda",
+   "type": "sfx",
+   "wav": "snd/warn_limit.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_warn_near.cda",
+   "type": "sfx",
+   "wav": "snd/warn_near.wav",
+   "rate": 16000,
+   "builtin": true
+  }
+ ]
+}

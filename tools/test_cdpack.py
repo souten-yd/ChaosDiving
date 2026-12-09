@@ -135,5 +135,33 @@ class T(unittest.TestCase):
         self.assertEqual(struct.unpack('<I', blob[16:20])[0], zlib.crc32(blob[48:]))
 
 
+
+class RealPack(unittest.TestCase):
+    """assets/v2/pack.json（デザイン担当の素材）の検査。目的: 予備が小さいこと・名前が dive_v2.h と合うこと。"""
+    @classmethod
+    def setUpClass(cls):
+        root = pathlib.Path(__file__).resolve().parents[1] / 'assets/v2'
+        spec = json.loads((root / 'pack.json').read_text())
+        cls.files, cls.builtin = cdpack.build_pack(spec, root, tempfile.mkdtemp())
+
+    def test_builtin_is_small(self):
+        self.assertLessEqual(sum(len(b) for b in self.builtin.values()), 100 * 1024)
+
+    def test_diver_moves_present(self):
+        for f, names in (('spr_diver.cds', ['diver_swim', 'diver_idle', 'diver_bubble', 'diver_tired', 'diver_ascend', 'diver_hit']), ('spr_main.cds', ['diver_swim', 'diver_idle', 'fish_aji'])):
+            blob = self.files[f]
+            n = struct.unpack('<H', blob[6:8])[0]
+            got = [blob[16 + 24 * i:16 + 24 * i + 16].rstrip(b'\0').decode() for i in range(n)]
+            for nm in names:
+                self.assertIn(nm, got)
+
+    def test_sfx_onset_and_silence_guard(self):
+        import prep_sfx
+        r = 8000
+        x = [0.0] * 4000 + [0.5] * 800 + [0.0] * 4000
+        self.assertLess(abs(prep_sfx.onset(x, r) - (4000 - 40)), 41)
+        y, rep = prep_sfx.process(x, r, 0.05)
+        self.assertLessEqual(rep['seconds'], 0.06)
+
 if __name__ == '__main__':
     unittest.main()

@@ -21,14 +21,20 @@ static const Biome kBiomes[12]={
  {rgb565(150,200,230),rgb565(50,100,150)},{rgb565(120,60,40),rgb565(40,16,16)},{rgb565(90,90,80),rgb565(28,26,24)},{rgb565(190,170,110),rgb565(90,80,50)},
  {rgb565(70,60,120),rgb565(20,16,50)},{rgb565(60,90,90),rgb565(16,28,30)},{rgb565(16,30,70),rgb565(2,6,20)},{rgb565(90,50,110),rgb565(24,10,40)}};
 // Cue（Capture,Beacon,Record,Warning,FishCaught,FishMissed,Reward,Unlock）に対応する効果音
-static const char* const kSfxNames[8]={"sfx_catch.cda","sfx_tap.cda","sfx_catch.cda","sfx_warn.cda","sfx_catch.cda","sfx_pop.cda","sfx_catch.cda","sfx_tap.cda"};
+// 素材が無い名前は playCue が false を返し、従来のトーンが鳴る（予備に入れていない音は外の道が使えるときだけ鳴る）
+static const char* const kSfxNames[8]={"sfx_basket_in.cda","sfx_beacon_chime.cda","sfx_starbubble_resonance.cda","sfx_warn_near.cda","sfx_bubble_wrap.cda","sfx_bubble_miss.cda","sfx_starbubble_first.cda","sfx_beacon_ignite.cda"};
+// 潜水士の動き。場面の状態からの結線は diverMove()
+enum class Move:uint8_t{Swim,Idle,Bubble,Tired,Ascend,Hit,Count};
+static const char* const kMoveNames[int(Move::Count)]={"diver_swim","diver_idle","diver_bubble","diver_tired","diver_ascend","diver_hit"};
+struct Ref{const SpriteSet*set=nullptr;int id=-1;bool ok()const{return set&&id>=0;}};
 struct Ctx{
  edev::LauncherReader reader;MemReader builtinMem;Store store;Mixer mixer;edev::AudioOut out;M5Canvas canvas{&M5.Display};edev::Presenter pres;
  bool enabled=true,ready=false,audioReady=false,inDive=false,canvasInternal=false;
- const SpriteSet *main=nullptr,*fx=nullptr;const LayerView *far=nullptr,*mid=nullptr,*tiles=nullptr,*wide=nullptr;   // nullptr = 取れなかった
- int idDiver=-1,idFish[4]={-1,-1,-1,-1},idGlow=-1,idBubble=-1;
+ const SpriteSet *main=nullptr,*fx=nullptr,*dv=nullptr,*fh=nullptr,*pr=nullptr;   // main=予備の小さな組・dv=潜水士の全部・fh=魚・pr=小物
+ const LayerView *far=nullptr,*mid=nullptr,*tiles=nullptr,*wide=nullptr;   // nullptr = 取れなかった
+ Ref move[int(Move::Count)],fish[4],uki,beaconOff,beaconOn,bubbleRing,holo;int idGlow=-1;Move curMove=Move::Idle;uint32_t hitUntil=0;int lastRow=-1;bool movingUp=false;
  ClipHandle sfx[8];bool sfxOk[8]{};ClipHandle music;bool musicOk=false;const char* musicName=nullptr;
- Animator diver;Animator fish[chaos::FishCount];Tween tx,ty;float dx=0,dy=0;int lastPos=-1,camX=0,camY=0,vx=0,vy=0,vw=0,vh=0;uint32_t lastRegion=0xFFFFFFFFu,lastAnchor=0xFFFFFFFFu;
+ Animator diver;Animator fishAnim[chaos::FishCount];Tween tx,ty;float dx=0,dy=0;int lastPos=-1,camX=0,camY=0,vx=0,vy=0,vw=0,vh=0;uint32_t lastRegion=0xFFFFFFFFu,lastAnchor=0xFFFFFFFFu;
  bool left=false;CameraFollow cam;ParticlePool<128> pool;uint32_t nextBubble=0,nextGlow=0,last=0;Transition tr;int stress=0;
  uint32_t frames=0;
 };
@@ -53,14 +59,28 @@ inline void init(chaos::Performance*perf){
  Serial.printf("[engine] canvas=%s %dx%d ready=%d present=%s store=%s pack=v%lu sfx=%d%d%d%d\n",C.canvasInternal?"internal":"psram",cw,ch,C.ready,edev::presentName(C.pres.mode()),C.store.externalManifest()?"external":"builtin",(unsigned long)C.store.packVersion(),C.sfxOk[0],C.sfxOk[1],C.sfxOk[3],C.sfxOk[5]);
 }
 bool active(){return C.enabled&&C.ready;}
+// 名前から絵を探す。全部入りの組（潜水士・魚・小物）を先に、予備の小さな組（main）は最後
+inline Ref findSprite(const char*name){
+ const SpriteSet*sets[4]={C.dv,C.fh,C.pr,C.main};
+ for(auto*s:sets)if(s){int id=s->find(name);if(id>=0)return Ref{s,id};}
+ return Ref{};
+}
+inline bool blitRef(Surface&dst,const Ref&r,uint32_t index,int x,int y,bool flip=false,unsigned alpha=16){
+ SpriteInfo si;if(!r.ok()||!r.set->sprite(unsigned(r.id),si)||!si.count)return false;
+ Frame f;if(!r.set->frame(si.first+index%si.count,f))return false;blitFrame(dst,f,r.set->key(),x,y,flip,alpha);return true;
+}
 // ---- 場面の始まり・終わり
 inline void enter(const chaos::Game&g,const chaos::Viewport&vp){
  C.pres.settle();
  C.main=C.store.sprites("spr_main.cds");C.fx=C.store.sprites("spr_fx.cds");C.far=C.store.layer("bg_far.cdl");C.mid=C.store.layer("bg_mid.cdl");C.tiles=C.store.layer("tiles.cdl");
  C.wide=C.store.layer("bg_wide.cdl");
- C.idDiver=-1;for(int i=0;i<4;i++)C.idFish[i]=-1;C.idGlow=C.idBubble=-1;
- if(C.main){C.idDiver=C.main->find("diver_idle");const char*n[4]={"fish_aji","fish_tai","fish_tako","fish_star"};for(int i=0;i<4;i++)C.idFish[i]=C.main->find(n[i]);}
- if(C.fx){C.idGlow=C.fx->find("glow");C.idBubble=C.fx->find("bubble");}
+ C.dv=C.store.sprites("spr_diver.cds");C.fh=C.store.sprites("spr_fish.cds");C.pr=C.store.sprites("spr_props.cds");
+ for(auto&r:C.move)r=Ref{};for(auto&r:C.fish)r=Ref{};C.idGlow=-1;C.curMove=Move::Idle;C.hitUntil=0;C.lastRow=-1;C.movingUp=false;
+ for(int i=0;i<int(Move::Count);i++)C.move[i]=findSprite(kMoveNames[i]);
+ // 魚の種類 0..3 = AJI・TAI・TAKO・STAR。TAI の絵は無いので ika で代用
+ const char*fn[4]={"fish_aji","fish_ika","fish_tako","fish_star"};for(int i=0;i<4;i++)C.fish[i]=findSprite(fn[i]);
+ C.uki=findSprite("uki");C.beaconOff=findSprite("beacon_off");C.beaconOn=findSprite("beacon_on");C.bubbleRing=findSprite("bubble_ring");C.holo=findSprite("holo_sign");
+ if(C.fx)C.idGlow=C.fx->find("glow");
  C.vx=vp.x-cx0;C.vy=vp.y-cy0;C.vw=vp.cols*32;C.vh=vp.rows*32;
  C.cam.minX=0;C.cam.minY=0;C.cam.maxX=float(chaos::W*32-C.vw);C.cam.maxY=float(chaos::H*32-C.vh);C.cam.smoothTime=0.16f;C.cam.lookahead=10.f;
  C.lastPos=-1;C.lastRegion=0xFFFFFFFFu;C.lastAnchor=0xFFFFFFFFu;C.pool.clear();C.pool.rng=Rng(uint32_t(g.region)*2654435761u+1);
@@ -71,6 +91,14 @@ inline void enter(const chaos::Game&g,const chaos::Viewport&vp){
 inline void leave(){C.inDive=false;C.pres.settle();}
 // ---- 小さな図形（素材が無いときの手続きの形・目印）
 inline void outline(Surface&s,int x,int y,int w,int h,uint16_t c){fillRect(s,{x,y,w,1},c);fillRect(s,{x,y+h-1,w,1},c);fillRect(s,{x,y,1,h},c);fillRect(s,{x+w-1,y,1,h},c);}
+inline Move diverMove(const chaos::Game&g,uint32_t now,bool moving){
+ // 優先: 当たる > 浮上（上へ動く）> 泡を出す > 空気が少ない > 進む > 止まる
+ if(now<C.hitUntil)return Move::Hit;
+ if(moving&&C.movingUp)return Move::Ascend;
+ if(g.selectedFish>=0||g.bubble>=0)return Move::Bubble;
+ if(g.air*4<=chaos::AirMax)return Move::Tired;   // 空気が 1/4 以下
+ return moving?Move::Swim:Move::Idle;
+}
 inline void glowAt(Surface&s,int x,int y,unsigned a=16,bool add=true){
  if(C.fx&&C.idGlow>=0){SpriteInfo si;C.fx->sprite(unsigned(C.idGlow),si);Frame f;if(C.fx->frame(si.first+(C.frames/4)%si.count,f)){blitFrame(s,f,C.fx->key(),x,y,false,a,add);return;}}
  fillRect(s,{x-2,y-2,4,4},rgb565(170,235,255));
@@ -91,9 +119,10 @@ inline void frame(uint32_t now,const chaos::Game&g,bool&facingLeft,unsigned visu
   C.dx=tgx;C.dy=tgy;C.tx.start(tgx,tgx,0);C.ty.start(tgy,tgy,0);
   C.cam.snap(tgx-C.vw/2,tgy-C.vh/2);C.pool.clear();C.lastRegion=g.region;C.lastAnchor=g.anchor;
   if(C.lastPos>=0)C.tr.start(Wipe::Fade,0,300,0);
-  for(auto&a:C.fish)a=Animator{};
+  for(auto&a:C.fishAnim)a=Animator{};
  }else if(p!=C.lastPos){
   if(tgx!=C.dx)C.left=tgx<C.dx;C.tx.start(C.dx,tgx,190,Ease::OutQuad);C.ty.start(C.dy,tgy,190,Ease::OutQuad);
+  C.movingUp=tgy<C.dy;if(hazard(g.map,p)>0&&!g.returning)C.hitUntil=now+330;   // 危険なマスへ入った（3 コマ x 100ms）
  }
  C.lastPos=p;facingLeft=C.left;
  C.dx=C.tx.update(dtMs);C.dy=C.ty.update(dtMs);
@@ -132,26 +161,31 @@ inline void frame(uint32_t now,const chaos::Game&g,bool&facingLeft,unsigned visu
    if(cell==EXIT||(cell==ENTRY&&g.region>g.anchor)){ // 出入口の矢印
     for(int k=0;k<8;k++){int w=std::min(k,7-k)+1;fillRect(view,{sx+(cell==EXIT?12+k:20-k-w+1),sy+10+k,w,1},rgb565(255,230,120));}
    }
-   if(hasBeacon(g.region)&&cell==BeaconCell){fillRect(view,{sx+14,sy+10,4,22},rgb565(150,150,170));glowAt(view,sx+16,sy+8,g.region<=g.anchor?16:12);}
-   if(cell==g.map.facilityCell){bool on=g.facilityAvailable();fillRect(view,{sx+6,sy+14,20,14},on?rgb565(230,200,90):rgb565(70,70,90));glowAt(view,sx+16,sy+12,on?16:4);}
+   if(hasBeacon(g.region)&&cell==BeaconCell){
+    bool lit=g.region<=g.anchor;   // 星灯標: 一度着いた群（anchor 以前）は点灯
+    if(!blitRef(view,lit?C.beaconOn:C.beaconOff,now/150,sx+16,sy+32)){fillRect(view,{sx+14,sy+10,4,22},rgb565(150,150,170));glowAt(view,sx+16,sy+8,lit?16:12);}}
+   if(cell==g.map.facilityCell){bool on=g.facilityAvailable();
+    if(!blitRef(view,C.holo,now/200,sx+16,sy+16,false,on?16:6)){fillRect(view,{sx+6,sy+14,20,14},on?rgb565(230,200,90):rgb565(70,70,90));glowAt(view,sx+16,sy+12,on?16:4);}}
    if(cell==RecordCell&&g.recordAvailable())glowAt(view,sx+16,sy+16);
   }
   // 魚
   for(int i=0;i<FishCount;i++){
    if(!g.present(i))continue;const auto&f=g.map.fish[i];int fc=f.cell;int sx=fc%W*32+16-C.camX,sy=fc/W*32+16-C.camY+int(std::sin(now/380.f+i*1.7f)*3.f);
    if(sx<-24||sy<-24||sx>C.vw+24||sy>C.vh+24)continue;
-   int id=C.idFish[std::min<int>(3,f.kind)];Animator&a=C.fish[i];
-   if(C.main&&id>=0){a.play(*C.main,id);a.update(dtMs);a.draw(view,sx,sy,(i&1)!=0);}
+   const Ref&fr=C.fish[std::min<int>(3,f.kind)];Animator&a=C.fishAnim[i];
+   if(fr.ok()){a.play(*fr.set,fr.id);a.update(dtMs);a.draw(view,sx,sy,(i&1)!=0);}
    else fillRect(view,{sx-8,sy-4,16,8},rgb565(240,150,90));
    if(i==g.riskyFish)outline(view,sx-14,sy-12,28,24,rgb565(255,70,70));
    if(i==g.selectedFish){int lv=g.chargeLevel;outline(view,sx-16,sy-14,32,28,rgb565(255,240,120));fillRect(view,{sx-14,sy+16,std::min(28,lv*9),3},rgb565(120,255,180));}
   }
   if(g.target>=0){int sx=g.target%W*32+16-C.camX,sy=g.target/W*32+16-C.camY,k=int(2+std::sin(now/150.f)*2);outline(view,sx-10-k,sy-10-k,20+2*k,20+2*k,rgb565(120,255,255));}
   if(g.bubble>=0){int sx=g.bubble%W*32+16-C.camX,sy=g.bubble/W*32+16-C.camY-int(std::fabs(std::sin(now/300.f))*4);
-   if(C.fx&&C.idBubble>=0){SpriteInfo si;C.fx->sprite(unsigned(C.idBubble),si);Frame f;if(C.fx->frame(si.first,f))blitFrame(view,f,C.fx->key(),sx,sy);}else outline(view,sx-5,sy-5,10,10,rgb565(210,245,255));}
+   if(!blitRef(view,C.bubbleRing,now/120,sx,sy))outline(view,sx-5,sy-5,10,10,rgb565(210,245,255));}
   // ダイバー
   {int sx=int(C.dx)-C.camX,sy=int(C.dy)-C.camY+int(std::sin(now/260.f)*1.5f);
-   if(C.main&&C.idDiver>=0){C.diver.play(*C.main,C.idDiver);C.diver.update(dtMs);C.diver.draw(view,sx,sy,C.left);}
+   Move mv=diverMove(g,now,!C.tx.done());const Ref*mr=&C.move[int(mv)];
+   if(!mr->ok())mr=&C.move[int(mv==Move::Idle?Move::Swim:Move::Idle)];   // その動きの絵が無ければ予備の泳ぐ・止まる
+   if(mr->ok()){bool restart=mv==Move::Hit&&C.curMove!=Move::Hit;C.curMove=mv;C.diver.play(*mr->set,mr->id,restart);C.diver.update(dtMs);C.diver.draw(view,sx,sy,C.left);}
    else fillRect(view,{sx-6,sy-6,12,12},rgb565(240,200,60));}
   C.pool.draw(view,float(C.camX),float(C.camY));
  }

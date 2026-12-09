@@ -1,0 +1,31 @@
+import json,glob,os
+os.chdir('/data1tb/ControlDeck/ChaosDiving-wt/engine/assets/v2')
+def fr(d,n): return sorted(glob.glob(f'{d}/{n}_[0-9].png'))
+def sp(name,d,n,ms,origin=None,loop='loop',step=1):
+    s={'name':name,'frames':fr(d,n)[::step],'ms':ms*step,'trim':True}
+    if origin: s['origin']=origin
+    if loop!='loop': s['loop']=loop
+    return s
+sfx_rate=16000
+items=[
+ {'out':'spr_main.cds','type':'sprites','builtin':True,'sprites':[
+   sp('diver_swim','diver','swim',100,[48,24],step=2),sp('diver_idle','diver','idle',167,[48,24],step=2),sp('fish_aji','props','aji',150,step=2)]},
+ {'out':'spr_diver.cds','type':'sprites','sprites':[
+   sp('diver_swim','diver','swim',100,[48,24]),sp('diver_idle','diver','idle',167,[48,24]),
+   sp('diver_bubble','diver','bubble',100,[48,24]),sp('diver_tired','diver','tired',167,[48,24]),
+   sp('diver_ascend','diver','ascend',100,[32,47]),sp('diver_hit','diver','hit',100,[45,29],'once')]},
+ {'out':'spr_fish.cds','type':'sprites','sprites':[sp('fish_tako','props','tako',150),sp('fish_ika','props','ika',150),sp('fish_star','props','star',150)]},
+ {'out':'spr_props.cds','type':'sprites','sprites':[
+   sp('uki','props','uki',150),sp('beacon_off','props','beacon_off',1000,[39,72]),sp('beacon_on','props','beacon_on',150,[39,72]),
+   sp('bubble_ring','props','bubble_ring',120),sp('sbub_ring','props','starbubble_ring',120),sp('sbub_core','props','starbubble_core',120),
+   sp('holo_sign','props','holo_sign',200),sp('wanted_card','props','wanted_card',1000),
+   sp('sushi_aji','props','sushi_aji',1000),sp('sushi_ika','props','sushi_ika',1000),sp('sushi_tako','props','sushi_tako',1000),sp('sushi_star','props','sushi_star',1000)]},
+ {'out':'bg_wide.cdl','type':'layer','image':'bg/dive_clear.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},
+]
+builtin={'basket_in','beacon_chime','bubble_wrap','bubble_miss','warn_near'}
+for f in sorted(glob.glob('snd/*.wav')):
+    n=os.path.basename(f)[:-4]
+    it={'out':f'sfx_{n}.cda','type':'sfx','wav':f,'rate':sfx_rate}
+    if n in builtin: it['builtin']=True
+    items.append(it)
+json.dump({'packVersion':3,'items':items},open('pack.json','w'),indent=1,ensure_ascii=False)
