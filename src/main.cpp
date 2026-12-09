@@ -10,6 +10,7 @@
 #include "chaos/scene_art.hpp"
 #include <cmath>
 #include "chaos/game.hpp"
+#include "dive_hud.h"
 #include "chaos/save_journal.hpp"
 #include "chaos/audio.hpp"
 #include "chaos/perf.hpp"
@@ -202,12 +203,11 @@ static void roundAir(){
  int cx=M5.Display.width()/2,cy=M5.Display.height()/2;
  bool direct=changed;if(direct){if(hudCanvas)M5.Display.waitDMA();M5.Display.startWrite();}
  for(int i=0;i<100;i++){
-  auto color=[&](int a,int r){return i>=a?pal[0]:i<std::min(a,r)?(i%2?pal[9]:pal[0]):pal[6];};
+  auto color=[&](int a,int r){return i>=a?v2::kOutline:i<std::min(a,r)?(i%2?v2::kTextSub:v2::airColor(a)):v2::airColor(a);};
   uint16_t c=color(air,reserve);
   float theta=(float(i)*2.6f+140.f)*3.14159265f/180.f;
   int x=cx+int(224*cosf(theta)),y=cy+int(224*sinf(theta));
   if(hudCanvas){ // 面に重なる点は面へ（画面へ直接描くと次の転送で消える）。完全に外の点だけ画面へ直接
-   hudCanvas->fillCircle(x-hudSX,y-hudSY,3,c);
    bool inside=x-3>=hudSX&&x+3<hudSX+hudW&&y-3>=hudSY&&y+3<hudSY+hudH;
    if(inside||!changed||(shownAir>=0&&c==color(shownAir,shownReserve)))continue;
   }else if(shownAir>=0&&c==color(shownAir,shownReserve))continue;
@@ -216,17 +216,7 @@ static void roundAir(){
  if(direct)M5.Display.endWrite();
  shownAir=air;shownReserve=reserve;
 }
-static const char* diveHint(){
- if(game.selectedFish>=0)return "HOLD / RELEASE";
- if(game.smallBubble)return "BUBBLE TOO SMALL";
- if(game.riskyFish>=0)return "RISK: TAP AGAIN";
- if(game.air<=game.reserve())return "LOW RETURN AIR";
- if(tideDrag(game.map,game.pos,tide(game.permanent)))return "CURRENT DRAG";
- if(game.pos==BeaconCell&&game.canRefill())return "BEACON / AIR";
- if(game.pos==game.map.facilityCell&&!game.facilityAvailable())return "CACHE / RECOVERED";
- if(game.map.facility!=Facility::None&&game.facilityAvailable()){int id=relicId(game.map,game.region);if(id>=0&&!((game.permanent.relics|game.relicHaul)&(1u<<id)))return "RELIC / ARCHIVE";return facilityName(game.map.facility);}
- return biomeRisk[localBiome(game.map,game.pos)];
-}
+static const char* diveHint(){return chaos::diveHint(game);}
 static void hudToCanvas();
 static void hudImpl(){PerfScope timing(Hud);
  int air=game.air*100/game.airMax(),reserve=game.reserve();
@@ -257,7 +247,8 @@ static void hudImpl(){PerfScope timing(Hud);
  if(!hudCanvas)M5.Display.endWrite();if(board::round)roundAir();
 }
 #include "dive_v2.h"
-static void hudToCanvas(){hudCanvas=&v2::C.canvas;hudSX=v2::C.pres.screenX();hudSY=v2::C.pres.screenY();hudW=v2::cw;hudH=v2::ch;hudImpl();hudCanvas=nullptr;}
+// v2 の重ね表示は dive_hud.h（毎フレーム Surface へ）。ここは丸い画面で canvas の外にある空気の弧の点だけを画面へ直接描く
+static void hudToCanvas(){if(!board::round)return;hudCanvas=&v2::C.canvas;hudSX=v2::C.pres.screenX();hudSY=v2::C.pres.screenY();hudW=v2::cw;hudH=v2::ch;roundAir();hudCanvas=nullptr;}
 static bool diveV2(){return saveOK&&game.scene==Scene::Dive&&v2::active();}
 static void hud(){if(diveV2())return;hudImpl();} // v2 の潜水画面は frame() の中で描く
 static void fishingMotion(){
@@ -513,7 +504,7 @@ void loop(){
   }
   else if(game.scene==Scene::Dive){
    auto before=diveVisual(game,visualFrame,facingLeft);
-   if(board::round?HitBox{164,220,132,48}.contains(x,y):HitBox{204,194,116,44}.contains(x,y)){game.goHome();bubbleGesture=false;}
+   if((v2::active()?v2::returnHit():board::round?HitBox{164,220,132,48}:HitBox{204,194,116,44}).contains(x,y)){game.goHome();bubbleGesture=false;}
    else if((v2::active()?v2::cellAt(x,y):screenCell(view,x,y,viewport))>=0){int q=(v2::active()?v2::cellAt(x,y):screenCell(view,x,y,viewport));
     if(game.beginBubble(q)){bubbleGesture=true;bubbleDown=now;bubbleX=x;bubbleY=y;}
     else game.tap(q);

@@ -1,10 +1,11 @@
 // 潜水画面の 1 フレームを PPM に書き出す host の道具（firmware と同じ src/dive_scene.h を使う）。目で確かめるためのもので、試験ではない。
-// 使い方: render_dive <pack の置き場> <出力.ppm> <cores3|stopwatch> [region|rocky|star] [cell=-1:中ほど]  [frames=40]
+// 使い方: render_dive <pack の置き場> <出力.ppm> <cores3|stopwatch> [region|rocky|star] [cell=-1:中ほど] [frames=40] [空気=省略で満タン] [frames=40]
 #include <cstdlib>
 #include <cstring>
 #include "engine_common.hpp"
 #include "chaos/art.hpp"
 #include "../src/dive_scene.h"
+#include "../src/dive_hud.h"
 using namespace v2;
 static std::vector<Blob> blobs;
 static const uint8_t* keep(const std::string&p){blobs.push_back(loadFile(p));return blobs.back().data();}
@@ -18,7 +19,6 @@ int main(int argc,char**argv){
    if(sc>best){best=sc;region=r;}}
   if(rs!="rocky"&&rs!="star")region=uint32_t(atoi(rs.c_str()));}int cell=argc>5?atoi(argv[5]):-1;int frames=argc>6?atoi(argv[6]):40;
  const int cx0=round?-32:0,cy0=round?-74:0,cw=round?384:320,ch=round?342:240;
- chaos::Viewport vp=round?chaos::Viewport{-32,24,12,6}:chaos::Viewport{0,32,10,5};
  Scene C;static SpriteSet main_,dv,fh,pr;static LayerView wide;
  auto spr=[&](SpriteSet&s,const char*n)->const SpriteSet*{std::string p=dir+"/"+n;if(!exists(p))return nullptr;size_t i=blobs.size();keep(p);return s.parse(blobs[i].data(),blobs[i].size())?&s:nullptr;};
  {std::string p=dir+"/tiles.cdl";static LayerView tl;if(exists(p)){size_t i=blobs.size();keep(p);if(tl.parse(blobs[i].data(),blobs[i].size()))C.tiles=&tl;}}
@@ -31,11 +31,13 @@ int main(int argc,char**argv){
  if(cell<0){int bd=1<<30;for(int i=0;i<chaos::N;i++){if(g.map.solid[i])continue;int dx=i%chaos::W-chaos::W/2,dy=i/chaos::W-chaos::H/2;int d=dx*dx+dy*dy;if(d<bd){bd=d;cell=i;}}}
  if(cell==-2)cell=chaos::W+1;
  g.pos=cell;g.bubble=-1;
- C.vx=vp.x-cx0;C.vy=vp.y-cy0;C.vw=vp.cols*kVpTile;C.vh=vp.rows*kVpTile;
+ C.vx=0;C.vy=0;C.vw=cw;C.vh=ch;
  C.cam.minX=0;C.cam.minY=0;C.cam.maxX=float(chaos::W*kCell-C.vw);C.cam.maxY=float(chaos::H*kCell-C.vh);C.cam.smoothTime=0.16f;C.cam.lookahead=float(S(10));
  C.pool.rng=Rng(uint32_t(region)*2654435761u+1);
  std::vector<uint16_t> buf(size_t(cw)*ch,rgb565(24,24,32));Surface full(buf.data(),cw,ch,false);
  bool left=false;for(int f=0;f<frames;f++)sceneFrame(C,full,1000+uint32_t(f)*33,g,left,unsigned(f));
+ if(round)maskRound(full,192,194,228);
+ HudModel hm=hudModel(g);hm.air=argc>7?atoi(argv[7]):hm.air;drawHud(full,hm,round,1000);if(round)airArc(full,192,194,hm,1000);
  FILE*o=fopen(argv[2],"wb");fprintf(o,"P6\n%d %d\n255\n",cw,ch);
  for(int i=0;i<cw*ch;i++){uint16_t v=buf[i];uint8_t px[3]={uint8_t((v>>11)<<3|(v>>13)),uint8_t(((v>>5)&63)<<2|((v>>9)&3)),uint8_t((v&31)<<3|((v>>2)&7))};fwrite(px,1,3,o);}
  fclose(o);printf("wrote %s (%dx%d) cam=(%d,%d) view=%dx%d fish0 cell=%d\n",argv[2],cw,ch,C.camX,C.camY,C.vw,C.vh,g.map.fish[0].cell);

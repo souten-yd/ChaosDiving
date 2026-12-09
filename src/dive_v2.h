@@ -5,6 +5,7 @@
 #include "engine_dev.h"
 #define SCENE_PERF(name) PerfScope scenePerfTimer(name);
 #include "dive_scene.h"
+#include "dive_hud.h"
 #include "generated_engine.h"
 namespace v2 {
 using namespace engine;
@@ -43,7 +44,7 @@ bool active(){return C.enabled&&C.ready;}
 inline void enter(const chaos::Game&g,const chaos::Viewport&vp){
  C.pres.settle();
  C.main=C.store.sprites("spr_main.cds");C.fx=C.store.sprites("spr_fx.cds");C.far=C.store.layer("bg_far.cdl");C.mid=C.store.layer("bg_mid.cdl");C.tiles=C.store.layer("tiles.cdl");
- C.wide=C.store.layer(board::round?"bg_wide_r.cdl":"bg_wide.cdl");   // 視野（CoreS3 320x160・StopWatch 384x192）に合わせて作った固定の背景
+ C.wide=C.store.layer(board::round?"bg_wide_r.cdl":"bg_wide.cdl");   // 面（CoreS3 320x240・StopWatch 384x342）に合わせて作った固定の背景
  C.dv=C.store.sprites("spr_diver.cds");C.fh=C.store.sprites("spr_fish.cds");C.pr=C.store.sprites("spr_props.cds");
  for(auto&r:C.move)r=Ref{};for(auto&r:C.fish)r=Ref{};C.idGlow=-1;C.curMove=Move::Idle;C.hitUntil=0;C.lastRow=-1;C.movingUp=false;
  for(int i=0;i<int(Move::Count);i++)C.move[i]=findSprite(C,kMoveNames[i]);
@@ -51,7 +52,7 @@ inline void enter(const chaos::Game&g,const chaos::Viewport&vp){
  const char*fn[4]={"fish_aji","fish_ika","fish_tako","fish_star"};for(int i=0;i<4;i++)C.fish[i]=findSprite(C,fn[i]);
  C.uki=findSprite(C,"uki");C.beaconOff=findSprite(C,"beacon_off");C.beaconOn=findSprite(C,"beacon_on");C.bubbleRing=findSprite(C,"bubble_ring");C.holo=findSprite(C,"holo_sign");
  if(C.fx)C.idGlow=C.fx->find("glow");
- C.vx=vp.x-cx0;C.vy=vp.y-cy0;C.vw=vp.cols*kVpTile;C.vh=vp.rows*kVpTile;
+ C.vx=0;C.vy=0;C.vw=cw;C.vh=ch;   // 潜水の絵は面の全面（重ね表示は dive_hud.h）。vp は旧描画の視野で、ここでは使わない
  C.cam.minX=0;C.cam.minY=0;C.cam.maxX=float(chaos::W*kCell-C.vw);C.cam.maxY=float(chaos::H*kCell-C.vh);C.cam.smoothTime=0.16f;C.cam.lookahead=float(S(10));
  C.lastPos=-1;C.lastRegion=0xFFFFFFFFu;C.lastAnchor=0xFFFFFFFFu;C.pool.clear();C.pool.rng=Rng(uint32_t(g.region)*2654435761u+1);
  C.inDive=true;C.last=millis();
@@ -66,15 +67,19 @@ inline void frame(uint32_t now,const chaos::Game&g,bool&facingLeft,unsigned visu
  auto*buf=(uint16_t*)C.canvas.getBuffer();if(!buf)return;
  Surface full(buf,cw,ch,true);
  uint32_t dtMs=sceneFrame(C,full,now,g,facingLeft,visual);
- Surface view(buf+size_t(C.vy)*cw+C.vx,C.vw,C.vh,true,cw);
- // 4. HUD は画面の外側（上下の帯）。変わったときだけ描き直す（main の hudImpl が前回の値を覚えている）。canvas は残るので、世界が重ならない帯は保たれる
- hudToCanvas();
- C.tr.update(dtMs);C.tr.draw(view);
+ // 4. 丸い画面の外は描かない → 重ね表示（毎フレーム。世界が変わると差分に出るので、表示の下の絵が変わっても崩れない）→ 画面切り替えの覆い
+ if(board::round)maskRound(full,M5.Display.width()/2-C.pres.screenX(),M5.Display.height()/2-C.pres.screenY(),228);
+ HudModel hm=hudModel(g);drawHud(full,hm,board::round,now);
+ if(board::round)airArc(full,M5.Display.width()/2-C.pres.screenX(),M5.Display.height()/2-C.pres.screenY(),hm,now);
+ hudToCanvas();   // 丸い画面で canvas の外の弧の点だけ画面へ直接
+ C.tr.update(dtMs);C.tr.draw(full);
  C.pres.push();
 }
+// 戻る印の触る場所（UI 座標。指の太さぶん 4px 広げる）
+inline chaos::HitBox returnHit(){Rect r=returnRect(board::round);return chaos::HitBox{r.x+cx0-4,r.y+cy0-4,r.w+8,r.h+8};}
 // タッチ: 画面の (x,y)（UI 座標）→ 世界のセル。円滑なカメラの今の位置で当てる
 inline int cellAt(int x,int y){
- int lx=x-(C.vx+cx0),ly=y-(C.vy+cy0);if(lx<0||ly<0||lx>=C.vw||ly>=C.vh)return -1;
+ int lx=x-cx0,ly=y-cy0;if(lx<0||ly<0||lx>=C.vw||ly>=C.vh)return -1;
  int wx=lx+C.camX,wy=ly+C.camY;int c=wx/kCell,r=wy/kCell;if(c<0||r<0||c>=chaos::W||r>=chaos::H)return -1;return r*chaos::W+c;
 }
 // ---- 音
