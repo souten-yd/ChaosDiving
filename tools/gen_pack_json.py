@@ -13,8 +13,12 @@ items=[
  {'out':'spr_diver.cds','type':'sprites','sprites':[
    sp('diver_swim','diver','swim',100,[48,24]),sp('diver_idle','diver','idle',167,[48,24]),
    sp('diver_bubble','diver','bubble',100,[48,24]),sp('diver_tired','diver','tired',167,[48,24]),
-   sp('diver_ascend','diver','ascend',100,[32,47]),sp('diver_hit','diver','hit',100,[45,29],'once')]},
- {'out':'spr_fish.cds','type':'sprites','sprites':[sp('fish_aji','props','aji',150),sp('fish_tako','props','tako',150),sp('fish_ika','props','ika',150),sp('fish_star','props','star',150)]},
+   sp('diver_ascend','diver','ascend',100,[32,47]),sp('diver_hit','diver','hit',100,[45,29],'once'),
+   sp('diver_charge','fx','dv_charge',150,[48,24]),sp('diver_dash','fx','dv_dash',80,[48,24])]},   # ため（手先に泡を付ける）・ダッシュ（tools/make_v3_sprites.py。手先の位置は fx/anchors.json）
+ {'out':'spr_fish.cds','type':'sprites','sprites':[sp('fish_aji','props','aji',150),sp('fish_tako','props','tako',150),sp('fish_ika','props','ika',150),sp('fish_star','props','star',150)]+
+   [sp(n,'fx',f,150) for n,f in (('f_aji_sur','f_aji_sur'),('f_aji_wrap','f_aji_wrap'),('f_ika_sur','f_ika_sur'),('f_ika_tir','f_ika_tir'),('f_ika_jet','f_ika_jet'),('f_ika_wrap','f_ika_wrap'),
+     ('f_tako_wrap','f_tako_wrap'),('f_star_fade','f_star_fade'),('f_star_wrap','f_star_wrap'),('f_tako_hole','f_tako_hole'),('f_tako_empty','f_tako_empty'))]},   # 驚く・疲れる・包まれる・噴射・タコの穴・星ものの消えかけ（新しい潜水）
+ {'out':'spr_bub.cds','type':'sprites','sprites':[sp(n,'fx',n,100) for s_ in 'sml' for n in (f'b_shot_{s_}',f'b_pop_{s_}',f'b_wrap_{s_}')]+[sp('ink','fx','ink',100)]},   # 泡の弾・弾ける・包む輪・イカの墨（外の素材。取れないときは円で描く）
  {'out':'spr_props.cds','type':'sprites','sprites':[
    sp('uki','props','uki',150),sp('beacon_off','props','beacon_off',1000,[39,72]),sp('beacon_on','props','beacon_on',150,[39,72]),
    sp('bubble_ring','props','bubble_ring',120),sp('sbub_ring','props','starbubble_ring',120),sp('sbub_core','props','starbubble_core',120),
@@ -32,6 +36,8 @@ def ui_sprites():
         n=os.path.basename(f)[:-4]; out.append({'name':n,'frames':[f],'ms':1000,'origin':[0,0]})
     for k in ('w','g','r','big'):
         out.append({'name':'n_'+k,'frames':sorted(glob.glob(f'ui/n_{k}_[0-9][0-9].png')),'ms':1000,'origin':[0,0]})
+    for f in sorted(glob.glob('fx/bk_*_0.png')):   # かごの札・チップ・埋まる光（tools/make_v3_sprites.py）。左上が原点・切り詰めない
+        n=os.path.basename(f)[:-6]; out.append({'name':n,'frames':fr('fx',n),'ms':1000,'origin':[0,0]})
     return out
 _tm=json.load(open('bg/terrain_map.json'))
 items+=[

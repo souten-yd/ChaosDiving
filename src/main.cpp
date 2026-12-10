@@ -558,7 +558,7 @@ static bool scrTouch(int x,int y,uint32_t now){
  }
 }
 void setup(){
- launcher::begin("chaosdiving","0.2.0");
+ launcher::begin("chaosdiving","0.3.0");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);

@@ -45,16 +45,21 @@ inline void drawBasketArc(Surface&g,const Game&G,float tm){
  bool hasStar=false;for(auto&c:G.cargo)if(c.kind==Star)hasStar=true;
  if(hasStar&&(int(tm*3)%2)){Pt p=arcPt(14,214);diamond(g,int(p.x),int(p.y),5,C.w);}
 }
+// かごの札: 右上（円の内側）。絵が取れないときは上の弧
+inline void drawBasketRound(Surface&g,View&V,const Game&G,float tm){
+ int bump=G.basketBump>0?int(std::lround(std::sin(G.basketBump*30)*2)):0;
+ if(drawBasketTag(g,V,G,380,66,tm,bump)<0)drawBasketArc(g,G,tm);
+}
 // ---- 上の札（深さ・潮）・連鎖・逆流・浮上の札
 inline void drawHudRound(Surface&g,View&V,const Game&G,float tm){
  const Col&C=col();const Diver&d=G.d;int warn=G.warn;
- drawAirArc(g,G,tm);drawBasketArc(g,G,tm);
+ drawAirArc(g,G,tm);drawBasketRound(g,V,G,tm);
  lab(g,V,U_air,66,262);
  // 深さ・潮（見本: 中央の少し上に 2 枚並ぶ）
  panel(g,190,26,40,18,C.c);{char b[16];snprintf(b,sizeof b,"%dm",int(d.y/TILE*5+6));num(g,V,b,226,27,'w',2);}
  panel(g,234,26,52,18,C.c);lab(g,V,d.y>400?U_tide_haze:U_tide,260,27,1);
  // 連鎖（右上）
- if(G.chain>=2){panel(g,300,85,76,18,C.g,.88f);int w=lab(g,V,U_rensa,304,87);numI(g,V,"x",G.chain,304+w+2,86,'g');rect(g,302,101,int(std::lround(72*clampf(G.chainT/T.chainWin,0,1))),2,C.g);}
+ if(G.chain>=2){panel(g,300,90,76,18,C.g,.88f);int w=lab(g,V,U_rensa,304,92);numI(g,V,"x",G.chain,304+w+2,91,'g');rect(g,302,106,int(std::lround(72*clampf(G.chainT/T.chainWin,0,1))),2,C.g);}
  // 逆流
  if(G.inCurrent){lab(g,V,U_gyaku,RC,52,1);for(int i=0;i<3;i++){int dir=G.inCurrent->vx<0?-1:1,ax=RC+dir*(i*7+(int(tm*20)%7)-10);rect(g,ax,72,4,1,C.s);rect(g,ax,71,1,3,C.s);}}
  // あと N（帰りの目盛りの上の端の内側）
@@ -99,7 +104,7 @@ inline void drawDiveRound(Surface&out,View&V,const Game&G){
  if(G.state==State::Rescue)spr(out,V.art.uki,unsigned(int(tm*8))%4,int(std::lround(d.x))-cx+26,int(std::lround(d.y))-cy-34+std::sin(tm*6)*2);
  if(G.state==State::Surface)rect(out,0,0,RW,RH,C.w,std::min(16u,A16(clampf(G.endT/1.5f,0,1)*.85f)));
  if(G.state==State::Dive)drawHudRound(out,V,G,tm);
- else{drawAirArc(out,G,tm);drawBasketArc(out,G,tm);}
+ else{drawAirArc(out,G,tm);drawBasketRound(out,V,G,tm);}
  if(G.state==State::Rescue){panel(out,RC-64,170,128,26,C.r);lab(out,V,U_rescue,RC,174,1);}
  if(G.state==State::Surface)lab(out,V,U_kikan,RC,200,1);
 }

@@ -34,7 +34,7 @@ inline void enter(const chaos::Game&gm){
   if(!roundBegin()){roundEnd();D.roundFail=true;Serial.println("[dive3] round canvas failed -> v2");return;}
  }
  if(!D.V)D.V=new v3::View();v3::Art&A=D.V->art;
- A.ui=C.store.sprites("spr_ui.cds");A.diver=C.store.sprites("spr_diver.cds");A.fish=C.store.sprites("spr_fish.cds");A.props=C.store.sprites("spr_props.cds");A.main=C.store.sprites("spr_main.cds");
+ A.ui=C.store.sprites("spr_ui.cds");A.diver=C.store.sprites("spr_diver.cds");A.fish=C.store.sprites("spr_fish.cds");A.props=C.store.sprites("spr_props.cds");A.main=C.store.sprites("spr_main.cds");A.fx=C.store.sprites("spr_bub.cds");
  A.terrain=C.store.layer("terrain.cdl");A.sea=C.store.layer(board::round?"bg_sea_r.cdl":"bg_sea.cdl");A.bind();D.V->init();
  for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s.cda",kSfx[i]);D.ok[i]=C.store.clip(p,D.clip[i]);}
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);

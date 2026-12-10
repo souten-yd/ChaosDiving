@@ -117,7 +117,7 @@ struct Shard{float x,y;bool got;float t,pull;};
 struct Beacon{float x,y;bool on;float t;};
 enum class Ev:uint8_t{Sfx,Bgm,Low,Restart};
 struct Event{Ev t;const char* n;float v,rate;bool on;};
-enum class PK:uint8_t{Bub,Spark,Ring,Ink};
+enum class PK:uint8_t{Bub,Spark,Ring,Ink,Pop};   // Pop: 泡が弾ける絵（r=0..2 が小・中・大。決まりには関わらない見た目だけの粒）
 struct Part{PK k;float x,y,vx,vy,life,max;char col;float r,r0,r1;};
 enum Lab:uint8_t{L_NONE=0,L_full,L_matome,L_small,L_miss,L_pittari,L_fuiuchi,L_hoshi,L_rensa,L_kakushi,L_air,L_deta,L_COUNT};
 struct Pop{Lab label;float x,y,t,max;bool hasNum;int num;const char* pre;char col;bool big,screen;float sx,sy;};
@@ -151,7 +151,8 @@ public:
  std::vector<Released> released;std::vector<Event> events;std::vector<Part> parts;std::vector<Pop> pops;std::vector<Shot> shotsLive;std::vector<Ripple> ripples;
  ViewSpec vs=VIEW_CORE;   // 見せる画面（setView で変える）
  struct Key{bool on=false,used=false;float t0=0;};Key ka,kb;   // 実機のボタン A・B（StopWatch）
- Pt cam;float basketBump=0;Ptr ptr;bool lastTapOn=false;float lastTapT=0,lastTapSx=0,lastTapSy=0;float shardT=0;int shardStreak=0;float endT=0;
+ Pt cam;float basketBump=0,fillT=0,overT=0;   // fillT: かごへ入った直後の「埋まる光」／overT: 一杯で入らなかった直後の「あふれる」札（どちらも見た目だけ）
+ Ptr ptr;bool lastTapOn=false;float lastTapT=0,lastTapSx=0,lastTapSy=0;float shardT=0;int shardStreak=0;float endT=0;
  Stats stats;Diver d;std::vector<Fish> fish;std::vector<Shard> shards;Beacon beacons[2];std::vector<School> schools;
  const Current* inCurrent=nullptr;Rng rnd;
  Game(const Game&)=delete;Game& operator=(const Game&)=delete;   // 魚へのポインタを持つので写さない
@@ -192,6 +193,8 @@ private:
  void spawnBub(float x,float y,int n,float sp=30){for(int i=0;i<n;i++){Part p{};p.k=PK::Bub;p.x=x+(rnd()-.5f)*8;p.y=y+(rnd()-.5f)*8;p.vx=(rnd()-.5f)*sp;p.vy=-10-rnd()*sp;p.max=.5f+rnd()*.7f;p.r=1+float(int(rnd()*2.4f));addPart(p);}}
  void spawnSpark(float x,float y,int n,char col,float sp=90){for(int i=0;i<n;i++){float a=rnd()*6.283f,v=sp*(.4f+rnd()*.8f);Part p{};p.k=PK::Spark;p.x=x;p.y=y;p.vx=std::cos(a)*v;p.vy=std::sin(a)*v;p.max=.25f+rnd()*.35f;p.col=col;p.r=1+float(int(rnd()*2));addPart(p);}}
  void ring(float x,float y,float r0,float r1,float max,char col){Part p{};p.k=PK::Ring;p.x=x;p.y=y;p.r0=r0;p.r1=r1;p.max=max;p.col=col;addPart(p);}
+ // 弾ける絵（size 0..2＝小・中・大）。絵が無いときの描き手は r0..r1 の輪へ戻る
+ void popFx(float x,float y,int size,float r0,float r1,float max,char col){Part p{};p.k=PK::Pop;p.x=x;p.y=y;p.r=float(size);p.r0=r0;p.r1=r1;p.max=max;p.col=col;addPart(p);}
  void pop(Lab label,float x,float y,PopOpt o={}){Pop p{};p.label=label;p.x=x;p.y=y;p.t=0;p.max=o.max;p.hasNum=o.hasNum;p.num=o.num;p.pre=o.pre;p.col=o.col;p.big=o.big;p.screen=false;pops.push_back(p);}
  static PopOpt numOpt(int n,const char*pre,float max=1,char col='w'){PopOpt o;o.hasNum=true;o.num=n;o.pre=pre;o.max=max;o.col=col;return o;}
 public:
@@ -221,7 +224,7 @@ public:
   Pt w=toWorld(sx,sy);Fish* f=fishAt(w.x,w.y);
   ptr={};ptr.on=true;ptr.sx=sx;ptr.sy=sy;ptr.x0=sx;ptr.y0=sy;ptr.t0=real;ptr.kind=PtrKind::Undecided;ptr.fish=f;
   if(f){   // 魚を直接タップ＝狙いを付けて寄り、届いたら放つ（自動の泡）
-   if(used()+SP[f->kind].slots>cap&&!makeRoom(SP[f->kind],true)){pop(L_full,f->x,f->y-20);ev("ui_back");basketBump=.3f;ptr.on=false;return;}
+   if(used()+SP[f->kind].slots>cap&&!makeRoom(SP[f->kind],true)){pop(L_full,f->x,f->y-20);ev("ui_back");basketBump=.3f;overT=.7f;ptr.on=false;return;}
    ptr.kind=PtrKind::Lock;d.aim=Aim{};d.aim.f=f;d.aimOn=true;ev("ui_tap",.6f);
   }
  }
@@ -316,11 +319,11 @@ private:
   for(Fish* g:hits){
    const Spec&sp=SP[g->kind];
    if(sp.size>lv){small=true;continue;}
-   if(used()+sp.slots>cap&&!makeRoom(sp)){pop(L_full,g->x,g->y-18);basketBump=.3f;continue;}
+   if(used()+sp.slots>cap&&!makeRoom(sp)){pop(L_full,g->x,g->y-18);basketBump=.3f;overT=.7f;continue;}
    pending+=sp.slots;g->state=FS::Wrap;g->st=-n*0.07f;g->lv=std::max(sp.size,1);g->perfect=s.perfect&&g==s.hit&&sp.size==lv;g->sneak=g==s.hit&&s.sneak;g->multi=0;g->vx=g->vy=0;n++;
   }
   if(n>=2){for(Fish*g:hits)if(g->state==FS::Wrap)g->multi=n;bestMulti=std::max(bestMulti,n);PopOpt o=numOpt(n,"x",1.3f);o.big=true;pop(L_matome,s.x,s.y-34,o);}
-  ring(s.x,s.y,4,(s.manual?T.area[lv]:0)+14,.22f,n?'w':'r');
+  if(n)ring(s.x,s.y,4,(s.manual?T.area[lv]:0)+14,.22f,'w');else popFx(s.x,s.y,lv-1,4,(s.manual?T.area[lv]:0)+14,.22f,'r');
   if(!n){   // 外れたら弾ける（連鎖は切らない。群れは散る）
    misses++;ev("bubble_miss",s.hit||s.dodged?.7f:.35f,1.2f);spawnBub(s.x,s.y,5+lv*2,60);
    if(small)pop(L_small,s.x,s.y-16);else if(s.dodged)pop(L_miss,s.x,s.y-16);
@@ -336,7 +339,7 @@ private:
   if(g.perfect)perfects++;if(g.sneak)sneaks++;
   freeze=std::max(freeze,T.hitstop[sp.size]+(g.perfect?.03f:0));shake=std::max(shake,1.5f+sp.size*1.3f+(g.perfect?1:0));
   char col=g.kind==Star?'s':g.perfect?'g':'w';
-  spawnSpark(g.x,g.y,6+sp.size*5,col,80+sp.size*30);spawnBub(g.x,g.y,4+sp.size*2,50);ring(g.x,g.y,T.ringR[sp.size],T.ringR[sp.size]+16,.25f,col);
+  spawnSpark(g.x,g.y,6+sp.size*5,col,80+sp.size*30);spawnBub(g.x,g.y,4+sp.size*2,50);popFx(g.x,g.y,sp.size>=3?2:1,T.ringR[sp.size],T.ringR[sp.size]+16,.25f,col);
   ev("bubble_wrap",.9f,std::min(1.9f,1+.09f*float(chain-1)));
   if(g.kind==Star){flash=.5f;ev("starbubble_first");ev("jingle.discovery",.7f);PopOpt o;o.big=true;o.max=1.6f;pop(L_hoshi,g.x,g.y-40,o);}
   else if(g.perfect){PopOpt o;o.big=true;pop(L_pittari,g.x,g.y-30,o);ev("beacon_chime",.6f,1.3f);}
@@ -346,7 +349,7 @@ private:
  }
  void onBasket(Fish&g){
   const Spec&sp=SP[g.kind];pending-=sp.slots;cargo.push_back({g.kind,g.val,g.perfect,g.sneak});score+=g.val;g.state=FS::Gone;
-  basketBump=.28f;ev(g.kind==Star?"basket_star_leak":"basket_in",.8f,std::min(1.8f,1+.07f*float(chain-1)));
+  basketBump=.28f;fillT=.3f;ev(g.kind==Star?"basket_star_leak":"basket_in",.8f,std::min(1.8f,1+.07f*float(chain-1)));
   Pop p{};p.label=L_NONE;p.sx=vs.coinX;p.sy=vs.coinY;p.t=0;p.max=.9f;p.hasNum=true;p.num=g.val;p.pre="+Y";p.col='g';p.screen=true;pops.push_back(p);
   if(used()>=cap)ev("jingle.catch",.6f);
  }
@@ -366,7 +369,7 @@ private:
   }
   f.state=FS::Jet;f.st=0;f.vx=bx*330;f.vy=by*330;f.face=bx>=0?-1:1;
   ev("bubble_emit",.4f,.7f);
-  for(int i=0;i<6;i++){Part p{};p.k=PK::Ink;p.x=f.x+(rnd()-.5f)*10;p.y=f.y+(rnd()-.5f)*10;p.vx=(rnd()-.5f)*20;p.vy=-6;p.max=1;p.r=4;addPart(p);}
+  for(int i=0;i<6;i++){Part p{};p.k=PK::Ink;p.x=f.x+(rnd()-.5f)*10;p.y=f.y+(rnd()-.5f)*10;p.vx=(rnd()-.5f)*20;p.vy=-6;p.max=1;p.r=i==0?5.f:4.f;addPart(p);}   // 最初の 1 つ（r=5）だけが大きな墨の絵の雲
  }
  void updFish(Fish&f,float dt){
   float dd=hyp(f.x-d.x,f.y-d.y),dspeed=hyp(d.vx,d.vy);bool dashing=hyp(d.bx,d.by)>60;
@@ -433,7 +436,7 @@ public:
    if(lv!=a.level){a.level=lv;ev("reel_tick",.6f,.9f+lv*.25f);ring(d.x+d.face*30,d.y-2,4,12.f+lv*5,.2f,'g');}
    if(a.t>T.overcharge){d.aimOn=false;air-=1;ptr.on=false;ev("bubble_miss",.6f);spawnBub(d.x+d.face*30,d.y,10,70);pop(L_miss,d.x,d.y-26);}
   }
-  shake=std::max(0.f,shake-dt*14);flash=std::max(0.f,flash-dt*1.6f);basketBump=std::max(0.f,basketBump-dt);
+  shake=std::max(0.f,shake-dt*14);flash=std::max(0.f,flash-dt*1.6f);basketBump=std::max(0.f,basketBump-dt);fillT=std::max(0.f,fillT-dt);overT=std::max(0.f,overT-dt);
   for(auto&r:ripples)r.t+=dt;ripples.erase(std::remove_if(ripples.begin(),ripples.end(),[](const Ripple&r){return r.t>=.3f;}),ripples.end());
   if(freeze>0){freeze-=dt;return;}   // ヒットストップ
   time+=dt;
