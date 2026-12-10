@@ -263,7 +263,30 @@ static void fishingMotion(){
 static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0);textAt(x+8,y+14,label,c);}
 static int journalPage=0,recordPage=0,goalPage=0,techPage=0,techConfirm=-1;static uint32_t chartIndex=0;static bool chartScan=false;
 static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
+// ---- 新しい画面（CoreS3・src/screens_v3.h）。素材が取れない・丸い画面・従来の画面を残した所は false で、下の従来の draw が描く
+static bool scrResultNew(){return game.scene==Scene::Result&&game.outcome==End::Returned&&!game.newRelics&&!game.newRecords&&!game.analyzed;}
+static bool scrActive(){
+ if(board::round||!saveOK||!scrfw::ready())return false;
+ if(scrfw::Z.title&&game.scene==Scene::Harbor)return true;
+ if(stormConfirm&&game.scene==Scene::Harbor)return false;
+ if(guide.active)return false;
+ switch(game.scene){case Scene::Harbor:case Scene::Workshop:case Scene::Chart:case Scene::Journal:return true;case Scene::Menu:return menuPage<2;case Scene::Result:return scrResultNew();default:return false;}
+}
+static bool scrDraw(){
+ if(!scrActive())return false;
+ using scrfw::Id;auto&Z=scrfw::Z;Id id=Id::Harbor;
+ if(game.scene==Scene::Result){   // 新種の画面を 1 つずつ → 売上は港の札に出して港へ
+  uint64_t rem=game.newSpecies&~Z.nfDone;
+  if(!rem){Z.ui.gain=game.lastValue;Z.nfDone=0;game.next();}
+  else{int bit=0;while(!(rem>>bit&1))++bit;Z.ui.nfId=bit;id=Id::NewFish;}
+ }
+ if(game.scene==Scene::Harbor&&id!=Id::NewFish)id=Z.title?Id::Title:Id::Harbor;
+ else if(game.scene==Scene::Menu)id=Id::Shop;else if(game.scene==Scene::Workshop)id=Id::Gear;else if(game.scene==Scene::Chart)id=Id::Chart;else if(game.scene==Scene::Journal)id=Id::Journal;
+ return scrfw::render(game,id,soundMode,speakerOK);
+}
 static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
+ if(scrDraw())return;
+ scrfw::legacy();
  if(board::round)M5.Display.fillScreen(0);
  rect(0,0,320,240,11);char s[72];
  if(saveOK&&game.scene==Scene::Dive){if(board::round){shownAir=shownReserve=-1;}if(v3fw::wanted()){topCache.clear();bottomCache.clear();v3fw::enter(game);return;}if(v2::active()){if(board::round)M5.Display.fillScreen(0);topCache.clear();bottomCache.clear();v2::enter(game,viewport);return;}world();hud();return;}
@@ -479,12 +502,67 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  if(game.permanent.day==7)textAt(8,94,"STORM AFTER THIS DIVE!",8,1);
  button(8,108,148,"DIVE");button(164,108,148,"MENU");button(8,151,148,"FISH");button(164,151,148,"DRONE");button(8,194,148,"GEAR");button(164,194,148,"LAUNCHER",7);
 }
+// 新しい画面の触り。見た目の枠と同じ表（chaos/screen_hits.hpp）で当てる。決まり（game・お金・装備・図鑑・セーブ）は従来のまま。true=この触りは新しい画面が受けた
+static bool scrTouch(int x,int y,uint32_t now){
+ using namespace chaos::scr;auto&Z=scrfw::Z;auto&U=Z.ui;
+ if(!scrActive())return false;
+ if(Z.title&&game.scene==Scene::Harbor){Z.title=false;draw();return true;}
+ switch(game.scene){
+  case Scene::Harbor:{
+   auto h=chaos::scr::harborAt(x,y);if(h==Harbor::None)return true;U.gain=0;
+   switch(h){
+    case Harbor::Exit:board::soundStop();launcher::back();return true;
+    case Harbor::Gear:gearPage=0;gearConfirm=-1;U.gearSel=0;game.openWorkshop();break;
+    case Harbor::Book:journalPage=0;U.jPage=0;U.jSel=-1;game.openJournal();break;
+    case Harbor::Sound:toggleAudio(now);break;
+    case Harbor::Shop:menuPage=0;game.openMenu();break;
+    case Harbor::Dive:if(beginDive())lastTick=now;break;
+    case Harbor::Fish:game.openFishing();break;
+    case Harbor::Uki:enterDrone();break;
+    default:return true;
+   }
+   draw();return true;}
+  case Scene::Menu:{
+   if(kBack.contains(x,y)){game.next();draw();return true;}
+   if(sSpec.contains(x,y)){menuPage=2;draw();return true;}   // 名物・見込みは従来の画面（英字）
+   int i=shopCard(x,y);auto d=s3::dishes(game);
+   if(i>=0&&i<d.n){if(game.chooseSignature(d.k[i]))saveOK=save();draw();return true;}
+   if(sOpen.contains(x,y)){   // 店を開ける: 今ある皿をすべて売る（従来の SELL を皿の数だけ）
+    bool sold=false;for(int j=0;j<d.n;j++)for(int n=0;n<1000&&game.market(d.k[j]);n++)sold=true;
+    if(sold){saveOK=save();if(saveOK)cue(Cue::Reward,now);}draw();return true;}
+   return true;}
+  case Scene::Workshop:{
+   if(kBack.contains(x,y)){game.next();draw();return true;}
+   if(gLab.contains(x,y)){techPage=0;techConfirm=-1;game.openLab();draw();return true;}   // 研究は従来の画面（英字）
+   int r=gearRow(x,y);if(r>=0){U.gearSel=r;draw();return true;}
+   if(gUp.contains(x,y)){if(game.upgrade(U.gearSel)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();return true;}
+   return true;}
+  case Scene::Chart:{
+   if(kBack.contains(x,y)){game.next();draw();return true;}
+   if(cGo.contains(x,y)){game.next();if(beginDive())lastTick=now;draw();return true;}
+   return true;}
+  case Scene::Journal:{
+   const int pages=s3::journalPages();
+   if(kBack.contains(x,y)){game.next();draw();return true;}
+   if(jPrev.contains(x,y)){U.jPage=(U.jPage+pages-1)%pages;U.jSel=-1;draw();return true;}
+   if(jNext.contains(x,y)){U.jPage=(U.jPage+1)%pages;U.jSel=-1;draw();return true;}
+   if(jGoal.contains(x,y)){goalPage=0;game.openGoals();draw();return true;}
+   if(jMap.contains(x,y)){chartIndex=game.permanent.beacon;chartScan=false;game.openChart();draw();return true;}
+   if(jRec.contains(x,y)){recordPage=0;game.openResearch();draw();return true;}
+   if(jHelp.contains(x,y)){guide.open();draw();return true;}
+   int i=journalCard(x,y);if(i>=0&&U.jPage*kJournalPerPage+i<SpeciesCount){U.jSel=U.jPage*kJournalPerPage+i;draw();return true;}
+   return true;}
+  case Scene::Result:   // 新しい魚の画面: どこでも触れば次へ
+   Z.nfDone|=uint64_t(1)<<U.nfId;draw();return true;
+  default:return false;
+ }
+}
 void setup(){
- launcher::begin("chaosdiving","0.1.0");
+ launcher::begin("chaosdiving","0.2.0");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
- loadPalette();loadArt();loadAudio();v2::init(&performance);saveOK=restoreCampaign();draw();lastTick=millis();
+ loadPalette();loadArt();loadAudio();v2::init(&performance);saveOK=restoreCampaign();scrfw::Z.title=saveOK&&scrfw::ready();draw();lastTick=millis();
 }
 void loop(){
  uint32_t loopStart=micros();M5.update();uint32_t now=millis();int x,y;
@@ -497,6 +575,7 @@ void loop(){
  }
  if((game.scene==Scene::Dive?(v3fw::active()?false:board::tapDive(x,y)):board::tap(x,y))&&(game.scene==Scene::Dive||game.scene==Scene::Harbor||(y>=0&&y<240))){PerfScope timing(TouchWork);
   if(!saveOK){if(loadBlocked){int action=splitButton(x,y);if(action==0){saveOK=restoreCampaign();draw();}else if(action==1){board::soundStop();launcher::back();}}else if(HitBox{8,190,304,42}.contains(x,y)){saveOK=save();draw();}}
+  else if(scrTouch(x,y,now)){}
   else if(stormConfirm&&game.scene==Scene::Harbor){int action=splitButton(x,y);if(action==0){if(beginDive())lastTick=now;draw();}else if(action==1){stormConfirm=false;draw();}}
   else if(guide.active){
    if(splitButton(x,y)>=0){if(splitButton(x,y)==0)finishGuide();else if(guide.advance())finishGuide();draw();}

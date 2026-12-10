@@ -39,6 +39,16 @@ items+=[
  {'out':'bg_sea.cdl','type':'layer','image':'bg/bg_sea.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},
  {'out':'terrain.cdl','type':'tilemap','tileset':'bg/terrain_tiles.png','tileSize':[_tm['tile'],_tm['tile']],'count':_tm['tiles'],'map':_tm['map'],'mode':'key','parallax':[256/256,256/256],'wrap':[False,False]},
 ]
+# 潜水以外の画面（題・港・店・工房・海図・図鑑・新しい魚。tools/make_screen_assets.py が assets/v2/scr・bg を作る）。全部外の素材。
+# 取れないときは従来の英字の画面へ戻る（src/screens_fw.h）ので、本体の予備には入れない
+def scr_sprites():
+    out=[]
+    for f in sorted(glob.glob('scr/*.png')):
+        n=os.path.basename(f)[:-4]; out.append({'name':n,'frames':[f],'ms':1000,'origin':[0,0]})
+    return out
+items.append({'out':'spr_scr.cds','type':'sprites','mode':'key','sprites':scr_sprites()})
+for n in ('title','harbor','shop','gear','chart','journal','newfish'):
+    items.append({'out':f'scr_{n}.cdl','type':'layer','image':f'bg/scr_{n}.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]})
 builtin={'basket_in','beacon_chime','bubble_wrap','bubble_miss','warn_near'}
 for f in sorted(glob.glob('snd/*.wav')):
     n=os.path.basename(f)[:-4]
