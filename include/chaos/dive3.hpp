@@ -136,6 +136,12 @@ struct Diver{float x=0,y=0,vx=0,vy=0,bx=0,by=0;int face=1;float tilt=0;std::vect
 struct Stats{float firstCatch=-1;std::vector<float> catches;int taps=0,btnTaps=0;};
 struct Result{int n[4]{},val[4]{};int score=0,shards=0,bestChain=0;float time=0;int perfects=0,sneaks=0,bestMulti=0;bool rescued=false;int stars=0;};
 constexpr float BTN_X=258,BTN_Y=182,BTN_W=58,BTN_H=54;   // 右下の浮上ボタン（画面座標）
+// 機種ごとの「決まりの画面」: 決まりが見る画面の大きさ・浮上ボタン・かご（魚が飛ぶ先）・売値の印の位置。
+// 決まりの数字（速さ・距離・泡）は画面の画素で測る世界の座標なので、機種によらず同じ。変わるのは、カメラが見せる世界の広さと、画面の上の物の置き場所だけ。
+// CoreS3: 320x240。StopWatch（丸い 466x466）: 素材をそのまま（1 倍）で見せ、決まりは 466x466 の画面を見る（円の外は物理的に無い画素。指は半径 217 の内側だけ）。
+struct ViewSpec{int w,h;float bx,by,bw,bh;float basketX,basketY;float coinX,coinY;};
+inline constexpr ViewSpec VIEW_CORE{SW,SH,BTN_X,BTN_Y,BTN_W,BTN_H,268,14,250,30};
+inline constexpr ViewSpec VIEW_ROUND{466,466,203,400,60,40,416,119,300,50};
 class Game{
 public:
  State state=State::Dive;float time=0,real=0,freeze=0,shake=0,flash=0;
@@ -143,6 +149,8 @@ public:
  int chain=0;float chainT=0;int bestChain=0,perfects=0,sneaks=0,bestMulti=0,shots=0,misses=0;
  bool returning=false,secretFound=false,rescued=false;int cap=T.cap;
  std::vector<Released> released;std::vector<Event> events;std::vector<Part> parts;std::vector<Pop> pops;std::vector<Shot> shotsLive;std::vector<Ripple> ripples;
+ ViewSpec vs=VIEW_CORE;   // 見せる画面（setView で変える）
+ struct Key{bool on=false,used=false;float t0=0;};Key ka,kb;   // 実機のボタン A・B（StopWatch）
  Pt cam;float basketBump=0;Ptr ptr;bool lastTapOn=false;float lastTapT=0,lastTapSx=0,lastTapSy=0;float shardT=0;int shardStreak=0;float endT=0;
  Stats stats;Diver d;std::vector<Fish> fish;std::vector<Shard> shards;Beacon beacons[2];std::vector<School> schools;
  const Current* inCurrent=nullptr;Rng rnd;
@@ -189,7 +197,8 @@ private:
 public:
  // ---- 入力（画面の座標。反応は同じコマで目に見える形にする）
  Pt toWorld(float sx,float sy)const{return {sx+cam.x,sy+cam.y};}
- static bool inBtn(float sx,float sy){return sx>=BTN_X&&sy>=BTN_Y&&sx<BTN_X+BTN_W&&sy<BTN_Y+BTN_H;}
+ bool inBtn(float sx,float sy)const{return sx>=vs.bx&&sy>=vs.by&&sx<vs.bx+vs.bw&&sy<vs.by+vs.bh;}
+ void setView(const ViewSpec&v){vs=v;camera();}
  Fish* fishAt(float wx,float wy){
   Fish* best=nullptr;float bd=1e9f;
   for(auto&f:fish)if(tappable(f)){float dd=hyp(f.x-wx,f.y-wy)-SP[f.kind].r;if(dd<16&&dd<bd){bd=dd;best=&f;}}
@@ -240,6 +249,25 @@ public:
   bool dbl=lastTapOn&&real-lastTapT<0.3f&&hyp(sx-lastTapSx,sy-lastTapSy)<34;
   d.aimOn=false;returning=false;setTarget(wt.x,wt.y);if(dbl)dash(wt.x-d.x,wt.y-d.y);
   lastTapOn=true;lastTapT=real;lastTapSx=sx;lastTapSy=sy;
+ }
+ // ---- 実機のボタン（StopWatch の A 黄・B 青。タッチと同じ決まりへ入る）
+ // A 短く=進んでいる向きへ小の泡／A 押し続け=ため→離すと放つ／B 短く=ひと蹴りダッシュ／B 0.3 秒押し続け=浮上（押している間の進み具合は real-kb.t0）。結果の画面ではどちらでも次へ
+ Pt heading()const{float L=hyp(d.vx,d.vy);if(L>16)return {d.vx/L,d.vy/L};return {float(d.face),0};}
+ void keyDown(bool isB){
+  stats.taps++;
+  if(state==State::Result){if(endT>1.2f)events.push_back({Ev::Restart,nullptr,1,1,false});return;}
+  if(state!=State::Dive)return;
+  if(isB){kb={true,false,real};ev("ui_tap",.5f);}else{if(ka.on)return;ka={true,false,real};}
+ }
+ void keyUp(bool isB){
+  if(isB){
+   if(!kb.on)return;Key k=kb;kb.on=false;if(state!=State::Dive||k.used)return;
+   Pt h=heading();dash(h.x,h.y);   // 短く放した＝ダッシュ（空気 2・間隔 0.45 秒。足りないときは何も起きない）
+  }else{
+   if(!ka.on)return;Key k=ka;ka.on=false;if(state!=State::Dive)return;
+   if(k.used){if(d.aimOn&&d.aim.free){Aim a=d.aim;d.aimOn=false;int lv=levelFor(a.t);shootFree(a.dx,a.dy,lv,a.t-T.lvAt[lv]<=T.perfectWin);}}
+   else{Pt h=heading();shootFree(h.x,h.y,1,false);}   // 短く放した＝小の泡
+  }
  }
  static int levelFor(float t){return t>=T.lvAt[3]?3:t>=T.lvAt[2]?2:1;}
  // 向きを付けて放つ泡。細い補助: 狙いの近く（±約 11 度）に魚がいればそちらへ寄せる
@@ -319,7 +347,7 @@ private:
  void onBasket(Fish&g){
   const Spec&sp=SP[g.kind];pending-=sp.slots;cargo.push_back({g.kind,g.val,g.perfect,g.sneak});score+=g.val;g.state=FS::Gone;
   basketBump=.28f;ev(g.kind==Star?"basket_star_leak":"basket_in",.8f,std::min(1.8f,1+.07f*float(chain-1)));
-  Pop p{};p.label=L_NONE;p.sx=250;p.sy=30;p.t=0;p.max=.9f;p.hasNum=true;p.num=g.val;p.pre="+Y";p.col='g';p.screen=true;pops.push_back(p);
+  Pop p{};p.label=L_NONE;p.sx=vs.coinX;p.sy=vs.coinY;p.t=0;p.max=.9f;p.hasNum=true;p.num=g.val;p.pre="+Y";p.col='g';p.screen=true;pops.push_back(p);
   if(used()>=cap)ev("jingle.catch",.6f);
  }
  // ---- 魚
@@ -385,7 +413,7 @@ private:
   for(auto&p:pops)p.t+=dt;pops.erase(std::remove_if(pops.begin(),pops.end(),[](const Pop&p){return p.t>=p.max;}),pops.end());
   for(auto&r:released)r.t+=dt;released.erase(std::remove_if(released.begin(),released.end(),[](const Released&r){return r.t>=.9f;}),released.end());
  }
- void camera(){cam.x=d.x-SW/2.f;cam.y=d.y-SH/2.f;}   // 潜水士は画面の中央。世界が動く
+ void camera(){cam.x=d.x-vs.w/2.f;cam.y=d.y-vs.h/2.f;}   // 潜水士は画面の中央。世界が動く
  void bump(){if(d.bumpT<=0){d.bumpT=.3f;shake=std::max(shake,2.5f);ev("ui_back",.4f,.7f);spawnBub(d.x,d.y,5,50);}}
 public:
  // ---- 1 コマ
@@ -394,6 +422,11 @@ public:
   if(state==State::Result){endT+=dt;return;}
   // ため（止めの間も指は効く）
   if(ptr.on&&ptr.kind==PtrKind::Btn&&state==State::Dive&&real-ptr.t0>=T.btnHold){ptr.on=false;toggleReturn();}
+  // 実機のボタン: B を 0.3 秒押し続けで浮上。A を 0.25 秒押し続けでため（向きは進んでいる向き）
+  if(kb.on&&!kb.used&&state==State::Dive&&real-kb.t0>=T.btnHold){kb.used=true;toggleReturn();}
+  if(ka.on&&state==State::Dive){Pt h=heading();
+   if(!ka.used&&!d.aimOn&&real-ka.t0>T.holdB){ka.used=true;d.aim=Aim{};d.aim.t=real-ka.t0;d.aim.dx=h.x;d.aim.dy=h.y;d.aim.free=true;d.aimOn=true;ev("bubble_grow",.5f);}
+   else if(ka.used&&d.aimOn&&d.aim.free){d.aim.dx=h.x;d.aim.dy=h.y;}}
   if(ptr.on&&ptr.kind==PtrKind::Undecided&&state==State::Dive&&real-ptr.t0>T.holdB){Pt w=toWorld(ptr.sx,ptr.sy);startCharge(ptr,w.x-d.x,w.y-d.y);}   // 動かさず押し続ける＝ため
   if(d.aimOn&&d.aim.mode==AimMode::Hold){
    Aim&a=d.aim;a.t+=dt;int lv=levelFor(a.t);

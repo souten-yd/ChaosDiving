@@ -83,7 +83,7 @@ static const char* const kUiName[U_COUNT]={"","l_full","l_matome","l_small","l_m
  "l_tide","l_tide_haze","l_kago","l_fujo","l_modoru","l_ato","l_rescue","l_kikan","l_aji","l_ika","l_tako","l_star","l_shard","l_total","l_bestchain","l_time","l_result","l_gyaku"};
 struct Art{
  const SpriteSet *ui=nullptr,*diver=nullptr,*fish=nullptr,*props=nullptr,*main=nullptr;const LayerView *terrain=nullptr,*sea=nullptr;
- Ref lab[U_COUNT],num[4],mv[6],fi[4],core,beaconOn,beaconOff,uki,sushi[4];
+ Ref lab[U_COUNT],num[4],mv[6],fi[4],core,beaconOn,beaconOff,uki,sushi[4],again;
  void bind(){
   for(int i=1;i<U_COUNT;i++)lab[i]=findIn(ui,kUiName[i]);
   const char*nn[4]={"n_w","n_g","n_r","n_big"};for(int i=0;i<4;i++)num[i]=findIn(ui,nn[i]);
@@ -93,6 +93,7 @@ struct Art{
   const char*fn[4]={"fish_aji","fish_ika","fish_tako","fish_star"};
   for(int i=0;i<4;i++){fi[i]=findIn(fish,fn[i]);if(!fi[i].ok())fi[i]=findIn(main,fn[i]);}
   core=findIn(props,"sbub_core");beaconOn=findIn(props,"beacon_on");beaconOff=findIn(props,"beacon_off");uki=findIn(props,"uki");
+  again=findIn(ui,"l_again");
   const char*sn[4]={"sushi_aji","sushi_ika","sushi_tako","sushi_star"};for(int i=0;i<4;i++)sushi[i]=findIn(props,sn[i]);
  }
 };
@@ -120,25 +121,27 @@ inline int numCol(char c){switch(c){case 'w':return 0;case 'g':return 1;case 'r'
 inline int numIndex(char c){if(c>='0'&&c<='9')return c-'0';switch(c){case '/':return 10;case 'm':return 11;case '+':return 12;case 'Y':return 13;case 'x':return 14;case '.':return 15;case ':':return 16;}return -1;}
 inline int numWidth(const char*s,bool big=false){return int(std::strlen(s))*(big?12:7);}
 // align 0=左 1=中 2=右。戻りは次の x
-inline int num(Surface&g,View&V,const char*s,int x,int y,char colc='w',int align=0,bool big=false){
- const Ref&r=V.art.num[big?3:numCol(colc)];int adv=big?12:7;int n=int(std::strlen(s));
+// k は拡大（丸い画面の結果の画面だけ 1 より大きい。1 のときは従来と同じ描き方）
+inline int num(Surface&g,View&V,const char*s,int x,int y,char colc='w',int align=0,bool big=false,float kk=1){
+ const Ref&r=V.art.num[big?3:numCol(colc)];int adv=int(std::lround((big?12:7)*kk));int n=int(std::strlen(s));
  if(!r.ok()){   // 素材が取れないとき: 5x7 の字
   char t[24];int m=0;for(int k=0;k<n&&m<23;k++)t[m++]=s[k]=='x'?'x':s[k];t[m]=0;int w=m*6,x0=x-(align==1?w/2:align==2?w:0);text5(g,x0,y+4,t,colOf(colc));return x0+w;}
  int px_=int(std::lround(x-(align?n*adv/(align==1?2.f:1.f):0.f)));
  for(int k=0;k<n;k++){char c=s[k];
   if(c=='!'){rect(g,px_+2,y+2,3,8,col().r);rect(g,px_+2,y+12,3,3,col().r);rect(g,px_+3,y+3,1,6,col().w);}
-  else{int i=numIndex(c);if(i>=0)spr(g,r,unsigned(i),px_-1,y,false,0,1,1);}   // 原点は左上
+  else{int i=numIndex(c);if(i>=0)spr(g,r,unsigned(i),px_-1,y,false,0,kk,kk);}   // 原点は左上
   px_+=adv;}
  return px_;
 }
-inline int numI(Surface&g,View&V,const char*pre,int v,int x,int y,char colc='w',int align=0,bool big=false){char b[24];snprintf(b,sizeof b,"%s%d",pre?pre:"",v);return num(g,V,b,x,y,colc,align,big);}
+inline int numI(Surface&g,View&V,const char*pre,int v,int x,int y,char colc='w',int align=0,bool big=false,float kk=1){char b[24];snprintf(b,sizeof b,"%s%d",pre?pre:"",v);return num(g,V,b,x,y,colc,align,big,kk);}
 // 札（左上が (x,y)）。align 1=中 2=右。素材が無いときは何も描かない（0 を返す）
 static const char* const kUiAscii[]={"","FULL","MATOME","SMALL","MISS","JUST","SNEAK","STAR!","CHAIN","SECRET","AIR","OUT!","CLEAR","HAZE","BAG","UP","BACK","AIR","RESCUE","SURFACE","AJI","IKA","TAKO","STAR","SHARD","TOTAL","BEST","TIME","RESULT","CURRENT"};
-inline int lab(Surface&g,View&V,int u,int x,int y,int align=0){
- const Ref&r=V.art.lab[u];Frame f;
+inline int labRef(Surface&g,const Ref&r,int u,int x,int y,int align,float k){
+ Frame f;
  if(!frameOf(r,0,f)){if(u<=0||u>=U_COUNT)return 0;int w=int(std::strlen(kUiAscii[u]))*6;text5(g,x-(align==1?w/2:align==2?w:0),y+2,kUiAscii[u],col().c);return w;}   // 札が取れないとき: 5x7 の英字
- spr(g,r,0,x-(align?f.w/(align==1?2.f:1.f):0.f),y,false,0,1,1);return f.w;
+ spr(g,r,0,x-(align?f.w*k/(align==1?2.f:1.f):0.f),y,false,0,k,k);return int(std::lround(f.w*k));
 }
+inline int lab(Surface&g,View&V,int u,int x,int y,int align=0,float k=1){return labRef(g,V.art.lab[u],u,x,y,align,k);}
 // 5x7 の字（札が無い・予備のとき）
 inline void text5(Surface&s,int x,int y,const char*t,uint16_t c){
  for(int i=0;t[i];i++){char ch=t[i];if(ch<32||ch>126)ch='?';const uint8_t*gl=&kFont5x7[(ch-32)*5];
@@ -159,7 +162,7 @@ inline void drawFish(Surface&g,View&V,const Game&G,const dive3::Fish&f,int cx,in
 if(f.state==FS::Gone)return;const Spec&sp=SP[f.kind];unsigned fr=unsigned(int(f.anim))%4;const Col&C=col();Art&A=V.art;
  auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
  if(f.state==FS::Fly){   // かごへ飛ぶ（画面のかごの位置へ）
-  float k=f.st/T.flyT,e=k*k,tx=G.cam.x+268,ty=G.cam.y+14,mx=(f.fx+tx)/2,my=std::min(f.fy,ty)-30;
+  float k=f.st/T.flyT,e=k*k,tx=G.cam.x+G.vs.basketX,ty=G.cam.y+G.vs.basketY,mx=(f.fx+tx)/2,my=std::min(f.fy,ty)-30;
   float x=(1-e)*(1-e)*f.fx+2*(1-e)*e*mx+e*e*tx,y=(1-e)*(1-e)*f.fy+2*(1-e)*e*my+e*e*ty,s=1-k*.5f;
   int px_=int(std::lround(x))-cx,py_=int(std::lround(y))-cy;
   spr(g,A.fi[f.kind],fr,px_,py_,false,0,s,s);circ(g,px_,py_,std::max(3,int(std::lround(T.ringR[sp.size]*s))),f.kind==Star?C.w:C.s);
@@ -208,7 +211,7 @@ const Diver&d=G.d;Art&A=V.art;float x=d.x,y=d.y+std::round(std::sin(tm*2.2f)*1.5
 // ---- 世界
 inline void drawTerrainFallback(Surface&g,int cx,int cy){
 
- for(int r=std::max(0,cy/TILE);r<ROWS&&r*TILE-cy<SH;r++)for(int c=std::max(0,cx/TILE);c<COLS&&c*TILE-cx<SW;c++)if(solid(c,r)){
+ for(int r=std::max(0,cy/TILE);r<ROWS&&r*TILE-cy<g.h;r++)for(int c=std::max(0,cx/TILE);c<COLS&&c*TILE-cx<g.w;c++)if(solid(c,r)){
   int sx=c*TILE-cx,sy=r*TILE-cy;rect(g,sx,sy,TILE,TILE,rgb565(0x1c,0x2a,0x4a));
   if(!solid(c,r-1))rect(g,sx,sy,TILE,3,rgb565(0x4a,0x66,0x8a));if(!solid(c,r+1))rect(g,sx,sy+TILE-3,TILE,3,rgb565(0x0e,0x16,0x2c));
   if(!solid(c-1,r))rect(g,sx,sy,3,TILE,rgb565(0x34,0x4c,0x70));if(!solid(c+1,r))rect(g,sx+TILE-3,sy,3,TILE,rgb565(0x0e,0x16,0x2c));}
@@ -222,17 +225,17 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
  // 逆流（帯の泡の粒）
  for(auto&Cu:CURRENTS)for(int i=0;i<70;i++){
   float q=std::fmod(tm*(70+i%5*14)+i*53,Cu.x1-Cu.x0),pxx=Cu.vx<0?Cu.x1-q:Cu.x0+q;int py=int(Cu.y0+6+(i*29)%36);
-  if(pxx<cx-8||pxx>cx+SW)continue;rect(g,int(pxx)-cx,py+int(std::lround(std::sin(tm*3+i)*1.5f))-cy,2+i%3*2,1,i%3?C.s:C.w,i%3?A16(.55f):A16(.7f));}
+  if(pxx<cx-8||pxx>cx+g.w)continue;rect(g,int(pxx)-cx,py+int(std::lround(std::sin(tm*3+i)*1.5f))-cy,2+i%3*2,1,i%3?C.s:C.w,i%3?A16(.55f):A16(.7f));}
  // 岩
  if(A.terrain)drawLayer(g,*A.terrain,float(cx),float(cy));else drawTerrainFallback(g,cx,cy);
  // 世界の外（出口の柱だけ光る）
  uint16_t outc=rgb565(0x10,0x1e,0x3a);
- rect(g,0,0,SW,-cy,outc);rect(g,0,int(WH)-cy,SW,SH,outc);rect(g,-cx-200,0,200,SH,outc);rect(g,int(WW)-cx,0,SW,SH,outc);
+ rect(g,0,0,g.w,-cy,outc);rect(g,0,int(WH)-cy,g.w,g.h,outc);rect(g,-cx-200,0,200,g.h,outc);rect(g,int(WW)-cx,0,g.w,g.h,outc);
  rect(g,2*TILE+3-cx,0,2*TILE-6,-cy,rgb565(0xbf,0xee,0xe4));
  for(int i=0;i<12;i++)rect(g,2*TILE+3+i*8+int(std::lround(std::sin(tm*2+i)*2))-cx,-3-(i%3)-cy,6,2,C.w);
 }
 inline void drawKelp(Surface&g,View&V,float tm,int cx,int cy,bool gate){
- for(auto&k:V.kelp)if(k.gate==gate&&k.x>cx-10&&k.x<cx+SW+10){bool deep=k.y>400;
+ for(auto&k:V.kelp)if(k.gate==gate&&k.x>cx-10&&k.x<cx+g.w+10){bool deep=k.y>400;
   for(int j=0;j<int(k.h);j+=2){int sw=int(std::lround(std::sin(tm*1.6f+k.ph+j*.14f)*(j/k.h)*4));
    uint16_t c1=j%6<3?(deep?rgb565(0x2b,0x5f,0x7a):rgb565(0x3f,0x9a,0x5a)):(deep?rgb565(0x41,0x3A,0x72):rgb565(0x23,0x6c,0x4a));
    rect(g,int(k.x)+sw-cx,int(k.y)-j-2-cy,2,2,c1);
@@ -245,14 +248,15 @@ inline void drawBubbleShot(Surface&g,const dive3::Shot&s,int cx,int cy,float tm)
 // 全部（世界→HUD→文字）。cam は G.cam（潜水士を中央）。揺れは V の乱数
 void drawHud(Surface&g,View&V,const Game&G,float tm);
 void drawResult(Surface&g,View&V,const Game&G,float tm);
-inline void drawDive(Surface&g,View&V,const Game&G){
+// 世界から赤い縁まで（HUD・結果の手前）。丸い画面（dive3_round.h）も同じ物を 346x346 の面へ描く
+inline Pt drawScene(Surface&g,View&V,const Game&G,bool border){
 const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  int shx=0,shy=0;if(G.shake>0){shx=int((V.frand()-.5f)*2*G.shake);shy=int((V.frand()-.5f)*2*G.shake);}
  int cx=int(std::lround(G.cam.x))+shx,cy=int(std::lround(G.cam.y))+shy;
  auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
  float deep=clampf((d.y-330)/130,0,1);
  // 奥の海は 1 枚。深さで下へずらす（半透明の重ねは使わない）
- {int bx=-int(std::lround(clampf(G.cam.x/(WW-SW),0,1)*80)),by=-int(std::lround(clampf(G.cam.y/(WH-SH),0,1)*320));
+ {int sw_=A.sea?A.sea->w-g.w:80,sh_=A.sea?A.sea->h-g.h:320;int bx=-int(std::lround(clampf(G.cam.x/(WW-g.w),0,1)*sw_)),by=-int(std::lround(clampf(G.cam.y/(WH-g.h),0,1)*sh_));
   if(A.sea){Src s;s.px=A.sea->px;s.stride=A.sea->w;s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.bounds(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
  drawWorld(g,V,G,cx,cy);
  drawKelp(g,V,tm,cx,cy,false);
@@ -303,12 +307,18 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
    case PK::Ring:circ(g,x,y,int(std::lround(p.r0+(p.r1-p.r0)*(1-(1-k)*(1-k)))),colOf(p.col),k>.5f?2.f:0.f);break;
    case PK::Ink:disc(g,x,y,int(std::lround(p.r+std::round(k*4))),C.i,A16(.7f*(1-k)));break;}}
  // 星霞の粒（深部）
- if(deep>0)for(int i=0;i<40;i++){float xx=std::fmod(std::fmod(i*97+tm*(3+i%4),float(SW))+SW,float(SW)),yy=std::fmod(std::fmod(i*61-tm*(5+i%3),float(SH))+SH,float(SH));
+ if(deep>0)for(int i=0;i<40;i++){float xx=std::fmod(std::fmod(i*97+tm*(3+i%4),float(g.w))+g.w,float(g.w)),yy=std::fmod(std::fmod(i*61-tm*(5+i%3),float(g.h))+g.h,float(g.h));
   int sz=1+(i%7==0);rect(g,int(xx),int(yy),sz,sz,i%3?rgb565(0x8B,0x70,0xBE):C.s,A16(.7f*deep));}
  for(auto&p:G.pops)if(!p.screen)drawPop(g,V,p,p.x-cx,p.y-cy);
- if(G.flash>0)rect(g,0,0,SW,SH,C.w,std::min(16u,A16(G.flash*.7f)));
- if(G.warn&&G.state==State::Dive){float a2=(G.warn==2?.28f:.14f)*(.6f+.4f*std::sin(tm*(G.warn==2?10:5)));unsigned a=A16(a2);
+ if(G.flash>0)rect(g,0,0,g.w,g.h,C.w,std::min(16u,A16(G.flash*.7f)));
+ if(border&&G.warn&&G.state==State::Dive){float a2=(G.warn==2?.28f:.14f)*(.6f+.4f*std::sin(tm*(G.warn==2?10:5)));unsigned a=A16(a2);
   rect(g,0,0,SW,3,C.r,a);rect(g,0,SH-3,SW,3,C.r,a);rect(g,0,0,3,SH,C.r,a);rect(g,SW-3,0,3,SH,C.r,a);}
+ return {float(cx),float(cy)};
+}
+inline void drawDive(Surface&g,View&V,const Game&G){
+const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
+ Pt c0=drawScene(g,V,G,true);int cx=int(c0.x),cy=int(c0.y);
+ auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
  if(G.state==State::Dive||G.state==State::Surface||G.state==State::Rescue)drawHud(g,V,G,tm);
  for(auto&p:G.pops)if(p.screen)drawPop(g,V,p,p.sx,p.sy);
  for(auto&r:G.ripples)circ(g,int(r.x),int(r.y),int(3+r.t*50),C.w,0,0,r.t>.18f?A16(.4f):16u);
