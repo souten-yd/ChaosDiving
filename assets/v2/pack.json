@@ -330,14 +330,6 @@
      ],
      "ms": 150,
      "trim": true
-    },
-    {
-     "name": "f_tako_empty",
-     "frames": [
-      "fx/f_tako_empty_0.png"
-     ],
-     "ms": 150,
-     "trim": true
     }
    ]
   },

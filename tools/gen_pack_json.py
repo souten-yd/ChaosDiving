@@ -17,7 +17,7 @@ items=[
    sp('diver_charge','fx','dv_charge',150,[48,24]),sp('diver_dash','fx','dv_dash',80,[48,24])]},   # ため（手先に泡を付ける）・ダッシュ（tools/make_v3_sprites.py。手先の位置は fx/anchors.json）
  {'out':'spr_fish.cds','type':'sprites','sprites':[sp('fish_aji','props','aji',150),sp('fish_tako','props','tako',150),sp('fish_ika','props','ika',150),sp('fish_star','props','star',150)]+
    [sp(n,'fx',f,150) for n,f in (('f_aji_sur','f_aji_sur'),('f_aji_wrap','f_aji_wrap'),('f_ika_sur','f_ika_sur'),('f_ika_tir','f_ika_tir'),('f_ika_jet','f_ika_jet'),('f_ika_wrap','f_ika_wrap'),
-     ('f_tako_wrap','f_tako_wrap'),('f_star_fade','f_star_fade'),('f_star_wrap','f_star_wrap'),('f_tako_hole','f_tako_hole'),('f_tako_empty','f_tako_empty'))]},   # 驚く・疲れる・包まれる・噴射・タコの穴・星ものの消えかけ（新しい潜水）
+     ('f_tako_wrap','f_tako_wrap'),('f_star_fade','f_star_fade'),('f_star_wrap','f_star_wrap'),('f_tako_hole','f_tako_hole'))]},   # 驚く・疲れる・包まれる・噴射・タコの穴・星ものの消えかけ（新しい潜水）
  {'out':'spr_bub.cds','type':'sprites','sprites':[sp(n,'fx',n,100) for s_ in 'sml' for n in (f'b_shot_{s_}',f'b_pop_{s_}',f'b_wrap_{s_}')]+[sp('ink','fx','ink',100)]},   # 泡の弾・弾ける・包む輪・イカの墨（外の素材。取れないときは円で描く）
  {'out':'spr_props.cds','type':'sprites','sprites':[
    sp('uki','props','uki',150),sp('beacon_off','props','beacon_off',1000,[39,72]),sp('beacon_on','props','beacon_on',150,[39,72]),

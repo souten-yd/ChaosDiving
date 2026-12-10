@@ -27,13 +27,19 @@ def main():
     put('fish/ika_tired', 'f_ika_tir'); put('ika/ika_jet', 'f_ika_jet')
     for k in ('aji', 'ika', 'tako', 'star'): put(f'fish/{k}_wrap', f'f_{k}_wrap')
     put('star/star_fade', 'f_star_fade'); put('tako/tako_hole', 'f_tako_hole')
-    # タコの空の穴: 穴の絵 0 番（目だけが見える）から、穴の暗がり（050a1a）の中の目の画素を暗がりの色で塗る
-    im = Image.open(SRC / 'tako/tako_hole_0.png').convert('RGBA'); dark = (0x05, 0x0a, 0x1a, 255)
-    for y in range(58, 62):
-        for x in range(im.width):
-            p = im.getpixel((x, y))
-            if p[:3] in ((0xf4, 0xf7, 0xf8), (0x0b, 0x17, 0x32)): im.putpixel((x, y), dark)
-    im.save(OUT / 'f_tako_empty_0.png')
+    # タコの穴: 絵の台座（段々の灰色の石）は捨て、体と目だけを残す。穴の口と縁は描き手（dive3_view.h）が地形の岩の色で床へ開ける
+    # 体の色（赤系・目の白）と、それに接する輪郭の暗い画素（0b1732）だけを残す。穴の口の高さ（行 63）から下は切る
+    body = {(0xc6, 0x5b, 0x45), (0x6c, 0x3c, 0x3a), (0xd2, 0x7f, 0x6d), (0x4d, 0x2b, 0x29), (0xf4, 0xbf, 0xa6), (0xf4, 0xf7, 0xf8)}
+    for i in range(6):
+        im = Image.open(OUT / f'f_tako_hole_{i}.png').convert('RGBA'); w, h = im.size; src = im.copy()
+        def isbody(x, y): return 0 <= x < w and 0 <= y < h and src.getpixel((x, y))[3] > 0 and src.getpixel((x, y))[:3] in body
+        for y in range(h):
+            for x in range(w):
+                p = src.getpixel((x, y))
+                if p[3] == 0 or y < 55: continue
+                keep = y < 63 and (p[:3] in body or (p[:3] == (0x0b, 0x17, 0x32) and any(isbody(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1))))
+                if not keep: im.putpixel((x, y), (0, 0, 0, 0))
+        im.save(OUT / f'f_tako_hole_{i}.png')
     # かご: 札 3 状態（空・一杯・あふれる）。left=0..30、mid=31..38（枠の上の飾りを消した 1 枠分）、rest=31..97。枠数 8 は left+rest、n 枠は left+mid*(n-8)+rest
     for n, st in (('t0', 'tag_empty'), ('t1', 'tag_full'), ('t2', 'tag_over')):
         for i in range(10):

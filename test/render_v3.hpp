@@ -35,8 +35,8 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
  else if(N=="surface"){stop();G.d.x=EXIT_P.x;G.d.y=60;G.returning=true;sim(1.0f);}
  else if(N=="fly"){}
  // 見本の場面（絵の確かめ用。決まりは動かさず、魚の状態と位置だけを直に置いて 1 コマ描く）
- else if(N=="zoo1"||N=="zoo2"||N=="tag"||N=="tagover"||N=="tagfull"||N=="tagfill"||N=="tag12"){
-  stop();G.d.x=14.5f*48;G.d.y=3.5f*48;sim(.05f);stop();
+ else if(N=="zoo1"||N=="zoo2"||N=="zoo3"||N=="tag"||N=="tagover"||N=="tagfull"||N=="tagfill"||N=="tag12"){
+  stop();G.d.x=(N=="zoo3"?20.f:14.5f)*48;G.d.y=3.5f*48;sim(.05f);stop();
   const float cw=G.vs.w>400?1.f:0.f;   // 丸い画面は左右に少し広く置く
   Fish proto[4];for(auto&f:G.fish)proto[f.kind]=f;
   for(auto&f:G.fish)f.state=FS::Gone;   // 元の魚は退け、見本だけを置く
@@ -55,8 +55,11 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
    {Fish&f=put(Star,-70-cw*10,-70,FS::Swim,0,1);f.ghostIn=.8f;}{Fish&f=put(Star,0,-70,FS::Swim,0,1);f.ghostIn=.45f;}{Fish&f=put(Star,70,-70,FS::Swim,0,1);f.ghostIn=.12f;}
    {Fish&f=put(Star,135+cw*20,-70,FS::Swim,0,1);f.ghost=true;f.ghostIn=0;}
    {Fish&f=put(Star,-135-cw*30,-15,FS::Swim,0,1);f.ph=5.3f;}{put(Star,-60,-15,FS::Wrap,0,1,.1f);}
-   struct TK{float dx;FS st;float out,warn;};TK tk[]={{-135-cw*30,FS::Hidden,0,0},{-90-cw*10,FS::Out,.2f,0},{-40,FS::Out,.5f,0},{10,FS::Out,1,0},{60,FS::Out,1,.2f},{110,FS::Hidden,.3f,0},{150+cw*20,FS::Wrap,1,0}};
-   for(auto&t:tk){Fish&f=put(Tako,t.dx,72,t.st,0,1,t.st==FS::Wrap?.1f:0);f.out=t.out;f.warn=t.warn;f.y=f.hy-4-f.out*14;}
+  }
+  if(N=="zoo3"){   // タコ（床の上: 隠れる・出る 3 段・驚く・引っこむ・包む）と、床の無い所の 1 匹（従来の絵）
+   struct TK{float dx;FS st;float out,warn;};TK tk[]={{-120,FS::Hidden,0,0},{-72,FS::Out,.2f,0},{-24,FS::Out,.5f,0},{24,FS::Out,1,0},{72,FS::Out,1,.2f},{120,FS::Hidden,.3f,0},{168,FS::Wrap,1,0}};
+   for(auto&t:tk){Fish&f=put(Tako,t.dx,58,t.st,0,1,t.st==FS::Wrap?.1f:0);f.hy=4.72f*48;f.y=f.hy-4-t.out*14;f.out=t.out;f.warn=t.warn;f.hx=f.x;}
+   {Fish&f=put(Tako,-168,-60,FS::Out,0,1);f.out=1;f.hy=2.72f*48;f.y=f.hy-18;}   // 真下が空き＝穴を描かない
   }
   if(N.rfind("tag",0)==0){
    G.cargo.push_back({Aji,30,false,false});G.cargo.push_back({Aji,30,false,false});G.cargo.push_back({Ika,90,false,false});G.score=150;

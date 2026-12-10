@@ -29,7 +29,7 @@ class V3Sprites(unittest.TestCase):
         self.assertEqual(frames('spr_diver.cds', 'diver_dash'), 2)
     def test_fish(self):
         want = {'f_aji_sur': 2, 'f_ika_sur': 2, 'f_ika_tir': 2, 'f_ika_jet': 4, 'f_aji_wrap': 3, 'f_ika_wrap': 3, 'f_tako_wrap': 3, 'f_star_wrap': 3,
-                'f_star_fade': 4, 'f_tako_hole': 6, 'f_tako_empty': 1}
+                'f_star_fade': 4, 'f_tako_hole': 6}
         for n, c in want.items(): self.assertEqual(frames('spr_fish.cds', n), c, n)
     def test_basket(self):
         for st, c in ((0, 1), (1, 1), (2, 2)):

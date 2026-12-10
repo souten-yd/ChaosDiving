@@ -87,7 +87,7 @@ struct Art{
  // 描き上がったドット絵（外の素材。取れないものは従来の円・回転の描き方へ戻る）
  Ref bShot[3],bPop[3],bWrap[3],ink;                  // 泡の弾・弾ける・包む輪（小・中・大）／イカの墨
  Ref charge,dash;                                     // 潜水士のため（手先に泡）・ダッシュ
- Ref ajiSur,ikaSur,ikaTir,ikaJet,wrapF[4],starFade,takoHole,takoEmpty;   // 魚の驚く・疲れる・噴射・包まれる（kind 順）・星ものの消えかけ・タコの穴と空の穴
+ Ref ajiSur,ikaSur,ikaTir,ikaJet,wrapF[4],starFade,takoHole;   // 魚の驚く・疲れる・噴射・包まれる（kind 順）・星ものの消えかけ・タコの穴と空の穴
  Ref tag[3][3],chip[4],slot,slotP,fill[3];            // かごの札（空・一杯・あふれる の 左・中・右）・チップ・空の枠・埋まる枠・埋まる光
  bool bubblesOk()const{return bShot[0].ok()&&bShot[1].ok()&&bShot[2].ok()&&bPop[0].ok()&&bPop[1].ok()&&bPop[2].ok()&&bWrap[0].ok()&&bWrap[1].ok()&&bWrap[2].ok();}
  bool tagOk()const{for(auto&t:tag)for(auto&r:t)if(!r.ok())return false;for(auto&c:chip)if(!c.ok())return false;return slot.ok()&&slotP.ok()&&fill[0].ok()&&fill[1].ok()&&fill[2].ok();}
@@ -106,7 +106,7 @@ struct Art{
   ink=findIn(fx,"ink");charge=findIn(diver,"diver_charge");dash=findIn(diver,"diver_dash");
   ajiSur=findIn(fish,"f_aji_sur");ikaSur=findIn(fish,"f_ika_sur");ikaTir=findIn(fish,"f_ika_tir");ikaJet=findIn(fish,"f_ika_jet");
   {const char*wn[4]={"f_aji_wrap","f_ika_wrap","f_tako_wrap","f_star_wrap"};for(int i=0;i<4;i++)wrapF[i]=findIn(fish,wn[i]);}
-  starFade=findIn(fish,"f_star_fade");takoHole=findIn(fish,"f_tako_hole");takoEmpty=findIn(fish,"f_tako_empty");
+  starFade=findIn(fish,"f_star_fade");takoHole=findIn(fish,"f_tako_hole");
   {const char*pt[3]={"a","m","b"};for(int st=0;st<3;st++)for(int k=0;k<3;k++){char n[16];snprintf(n,sizeof n,"bk_t%d_%s",st,pt[k]);tag[st][k]=findIn(ui,n);}}
   {const char*cn[4]={"bk_c_aji","bk_c_ika","bk_c_tako","bk_c_star"};for(int i=0;i<4;i++)chip[i]=findIn(ui,cn[i]);}
   slot=findIn(ui,"bk_slot");slotP=findIn(ui,"bk_slotp");{const char*fn2[3]={"bk_f6","bk_f14","bk_f22"};for(int i=0;i<3;i++)fill[i]=findIn(ui,fn2[i]);}
@@ -176,21 +176,29 @@ inline void drawPop(Surface&g,View&V,const dive3::Pop&p,float x,float y){
 // 包む輪の大きさ（0 小・1 中・2 大）と輪の半径（絵の外周）。アジは小の輪からはみ出すので、アジ・イカ・タコは中、星ものは大
 inline int ringSize(int fishSize){return fishSize>=3?2:1;}
 static const int kRingR[3]={14,21,31};
-// タコの穴（待ち伏せの状態に合わせる）。穴の絵は床に据え、体は穴の絵の中で出入りする。体が出ていない・捕られた後は空の穴
+// タコの穴: 地形の床（真下のマスが岩）に開ける。岩の色の盛り上がりと暗い口を描き、体の絵（台座なし）をその口に出入りさせる。
+// 真下に岩が無い位置（試作の配置で浮いているもの）は穴を描かず従来の絵へ戻る（takoOnFloor）
+inline bool takoOnFloor(const dive3::Fish&f){return solid(int(std::floor(f.hx/TILE)),int(std::floor(f.hy/TILE))+1);}
 inline void drawTakoHole(Surface&g,const Art&A,const dive3::Fish&f,int cx,int cy,float tm){
- const Ref*rf=&A.takoHole;unsigned idx=0;
- if(f.state==FS::Gone||f.state==FS::Wrap||f.state==FS::Fly)rf=&A.takoEmpty;
- else if(f.state==FS::Hidden){
+ const bool shallow=int(f.hy/TILE)<=8;   // terrain.png の岩の色（浅い所は灰青・深い所は紺）
+ const uint16_t body=rgb565(0x23,0x2c,0x55),lip=shallow?rgb565(0x3b,0x4a,0x6b):rgb565(0x3a,0x47,0x7c),hi=shallow?rgb565(0x56,0x65,0x7e):rgb565(0x5c,0x6c,0xa6),dk=shallow?rgb565(0x0b,0x17,0x32):rgb565(0x14,0x1a,0x36),mouth=rgb565(0x05,0x0a,0x1a);
+ const int hx=int(f.hx)-cx,fy=(int(f.hy/TILE)+1)*TILE-cy;   // 床の上面の画面の y
+ // 岩の盛り上がり（上辺は不揃い）。口の両わきを床から 1〜4 画素せり出す
+ for(int dx=-16;dx<=16;dx++){int a=std::abs(dx),h=a>14?1:a>11?2:a>8?3:4;h-=(((dx*7+int(f.hx))&3)==0);if(h<1)continue;
+  rect(g,hx+dx,fy-h,1,h+1,body);px(g,hx+dx,fy-h,((dx+int(f.hx))&3)?lip:hi);}
+ rect(g,hx-13,fy-3,27,1,dk);rect(g,hx-14,fy-2,29,5,mouth);rect(g,hx-12,fy+3,25,1,mouth);rect(g,hx-13,fy-2,1,1,dk);rect(g,hx+13,fy-2,1,1,dk);   // 暗い口
+ if(f.state==FS::Gone||f.state==FS::Wrap||f.state==FS::Fly)return;
+ unsigned idx=0;
+ if(f.state==FS::Hidden){
   if(f.out>=.5f)idx=4;else if(f.out>=.05f)idx=5;   // 引っこむ（驚いた顔→沈む）
-  else if(!(std::fmod(tm*1.3f+f.hx,3.f)>.25f))rf=&A.takoEmpty;   // まばたき（目を閉じた＝暗がりだけ）
+  else if(!(std::fmod(tm*1.3f+f.hx,3.f)>.25f))return;   // まばたき（目を閉じた＝暗がりだけ）
  }
  else if(f.state==FS::Out)idx=f.warn>0?4u:f.out<.34f?1u:f.out<.67f?2u:3u;   // 出てくる・動きを見て驚く
- int floorY=(int(f.hy/TILE)+1)*TILE-cy;
- spr(g,*rf,idx,int(f.hx)-cx,floorY-38);   // 絵は 56x76・原点は中心。底を床へ
+ spr(g,A.takoHole,idx,hx,fy-22);   // 絵は 56x76・原点は中心。口の底（絵の行 62）を床の少し下へ
 }
 inline void drawFish(Surface&g,View&V,const Game&G,const dive3::Fish&f,int cx,int cy,float tm){
 const Spec&sp=SP[f.kind];unsigned fr=unsigned(int(f.anim))%4;const Col&C=col();Art&A=V.art;
- const bool newTako=f.kind==Tako&&A.takoHole.ok()&&A.takoEmpty.ok();
+ const bool newTako=f.kind==Tako&&A.takoHole.ok()&&takoOnFloor(f);
  if(newTako)drawTakoHole(g,A,f,cx,cy,tm);
  if(f.state==FS::Gone)return;
  auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
