@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""題・港・店・工房・海図・図鑑・新しい魚の画面（CoreS3 320x240）の素材を assets/v2 へ作る。
+見本は design/docs/redesign/v3/（tools/make_screens.py・ART.md）。正本の絵と文字の描き方をそのまま使う。
+  - bg/scr_*.png  : 文字・枠の無い下地（題・港は鍵絵／港の原寸、店は木目、他はディザの海）。題の潜水士は採用済みの青緑へ描き替える
+  - scr/*.png     : 日本語の札（plates）と小さな絵（icons）。札の名前は src/screens_v3.h の P("...") が引く
+  - scr/plates.json : 札の名前→文字・大きさ・色・寸法（試験 tools/test_screen_plates.py が C++ の参照と突き合わせる）
+使い方: /data1tb/ControlDeck/runtime-lifecycle/.venv/bin/python tools/make_screen_assets.py [design の v3 の場所]   （PIL・numpy が要る）
+出力は git に入れる（tools/gen_pack_json.py → pack.json の入力）。"""
+import json, pathlib, sys
+sys.dont_write_bytecode = True
+import numpy as np
+from PIL import Image
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+V3 = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / 'design/docs/redesign/v3'
+DESIGN = V3.parents[2]                       # design/
+for p in (V3 / 'tools', DESIGN / 'tools' / 'concept_art'):
+    sys.path.insert(0, str(p))
+import px  # noqa: E402  鍵絵と同じ道具
+import sprites as S  # noqa: E402
+import make_screens as M  # noqa: E402  見本の描き手（dither_bg・wood・label）
+B = M.B
+C = M.C
+OUT = ROOT / 'assets/v2'
+BG, SCR = OUT / 'bg', OUT / 'scr'
+DV = DESIGN / 'docs/redesign/a-pixel/diver_pixel'
+
+COL = {k: C[k] for k in ('WH', 'CR', 'LT', 'C1', 'C2', 'WA', 'P3', 'GY', 'H3', 'G1')}
+
+
+# ------------------------------------------------------------ 題の下地（潜水士は青緑へ）
+def key_visual(tmp):
+    """鍵絵 01 を、橙の潜水士のかわりに採用済みの青緑（a-pixel/diver_pixel の swim_2 を 1/2）で描き直す。"""
+    px.OUT = str(tmp)
+    im = Image.open(DV / 'swim_2.png').convert('RGBA'); a = np.asarray(im.crop(im.getbbox()))
+    new = a[1::2, 1::2].copy()                              # 整数の縮小（ドットを崩さない）
+    S.DIVER[0] = new
+    orig_blit = px.Cv.blit
+    def blit(self, s, x, y, flip=False, vflip=False):
+        if s is new: x += -12; y += -2                      # 橙の潜水士の頭の位置へ合わせる
+        return orig_blit(self, s, x, y, flip, vflip)
+    px.Cv.blit = blit
+    import s1_key
+    s1_key.main()
+    px.Cv.blit = orig_blit
+    return Image.open(pathlib.Path(tmp) / '01_key_visual.png').convert('RGBA')
+
+
+def title_bg(tmp):
+    from PIL import ImageDraw
+    im = M.dither_bg(320, 240, ('K0', 'K1', 'B1'), lambda x, y: (y - 170) / 200.0 * 0 + 0.2)
+    im.alpha_composite(key_visual(tmp), (0, 0))
+    d = ImageDraw.Draw(im)
+    for y in range(180, 240):                               # 鍵絵の下を深い海で受ける
+        for x in range(0, 320):
+            if (x * 7 + y * 3) % 61 == 0: d.point((x, y), fill=C['P1'] + (255,))
+    return im
+
+
+def harbor_bg():
+    from PIL import ImageDraw
+    im = Image.new('RGBA', (320, 240), M.K0 + (255,)); im.alpha_composite(M.img(M.CON / '02_harbor_awaya.png'), (0, 0))
+    d = ImageDraw.Draw(im); d.rectangle((0, 180, 319, 239), fill=M.K1 + (255,)); d.line((0, 180, 319, 180), fill=M.G1 + (255,))
+    return im
+
+
+def shop_bg():
+    from PIL import ImageDraw
+    im = M.wood(320, 240); d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, 319, 30), fill=C['NV'] + (255,))     # のれん
+    for x in range(8, 320, 64):
+        d.line((x + 56, 0, x + 56, 30), fill=M.K1 + (255,)); d.ellipse((x + 18, 6, x + 36, 24), outline=M.CR + (255,))
+    return im
+
+
+def dither_bgs():
+    return {
+        'scr_gear': M.dither_bg(320, 240, ('K0', 'H0', 'H1'), lambda x, y: 0.55 - y / 500 + ((x // 40 + y // 40) % 2) * 0.08),
+        'scr_chart': M.dither_bg(320, 240, ('K0', 'K1', 'B1'), lambda x, y: 0.35 + 0 * x),
+        'scr_journal': M.dither_bg(320, 240, ('K0', 'K1', 'B1', 'B2'), lambda x, y: 0.5 - y / 420),
+        'scr_newfish': M.dither_bg(320, 240, ('K0', 'P0', 'P1'), lambda x, y: 0.75 - np.hypot(x - 160, y - 100) / 190),
+    }
+
+
+# ------------------------------------------------------------ 札（日本語）。名前: (文字, 大きさ, 色)
+P = {}
+def plate(name, text, size, col): P[name] = (text, size, col)
+# 題・港
+plate('tl_sub', '落 星 の 海', 12, 'C2'); plate('tl_main', 'ChaosDiving', 24, 'CR'); plate('tl_tap', 'タップで はじめる', 12, 'LT')
+plate('tl_ver', 'v3', 10, 'GY'); plate('tl_day', '日目', 10, 'GY')
+plate('h_exit', '出る', 12, 'WH'); plate('h_book', '図鑑', 12, 'WH'); plate('h_gear', '工房', 12, 'WH')
+plate('h_tclear', '今日は 澄み潮', 12, 'WH'); plate('h_thaze', '今日は 星霞', 12, 'WH'); plate('h_tcur', '今日は 逆流', 12, 'WH')
+plate('h_shop', '店', 12, 'WH'); plate('h_dive', '潜る', 12, 'LT'); plate('h_fish', '釣り', 12, 'WH'); plate('h_uki', 'ウキ', 12, 'WH')
+plate('h_snd0', '音 切', 12, 'WH'); plate('h_snd1', '音 小', 12, 'WH'); plate('h_snd2', '音 大', 12, 'WH'); plate('h_sndx', '音 なし', 12, 'WH')
+# 店
+DISH = ['アジ握り', 'イカ握り', 'タコ握り', '星もの']
+plate('sh_title', '泡 や', 16, 'CR'); plate('sh_tonight', '今夜の 3 皿', 12, 'LT'); plate('sh_rep', '評判', 12, 'WH')
+for i, n in enumerate(DISH): plate(f'sd{i}', n, 12, 'WH'); plate(f'sd{i}h', n, 12, 'C2')
+plate('sh_sign', '看板', 11, 'LT'); plate('sh_req', '求む:', 12, 'WH'); plate('sh_rew', '礼:', 12, 'LT'); plate('sh_open', '店を開ける', 13, 'LT')
+plate('sh_back', '◀ 港', 12, 'WH'); plate('sh_hint', '皿をタップで 看板を決める', 11, 'GY'); plate('sh_stock', '在庫', 12, 'WH'); plate('sh_dish', '皿', 12, 'WH')
+plate('sh_spec', '名物', 12, 'WH'); plate('sh_empty', 'なし', 12, 'GY')
+# 工房
+GEAR = [('フィン', '泳ぐ空気が 1 減る'), ('泡発生器', '捕まえる空気が 3 減る'), ('かご', 'かごの枠 +2'), ('耐圧殻', '危ない所の空気 −1')]
+plate('g_title', '工房・装備', 13, 'CR'); plate('g_parts', '部品', 12, 'C2')
+for i, (n, e) in enumerate(GEAR): plate(f'gn{i}', n, 12, 'WH'); plate(f'gn{i}h', n, 12, 'LT'); plate(f'ge{i}', e, 10, 'GY')
+plate('g_air', '空気 100（固定）', 11, 'C1'); plate('g_cap', 'かご', 11, 'WH'); plate('g_slot', '枠', 11, 'WH')
+plate('g_up', '強くする', 13, 'LT'); plate('g_mx2', '最大です', 13, 'GY'); plate('g_mx', '最大', 11, 'GY'); plate('g_short', '足りない', 13, 'GY')
+plate('g_note', '長く潜れるようにはしない', 10, 'GY'); plate('g_lab', '研究', 12, 'WH')
+# 海図
+plate('c_title', '海図・第 1 区「泡やの沖」', 13, 'CR')
+plate('c_tclear', '澄み潮', 12, 'C1'); plate('c_thaze', '星霞', 12, 'C1'); plate('c_tcur', '逆流', 12, 'C1')
+for k, t in {'in': '入口', 'beacon': '星灯標', 'flow': '潮の流れ', 'fog': '未踏'}.items(): plate('cl_' + k, t, 11, 'WH')
+plate('c_seen', '見つけた魚', 11, 'WH'); plate('c_species', '種', 11, 'WH'); plate('c_beacons', '星灯標 2 ・ 潮の流れ 2', 11, 'WH')
+plate('c_ttclear', '今日は 澄み潮（泡が見やすい）', 10, 'P3'); plate('c_tthaze', '今日は 星霞（星ものが出やすい）', 10, 'P3'); plate('c_ttcur', '今日は 逆流（流れに注意）', 10, 'P3')
+plate('c_from', 'ここから', 12, 'LT'); plate('c_dive', '潜る', 14, 'LT'); plate('c_sector', '第 1 区', 12, 'LT'); plate('c_note', '入口から潜る', 10, 'GY')
+# 図鑑
+plate('j_title', '図鑑', 13, 'CR'); plate('j_species', '種', 12, 'LT'); plate('j_unk', '？？？', 11, 'H3')
+plate('j_map', '海図', 12, 'WH'); plate('j_rec', '記録', 12, 'WH'); plate('j_help', '遊び方', 12, 'WH'); plate('j_goal', '目標', 12, 'WH')
+plate('j_prev', '◀', 12, 'LT'); plate('j_next', '▶', 12, 'LT'); plate('j_none', 'まだ 見つけていない', 12, 'GY')
+KIND = ['アジの仲間', 'イカの仲間', 'タコの仲間', '星もの']
+for i, n in enumerate(KIND): plate(f'jk{i}', n, 10, 'WH')
+for i, n in enumerate(['小さい', 'ふつう', '大きい']): plate(f'jz{i}', '大きさ ' + n, 10, 'GY')
+for i, n in enumerate(['すいすい', '群れる', 'こわがり', '底をはう', 'ただよう', '見まわる']): plate(f'jw{i}', n, 10, 'GY')   # swimStyle の並び（Cruise School Skittish Crawl Drift Patrol）
+NAMES = ['アジ', 'イカ', 'タコ', 'アカリウオ', 'マグロ', 'ヤリイカ', 'コオリウオ', 'フンシュツエビ', 'スナウオ', 'ホネウオ',
+         'コンブウオ', 'カイコウウオ', 'ジセキウオ', 'ホシエイ', 'コアウオ', 'ダクトガニ', 'イワシ', 'ヒラメ', 'サンゴベラ', 'コンブウナギ',
+         'リーフドラゴン', 'ランタンイカ', 'ナンパハゼ', 'ギアエビ', 'プリズムクラゲ', 'ガラステトラ', 'コオリエイ', 'コオリガニ', 'フンシュツワーム', 'ほのおウオ',
+         'カセキウナギ', 'ホネエイ', 'シタビラメ', 'スナエビ', 'フラックスクラゲ', 'コンパスウオ', 'ダクトエビ', 'サーキットウナギ', 'アビスアンコウ', 'ゴーストイカ',
+         'コアクラゲ', 'ソーラーエイ', 'ツキウオ', 'スターオウムガイ', 'ハーバーエビ', 'サンゴダイ', 'ミラーコイ', 'ふかみの輪', '金のキス', '輪のタイ']
+assert len(NAMES) == 50
+# 魚の種類（species.hpp の kind と同じ並び。表示の色と絵の選び）。C++ は species[].kind を読む。ここは名前の色だけに使う
+KIND_OF = [0, 1, 2, 3, 0, 2, 0, 2, 1, 1, 0, 1, 3, 3, 3, 2, 0, 1, 1, 0, 1, 2, 0, 2, 3, 0, 1, 2, 2, 1, 0, 1, 1, 2, 3, 3, 2, 3, 1, 2, 3, 3, 1, 3, 2, 1, 0, 3, 0, 1]
+for i, n in enumerate(NAMES):
+    col = 'C2' if KIND_OF[i] == 3 else 'WH'
+    plate(f'sn{i:02d}', n, 11, col); plate(f'sb{i:02d}', n, 14, 'WH')
+plate('nf_first', 'はじめての 魚!', 16, 'C2'); plate('nf_star', 'はじめての 星もの!', 16, 'C2'); plate('nf_reg', '図鑑に登録', 11, 'GY'); plate('nf_dot', '・', 12, 'LT')
+for i, n in enumerate(KIND): plate(f'nk{i}', n, 12, 'LT')
+for i, n in enumerate(['小さい', 'ふつう', '大きい']): plate(f'nz{i}', '大きさ ' + n, 12, 'LT')
+plate('gain', '水揚げ', 11, 'LT'); plate('uki_rooms', '部屋', 10, 'GY')
+
+
+def icons():
+    """小さな絵（見本の put/small と同じ。bbox で切り、整数の縮小だけ）。origin は左上。"""
+    out = {}
+    def crop(im): return im.crop(im.getbbox())
+    def half(s): return M.small(s, 2)
+    for k in ('aji', 'ika', 'tako', 'star'):
+        out['is_' + k] = crop(M.spr(f'sushi_{k}_0'))
+        out['if_' + k] = crop(M.spr(f'{k}_0'))
+        out['ig_' + k] = crop(M.sil(M.spr(f'{k}_0'), C['H1']))
+    out['ih_sushi'] = half(M.spr('sushi_aji_0')); out['ih_diver'] = half(M.diver('swim_2')); out['ih_aji'] = crop(M.spr('aji_0')); out['ih_uki'] = half(M.spr('uki_0'))
+    out['if_star1'] = crop(M.spr('star_1'))
+    for k, fr in (('aji', 'aji_0'), ('ika', 'ika_0'), ('tako', 'tako_0'), ('star', 'star_1')):   # 新しい魚の画面（2 倍）
+        s = crop(M.spr(fr)); out['ix_' + k] = s.resize((s.width * 2, s.height * 2), Image.NEAREST)
+    out['i_diver'] = crop(M.diver('idle_0'))
+    return out
+
+
+def main():
+    import tempfile
+    BG.mkdir(parents=True, exist_ok=True); SCR.mkdir(parents=True, exist_ok=True)
+    for f in SCR.glob('*.png'): f.unlink()
+    with tempfile.TemporaryDirectory() as tmp:
+        bgs = {'scr_title': title_bg(tmp), 'scr_harbor': harbor_bg(), 'scr_shop': shop_bg(), **dither_bgs()}
+    for n, im in bgs.items():
+        assert im.size == (320, 240); im.convert('RGB').save(BG / f'{n}.png', optimize=True)
+    meta = {}
+    for name, (text, size, col) in P.items():
+        g = B.label(text, size, COL[col]); g.save(SCR / f'{name}.png', optimize=True)
+        meta[name] = {'text': text, 'size': size, 'color': col, 'w': g.width, 'h': g.height}
+    for name, im in icons().items():
+        im.convert('RGBA').save(SCR / f'{name}.png', optimize=True); meta[name] = {'icon': True, 'w': im.width, 'h': im.height}
+    (SCR / 'plates.json').write_text(json.dumps(meta, ensure_ascii=False, indent=0, sort_keys=True))
+    print('backgrounds', len(bgs), 'plates', len(P), 'icons', sum(1 for v in meta.values() if v.get('icon')))
+
+
+main()

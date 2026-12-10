@@ -1,0 +1,243 @@
+// 潜水以外の画面（題・港・店・工房・海図・図鑑・新しい魚）の絵。CoreS3（320x240）だけ。
+// 見本は design/docs/redesign/v3/screens/cores3_01〜06・09（作り方 tools/make_screens.py）。枠の座標・色・文字の位置は見本と同じ。
+// Arduino・M5 に依存せず、firmware（screens_fw.h）と host の PNG 書き出し（test/render_screens.cpp）で同じコードが動く。
+// 日本語は前もって札（assets/v2/scr の PNG → spr_scr.cds）にしてあり、名前で引く（P）。数字は潜水と同じ spr_ui.cds の数字の札。
+// 札・下地が取れないときは ready() が false になり、呼び出し側は従来の画面へ戻る（落ちない）。
+#pragma once
+#include <cmath>
+#include "dive3_view.h"
+#include "chaos/game.hpp"
+#include "chaos/screen_hits.hpp"
+namespace s3 {
+using namespace engine;
+// ---- 色（ART.md の全体パレット）
+struct Pal{uint16_t K0,K1,CR,G1,LT,WH,C1,C2,WA,NV,H1,H2,H3,P0,P1,P2,P3,GY,B2,B3,TL,GD;};
+inline uint16_t hex(uint32_t v){return rgb565(uint8_t(v>>16),uint8_t(v>>8),uint8_t(v));}
+inline const Pal& pal(){static const Pal p{hex(0x050A1A),hex(0x0B1732),hex(0xFFF1C9),hex(0xCBA66F),hex(0xFFD181),hex(0xF2FFF4),hex(0x38C9CB),hex(0x81F5DB),hex(0xFF685C),hex(0x27306B),
+ hex(0x232C55),hex(0x3A477C),hex(0x5C6CA6),hex(0x241A4A),hex(0x4A349A),hex(0x8A6BE8),hex(0xC4B0FF),hex(0x8FA3B8),hex(0x17407A),hex(0x236CA0),hex(0x3B4A6B),hex(0x56657E)};return p;}
+enum Bg{BG_TITLE,BG_HARBOR,BG_SHOP,BG_GEAR,BG_CHART,BG_JOURNAL,BG_NEWFISH,BG_N};
+static const char* const kBgFile[BG_N]={"scr_title.cdl","scr_harbor.cdl","scr_shop.cdl","scr_gear.cdl","scr_chart.cdl","scr_journal.cdl","scr_newfish.cdl"};
+// 描く道具の入れ物（素材は呼び出し側が持つ）
+struct Ctx{
+ const SpriteSet* pl=nullptr;            // spr_scr.cds（札・小さな絵）
+ v3::View* nv=nullptr;                   // 数字（spr_ui.cds の n_w・n_g・n_r）
+ const LayerView*(*bg)(int,void*)=nullptr;void* user=nullptr;   // 下地（Bg）を返す。無ければ nullptr
+};
+struct UiState{int gearSel=0,jPage=0,jSel=-1,sound=1,nfId=0,gain=0;bool soundOK=true;};
+inline bool ready(const Ctx&c){return c.pl&&c.pl->find("tl_main")>=0&&c.pl->find("h_shop")>=0&&c.pl->find("sb00")>=0&&c.pl->find("is_aji")>=0;}
+// ---- 札
+inline bool plateFrame(const Ctx&c,const char*n,Frame&f){
+ if(!c.pl)return false;int i=c.pl->find(n);SpriteInfo si;if(i<0||!c.pl->sprite(unsigned(i),si)||!si.count)return false;return c.pl->frame(si.first,f);
+}
+inline int pw(const Ctx&c,const char*n){Frame f;return plateFrame(c,n,f)?f.w:0;}
+inline int ph(const Ctx&c,const char*n){Frame f;return plateFrame(c,n,f)?f.h:0;}
+inline void blitPlate(Surface&g,const Ctx&c,const Frame&f,int x,int y,bool flip=false,unsigned ga=16){
+ Src s;s.px=f.px;s.alpha=f.alpha;s.stride=f.w;s.key=c.pl->key();blitRegion(g,s,0,0,f.w,f.h,x,y,flip,ga);
+}
+// 札を (x,y)=左上へ。align 1=x が中心・2=x が右端。戻りは幅
+inline int T(Surface&g,const Ctx&c,const char*n,int x,int y,int align=0){
+ Frame f;if(!plateFrame(c,n,f))return 0;blitPlate(g,c,f,x-(align==1?f.w/2:align==2?f.w:0),y);return f.w;
+}
+// 小さな絵を中心（cx,cy）へ（見本の put: bbox の中心）
+inline void put(Surface&g,const Ctx&c,const char*n,int cx,int cy,bool flip=false){
+ Frame f;if(!plateFrame(c,n,f))return;blitPlate(g,c,f,int(cx-f.w/2.0),int(cy-f.h/2.0),flip);
+}
+// ---- 数字（コンマも出す。¥ は Y・× は x）。inkTop は見本の文字の上端（数字の札の高さは 16・字の上端は 4 下）
+inline int numW(const char*s){int w=0;for(;*s;s++)w+=*s==','?4:7;return w;}
+inline int snum(Surface&g,const Ctx&c,const char*s,int x,int inkTop,char colc='w',int align=0){
+ int w=numW(s);int x0=x-(align==1?w/2:align==2?w:0);int y=inkTop-4;
+ for(int i=0;s[i];i++){
+  if(s[i]==','){v3::rect(g,x0+1,y+12,2,2,v3::colOf(colc));v3::px(g,x0,y+14,v3::colOf(colc));x0+=4;continue;}
+  if(s[i]=='+'){uint16_t k=v3::colOf(colc);v3::rect(g,x0+1,y+10,5,1,k);v3::rect(g,x0+3,y+8,1,5,k);x0+=7;continue;}
+  char t[2]={s[i],0};v3::num(g,*c.nv,t,x0,y,colc,0);x0+=7;
+ }
+ return w;
+}
+inline int snumI(Surface&g,const Ctx&c,const char*pre,int v,int x,int inkTop,char colc='w',int align=0,bool comma=true){
+ char b[24],d[16];snprintf(d,sizeof d,"%d",v);int n=int(std::strlen(d));int m=0;
+ for(const char*q=pre?pre:"";*q;q++)b[m++]=*q;
+ for(int i=0;i<n;i++){if(comma&&i&&(n-i)%3==0)b[m++]=',';b[m++]=d[i];}b[m]=0;return snum(g,c,b,x,inkTop,colc,align);
+}
+// ---- 枠・図形
+inline void outline(Surface&g,int x,int y,int w,int h,uint16_t c){v3::rect(g,x,y,w,1,c);v3::rect(g,x,y+h-1,w,1,c);v3::rect(g,x,y,1,h,c);v3::rect(g,x+w-1,y,1,h,c);}
+// 見本の panel: 矩形 (x0,y0)-(x1-1,y1-1)。inner があれば 3px 内側にもう 1 本
+inline void box(Surface&g,int x0,int y0,int x1,int y1,uint16_t border,uint16_t fill,int inner=-1){
+ v3::rect(g,x0,y0,x1-x0,y1-y0,fill);outline(g,x0,y0,x1-x0,y1-y0,border);
+ if(inner>=0)outline(g,x0+3,y0+3,x1-x0-6,y1-y0-6,uint16_t(inner));
+}
+inline void ellipseFill(Surface&g,int x0,int y0,int x1,int y1,uint16_t c){
+ float cx=(x0+x1+1)/2.f,cy=(y0+y1+1)/2.f,rx=(x1-x0+1)/2.f,ry=(y1-y0+1)/2.f;
+ for(int y=y0;y<=y1;y++){float t=(y+.5f-cy)/ry;float w=rx*std::sqrt(std::max(0.f,1-t*t));v3::rect(g,int(std::lround(cx-w)),y,std::max(1,int(std::lround(w*2))),1,c);}
+}
+inline void line(Surface&g,int x0,int y0,int x1,int y1,uint16_t c){
+ int dx=std::abs(x1-x0),sx=x0<x1?1:-1,dy=-std::abs(y1-y0),sy=y0<y1?1:-1,e=dx+dy;
+ for(;;){v3::px(g,x0,y0,c);if(x0==x1&&y0==y1)break;int e2=2*e;if(e2>=dy){e+=dy;x0+=sx;}if(e2<=dx){e+=dx;y0+=sy;}}
+}
+inline void drawBg(Surface&g,const Ctx&c,int id,uint16_t fallback){
+ const LayerView*L=c.bg?c.bg(id,c.user):nullptr;
+ if(L&&L->w==320&&L->h==240&&!L->tiles)drawLayer(g,*L,0,0);else fillRect(g,g.bounds(),fallback);
+}
+// 見本の chip: 高さ 18。文字は中央
+inline void chip(Surface&g,const Ctx&c,int x,int y,int w,const char*plate,uint16_t border,int=0){
+ box(g,x,y,x+w,y+18,border,pal().K1);Frame f;if(plateFrame(c,plate,f))blitPlate(g,c,f,x+(w-f.w)/2,y+(18-f.h)/2);
+}
+inline void chipHit(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*plate,uint16_t border){chip(g,c,b.x,b.y,b.w,plate,border);}
+inline void coinChip(Surface&g,const Ctx&c,const chaos::HitBox&b,uint32_t coins){
+ box(g,b.x,b.y,b.x+b.w,b.y+18,pal().G1,pal().K1);char s[16];snprintf(s,sizeof s,"Y%u",unsigned(coins));
+ // 桁数に合わせて中央（コンマ込み）
+ char t[24];int m=0,n=int(std::strlen(s))-1;t[m++]='Y';for(int i=0;i<n;i++){if(i&&(n-i)%3==0)t[m++]=',';t[m++]=s[1+i];}t[m]=0;
+ snum(g,c,t,b.x+b.w/2,b.y+3,'g',1);
+}
+inline void footer(Surface&g,const Ctx&c){
+ v3::rect(g,0,206,320,34,pal().K1);v3::rect(g,0,206,320,1,pal().G1);T(g,c,"sh_back",8,214);
+}
+inline void header(Surface&g){box(g,0,0,320,24,pal().G1,pal().K1);}
+// ---- 題
+inline void drawTitle(Surface&g,const Ctx&c,const chaos::Game&gm){
+ const Pal&P=pal();drawBg(g,c,BG_TITLE,P.K0);
+ T(g,c,"tl_sub",160,4,1);T(g,c,"tl_main",160,180,1);
+ box(g,96,213,224,235,P.LT,P.K1);T(g,c,"tl_tap",160,216,1);
+ T(g,c,"tl_ver",6,222);int w=T(g,c,"tl_day",314,222,2);snumI(g,c,"",gm.permanent.day,314-w-3,222,'w',2,false);
+}
+// ---- 港
+inline void menuButton(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*label,const char*icon,bool hot,bool badge){
+ const Pal&P=pal();box(g,b.x,b.y,b.x+b.w,b.y+b.h,hot?P.LT:P.CR,hot?P.NV:P.K1,hot?P.G1:-1);
+ put(g,c,icon,b.x+b.w/2,b.y+b.h/2-7);T(g,c,label,b.x+b.w/2,b.y+b.h-17,1);
+ if(badge){int cx=b.x+b.w-8,cy=b.y+1;v3::disc(g,cx,cy,5,P.WA);v3::circ(g,cx,cy,5,P.WH);v3::rect(g,b.x+b.w-9,b.y-2,2,5,P.WH);v3::px(g,b.x+b.w-9,b.y+4,P.WH);}
+}
+inline const char* tidePlate(const chaos::Game&gm,int set){   // set 0=港の札・1=海図の札・2=海図の説明
+ static const char* const N[3][3]={{"h_tclear","h_thaze","h_tcur"},{"c_tclear","c_thaze","c_tcur"},{"c_ttclear","c_tthaze","c_ttcur"}};
+ return N[set][int(chaos::tide(gm.permanent))];
+}
+inline uint16_t tideColor(const chaos::Game&gm){const Pal&P=pal();auto t=chaos::tide(gm.permanent);return t==chaos::Tide::Clear?P.C1:t==chaos::Tide::Haze?P.P2:P.LT;}
+inline bool anyStock(const chaos::Game&gm){for(int k=0;k<4;k++)if(k!=gm.permanent.excluded&&gm.permanent.stock[k])return true;return false;}
+inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
+ using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_HARBOR,P.K1);
+ coinChip(g,c,hCoins,gm.permanent.coins);chipHit(g,c,hExit,"h_exit",P.CR);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,114,13,5,tideColor(gm));
+ chipHit(g,c,hGear,"h_gear",P.CR);chipHit(g,c,hBook,"h_book",P.CR);
+ {const char*sn=!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2";chipHit(g,c,hSound,sn,P.CR);}
+ if(u.gain>0){box(g,hGain.x,hGain.y,hGain.x+hGain.w,hGain.y+18,P.G1,P.K1);snumI(g,c,"+Y",u.gain,hGain.x+hGain.w/2,hGain.y+3,'g',1);}
+ menuButton(g,c,hShop,"h_shop","ih_sushi",false,anyStock(gm));
+ menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
+ menuButton(g,c,hFish,"h_fish","ih_aji",false,false);
+ menuButton(g,c,hUki,"h_uki","ih_uki",false,gm.permanent.rewardReady);
+ if(gm.permanent.mission.active){   // 派遣中: 見つけた部屋の数をウキの札の下へ
+  auto r=chaos::simulate(gm.permanent.mission,gm.now);char b[16];snprintf(b,sizeof b,"%u/8",unsigned(r.rooms));snum(g,c,b,hUki.x+hUki.w/2,hUki.y+hUki.h-6,'g',1);
+ }
+}
+// ---- 店（今夜の 3 皿）
+struct Dishes{int k[3];int n=0;};
+inline Dishes dishes(const chaos::Game&gm){Dishes d;for(int k=0;k<4&&d.n<3;k++)if(k!=gm.permanent.excluded)d.k[d.n++]=k;return d;}
+inline const char* kindKey(int k){static const char* const N[4]={"aji","ika","tako","star"};return N[k&3];}
+inline void drawShop(Surface&g,const Ctx&c,const chaos::Game&gm){
+ using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_SHOP,hex(0x5E3229));
+ T(g,c,"sh_title",160,6,1);coinChip(g,c,sCoins,gm.permanent.coins);
+ {box(g,sRep.x,sRep.y,sRep.x+sRep.w,sRep.y+18,P.CR,P.K1);T(g,c,"sh_rep",sRep.x+6,sRep.y+3);int stars=(gm.permanent.reputation+9)/10;for(int i=0;i<3;i++)v3::diamond(g,sRep.x+40+i*9,sRep.y+9,3,i<stars?P.LT:P.H3);}
+ chipHit(g,c,sSpec,"sh_spec",P.CR);T(g,c,"sh_tonight",160,40,1);
+ Dishes d=dishes(gm);
+ for(int i=0;i<d.n;i++){
+  int k=d.k[i];bool hot=gm.permanent.signature==k;int x=sCard(i).x;char nm[16];
+  box(g,x,62,x+92,150,hot?P.LT:P.CR,P.K1,hot?P.G1:-1);ellipseFill(g,x+18,96,x+74,110,P.H1);
+  char ic[16];snprintf(ic,sizeof ic,"is_%s",kindKey(k));put(g,c,ic,x+46,90);
+  snprintf(nm,sizeof nm,hot?"sd%dh":"sd%d",k);T(g,c,nm,x+46,114,1);
+  snumI(g,c,"Y",chaos::price(k),x+8,131,'g');snumI(g,c,"x",gm.permanent.stock[k],x+84,131,'w',2);
+  if(hot)T(g,c,"sh_sign",x+46,64,1);
+ }
+ box(g,12,156,206,200,P.P2,P.K1);v3::diamond(g,26,178,7,P.P2);v3::diamond(g,26,178,3,P.C2);
+ {int w=T(g,c,"sh_req",40,160);char nm[16];snprintf(nm,sizeof nm,"sd%d",std::min<int>(gm.permanent.request,3));T(g,c,nm,40+w+4,160);
+  int w2=T(g,c,"sh_rew",40,178);snumI(g,c,"Y",gm.requestReward(),40+w2+4,178,'g');}
+ box(g,sOpen.x,sOpen.y,sOpen.x+sOpen.w,sOpen.y+sOpen.h,P.LT,P.NV,P.G1);T(g,c,"sh_open",sOpen.x+sOpen.w/2,169,1);
+ footer(g,c);T(g,c,"sh_hint",160,214,1);
+ {int total=0;for(int i=0;i<d.n;i++)total+=gm.permanent.stock[d.k[i]];char b[12];snprintf(b,sizeof b,"%d",total);
+  int ws=pw(c,"sh_stock"),wd=pw(c,"sh_dish"),wn=numW(b);int x=312-(ws+4+wn+4+wd);T(g,c,"sh_stock",x,214);snum(g,c,b,x+ws+4,214,'w');T(g,c,"sh_dish",x+ws+4+wn+4,214);}
+}
+// ---- 工房・装備
+inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
+ using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_GEAR,hex(0x141A36));
+ header(g);T(g,c,"g_title",8,4);chipHit(g,c,gLab,"g_lab",P.CR);
+ {char b[12];snprintf(b,sizeof b,"%u",unsigned(gm.permanent.parts));int wp=pw(c,"g_parts"),wn=numW(b);int x=312-(wp+4+wn);T(g,c,"g_parts",x,4);snum(g,c,b,x+wp+4,4,'w');}
+ put(g,c,"i_diver",62,74);box(g,8,104,118,150,P.CR,P.K1);T(g,c,"g_air",14,108);
+ {int x=14;x+=T(g,c,"g_cap",x,126)+4;char b[8];snprintf(b,sizeof b,"%d",gm.capacity());x+=snum(g,c,b,x,126,'w')+4;T(g,c,"g_slot",x,126);}
+ for(int i=0;i<4;i++){
+  int y=30+i*34;bool hot=i==u.gearSel;int lv=gm.permanent.gear[i];char nm[16];
+  box(g,126,y,314,y+30,hot?P.LT:P.CR,hot?P.NV:P.K1);
+  snprintf(nm,sizeof nm,hot?"gn%dh":"gn%d",i);T(g,c,nm,132,y+1);
+  for(int j=0;j<2;j++){v3::rect(g,200+j*12,y+5,9,7,j<lv?P.C1:P.H1);outline(g,200+j*12,y+5,9,7,P.K0);}
+  snprintf(nm,sizeof nm,"ge%d",i);T(g,c,nm,132,y+15);
+  if(lv>=2)T(g,c,"g_mx",308,y+2,2);
+  else{int cc=chaos::Game::upgradeCost(lv),pp=chaos::Game::upgradeParts(lv);
+   snumI(g,c,"Y",cc,278,y+2,gm.permanent.coins>=uint32_t(cc)?'g':'r',2);v3::diamond(g,286,y+9,4,P.C2);snumI(g,c,"",pp,308,y+2,gm.permanent.parts>=pp?'w':'r',2,false);}
+ }
+ {int sel=std::clamp(u.gearSel,0,3);int lv=gm.permanent.gear[sel];bool maxed=lv>=2;
+  bool can=!maxed&&gm.permanent.coins>=uint32_t(chaos::Game::upgradeCost(lv))&&gm.permanent.parts>=chaos::Game::upgradeParts(lv);
+  box(g,gUp.x,gUp.y,gUp.x+gUp.w,gUp.y+gUp.h,can?P.LT:P.CR,can?P.NV:P.K1,can?P.G1:-1);
+  T(g,c,maxed?"g_mx2":can?"g_up":"g_short",63,170,1);}
+ footer(g,c);T(g,c,"g_note",312,214,2);
+}
+// ---- 海図（新しい潜水の地図。星船の深部は星ものを持ち帰るまで霧）
+inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm){
+ using namespace chaos::scr;using namespace dive3;const Pal&P=pal();drawBg(g,c,BG_CHART,P.K1);
+ header(g);T(g,c,"c_title",8,4);chip(g,c,258,3,58,tidePlate(gm,1),P.C1);
+ box(g,18,30,302,127,P.CR,P.K0);const int S=7,OX=20,OY=33;bool deepOpen=gm.permanent.research;
+ for(int r=0;r<ROWS;r++)for(int q=0;q<COLS;q++){
+  int x=OX+q*S,y=OY+r*S;bool fog=r>=9&&q>20&&!deepOpen;
+  if(solid(q,r)){v3::rect(g,x,y,S,S,fog?P.K1:r>=9?P.H1:P.TL);if(!fog&&r>0&&!solid(q,r-1))v3::rect(g,x,y,S,1,r>=9?P.H3:P.GD);}
+  else{v3::rect(g,x,y,S,S,fog?P.K1:r<5?P.B3:r<9?P.B2:P.P0);if(fog&&(q+r)%2==0)v3::px(g,x+3,y+3,P.H1);}
+ }
+ auto at=[&](float q,float r){return std::pair<int,int>(int(OX+q*S),int(OY+r*S));};
+ {auto p=at(3,0.4f);v3::diamond(g,p.first,p.second,4,P.LT);}
+ for(int i=0;i<2;i++){auto p=i?at(36.6f,11.5f):at(19.5f,4.5f);bool lit=i==0||deepOpen;v3::diamond(g,p.first,p.second,4,lit?P.C2:P.H3);v3::circ(g,p.first,p.second,6,lit?P.C2:P.H2);}
+ for(auto&Cu:CURRENTS){int r=int(Cu.y0/TILE);int c0=int(Cu.x0/TILE),c1=int(Cu.x1/TILE);int dr=Cu.vx<0?-1:1;
+  for(int q=c0+2;q<c1-1;q+=3){auto p=at(float(q),r+.5f);line(g,p.first-4,p.second,p.first+4,p.second,P.C1);line(g,p.first+4*dr,p.second,p.first+2*dr,p.second-2,P.C1);line(g,p.first+4*dr,p.second,p.first+2*dr,p.second+2,P.C1);}}
+ if(!deepOpen){auto p=at(34,10);v3::text5(g,p.first-3,p.second-6,"?",P.P3);}
+ {static const char* const L[4]={"cl_in","cl_beacon","cl_flow","cl_fog"};uint16_t col[4]={P.LT,P.C2,P.C1,P.P3};
+  for(int i=0;i<4;i++){v3::diamond(g,28+i*74,140,4,col[i]);T(g,c,L[i],36+i*74,132);}}
+ box(g,18,152,200,200,P.CR,P.K1);
+ {int x=24;x+=T(g,c,"c_seen",x,156)+4;char b[16];snprintf(b,sizeof b,"%d/%d",chaos::bitCount(gm.permanent.speciesSeen&chaos::DiveSpeciesMask),chaos::DiveSpeciesCount);x+=snum(g,c,b,x,156,'w')+4;T(g,c,"c_species",x,156);}
+ T(g,c,"c_beacons",24,172);T(g,c,tidePlate(gm,2),24,186);
+ box(g,cGo.x,cGo.y,cGo.x+cGo.w,cGo.y+cGo.h,P.LT,P.NV,P.G1);T(g,c,"c_from",255,158,1);T(g,c,"c_dive",255,176,1);
+ footer(g,c);T(g,c,"c_sector",160,214,1);T(g,c,"c_note",312,214,2);
+}
+// ---- 図鑑
+inline int journalPages(){return (chaos::SpeciesCount+chaos::scr::kJournalPerPage-1)/chaos::scr::kJournalPerPage;}
+inline bool seen(const chaos::Game&gm,int id){return id>=0&&id<chaos::SpeciesCount&&(gm.permanent.speciesSeen&chaos::speciesBit(unsigned(id)));}
+inline int selectedSpecies(const chaos::Game&gm,const UiState&u){
+ using namespace chaos::scr;int first=u.jPage*kJournalPerPage;if(u.jSel>=first&&u.jSel<first+kJournalPerPage&&u.jSel<chaos::SpeciesCount)return u.jSel;
+ for(int i=0;i<kJournalPerPage&&first+i<chaos::SpeciesCount;i++)if(seen(gm,first+i))return first+i;return first;
+}
+inline void drawJournal(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
+ using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_JOURNAL,P.K1);
+ header(g);T(g,c,"j_title",8,4);chipHit(g,c,jMap,"j_map",P.CR);chipHit(g,c,jRec,"j_rec",P.CR);chipHit(g,c,jHelp,"j_help",P.CR);
+ {int found=chaos::bitCount(gm.permanent.speciesSeen&chaos::SpeciesMask);char b[16];snprintf(b,sizeof b,"%d/%d",found,chaos::SpeciesCount);int wp=pw(c,"j_species"),wn=numW(b);int x=312-(wp+3+wn);snum(g,c,b,x,4,'g');T(g,c,"j_species",x+wn+3,4);}
+ int sel=selectedSpecies(gm,u),first=u.jPage*kJournalPerPage;
+ for(int i=0;i<kJournalPerPage;i++){
+  int id=first+i;if(id>=chaos::SpeciesCount)break;auto b=jCard(i);bool known=seen(gm,id),hot=id==sel;int kind=chaos::species[id].kind;
+  box(g,b.x,b.y,b.x+b.w,b.y+b.h,hot?P.LT:known?P.CR:P.H2,hot?P.NV:P.K1);
+  char ic[16];snprintf(ic,sizeof ic,"%s_%s",known?"if":"ig",kindKey(kind));put(g,c,ic,b.x+37,b.y+24);
+  char nm[16];snprintf(nm,sizeof nm,"sn%02d",id);if(known)T(g,c,nm,b.x+37,b.y+41,1);else T(g,c,"j_unk",b.x+37,b.y+41,1);
+ }
+ box(g,6,156,314,202,P.P2,P.K1);
+ if(sel<chaos::SpeciesCount&&seen(gm,sel)){
+  int kind=chaos::species[sel].kind;char nm[16];put(g,c,kind==3?"if_star1":(snprintf(nm,sizeof nm,"if_%s",kindKey(kind)),nm),40,179);
+  snprintf(nm,sizeof nm,"sn%02d",sel);T(g,c,nm,76,159);snprintf(nm,sizeof nm,"jk%d",kind);T(g,c,nm,76,174);
+  snprintf(nm,sizeof nm,"jz%d",std::clamp(int(chaos::species[sel].size)-1,0,2));int w=T(g,c,nm,76,187);
+  if(sel<chaos::DiveSpeciesCount){snprintf(nm,sizeof nm,"jw%d",int(chaos::swimStyle(unsigned(sel))));T(g,c,nm,76+w+8,187);}
+ }else T(g,c,"j_none",76,174);
+ footer(g,c);
+ {int pages=journalPages();char b[24];snprintf(b,sizeof b,"%d/%d",u.jPage+1,pages);int wl=pw(c,"j_prev"),wr=pw(c,"j_next"),wn=numW(b);int total=wl+6+wn+6+wr,x=160-total/2;
+  T(g,c,"j_prev",x,214);snum(g,c,b,x+wl+6,214,'g');T(g,c,"j_next",x+wl+6+wn+6,214);}
+ T(g,c,"j_goal",312,214,2);
+}
+// ---- 新しい魚（初めて捕った種）
+inline void drawNewFish(Surface&g,const Ctx&c,int id){
+ const Pal&P=pal();drawBg(g,c,BG_NEWFISH,P.P0);
+ for(int a=0;a<360;a+=30){float ca=std::cos(a*3.14159265f/180),sa=std::sin(a*3.14159265f/180);line(g,int(160+ca*62),int(100+sa*62),int(160+ca*86),int(100+sa*86),P.C2);}
+ v3::circ(g,160,100,52,P.C2);v3::circ(g,160,100,51,P.C1,0,0,8);v3::rect(g,160-29,100-31,3,1,P.WH);v3::rect(g,160-36,100-23,1,2,P.WH);
+ int kind=chaos::species[std::clamp(id,0,chaos::SpeciesCount-1)].kind;char nm[16];snprintf(nm,sizeof nm,"ix_%s",kindKey(kind));put(g,c,nm,160,100);
+ T(g,c,kind==3?"nf_star":"nf_first",160,10,1);
+ box(g,60,166,260,208,P.P2,P.K1,P.G1);snprintf(nm,sizeof nm,"sb%02d",std::clamp(id,0,chaos::SpeciesCount-1));T(g,c,nm,160,170,1);
+ {char a[16],b[16];snprintf(a,sizeof a,"nk%d",kind);snprintf(b,sizeof b,"nz%d",std::clamp(int(chaos::species[id].size)-1,0,2));
+  int w1=pw(c,a),w2=pw(c,b),wd=pw(c,"nf_dot");int total=w1+6+wd+6+w2,x=160-total/2;T(g,c,a,x,188);T(g,c,"nf_dot",x+w1+6,188);T(g,c,b,x+w1+6+wd+6,188);}
+ T(g,c,"nf_reg",160,220,1);
+}
+}
