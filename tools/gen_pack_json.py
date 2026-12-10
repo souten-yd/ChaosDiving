@@ -14,7 +14,7 @@ items=[
    sp('diver_swim','diver','swim',100,[48,24]),sp('diver_idle','diver','idle',167,[48,24]),
    sp('diver_bubble','diver','bubble',100,[48,24]),sp('diver_tired','diver','tired',167,[48,24]),
    sp('diver_ascend','diver','ascend',100,[32,47]),sp('diver_hit','diver','hit',100,[45,29],'once')]},
- {'out':'spr_fish.cds','type':'sprites','sprites':[sp('fish_tako','props','tako',150),sp('fish_ika','props','ika',150),sp('fish_star','props','star',150)]},
+ {'out':'spr_fish.cds','type':'sprites','sprites':[sp('fish_aji','props','aji',150),sp('fish_tako','props','tako',150),sp('fish_ika','props','ika',150),sp('fish_star','props','star',150)]},
  {'out':'spr_props.cds','type':'sprites','sprites':[
    sp('uki','props','uki',150),sp('beacon_off','props','beacon_off',1000,[39,72]),sp('beacon_on','props','beacon_on',150,[39,72]),
    sp('bubble_ring','props','bubble_ring',120),sp('sbub_ring','props','starbubble_ring',120),sp('sbub_core','props','starbubble_core',120),
@@ -24,6 +24,20 @@ items=[
  {'out':'bg_wide.cdl','type':'layer','image':'bg/dive_clear_c.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},   # CoreS3 の視野 320x160 に合わせて切り出し済み
  {'out':'tiles.cdl','type':'tilemap','tileset':'bg/rock_tiles.png','tileSize':[48,48],'map':[[0]],'mode':'key'},   # tools/make_rock_tiles.py の出力（32 枚: 変種 x 16 通りの隣接）
  {'out':'bg_wide_r.cdl','type':'layer','image':'bg/dive_clear_r.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},   # StopWatch の視野 384x192
+]
+# 新しい潜水（v3）: 文字の札・数字（本体に入れる）と、地形・背景（外の素材）。tools/make_v3_assets.py が assets/v2/ui・bg を作る
+def ui_sprites():
+    out=[]
+    for f in sorted(glob.glob('ui/l_*.png')):
+        n=os.path.basename(f)[:-4]; out.append({'name':n,'frames':[f],'ms':1000,'origin':[0,0]})
+    for k in ('w','g','r','big'):
+        out.append({'name':'n_'+k,'frames':sorted(glob.glob(f'ui/n_{k}_[0-9][0-9].png')),'ms':1000,'origin':[0,0]})
+    return out
+_tm=json.load(open('bg/terrain_map.json'))
+items+=[
+ {'out':'spr_ui.cds','type':'sprites','builtin':True,'sprites':ui_sprites()},
+ {'out':'bg_sea.cdl','type':'layer','image':'bg/bg_sea.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},
+ {'out':'terrain.cdl','type':'tilemap','tileset':'bg/terrain_tiles.png','tileSize':[_tm['tile'],_tm['tile']],'count':_tm['tiles'],'map':_tm['map'],'mode':'key','parallax':[256/256,256/256],'wrap':[False,False]},
 ]
 builtin={'basket_in','beacon_chime','bubble_wrap','bubble_miss','warn_near'}
 for f in sorted(glob.glob('snd/*.wav')):

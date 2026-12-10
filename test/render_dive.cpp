@@ -1,4 +1,5 @@
 // 潜水画面の 1 フレームを PPM に書き出す host の道具（firmware と同じ src/dive_scene.h を使う）。目で確かめるためのもので、試験ではない。
+// 新しい潜水: render_dive <pack> <出力.ppm> v3 <swim|aimB|charge|multi|fly|ika|lowair|star|tako|secret|beacon|current|result|surface>
 // 使い方: render_dive <pack の置き場> <出力.ppm> <cores3|stopwatch> [region|rocky|star] [cell=-1:中ほど] [frames=40] [空気=省略で満タン] [frames=40]
 #include <cstdlib>
 #include <cstring>
@@ -6,11 +7,13 @@
 #include "chaos/art.hpp"
 #include "../src/dive_scene.h"
 #include "../src/dive_hud.h"
+#include "render_v3.hpp"
 using namespace v2;
 static std::vector<Blob> blobs;
 static const uint8_t* keep(const std::string&p){blobs.push_back(loadFile(p));return blobs.back().data();}
 int main(int argc,char**argv){
  if(argc<4){fprintf(stderr,"usage\n");return 2;}
+ if(argc>4&&!strcmp(argv[3],"v3"))return render_v3(argv[1],argv[2],argv[4]);   // 新しい潜水（src/dive3_view.h）。場面名は test/render_v3.hpp
  std::string dir=argv[1];bool round=!strcmp(argv[3],"stopwatch");
  std::string rs=argc>4?argv[4]:"3";uint32_t region=0;
  {chaos::Game t;t.start();int best=-1;

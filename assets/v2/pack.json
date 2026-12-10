@@ -159,6 +159,17 @@
    "type": "sprites",
    "sprites": [
     {
+     "name": "fish_aji",
+     "frames": [
+      "props/aji_0.png",
+      "props/aji_1.png",
+      "props/aji_2.png",
+      "props/aji_3.png"
+     ],
+     "ms": 150,
+     "trim": true
+    },
+    {
      "name": "fish_tako",
      "frames": [
       "props/tako_0.png",
@@ -480,6 +491,1252 @@
    "parallax": [
     0,
     0
+   ],
+   "wrap": [
+    false,
+    false
+   ]
+  },
+  {
+   "out": "spr_ui.cds",
+   "type": "sprites",
+   "builtin": true,
+   "sprites": [
+    {
+     "name": "l_a1",
+     "frames": [
+      "ui/l_a1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_a2",
+     "frames": [
+      "ui/l_a2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_a3",
+     "frames": [
+      "ui/l_a3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_a4",
+     "frames": [
+      "ui/l_a4.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_again",
+     "frames": [
+      "ui/l_again.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_air",
+     "frames": [
+      "ui/l_air.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_aji",
+     "frames": [
+      "ui/l_aji.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_ato",
+     "frames": [
+      "ui/l_ato.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_b1",
+     "frames": [
+      "ui/l_b1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_b2",
+     "frames": [
+      "ui/l_b2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_b3",
+     "frames": [
+      "ui/l_b3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_b4",
+     "frames": [
+      "ui/l_b4.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_bestchain",
+     "frames": [
+      "ui/l_bestchain.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_bonus",
+     "frames": [
+      "ui/l_bonus.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_dash",
+     "frames": [
+      "ui/l_dash.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_deta",
+     "frames": [
+      "ui/l_deta.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_fuiuchi",
+     "frames": [
+      "ui/l_fuiuchi.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_fujo",
+     "frames": [
+      "ui/l_fujo.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_full",
+     "frames": [
+      "ui/l_full.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_gyaku",
+     "frames": [
+      "ui/l_gyaku.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_h5",
+     "frames": [
+      "ui/l_h5.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_hint_hold",
+     "frames": [
+      "ui/l_hint_hold.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_hoshi",
+     "frames": [
+      "ui/l_hoshi.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_ika",
+     "frames": [
+      "ui/l_ika.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_kago",
+     "frames": [
+      "ui/l_kago.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_kakushi",
+     "frames": [
+      "ui/l_kakushi.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_kikan",
+     "frames": [
+      "ui/l_kikan.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_matome",
+     "frames": [
+      "ui/l_matome.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_miss",
+     "frames": [
+      "ui/l_miss.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_modeA",
+     "frames": [
+      "ui/l_modeA.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_modeB",
+     "frames": [
+      "ui/l_modeB.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_modoru",
+     "frames": [
+      "ui/l_modoru.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_oomono",
+     "frames": [
+      "ui/l_oomono.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_pittari",
+     "frames": [
+      "ui/l_pittari.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_rank",
+     "frames": [
+      "ui/l_rank.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_rensa",
+     "frames": [
+      "ui/l_rensa.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_rescue",
+     "frames": [
+      "ui/l_rescue.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_result",
+     "frames": [
+      "ui/l_result.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_shard",
+     "frames": [
+      "ui/l_shard.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_small",
+     "frames": [
+      "ui/l_small.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_sotto",
+     "frames": [
+      "ui/l_sotto.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_star",
+     "frames": [
+      "ui/l_star.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_start",
+     "frames": [
+      "ui/l_start.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_sub",
+     "frames": [
+      "ui/l_sub.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_tako",
+     "frames": [
+      "ui/l_tako.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_tide",
+     "frames": [
+      "ui/l_tide.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_tide_haze",
+     "frames": [
+      "ui/l_tide_haze.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_time",
+     "frames": [
+      "ui/l_time.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_title",
+     "frames": [
+      "ui/l_title.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "l_total",
+     "frames": [
+      "ui/l_total.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "n_w",
+     "frames": [
+      "ui/n_w_00.png",
+      "ui/n_w_01.png",
+      "ui/n_w_02.png",
+      "ui/n_w_03.png",
+      "ui/n_w_04.png",
+      "ui/n_w_05.png",
+      "ui/n_w_06.png",
+      "ui/n_w_07.png",
+      "ui/n_w_08.png",
+      "ui/n_w_09.png",
+      "ui/n_w_10.png",
+      "ui/n_w_11.png",
+      "ui/n_w_12.png",
+      "ui/n_w_13.png",
+      "ui/n_w_14.png",
+      "ui/n_w_15.png",
+      "ui/n_w_16.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "n_g",
+     "frames": [
+      "ui/n_g_00.png",
+      "ui/n_g_01.png",
+      "ui/n_g_02.png",
+      "ui/n_g_03.png",
+      "ui/n_g_04.png",
+      "ui/n_g_05.png",
+      "ui/n_g_06.png",
+      "ui/n_g_07.png",
+      "ui/n_g_08.png",
+      "ui/n_g_09.png",
+      "ui/n_g_10.png",
+      "ui/n_g_11.png",
+      "ui/n_g_12.png",
+      "ui/n_g_13.png",
+      "ui/n_g_14.png",
+      "ui/n_g_15.png",
+      "ui/n_g_16.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "n_r",
+     "frames": [
+      "ui/n_r_00.png",
+      "ui/n_r_01.png",
+      "ui/n_r_02.png",
+      "ui/n_r_03.png",
+      "ui/n_r_04.png",
+      "ui/n_r_05.png",
+      "ui/n_r_06.png",
+      "ui/n_r_07.png",
+      "ui/n_r_08.png",
+      "ui/n_r_09.png",
+      "ui/n_r_10.png",
+      "ui/n_r_11.png",
+      "ui/n_r_12.png",
+      "ui/n_r_13.png",
+      "ui/n_r_14.png",
+      "ui/n_r_15.png",
+      "ui/n_r_16.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "n_big",
+     "frames": [
+      "ui/n_big_00.png",
+      "ui/n_big_01.png",
+      "ui/n_big_02.png",
+      "ui/n_big_03.png",
+      "ui/n_big_04.png",
+      "ui/n_big_05.png",
+      "ui/n_big_06.png",
+      "ui/n_big_07.png",
+      "ui/n_big_08.png",
+      "ui/n_big_09.png",
+      "ui/n_big_10.png",
+      "ui/n_big_11.png",
+      "ui/n_big_12.png",
+      "ui/n_big_13.png",
+      "ui/n_big_14.png",
+      "ui/n_big_15.png",
+      "ui/n_big_16.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "out": "bg_sea.cdl",
+   "type": "layer",
+   "image": "bg/bg_sea.png",
+   "mode": "opaque",
+   "parallax": [
+    0,
+    0
+   ],
+   "wrap": [
+    false,
+    false
+   ]
+  },
+  {
+   "out": "terrain.cdl",
+   "type": "tilemap",
+   "tileset": "bg/terrain_tiles.png",
+   "tileSize": [
+    48,
+    48
+   ],
+   "count": 455,
+   "map": [
+    [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39
+    ],
+    [
+     40,
+     41,
+     -1,
+     -1,
+     42,
+     43,
+     44,
+     45,
+     46,
+     47,
+     48,
+     49,
+     50,
+     51,
+     52,
+     53,
+     54,
+     55,
+     56,
+     57,
+     58,
+     59,
+     60,
+     61,
+     62,
+     63,
+     64,
+     65,
+     66,
+     67,
+     68,
+     69,
+     70,
+     71,
+     72,
+     73,
+     74,
+     75,
+     76,
+     77
+    ],
+    [
+     78,
+     79,
+     -1,
+     -1,
+     -1,
+     -1,
+     -1,
+     -1,
+     80,
+     81,
+     82,
+     83,
+     84,
+     -1,
+     -1,
+     -1,
+     -1,
+     -1,
+     85,
+     86,
+     87,
+     88,
+     89,
+     90,
+     91,
+     92,
+     -1,
+     -1,
+     -1,
+     -1,
+     -1,
+     -1,
+     93,
+     94,
+     95,
+     96,
+     97,
+     98,
+     99,
+     100
+    ],
+    [
+     101,
+     102,
+     103,
+     -1,
+     -1,
+     -1,
+     104,
+     105,
+     106,
+     107,
+     -1,
+     108,
+     -1,
+     -1,
+     109,
+     110,
+     111,
+     -1,
+     -1,
+     -1,
+     -1,
+     112,
+     -1,
+     113,
+     114,
+     115,
+     116,
+     117,
+     118,
+     119,
+     -1,
+     -1,
+     120,
+     121,
+     122,
+     123,
+     124,
+     125,
+     126,
+     127
+    ],
+    [
+     128,
+     129,
+     130,
+     131,
+     -1,
+     132,
+     133,
+     134,
+     135,
+     136,
+     137,
+     138,
+     139,
+     140,
+     141,
+     142,
+     143,
+     144,
+     145,
+     146,
+     147,
+     148,
+     149,
+     150,
+     151,
+     152,
+     153,
+     154,
+     155,
+     156,
+     -1,
+     157,
+     158,
+     159,
+     160,
+     161,
+     162,
+     163,
+     164,
+     165
+    ],
+    [
+     166,
+     167,
+     168,
+     169,
+     -1,
+     -1,
+     170,
+     171,
+     172,
+     173,
+     174,
+     175,
+     176,
+     177,
+     178,
+     179,
+     180,
+     181,
+     182,
+     183,
+     184,
+     185,
+     186,
+     187,
+     188,
+     189,
+     190,
+     191,
+     192,
+     193,
+     194,
+     -1,
+     195,
+     196,
+     197,
+     198,
+     199,
+     200,
+     201,
+     202
+    ],
+    [
+     203,
+     204,
+     205,
+     206,
+     207,
+     -1,
+     -1,
+     208,
+     209,
+     210,
+     211,
+     212,
+     213,
+     214,
+     -1,
+     215,
+     216,
+     217,
+     218,
+     219,
+     220,
+     221,
+     222,
+     223,
+     224,
+     225,
+     226,
+     227,
+     228,
+     229,
+     230,
+     231,
+     -1,
+     232,
+     233,
+     234,
+     235,
+     236,
+     237,
+     238
+    ],
+    [
+     239,
+     240,
+     241,
+     242,
+     243,
+     244,
+     -1,
+     -1,
+     -1,
+     245,
+     246,
+     247,
+     248,
+     249,
+     250,
+     251,
+     252,
+     253,
+     254,
+     255,
+     256,
+     257,
+     258,
+     -1,
+     -1,
+     259,
+     260,
+     261,
+     262,
+     263,
+     264,
+     -1,
+     -1,
+     265,
+     266,
+     267,
+     268,
+     269,
+     270,
+     271
+    ],
+    [
+     272,
+     273,
+     274,
+     275,
+     276,
+     277,
+     278,
+     -1,
+     -1,
+     279,
+     280,
+     281,
+     282,
+     283,
+     284,
+     285,
+     286,
+     287,
+     288,
+     289,
+     290,
+     291,
+     292,
+     293,
+     -1,
+     294,
+     295,
+     296,
+     297,
+     298,
+     299,
+     300,
+     301,
+     302,
+     303,
+     304,
+     305,
+     306,
+     307,
+     308
+    ],
+    [
+     309,
+     310,
+     311,
+     312,
+     313,
+     314,
+     315,
+     316,
+     317,
+     318,
+     319,
+     320,
+     321,
+     322,
+     323,
+     324,
+     325,
+     326,
+     327,
+     328,
+     329,
+     330,
+     331,
+     332,
+     -1,
+     -1,
+     333,
+     334,
+     335,
+     336,
+     337,
+     -1,
+     -1,
+     338,
+     339,
+     340,
+     341,
+     342,
+     343,
+     344
+    ],
+    [
+     345,
+     346,
+     347,
+     348,
+     349,
+     350,
+     351,
+     -1,
+     -1,
+     352,
+     353,
+     354,
+     355,
+     356,
+     357,
+     358,
+     359,
+     360,
+     361,
+     362,
+     363,
+     364,
+     365,
+     366,
+     367,
+     -1,
+     -1,
+     368,
+     369,
+     370,
+     371,
+     372,
+     373,
+     -1,
+     -1,
+     -1,
+     -1,
+     374,
+     375,
+     376
+    ],
+    [
+     377,
+     378,
+     379,
+     380,
+     381,
+     382,
+     383,
+     384,
+     385,
+     386,
+     387,
+     388,
+     389,
+     390,
+     391,
+     392,
+     393,
+     394,
+     395,
+     396,
+     397,
+     398,
+     399,
+     400,
+     401,
+     402,
+     403,
+     404,
+     405,
+     406,
+     407,
+     408,
+     409,
+     410,
+     411,
+     412,
+     413,
+     414,
+     415,
+     416
+    ],
+    [
+     417,
+     418,
+     419,
+     420,
+     421,
+     422,
+     423,
+     424,
+     425,
+     426,
+     427,
+     428,
+     429,
+     430,
+     431,
+     432,
+     433,
+     434,
+     435,
+     436,
+     437,
+     438,
+     439,
+     440,
+     441,
+     442,
+     443,
+     444,
+     445,
+     446,
+     447,
+     420,
+     448,
+     449,
+     450,
+     451,
+     452,
+     453,
+     420,
+     454
+    ]
+   ],
+   "mode": "key",
+   "parallax": [
+    1.0,
+    1.0
    ],
    "wrap": [
     false,
