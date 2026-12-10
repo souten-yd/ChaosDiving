@@ -1,0 +1,103 @@
+// 新しい潜水（include/chaos/dive3.hpp）の試験。試作 design/docs/redesign/v3/proto/test_play.js と同じ手（ボット）で 1 回の潜水を遊ばせ、
+// 1 回の時間・最初の 1 匹までの時間・毎分の捕獲が試作の幅に入ることを確かめる。操作は B だけ（A は作らない）。
+// 目的: 試作の決まりの移し間違い（数値・動き・かごの入れ替え・ため・連鎖）を、数字の幅で見張る。根拠: 試作 test_play.js の出力（時間 88〜99 秒・初捕り 1.2〜1.7 秒・毎分 5.1〜6.1 匹）。
+#include <cassert>
+#include <cstdio>
+#include <string>
+#include "chaos/dive3.hpp"
+using namespace dive3;
+static const float DT=1.f/60;
+struct Opt{float noise=0,react=0;bool careful=false,multi=false,drag=false;};
+struct Run{float time,score,first,perMin,hit;int shots,misses,chain,multi,rescued,wrong;std::string cargo;State state;};
+static Run play(int seed,Opt opt){
+ Game G{uint32_t(seed)};G.start();
+ uint32_t rs=uint32_t(seed)*7919u+13u;auto rand_=[&]{rs=rs*1664525u+1013904223u;return float(rs)/4294967296.f;};
+ auto jitter=[&]{return opt.noise*(rand_()*2-1);};
+ float t=0,lastWrong=-9,cooldown=0;int wrong=0;auto wrongF=[&]{if(t-lastWrong>1){wrong++;lastWrong=t;}};
+ struct Hold{Fish*f=nullptr;float t=0,need=0,x0=0,y0=0;bool on=false;}hold;
+ static const float R[][2]={{6.5f,2.4f},{10,3.4f},{15,2.3f},{19.5f,4.2f},{24,3.5f},{29,2.3f},{30.5f,4.5f},{32,6.5f},{32,8.5f},{34,9.8f},{36.4f,11.3f},{28,9.5f},{24.5f,8.5f},{23,7.5f},{27,6.5f},{12,6.5f},{7,7.6f},{7.5f,9.5f},{6.5f,10.6f},{8,8},{4.5f,5.5f}};
+ const int NR=int(sizeof(R)/sizeof(R[0]));int ri=0;
+ auto scr=[&](float x,float y){return Pt{x-G.cam.x,y-G.cam.y};};
+ auto onUi=[&](float sx,float sy){return sx>=BTN_X&&sy>=BTN_Y;};
+ for(int step=0;step<60*400&&(G.state==State::Dive||G.state==State::Surface||G.state==State::Rescue);step++){
+  G.update(DT);G.events.clear();t+=DT;cooldown-=DT;if(G.state!=State::Dive)continue;
+  Diver&d=G.d;int freeSlots=G.cap-G.used();
+  bool cheap=false;for(auto&c:G.cargo)if(c.kind==Aji)cheap=true;bool done=ri>=NR;
+  if(!G.returning&&(G.air<G.need+14||(freeSlots==0&&!cheap)||done)){G.toggleReturn();continue;}
+  if(G.returning)continue;
+  Fish*tgt=nullptr;float bd=1e9f;
+  for(auto&f:G.fish)if(G.catchable(f)&&(SP[f.kind].slots<=freeSlots||(f.kind!=Aji&&G.makeRoom(SP[f.kind],true)))&&!(f.kind==Star&&f.ghost)){float dd=hyp(f.x-d.x,f.y-d.y);if(dd<150&&dd<bd&&los(d.x,d.y,f.x,f.y,3)){bd=dd;tgt=&f;}}
+  if(hold.on){
+   hold.t+=DT;Fish*f=hold.f;Pt s=scr(f->x+jitter(),f->y+jitter());
+   G.move(hold.x0+(f->x-d.x)/4,hold.y0+(f->y-d.y)/4);
+   if(hold.t>=hold.need){G.up(onUi(s.x,s.y)?160+(s.x-160)*.4f:s.x,onUi(s.x,s.y)?120+(s.y-120)*.4f:s.y);hold.on=false;cooldown=.35f+opt.react;}
+   continue;
+  }
+  if(opt.careful&&!tgt&&freeSlots>=2){Fish*tk=nullptr;for(auto&f:G.fish)if(f.kind==Tako&&f.state==FS::Hidden&&hyp(f.hx-d.x,f.hy-d.y)<105&&los(d.x,d.y,f.hx,f.hy-18,3)){tk=&f;break;}
+   if(tk){if(d.hasTgt)G.goTo(d.x,d.y);continue;}}
+  if(tgt&&cooldown<=0&&bd<T.reach[1]-20){
+   int size=SP[tgt->kind].size,want=tgt->kind==Aji&&opt.multi?2:size;Pt s=scr(tgt->x+jitter(),tgt->y+jitter());float sx=s.x,sy=s.y;
+   if(onUi(sx,sy)){wrongF();if(!opt.drag){cooldown=.2f;continue;}float L=hyp(sx-160,sy-120);sx=160+(sx-160)/L*50;sy=120+(sy-120)/L*50;}
+   if(want==size&&!opt.drag){G.down(sx,sy);if(G.ptr.on&&G.ptr.kind!=PtrKind::Lock)wrongF();G.up(sx,sy);cooldown=.5f+opt.react;}
+   else{float x0=80,y0=170;G.down(x0,y0);hold={tgt,0,want==1?.05f:T.lvAt[want]+.08f,x0,y0,true};G.move(x0+(tgt->x-d.x)/4,y0+(tgt->y-d.y)/4);}
+   continue;
+  }
+  Pt wp=P(R[std::min(ri,NR-1)][0],R[std::min(ri,NR-1)][1]);if(hyp(wp.x-d.x,wp.y-d.y)<30){ri++;continue;}
+  if(!d.hasTgt||hyp(d.tgt.x-wp.x,d.tgt.y-wp.y)>20){Pt s=scr(wp.x,wp.y);
+   if(s.x>0&&s.x<SW&&s.y>0&&s.y<SH&&!(s.x>250&&s.y>175)&&!(s.x<100&&s.y>215)){G.down(s.x,s.y);if(G.ptr.on&&G.ptr.kind==PtrKind::Lock)wrongF();G.up(s.x,s.y);}else G.goTo(wp.x,wp.y);}
+ }
+ Result r=G.result();std::string cs;for(auto&c:G.cargo)cs+="aits"[c.kind];
+ return {G.time,float(r.score),G.stats.firstCatch,float(G.stats.catches.size())/(G.time/60),G.shots?1-float(G.misses)/G.shots:0.f,G.shots,G.misses,r.bestChain,r.bestMulti,r.rescued?1:0,wrong,cs,G.state};
+}
+#define CHECK(c,m) do{if(!(c)){printf("NG: %s\n",m);fails++;}else printf("ok: %s\n",m);}while(0)
+int main(){
+ int fails=0;
+ // 1) 地図: 置いた物の全部へ出口から行ける
+ {Game G{1};int bad=0;const Field&F=exitField();
+  auto reach=[&](float x,float y){return F.d[int(std::floor(y/TILE))*COLS+int(std::floor(x/TILE))]>=0;};
+  for(auto&f:G.fish){float x=f.kind==Aji||f.kind==Ika||f.kind==Star?f.x:f.hx,y=(f.kind==Tako?f.hy-20:f.kind==Star?f.cy:f.y);if(!reach(x,y))bad++;}
+  for(auto&s:G.shards)if(!reach(s.x,s.y))bad++;for(auto&b:G.beacons)if(!reach(b.x,b.y-30))bad++;
+  CHECK(bad==0,"魚・かけら・星灯標の全部に出口から道がある");}
+ // 2) 反応: 押した同じコマで波紋・タップから 120ms 以内に半分の速さ
+ {Game G{1};G.start();for(int i=0;i<150;i++)G.update(DT);
+  G.down(250,120);G.up(250,120);CHECK(G.ripples.size()==1,"押した同じコマで波紋が出る");
+  float t50=-1;for(int i=1;i<=60;i++){G.update(DT);if(t50<0&&hyp(G.d.vx,G.d.vy)>=T.swim*.5f)t50=i*DT;}
+  printf("   泳ぎの立ち上がり: 50%% まで %dms\n",int(t50*1000));CHECK(t50>0&&t50<=0.12f,"タップから 120ms 以内に半分の速さ");}
+ // 3) 浮上ボタンは 0.3 秒押し続けで決まる（短いタップでは浮上しない・泡も出ない）
+ {Game G{1};G.start();for(int i=0;i<60;i++)G.update(DT);
+  G.down(280,210);for(int i=0;i<10;i++)G.update(DT);G.up(280,210);CHECK(!G.returning&&G.shots==0,"浮上ボタンの短いタップでは浮上しない");
+  G.down(280,210);for(int i=0;i<25;i++)G.update(DT);CHECK(G.returning,"浮上ボタンを 0.3 秒押し続けると浮上へ");}
+ // 4) かごの入れ替え: 満杯でも値打ちが上の魚なら安い魚を逃がして入れ替える。同じか安い魚なら入れない
+ {Game G{1};for(int i=0;i<8;i++)G.cargo.push_back({Aji,30,false,false});G.score=240;
+  CHECK(!G.makeRoom(SP[Aji],true),"満杯で同じ値打ちの魚は入れ替えない");
+  CHECK(G.makeRoom(SP[Ika],true),"満杯でも値打ちが上の魚（ika）なら入れ替えられる");
+  bool ok=G.makeRoom(SP[Ika]);CHECK(ok&&G.cargo.size()==6&&G.score==180&&G.released.size()==2,"安い 2 匹を逃がして score も引く");
+  Game H{1};for(int i=0;i<4;i++)H.cargo.push_back({Ika,90,false,false});
+  CHECK(H.makeRoom(SP[Star],true),"ika4 匹（360）の満杯へ星（400）は入れ替えで入る");}
+ // 5) 泡: 当たれば包んで包み→かごへ飛び、外れれば弾ける。ため（大きい泡）で群れをまとめ捕り
+ {Game G{3};G.start();Fish*a=nullptr;for(auto&f:G.fish)if(f.kind==Aji){a=&f;break;}
+  for(int i=0;i<200;i++)G.update(DT);G.d.x=a->x-80;G.d.y=a->y;G.d.path.clear();G.d.hasTgt=false;G.update(DT);
+  float x0=a->x-G.d.x,y0=a->y-G.d.y;G.shootFree(x0,y0,1,false);int guard=0;while((G.cargo.empty())&&guard++<600)G.update(DT);
+  printf("   1 発目: 泡 %d 発・外れ %d・かご %zu\n",G.shots,G.misses,G.cargo.size());CHECK(G.shots==1&&(G.misses==1||G.cargo.size()==1),"泡は当たれば包み、外れれば弾ける");}
+ // 6) 同じ種なら同じ結果（決まりに乱数の揺れがない）
+ {Opt h;h.noise=12;h.react=.45f;h.careful=true;Run a=play(4,h),b=play(4,h);CHECK(a.time==b.time&&a.score==b.score&&a.cargo==b.cargo,"同じ種・同じ手なら同じ結果");}
+ // 7) ボットで 1 回の潜水を遊ぶ（試作 test_play.js の B の 4 行と同じ手）
+ struct Row{const char*name;Opt o;bool human;};Opt H;H.noise=12;H.react=.45f;H.careful=true;Opt Hd=H;Hd.drag=true;Opt Hdm=Hd;Hdm.multi=true;
+ Row rows[]={{"B 機械の手・魚タップ",Opt{},false},{"B 人・魚タップ",H,true},{"B 人・ドラッグで放つ",Hd,true},{"B 人・ドラッグ＋ためて群れ",Hdm,true}};
+ printf("%-30s %6s %6s %6s %8s %6s %5s %5s %5s %s\n","手","時間s","売値","初捕りs","毎分捕獲","命中率","泡","連鎖","まとめ","かご例");
+ bool allIn=true,firstIn=true,rateIn=true,multiIn=true;float tmin=1e9f,tmax=0;
+ for(auto&row:rows){
+  float sum[8]={};Run ex{};for(int s=1;s<=6;s++){Run r=play(s,row.o);if(s==1)ex=r;sum[0]+=r.time;sum[1]+=r.score;sum[2]+=r.first;sum[3]+=r.perMin;sum[4]+=r.hit;sum[5]+=float(r.shots);sum[6]+=float(r.chain);sum[7]+=float(r.multi);
+   if(r.state!=State::Result)allIn=false;if(!(r.first>0&&r.first<=15))firstIn=false;}
+  for(float&v:sum)v/=6;printf("%-30s %6.1f %6.0f %6.1f %8.1f %6.2f %5.1f %5.1f %5.1f %s\n",row.name,sum[0],sum[1],sum[2],sum[3],sum[4],sum[5],sum[6],sum[7],ex.cargo.c_str());
+  if(row.o.multi&&sum[7]<2)multiIn=false;
+  if(row.human){tmin=std::min(tmin,sum[0]);tmax=std::max(tmax,sum[0]);}
+  if(!(sum[3]>=4.5f&&sum[3]<=7.0f))rateIn=false;
+  if(!(sum[0]>=80&&sum[0]<=110)){printf("   (時間 %.1f が 80〜110 秒の外)\n",sum[0]);allIn=false;}
+ }
+ CHECK(allIn,"全ての手で潜水が結果まで終わり、平均の 1 回が 80〜110 秒（試作 88〜99 秒）");
+ CHECK(firstIn,"最初の 1 匹まで 15 秒以内（全 24 回）");
+ CHECK(rateIn,"毎分の捕獲が 4.5〜7.0 匹（試作 5.1〜6.1）");
+CHECK(multiIn,"ためた大きい泡で群れをまとめ捕りできる（最大まとめが平均 2 匹以上）");
+ printf(fails?"FAILED\n":"PASS dive3\n");return fails?1:0;
+}
