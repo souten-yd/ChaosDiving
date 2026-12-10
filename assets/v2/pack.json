@@ -500,7 +500,6 @@
   {
    "out": "spr_ui.cds",
    "type": "sprites",
-   "builtin": true,
    "sprites": [
     {
      "name": "l_a1",

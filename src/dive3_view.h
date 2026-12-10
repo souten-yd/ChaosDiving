@@ -14,6 +14,10 @@
 namespace v3 {
 using namespace engine;
 using dive3::Game;using dive3::State;using dive3::FS;using dive3::PK;using dive3::Kind;
+// 他の名前空間（chaos）の名前と衝突しないよう、使う名前を 1 つずつ引く（using namespace は使わない）
+using dive3::Fish;using dive3::Diver;using dive3::Pop;using dive3::Shot;using dive3::Aim;using dive3::AimMode;using dive3::PtrKind;using dive3::Result;using dive3::Spec;using dive3::Pt;
+using dive3::SP;using dive3::T;using dive3::EXIT_P;using dive3::CURRENTS;using dive3::WW;using dive3::WH;using dive3::COLS;using dive3::ROWS;using dive3::solid;using dive3::clampf;using dive3::hyp;
+using dive3::BTN_X;using dive3::BTN_Y;using dive3::BTN_W;using dive3::BTN_H;using dive3::Aji;using dive3::Ika;using dive3::Tako;using dive3::Star;using dive3::L_NONE;
 constexpr int SW=dive3::SW,SH=dive3::SH,TILE=dive3::TILE;
 // ---- 色（ART.md のパレット）
 struct Col{uint16_t w,g,s,r,i,c,t,b,k;};
@@ -85,6 +89,7 @@ struct Art{
   const char*nn[4]={"n_w","n_g","n_r","n_big"};for(int i=0;i<4;i++)num[i]=findIn(ui,nn[i]);
   const char*mn[6]={"diver_swim","diver_idle","diver_bubble","diver_tired","diver_ascend","diver_hit"};
   for(int i=0;i<6;i++){mv[i]=findIn(diver,mn[i]);if(!mv[i].ok())mv[i]=findIn(main,mn[i]);}   // 全部入りが無いときは本体の予備（泳ぐ・止まる）
+  for(int i=0;i<6;i++)if(!mv[i].ok())mv[i]=mv[1].ok()?mv[1]:mv[0];   // 無い動きは「止まる」（それも無ければ「泳ぐ」）
   const char*fn[4]={"fish_aji","fish_ika","fish_tako","fish_star"};
   for(int i=0;i<4;i++){fi[i]=findIn(fish,fn[i]);if(!fi[i].ok())fi[i]=findIn(main,fn[i]);}
   core=findIn(props,"sbub_core");beaconOn=findIn(props,"beacon_on");beaconOff=findIn(props,"beacon_off");uki=findIn(props,"uki");
@@ -109,6 +114,7 @@ struct View{
   shaftReady=true;
  }
 };
+inline void text5(Surface&s,int x,int y,const char*t,uint16_t c);
 // ---- 数字（1 字 1 コマ。幅 9・送り 7／大は幅 14・送り 12）
 inline int numCol(char c){switch(c){case 'w':return 0;case 'g':return 1;case 'r':return 2;default:return 0;}}
 inline int numIndex(char c){if(c>='0'&&c<='9')return c-'0';switch(c){case '/':return 10;case 'm':return 11;case '+':return 12;case 'Y':return 13;case 'x':return 14;case '.':return 15;case ':':return 16;}return -1;}
@@ -116,6 +122,8 @@ inline int numWidth(const char*s,bool big=false){return int(std::strlen(s))*(big
 // align 0=左 1=中 2=右。戻りは次の x
 inline int num(Surface&g,View&V,const char*s,int x,int y,char colc='w',int align=0,bool big=false){
  const Ref&r=V.art.num[big?3:numCol(colc)];int adv=big?12:7;int n=int(std::strlen(s));
+ if(!r.ok()){   // 素材が取れないとき: 5x7 の字
+  char t[24];int m=0;for(int k=0;k<n&&m<23;k++)t[m++]=s[k]=='x'?'x':s[k];t[m]=0;int w=m*6,x0=x-(align==1?w/2:align==2?w:0);text5(g,x0,y+4,t,colOf(colc));return x0+w;}
  int px_=int(std::lround(x-(align?n*adv/(align==1?2.f:1.f):0.f)));
  for(int k=0;k<n;k++){char c=s[k];
   if(c=='!'){rect(g,px_+2,y+2,3,8,col().r);rect(g,px_+2,y+12,3,3,col().r);rect(g,px_+3,y+3,1,6,col().w);}
@@ -125,8 +133,10 @@ inline int num(Surface&g,View&V,const char*s,int x,int y,char colc='w',int align
 }
 inline int numI(Surface&g,View&V,const char*pre,int v,int x,int y,char colc='w',int align=0,bool big=false){char b[24];snprintf(b,sizeof b,"%s%d",pre?pre:"",v);return num(g,V,b,x,y,colc,align,big);}
 // 札（左上が (x,y)）。align 1=中 2=右。素材が無いときは何も描かない（0 を返す）
+static const char* const kUiAscii[]={"","FULL","MATOME","SMALL","MISS","JUST","SNEAK","STAR!","CHAIN","SECRET","AIR","OUT!","CLEAR","HAZE","BAG","UP","BACK","AIR","RESCUE","SURFACE","AJI","IKA","TAKO","STAR","SHARD","TOTAL","BEST","TIME","RESULT","CURRENT"};
 inline int lab(Surface&g,View&V,int u,int x,int y,int align=0){
- const Ref&r=V.art.lab[u];Frame f;if(!frameOf(r,0,f))return 0;
+ const Ref&r=V.art.lab[u];Frame f;
+ if(!frameOf(r,0,f)){if(u<=0||u>=U_COUNT)return 0;int w=int(std::strlen(kUiAscii[u]))*6;text5(g,x-(align==1?w/2:align==2?w:0),y+2,kUiAscii[u],col().c);return w;}   // 札が取れないとき: 5x7 の英字
  spr(g,r,0,x-(align?f.w/(align==1?2.f:1.f):0.f),y,false,0,1,1);return f.w;
 }
 // 5x7 の字（札が無い・予備のとき）
@@ -138,7 +148,7 @@ inline void text5(Surface&s,int x,int y,const char*t,uint16_t c){
 // ---- 世界の文字（ポップ）
 inline void drawPop(Surface&g,View&V,const dive3::Pop&p,float x,float y){
  float k=p.t/p.max,yy=y-std::min(1.f,p.t*6)*10-k*8+(p.t<.08f?3:0);if(k>.8f&&(int(p.t*30)%2))return;
- int w=0;Frame lf;bool hasLab=p.label!=dive3::L_NONE&&frameOf(V.art.lab[p.label],0,lf);if(hasLab)w=lf.w;
+ int w=0;Frame lf;bool hasLab=p.label!=dive3::L_NONE;if(hasLab)w=frameOf(V.art.lab[p.label],0,lf)?lf.w:int(std::strlen(kUiAscii[p.label]))*6;
  char buf[24]="";if(p.hasNum)snprintf(buf,sizeof buf,"%s%d",p.pre?p.pre:"",p.num);else if(p.pre)snprintf(buf,sizeof buf,"%s",p.pre);
  int tw=w+int(std::strlen(buf))*7,x0=int(std::lround(x-tw/2.f));int iy=int(std::lround(yy));
  if(hasLab)lab(g,V,p.label,x0,iy);
@@ -146,7 +156,7 @@ inline void drawPop(Surface&g,View&V,const dive3::Pop&p,float x,float y){
 }
 // ---- 魚
 inline void drawFish(Surface&g,View&V,const Game&G,const dive3::Fish&f,int cx,int cy,float tm){
- using namespace dive3;if(f.state==FS::Gone)return;const Spec&sp=SP[f.kind];unsigned fr=unsigned(int(f.anim))%4;const Col&C=col();Art&A=V.art;
+if(f.state==FS::Gone)return;const Spec&sp=SP[f.kind];unsigned fr=unsigned(int(f.anim))%4;const Col&C=col();Art&A=V.art;
  auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
  if(f.state==FS::Fly){   // かごへ飛ぶ（画面のかごの位置へ）
   float k=f.st/T.flyT,e=k*k,tx=G.cam.x+268,ty=G.cam.y+14,mx=(f.fx+tx)/2,my=std::min(f.fy,ty)-30;
@@ -183,7 +193,7 @@ inline void drawFish(Surface&g,View&V,const Game&G,const dive3::Fish&f,int cx,in
  }
 }
 inline void drawDiver(Surface&g,View&V,const Game&G,int cx,int cy,float tm){
- using namespace dive3;const Diver&d=G.d;Art&A=V.art;float x=d.x,y=d.y+std::round(std::sin(tm*2.2f)*1.5f);int mi;unsigned fi;
+const Diver&d=G.d;Art&A=V.art;float x=d.x,y=d.y+std::round(std::sin(tm*2.2f)*1.5f);int mi;unsigned fi;
  float bl=hyp(d.bx,d.by);
  if(G.state==State::Surface||G.state==State::Rescue){mi=4;fi=unsigned(int(d.anim))%6;}
  else if(d.bumpT>0){mi=5;fi=unsigned(std::min(2,int((.3f-d.bumpT)*10)));}
@@ -197,14 +207,14 @@ inline void drawDiver(Surface&g,View&V,const Game&G,int cx,int cy,float tm){
 }
 // ---- 世界
 inline void drawTerrainFallback(Surface&g,int cx,int cy){
- using namespace dive3;
+
  for(int r=std::max(0,cy/TILE);r<ROWS&&r*TILE-cy<SH;r++)for(int c=std::max(0,cx/TILE);c<COLS&&c*TILE-cx<SW;c++)if(solid(c,r)){
   int sx=c*TILE-cx,sy=r*TILE-cy;rect(g,sx,sy,TILE,TILE,rgb565(0x1c,0x2a,0x4a));
   if(!solid(c,r-1))rect(g,sx,sy,TILE,3,rgb565(0x4a,0x66,0x8a));if(!solid(c,r+1))rect(g,sx,sy+TILE-3,TILE,3,rgb565(0x0e,0x16,0x2c));
   if(!solid(c-1,r))rect(g,sx,sy,3,TILE,rgb565(0x34,0x4c,0x70));if(!solid(c+1,r))rect(g,sx+TILE-3,sy,3,TILE,rgb565(0x0e,0x16,0x2c));}
 }
 inline void drawWorld(Surface&g,View&V,const Game&G,int cx,int cy){
- using namespace dive3;const Col&C=col();const float tm=G.time;Art&A=V.art;
+const Col&C=col();const float tm=G.time;Art&A=V.art;
  // 出口の光と浮き縄（絵は光→縄→目印の順）
  if(V.shaftReady){Src sh;sh.px=reinterpret_cast<const uint8_t*>(V.shaft);sh.stride=88;sh.key=0xF81F;blitRegion(g,sh,0,0,88,150,int(EXIT_P.x)-44-cx,-cy);}
  for(int y=0;y<70;y+=6)rect(g,int(EXIT_P.x)+int(std::lround(std::sin(tm*1.5f+y*.08f)*2))-cx,y-cy,1,4,C.c);
@@ -236,7 +246,7 @@ inline void drawBubbleShot(Surface&g,const dive3::Shot&s,int cx,int cy,float tm)
 void drawHud(Surface&g,View&V,const Game&G,float tm);
 void drawResult(Surface&g,View&V,const Game&G,float tm);
 inline void drawDive(Surface&g,View&V,const Game&G){
- using namespace dive3;const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
+const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  int shx=0,shy=0;if(G.shake>0){shx=int((V.frand()-.5f)*2*G.shake);shy=int((V.frand()-.5f)*2*G.shake);}
  int cx=int(std::lround(G.cam.x))+shx,cy=int(std::lround(G.cam.y))+shy;
  auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
@@ -308,7 +318,7 @@ inline void drawDive(Surface&g,View&V,const Game&G){
 }
 // ---- HUD（深さ・潮・空気の帯・かご・売値・連鎖・浮上）
 inline void drawHud(Surface&g,View&V,const Game&G,float tm){
- using namespace dive3;const Col&C=col();const Diver&d=G.d;int warn=G.warn;
+const Col&C=col();const Diver&d=G.d;int warn=G.warn;
  panel(g,24,4,34,18,C.c);{char b[16];snprintf(b,sizeof b,"%dm",int(d.y/TILE*5+6));num(g,V,b,54,5,'w',2);}
  panel(g,62,4,50,18,C.c);lab(g,V,d.y>400?U_tide_haze:U_tide,87,5,1);
  // 空気の帯（下から帰りの斜線）
@@ -342,7 +352,7 @@ inline void drawHud(Surface&g,View&V,const Game&G,float tm){
 }
 // ---- 結果（試作の result()）。出口の押下で次へ
 inline void drawResult(Surface&g,View&V,const Game&G,float tm){
- using namespace dive3;const Col&C=col();Result R=G.result();float t=G.endT;
+const Col&C=col();Result R=G.result();float t=G.endT;
  rect(g,0,0,SW,SH,C.i,A16(.86f));panel(g,14,8,292,224,C.c,.6f);rect(g,18,12,284,1,C.b);rect(g,18,227,284,1,C.b);
  lab(g,V,R.rescued?U_rescue:U_result,160,16,1);
  int y=44,i=0,shown=0;static const int kU[4]={U_aji,U_ika,U_tako,U_star};

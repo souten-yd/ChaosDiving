@@ -27,7 +27,7 @@ struct ClipHandle{ClipInfo info;BlockProvider* blocks=nullptr;Route route=Route:
 class Store{
  struct Entry{char path[29]{};Kind kind=Kind::Sprite;bool used=false,streamed=false;Route route=Route::None;const uint8_t* data=nullptr;uint8_t* owned=nullptr;uint32_t size=0;
   SpriteSet ss;LayerView lv;ClipInfo ci;MemBlocks mb;StreamBlocks sb;uint8_t* ring=nullptr;uint32_t* tags=nullptr;};
- static constexpr int kMax=32;
+ static constexpr int kMax=64;
  Entry e_[kMax];Reader* ext_=nullptr;MemReader* bi_=nullptr;Allocator al_;size_t budget_=0;
  Manifest extM_,biM_;uint8_t* extMData_=nullptr;uint32_t queued_[16]{};int queueN_=0;const char* queuePaths_[16]{};
  public:

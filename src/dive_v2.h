@@ -31,7 +31,7 @@ inline void init(chaos::Performance*perf){
  C.pres.perf=perf;
  static_assert(sizeof(EngineFile)==sizeof(BuiltinFile),"layout");
  C.builtinMem=MemReader(reinterpret_cast<const BuiltinFile*>(kEngineFiles),kEngineFileCount);
- C.store.init(&C.reader,&C.builtinMem,edev::psramAllocator(),size_t(3)*1024*1024);C.store.begin();
+ C.store.init(&C.reader,&C.builtinMem,edev::psramAllocator(),size_t(6)*1024*1024);C.store.begin();
  C.audioReady=C.out.begin();M5.Speaker.setChannelVolume(edev::AudioOut::kChannel,255);C.mixer.outRate=edev::AudioOut::kRate;
  for(int i=0;i<8;i++)C.sfxOk[i]=C.store.clip(kSfxNames[i],C.sfx[i]);
  size_t need=size_t(cw)*ch*2;bool internal=!board::round&&heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>=need+90*1024;
@@ -129,3 +129,4 @@ void command(const char*c){
  else if(!strcmp(c,"help"))Serial.println("commands: perf | perf reset | present full|diff|dma|dbuf|dbufdiff | engine on|off | canvas psram|internal | stress N | music dive|long|off | sfx 0..7");
 }
 }
+#include "dive_v3.h"
