@@ -1176,6 +1176,20 @@
    ]
   },
   {
+   "out": "bg_sea_r.cdl",
+   "type": "layer",
+   "image": "bg/bg_sea_r.png",
+   "mode": "opaque",
+   "parallax": [
+    0,
+    0
+   ],
+   "wrap": [
+    false,
+    false
+   ]
+  },
+  {
    "out": "terrain.cdl",
    "type": "tilemap",
    "tileset": "bg/terrain_tiles.png",

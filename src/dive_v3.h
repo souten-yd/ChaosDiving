@@ -1,38 +1,67 @@
-// 新しい潜水（include/chaos/dive3.hpp・src/dive3_view.h）の firmware 側の結線。CoreS3（320x240）だけ。丸い画面（StopWatch）は従来の潜水のまま。
+// 新しい潜水（include/chaos/dive3.hpp・src/dive3_view.h）の firmware 側の結線。CoreS3（320x240）と StopWatch（丸い 466x466。dive3_round.h・ボタン A/B）。
 // dive_v2.h の後に main.cpp から include する（v2::C の canvas・Store・Mixer・Presenter を使う）。
 // 流れ: 港で DIVE → game.start()（scene=Dive）→ enter() → 毎ループ frame()（触り→決まりの更新→描く→転送）→ 結果の画面で触れる → game へ移して finish() → 従来の売上の画面へ。
 #pragma once
 #include "dive3_view.h"
+#include "dive3_round.h"
+#include <esp_heap_caps.h>
 namespace v3fw {
 using namespace engine;
 // 効果音（sfx_<名前>.cda）。決まりが ev() で出す名前のうち、素材があるもの。無ければ鳴らさない
 static const char* const kSfx[]={"bubble_emit","bubble_grow","bubble_wrap","bubble_miss","basket_in","basket_star_leak","beacon_chime","beacon_ignite","beacon_air","coin","fish_bite","reel_tick",
  "starbubble_first","starbubble_resonance","surface_start","surface_break","ui_tap","ui_back","ui_confirm","ui_page","warn_near","warn_limit","uki_rescue","air_zero"};
 constexpr int kSfxN=int(sizeof(kSfx)/sizeof(kSfx[0]));
-struct S{dive3::Game*g=nullptr;v3::View*V=nullptr;bool on=false,down=false,done=false;uint32_t last=0;float lx=0,ly=0;ClipHandle clip[kSfxN];bool ok[kSfxN]{};};
+struct S{dive3::Game*g=nullptr;v3::View*V=nullptr;bool on=false,down=false,done=false,keyA=false,keyB=false,roundCv=false,roundFail=false;uint32_t last=0;float lx=0,ly=0;ClipHandle clip[kSfxN];bool ok[kSfxN]{};};
 static S D;
-inline bool wanted(){return !board::round&&v2::active();}
+inline bool wanted(){return v2::active()&&!D.roundFail;}   // 丸い画面の面が取れなかったときは、その潜水だけ従来の絵で遊ぶ
 inline bool active(){return D.on;}
-inline void leave(){if(D.g){delete D.g;D.g=nullptr;}D.on=false;D.down=false;}
+// 丸い画面: 面を 466x466（PSRAM）に取り直す。leave で従来の面（384x342）へ戻す
+inline bool roundBegin(){
+ auto&C=v2::C;C.pres.settle();C.canvas.deleteSprite();C.canvas.setColorDepth(16);C.canvas.setPsram(true);
+ if(!C.canvas.createSprite(v3::RW,v3::RH))return false;C.canvasInternal=false;
+ C.pres.attach(C.canvas,v3::RW,v3::RH,(M5.Display.width()-v3::RW)/2,(M5.Display.height()-v3::RH)/2);
+ if(!C.pres.setMode(edev::PresentMode::Dbuf))C.pres.setMode(edev::PresentMode::Full);   // Dbuf: 描き終えた面を転送用の写しへ移して DMA。次のコマを描く間に転送が進む（perf の present で実機の最良を確かめる）
+ D.roundCv=true;return true;
+}
+inline void roundEnd(){
+ if(D.roundCv){D.roundCv=false;v2::makeCanvas(false);if(!v2::C.pres.setMode(edev::PresentMode::DbufDiff))v2::C.pres.setMode(edev::PresentMode::Full);}
+}
+inline void leave(){if(D.g){delete D.g;D.g=nullptr;}D.on=false;D.down=false;D.keyA=D.keyB=false;D.roundFail=false;roundEnd();}
 inline void enter(const chaos::Game&gm){
  auto&C=v2::C;C.pres.settle();leave();
+ if(board::round){   // StopWatch: 素材は Wi-Fi で取る（数 MB・数秒）ので、取る前に読み込みの表示を出す。決まりは 346x346 の画面を見る
+  M5.Display.fillScreen(0);M5.Display.setTextColor(0xFFFF,0);M5.Display.setTextDatum(middle_center);M5.Display.drawString("LOADING...",M5.Display.width()/2,M5.Display.height()/2);
+  if(!roundBegin()){roundEnd();D.roundFail=true;Serial.println("[dive3] round canvas failed -> v2");return;}
+ }
  if(!D.V)D.V=new v3::View();v3::Art&A=D.V->art;
  A.ui=C.store.sprites("spr_ui.cds");A.diver=C.store.sprites("spr_diver.cds");A.fish=C.store.sprites("spr_fish.cds");A.props=C.store.sprites("spr_props.cds");A.main=C.store.sprites("spr_main.cds");
- A.terrain=C.store.layer("terrain.cdl");A.sea=C.store.layer("bg_sea.cdl");A.bind();D.V->init();
+ A.terrain=C.store.layer("terrain.cdl");A.sea=C.store.layer(board::round?"bg_sea_r.cdl":"bg_sea.cdl");A.bind();D.V->init();
  for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s.cda",kSfx[i]);D.ok[i]=C.store.clip(p,D.clip[i]);}
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);
- D.g=new dive3::Game(seed?seed:1,gm.capacity()+2);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
+ D.g=new dive3::Game(seed?seed:1,gm.capacity()+2);if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
  D.last=millis();D.on=true;D.down=false;D.done=false;C.inDive=true;
- if(auto*b=(uint16_t*)C.canvas.getBuffer()){Surface s(b,v2::cw,v2::ch,true);fillRect(s,s.bounds(),0);}
+ if(auto*b=(uint16_t*)C.canvas.getBuffer()){int w=board::round?v3::RW:v2::cw,h=board::round?v3::RH:v2::ch;Surface s(b,w,h,true);fillRect(s,s.bounds(),0);}
  C.pres.invalidate();
  Serial.printf("[dive3] enter cap=%d terrain=%d sea=%d diver=%d ui=%d heap=%lu psram=%lu\n",D.g->cap,A.terrain!=nullptr,A.sea!=nullptr,A.diver!=nullptr,A.ui!=nullptr,(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram());
 }
 // 触り（画面の座標へ）。押した・動いた・離した を決まりへ渡す。押した同じループで波紋が出る
 inline void pollTouch(){
- auto d=M5.Touch.getDetail();int x=d.x-board::ox(),y=d.y-board::oy();
- if(d.wasPressed()){if(y<dive3::SH&&x>=0&&x<dive3::SW){D.down=true;D.lx=float(x);D.ly=float(y);D.g->down(D.lx,D.ly);}}
- else if(D.down&&d.isPressed()){if(y>=0&&y<dive3::SH&&x>=0&&x<dive3::SW){D.lx=float(x);D.ly=float(y);}D.g->move(D.lx,D.ly);}
+ auto d=M5.Touch.getDetail();
+ // 画面の座標（決まりの画面）へ。丸い画面は 466 の画素のまま（1 倍）。指の最初の置き場は円の内側（半径 217）だけ
+ float fx,fy;bool inside;
+ if(board::round){float px_=float(d.x-(M5.Display.width()-v3::RW)/2),py_=float(d.y-(M5.Display.height()-v3::RH)/2);fx=px_;fy=py_;
+  float dx=px_-v3::RC,dy=py_-v3::RC;inside=dx*dx+dy*dy<=217.f*217.f;}
+ else{int x=d.x-board::ox(),y=d.y-board::oy();fx=float(x);fy=float(y);inside=x>=0&&x<dive3::SW&&y>=0&&y<dive3::SH;}
+ const float VW=float(D.g->vs.w),VH=float(D.g->vs.h);
+ if(d.wasPressed()){if(inside){D.down=true;D.lx=fx;D.ly=fy;D.g->down(D.lx,D.ly);}}
+ else if(D.down&&d.isPressed()){if(inside||board::round){D.lx=dive3::clampf(fx,0,VW);D.ly=dive3::clampf(fy,0,VH);}D.g->move(D.lx,D.ly);}
  if(D.down&&!d.isPressed()&&!d.wasPressed()){D.g->up(D.lx,D.ly);D.down=false;}
+ if(board::round){   // 実機のボタン（A 黄・B 青）。押した・離した の変わり目だけ決まりへ
+  bool a=M5.BtnA.isPressed(),b=M5.BtnB.isPressed();
+  if(a&&!D.keyA)D.g->keyDown(false);if(!a&&D.keyA)D.g->keyUp(false);
+  if(b&&!D.keyB)D.g->keyDown(true);if(!b&&D.keyB)D.g->keyUp(true);
+  D.keyA=a;D.keyB=b;
+ }
 }
 inline void playEvents(){
  bool snd=soundMode&&speakerOK;
@@ -62,6 +91,7 @@ inline bool frame(uint32_t now,chaos::Game&gm){
  if(D.done){finishInto(gm);leave();return true;}
  if(!C.pres.overlaps())C.pres.settle();
  auto*buf=(uint16_t*)C.canvas.getBuffer();if(!buf)return false;
+ if(board::round){Surface out(buf,v3::RW,v3::RH,true);v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();return false;}
  Surface full(buf,v2::cw,v2::ch,true);v3::drawDive(full,*D.V,*D.g);
  C.pres.push();return false;
 }

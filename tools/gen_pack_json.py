@@ -37,6 +37,7 @@ _tm=json.load(open('bg/terrain_map.json'))
 items+=[
  {'out':'spr_ui.cds','type':'sprites','sprites':ui_sprites()},   # 本体の予備は 100KB まで（test_cdpack）。札が取れないときは 5x7 の英字で描く（dive3_view.h）
  {'out':'bg_sea.cdl','type':'layer','image':'bg/bg_sea.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},
+ {'out':'bg_sea_r.cdl','type':'layer','image':'bg/bg_sea_r.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},   # StopWatch 用（480 幅）
  {'out':'terrain.cdl','type':'tilemap','tileset':'bg/terrain_tiles.png','tileSize':[_tm['tile'],_tm['tile']],'count':_tm['tiles'],'map':_tm['map'],'mode':'key','parallax':[256/256,256/256],'wrap':[False,False]},
 ]
 # 潜水以外の画面（題・港・店・工房・海図・図鑑・新しい魚。tools/make_screen_assets.py が assets/v2/scr・bg を作る）。全部外の素材。

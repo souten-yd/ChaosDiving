@@ -30,9 +30,18 @@ def main():
     sheet.save(OUT / 'bg/terrain_tiles.png', optimize=True)
     (OUT / 'bg/terrain_map.json').write_text(json.dumps({'tile': TILE, 'cols': cols, 'rows': rows, 'tiles': n, 'map': grid}))
     Image.open(SRC / 'bg_sea.png').convert('RGB').save(OUT / 'bg/bg_sea.png', optimize=True)
+    sea_r()
     for f in sorted(SRC.glob('l_*.png')): Image.open(f).convert('RGBA').save(OUT / 'ui' / f.name, optimize=True)
     for k, cw in (('w', 9), ('g', 9), ('r', 9), ('big', 14)):
         im = Image.open(SRC / f'num_{k}.png').convert('RGBA'); cnt = im.width // cw
         for i in range(cnt): im.crop((i * cw, 0, (i + 1) * cw, im.height)).save(OUT / f'ui/n_{k}_{i:02d}.png')
     print('terrain tiles', n, 'of', cols * rows, 'cells;', 'labels', len(list(SRC.glob('l_*.png'))))
+def sea_r():
+    # StopWatch（丸い 466x466 を 1 倍で見せる）用に、奥の海を左右へ 40px ずつ鏡写しで広げて 480x560 にする（継ぎ目は鏡なので連続）
+    im = Image.open(SRC / 'bg_sea.png').convert('RGB'); w, h = im.size; pad = 40
+    out = Image.new('RGB', (w + pad * 2, h))
+    out.paste(im, (pad, 0))
+    out.paste(im.crop((0, 0, pad, h)).transpose(Image.FLIP_LEFT_RIGHT), (0, 0))
+    out.paste(im.crop((w - pad, 0, w, h)).transpose(Image.FLIP_LEFT_RIGHT), (w + pad, 0))
+    out.save(OUT / 'bg/bg_sea_r.png', optimize=True)
 main()
