@@ -146,12 +146,40 @@
 "text": "ここから",
 "w": 48
 },
+"c_home": {
+"color": "LT",
+"h": 14,
+"size": 11,
+"text": "泡やの沖",
+"w": 46
+},
+"c_lrec": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "記録・遺物",
+"w": 57
+},
+"c_map": {
+"color": "LT",
+"h": 14,
+"size": 12,
+"text": "地図",
+"w": 26
+},
 "c_note": {
 "color": "GY",
 "h": 13,
 "size": 10,
 "text": "入口から潜る",
 "w": 61
+},
+"c_scan": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "信号",
+"w": 26
 },
 "c_sector": {
 "color": "LT",
@@ -166,6 +194,41 @@
 "size": 11,
 "text": "見つけた魚",
 "w": 57
+},
+"c_signew": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "新しい種",
+"w": 50
+},
+"c_sigrare": {
+"color": "LT",
+"h": 14,
+"size": 11,
+"text": "珍しい枠",
+"w": 46
+},
+"c_sigstar": {
+"color": "C2",
+"h": 14,
+"size": 12,
+"text": "星もの",
+"w": 38
+},
+"c_sigt": {
+"color": "LT",
+"h": 15,
+"size": 12,
+"text": "今日の 魚の信号",
+"w": 89
+},
+"c_sigunk": {
+"color": "GY",
+"h": 15,
+"size": 12,
+"text": "正体不明の魚",
+"w": 74
 },
 "c_species": {
 "color": "WH",
@@ -199,8 +262,8 @@
 "color": "CR",
 "h": 16,
 "size": 13,
-"text": "海図・第 1 区「泡やの沖」",
-"w": 151
+"text": "海図",
+"w": 28
 },
 "c_ttclear": {
 "color": "P3",

@@ -25,7 +25,7 @@ constexpr HitBox gRow(int i){return {126,30+i*34,188,30};}
 constexpr HitBox gUp{8,160,110,36},gLab{180,3,44,18};
 constexpr int gearRow(int x,int y){for(int i=0;i<4;i++)if(gRow(i).contains(x,y))return i;return -1;}
 // ---- 海図: ここから潜る
-constexpr HitBox cGo{208,152,94,48};
+constexpr HitBox cGo{208,152,94,48},cScan{196,3,58,18};   // 前・次の区は図鑑と同じ jPrev・jNext（下の帯）
 // ---- 図鑑: 8 枚・ページ送り・目標・海図・記録・遊び方
 constexpr int kJournalPerPage=8;
 constexpr HitBox jCard(int i){return {6+(i%4)*78,30+(i/4)*62,74,58};}

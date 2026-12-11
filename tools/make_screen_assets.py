@@ -109,7 +109,9 @@ plate('g_air', '空気 100（固定）', 11, 'C1'); plate('g_cap', 'かご', 11,
 plate('g_up', '強くする', 13, 'LT'); plate('g_mx2', '最大です', 13, 'GY'); plate('g_mx', '最大', 11, 'GY'); plate('g_short', '足りない', 13, 'GY')
 plate('g_note', '長く潜れるようにはしない', 10, 'GY'); plate('g_lab', '研究', 12, 'WH')
 # 海図
-plate('c_title', '海図・第 1 区「泡やの沖」', 13, 'CR')
+plate('c_title', '海図', 13, 'CR')
+plate('c_home', '泡やの沖', 11, 'LT'); plate('c_scan', '信号', 12, 'WH'); plate('c_map', '地図', 12, 'LT'); plate('c_lrec', '記録・遺物', 11, 'WH')
+plate('c_sigt', '今日の 魚の信号', 12, 'LT'); plate('c_signew', '新しい種', 12, 'WH'); plate('c_sigstar', '星もの', 12, 'C2'); plate('c_sigrare', '珍しい枠', 11, 'LT'); plate('c_sigunk', '正体不明の魚', 12, 'GY')
 plate('c_tclear', '澄み潮', 12, 'C1'); plate('c_thaze', '星霞', 12, 'C1'); plate('c_tcur', '逆流', 12, 'C1')
 for k, t in {'in': '入口', 'beacon': '星灯標', 'flow': '潮の流れ', 'fog': '未踏'}.items(): plate('cl_' + k, t, 11, 'WH')
 plate('c_seen', '見つけた魚', 11, 'WH'); plate('c_species', '種', 11, 'WH'); plate('c_beacons', '星灯標 2 ・ 潮の流れ 2', 11, 'WH')

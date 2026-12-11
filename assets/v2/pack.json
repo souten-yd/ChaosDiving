@@ -2430,9 +2430,53 @@
      ]
     },
     {
+     "name": "c_home",
+     "frames": [
+      "scr/c_home.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "c_lrec",
+     "frames": [
+      "scr/c_lrec.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "c_map",
+     "frames": [
+      "scr/c_map.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "c_note",
      "frames": [
       "scr/c_note.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "c_scan",
+     "frames": [
+      "scr/c_scan.png"
      ],
      "ms": 1000,
      "origin": [
@@ -2455,6 +2499,61 @@
      "name": "c_seen",
      "frames": [
       "scr/c_seen.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "c_signew",
+     "frames": [
+      "scr/c_signew.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "c_sigrare",
+     "frames": [
+      "scr/c_sigrare.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "c_sigstar",
+     "frames": [
+      "scr/c_sigstar.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "c_sigt",
+     "frames": [
+      "scr/c_sigt.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "c_sigunk",
+     "frames": [
+      "scr/c_sigunk.png"
      ],
      "ms": 1000,
      "origin": [

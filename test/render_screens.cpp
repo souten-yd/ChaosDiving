@@ -33,6 +33,8 @@ int main(int argc,char**argv){
   else if(n=="shop"){p.research=true;p.excluded=2;p.signature=3;p.reputation=20;p.request=2;p.stock[0]=6;p.stock[1]=2;p.stock[3]=1;s3::drawShop(s,C,gm);}
   else if(n=="gear"){p.parts=7;p.gear={2,1,1,0};s3::drawGear(s,C,gm,u);}
   else if(n=="chart"){p.speciesSeen=0xF;s3::drawChart(s,C,gm);}
+  else if(n.rfind("chart_",0)==0){   // chart_<区>[_scan]: 区ごとの図・今日の魚の信号
+   p.speciesSeen=0xF;p.epochBest=12;p.beacon=6;p.records=1;u.chartIdx=unsigned(atoi(n.c_str()+6));u.chartScan=n.find("_scan")!=std::string::npos;s3::drawChart(s,C,gm,u);}
   else if(n=="journal"){p.speciesSeen=0xF;u.jSel=3;s3::drawJournal(s,C,gm,u);}
   else if(n=="newfish"){s3::drawNewFish(s,C,3);}
   // 見本に無い状態（新しい遊び始め・最大・後ろのページ）。表示が崩れないかを目で見る

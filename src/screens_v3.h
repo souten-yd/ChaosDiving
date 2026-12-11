@@ -23,7 +23,7 @@ struct Ctx{
  v3::View* nv=nullptr;                   // 数字（spr_ui.cds の n_w・n_g・n_r）
  const LayerView*(*bg)(int,void*)=nullptr;void* user=nullptr;   // 下地（Bg）を返す。無ければ nullptr
 };
-struct UiState{int gearSel=0,jPage=0,jSel=-1,sound=1,nfId=0,gain=0,shopArm=-1;bool soundOK=true;};
+struct UiState{int gearSel=0,jPage=0,jSel=-1,sound=1,nfId=0,gain=0,shopArm=-1;uint32_t chartIdx=0;bool chartScan=false;bool soundOK=true;};
 inline bool ready(const Ctx&c){return c.pl&&c.pl->find("tl_main")>=0&&c.pl->find("h_shop")>=0&&c.pl->find("sb00")>=0&&c.pl->find("is_aji")>=0;}
 // ---- 札
 inline bool plateFrame(const Ctx&c,const char*n,Frame&f){
@@ -176,29 +176,48 @@ inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u)
   T(g,c,maxed?"g_mx2":can?"g_up":"g_short",63,170,1);}
  footer(g,c);T(g,c,"g_note",312,214,2);
 }
-// ---- 海図（新しい潜水の地図。星船の深部は星ものを持ち帰るまで霧）
-inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm){
- using namespace chaos::scr;using namespace dive3;const Pal&P=pal();drawBg(g,c,BG_CHART,P.K1);
- header(g);T(g,c,"c_title",8,4);chip(g,c,258,3,58,tidePlate(gm,1),P.C1);
- box(g,18,30,302,127,P.CR,P.K0);const int S=7,OX=20,OY=33;bool deepOpen=gm.permanent.research;
- for(int r=0;r<ROWS;r++)for(int q=0;q<COLS;q++){
-  int x=OX+q*S,y=OY+r*S;bool fog=r>=9&&q>20&&!deepOpen;
-  if(solid(q,r)){v3::rect(g,x,y,S,S,fog?P.K1:r>=9?P.H1:P.TL);if(!fog&&r>0&&!solid(q,r-1))v3::rect(g,x,y,S,1,r>=9?P.H3:P.GD);}
-  else{v3::rect(g,x,y,S,S,fog?P.K1:r<5?P.B3:r<9?P.B2:P.P0);if(fog&&(q+r)%2==0)v3::px(g,x+3,y+3,P.H1);}
+// ---- 海図（区ごとの地形。いまの区は chartIdx。◀▶ で前後・「信号」で今日の魚の信号。決まりは game.chartRegion・scan のまま）
+inline uint32_t chartClamp(const chaos::Game&gm,uint32_t i){return i>gm.permanent.epochBest?gm.permanent.epochBest:i;}
+inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u=UiState()){
+ using namespace chaos::scr;using namespace chaos;const Pal&P=pal();drawBg(g,c,BG_CHART,P.K1);
+ const uint32_t idx=chartClamp(gm,u.chartIdx);Region R;gm.chartRegion(idx,R);const Tide td=chaos::tide(gm.permanent);char nm[16];
+ header(g);T(g,c,"c_title",8,4);
+ {int x=44;if(idx){x+=T(g,c,"rr_sec",x,5)+3;x+=snumI(g,c,"",int(idx),x,5,'w',0,false)+3;T(g,c,"rr_ku",x,5);}else T(g,c,"c_home",x,5);}
+ chipHit(g,c,cScan,u.chartScan?"c_map":"c_scan",u.chartScan?P.LT:P.CR);chip(g,c,258,3,58,tidePlate(gm,1),P.C1);
+ box(g,18,30,302,127,P.CR,P.K0);const int CW=14,CH=9,OX=20,OY=33;
+ if(u.chartScan){   // 今日の魚の信号
+  auto sc=gm.scan(R);T(g,c,"c_sigt",160,36,1);
+  v3::rect(g,28,56,264,1,P.H2);
+  {int x=34+T(g,c,"c_signew",34,64)+6;snumI(g,c,"",int(sc.unknown),x,64,'w',0,false);}
+  {int x=190+T(g,c,"c_sigstar",190,64)+6;snumI(g,c,"",int(sc.star),x,64,'c',0,false);}
+  T(g,c,"c_sigrare",34,88);
+  box(g,34,104,286,122,sc.rareKnown?P.CR:P.H3,P.K1);
+  if(sc.rareKnown){int k=species[sc.rare].kind;snprintf(nm,sizeof nm,"%s_%s",k==3?"if":"if",k==3?"star1":kindKey(k));put(g,c,nm,60,113);snprintf(nm,sizeof nm,"sn%02d",int(sc.rare));T(g,c,nm,84,107);}
+  else T(g,c,"c_sigunk",84,107);
+ }else{
+  for(int p=0;p<N;p++){
+   int q=p%W,r=p/W,x=OX+q*CW,y=OY+r*CH;
+   if(R.solid[p]){v3::rect(g,x,y,CW,CH,r>=7?P.H1:P.TL);if(r>0&&!R.solid[p-W])v3::rect(g,x,y,CW,1,r>=7?P.H3:P.GD);}
+   else{v3::rect(g,x,y,CW,CH,r<4?P.B3:r<7?P.B2:P.P0);if(localBiome(R,p)!=R.biome&&(q+r)%2==0)v3::px(g,x+CW/2,y+CH/2,P.H3);   // 奥の半分が別の海なら点を打つ
+    if(hazard(R,p)>0)for(int k=0;k<CW;k+=4)v3::px(g,x+k+1,y+CH-2,P.WA);
+    if(tideDrag(R,p,td)>0){int cy=y+CH/2;line(g,x+3,cy,x+CW-4,cy,P.C1);line(g,x+CW-4,cy,x+CW-6,cy-2,P.C1);line(g,x+CW-4,cy,x+CW-6,cy+2,P.C1);}}
+  }
+  auto mark=[&](int cell,uint16_t col,bool ring){int x=OX+(cell%W)*CW+CW/2,y=OY+(cell/W)*CH+CH/2;v3::diamond(g,x,y,4,col);if(ring)v3::circ(g,x,y,6,col);};
+  mark(ENTRY,P.LT,false);
+  if(hasBeacon(idx)){bool lit=idx<=gm.permanent.beacon;mark(BeaconCell,lit?P.C2:P.H3,true);}
+  {int id=recordId(idx);if(id>=0&&!(gm.permanent.records&(1u<<id)))mark(RecordCell,P.P3,true);}
+  if(R.facilityCell>=0){int rid=relicId(R,idx);mark(R.facilityCell,rid>=0&&!(gm.permanent.relics&(1u<<rid))?P.P3:P.H3,true);}
+  static const char* const L[4]={"cl_in","cl_beacon","cl_flow","c_lrec"};uint16_t col[4]={P.LT,P.C2,P.C1,P.P3};
+  for(int i=0;i<4;i++){v3::diamond(g,28+i*74,140,4,col[i]);T(g,c,L[i],36+i*74,132);}
  }
- auto at=[&](float q,float r){return std::pair<int,int>(int(OX+q*S),int(OY+r*S));};
- {auto p=at(3,0.4f);v3::diamond(g,p.first,p.second,4,P.LT);}
- for(int i=0;i<2;i++){auto p=i?at(36.6f,11.5f):at(19.5f,4.5f);bool lit=i==0||deepOpen;v3::diamond(g,p.first,p.second,4,lit?P.C2:P.H3);v3::circ(g,p.first,p.second,6,lit?P.C2:P.H2);}
- for(auto&Cu:CURRENTS){int r=int(Cu.y0/TILE);int c0=int(Cu.x0/TILE),c1=int(Cu.x1/TILE);int dr=Cu.vx<0?-1:1;
-  for(int q=c0+2;q<c1-1;q+=3){auto p=at(float(q),r+.5f);line(g,p.first-4,p.second,p.first+4,p.second,P.C1);line(g,p.first+4*dr,p.second,p.first+2*dr,p.second-2,P.C1);line(g,p.first+4*dr,p.second,p.first+2*dr,p.second+2,P.C1);}}
- if(!deepOpen){auto p=at(34,10);v3::text5(g,p.first-3,p.second-6,"?",P.P3);}
- {static const char* const L[4]={"cl_in","cl_beacon","cl_flow","cl_fog"};uint16_t col[4]={P.LT,P.C2,P.C1,P.P3};
-  for(int i=0;i<4;i++){v3::diamond(g,28+i*74,140,4,col[i]);T(g,c,L[i],36+i*74,132);}}
  box(g,18,152,200,200,P.CR,P.K1);
  {int x=24;x+=T(g,c,"c_seen",x,156)+4;char b[16];snprintf(b,sizeof b,"%d/%d",chaos::bitCount(gm.permanent.speciesSeen&chaos::DiveSpeciesMask),chaos::DiveSpeciesCount);x+=snum(g,c,b,x,156,'w')+4;T(g,c,"c_species",x,156);}
- T(g,c,"c_beacons",24,172);T(g,c,tidePlate(gm,2),24,186);
+ {int x=24;snprintf(nm,sizeof nm,"bm%d",int(R.biome%12));x+=T(g,c,nm,x,172);if(R.secondary<BiomeCount){x+=T(g,c,"nf_dot",x+3,172)+6;snprintf(nm,sizeof nm,"bm%d",int(R.secondary%12));T(g,c,nm,x,172);}}
+ T(g,c,tidePlate(gm,2),24,186);
  box(g,cGo.x,cGo.y,cGo.x+cGo.w,cGo.y+cGo.h,P.LT,P.NV,P.G1);T(g,c,"c_from",255,158,1);T(g,c,"c_dive",255,176,1);
- footer(g,c);T(g,c,"c_sector",160,214,1);T(g,c,"c_note",312,214,2);
+ footer(g,c);
+ {char b[24];snprintf(b,sizeof b,"%u/%u",unsigned(idx),unsigned(gm.permanent.epochBest));int wl=pw(c,"j_prev"),wr=pw(c,"j_next"),wn=numW(b);int x=160-(wl+6+wn+6+wr)/2;
+  T(g,c,"j_prev",x,214);snum(g,c,b,x+wl+6,214,'g');T(g,c,"j_next",x+wl+6+wn+6,214);}
 }
 // ---- 図鑑
 inline int journalPages(){return (chaos::SpeciesCount+chaos::scr::kJournalPerPage-1)/chaos::scr::kJournalPerPage;}

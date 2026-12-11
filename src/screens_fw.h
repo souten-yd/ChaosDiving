@@ -48,7 +48,7 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
   case Id::Harbor:s3::drawHarbor(s,Z.ctx,gm,Z.ui);break;
   case Id::Shop:s3::drawShop(s,Z.ctx,gm,Z.ui.shopArm);break;
   case Id::Gear:s3::drawGear(s,Z.ctx,gm,Z.ui);break;
-  case Id::Chart:s3::drawChart(s,Z.ctx,gm);break;
+  case Id::Chart:s3::drawChart(s,Z.ctx,gm,Z.ui);break;
   case Id::Journal:s3::drawJournal(s,Z.ctx,gm,Z.ui);break;
   case Id::NewFish:s3::drawNewFish(s,Z.ctx,Z.ui.nfId);break;
   case Id::Goals:s3::drawGoals(s,Z.ctx,gm,Z.u2);break;

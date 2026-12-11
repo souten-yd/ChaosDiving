@@ -291,6 +291,7 @@ static bool scrFishing(){return game.scene==Scene::Fishing&&scrActive();}   // �
 static bool scrDraw(){
  if(!scrActive())return false;
  using scrfw::Id;auto&Z=scrfw::Z;Id id=Id::Harbor;
+ Z.ui.chartIdx=chartIndex=s3::chartClamp(game,chartIndex);Z.ui.chartScan=chartScan;   // 海図の区（範囲外なら最後の区へ）
  {auto&u=Z.u2;u.goalPage=goalPage;u.recordPage=recordPage;u.techPage=techPage;u.techConfirm=techConfirm;u.droneMode=droneMode;u.droneDuration=droneDuration;u.droneExcluded=droneExcluded;
   u.droneDest=droneDestination();u.droneUpgrade=droneUpgradePage;u.droneConfirm=droneConfirm;u.droneTab=droneUpgradeTab;u.frame=visualFrame;}
  if(game.scene==Scene::Result&&!scrResultNew()){   // 嵐・救助・記録や遺物を持ち帰った後: 段（売上・発見・嵐・救助）→ まとめ
@@ -579,6 +580,9 @@ static bool scrTouch(int x,int y,uint32_t now){
   case Scene::Chart:{
    if(kBack.contains(x,y)){game.next();draw();return true;}
    if(cGo.contains(x,y)){game.next();if(beginDive())lastTick=now;draw();return true;}
+   if(cScan.contains(x,y)){chartScan=!chartScan;draw();return true;}   // 今日の魚の信号 ⇄ 地図
+   if(jPrev.contains(x,y)){if(chartIndex>0)--chartIndex;draw();return true;}   // 前の区・次の区（古い画面の PREV・NEXT と同じ範囲）
+   if(jNext.contains(x,y)){if(chartIndex<game.permanent.epochBest)++chartIndex;draw();return true;}
    return true;}
   case Scene::Journal:{
    const int pages=s3::journalPages();
