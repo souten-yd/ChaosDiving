@@ -199,7 +199,7 @@ inline void drawSpecialty(Surface&g,const Ctx&c,const chaos::Game&gm){
  T(g,c,"sp_title",160,6,1);coinChip(g,c,sCoins,gm.permanent.coins);T(g,c,"sp_sub",160,40,1);
  for(int i=0;i<chaos::SpecialtyCount&&i<2;i++){
   auto b=spRow(i);int y=b.y;int high=gm.permanent.specialtyPremium[i],norm=gm.permanent.specialtyStock[i]-high;bool on=gm.specialtyOn(i);
-  boxHit(g,b,P.CR,P.K1);ellipseFill(g,b.x+12,y+36,b.x+68,y+50,P.H1);put(g,c,i==0?"is_aji":"is_ika",b.x+40,y+30);
+  boxHit(g,b,P.CR,P.K1);ellipseFill(g,b.x+12,y+36,b.x+68,y+50,P.H1);put(g,c,i==0?"is_maguro":"is_ikasugata",b.x+40,y+30);
   snprintf(nm,sizeof nm,"sp_n%d",i);T(g,c,nm,96,y+6);snumI(g,c,"Y",chaos::specialties[i].price,208,y+6,'g',2,false);
   {int x=96+T(g,c,"sp_norm",96,y+21)+3;x+=snumI(g,c,"x",norm,x,y+21,'w',0,false)+10;x+=T(g,c,"sp_high",x,y+21)+3;snumI(g,c,"x",high,x,y+21,'g',0,false);}
   auto t=spTog(i);boxHit(g,t,on?P.C1:P.H3,P.K1);centerPlate(g,c,t,on?"sp_auto1":"sp_auto0");

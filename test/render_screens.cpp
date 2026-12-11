@@ -36,6 +36,7 @@ int main(int argc,char**argv){
   else if(n=="journal"){p.speciesSeen=0xF;u.jSel=3;s3::drawJournal(s,C,gm,u);}
   else if(n=="newfish"){s3::drawNewFish(s,C,3);}
   // 見本に無い状態（新しい遊び始め・最大・後ろのページ）。表示が崩れないかを目で見る
+  else if(n=="shop_arm"){p.research=true;p.excluded=2;p.signature=1;p.reputation=20;p.request=2;p.stock[0]=6;p.stock[1]=2;p.stock[3]=1;s3::drawShop(s,C,gm,1);}
   else if(n=="shop_new"){p.coins=0;s3::drawShop(s,C,gm);}
   else if(n=="gear_max"){p.parts=0;p.coins=30;p.gear={2,2,2,2};u.gearSel=3;s3::drawGear(s,C,gm,u);}
   else if(n=="journal_p7"){p.speciesSeen=(uint64_t(1)<<49)|(uint64_t(1)<<48)|1;u.jPage=6;s3::drawJournal(s,C,gm,u);}

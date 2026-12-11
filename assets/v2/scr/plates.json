@@ -1172,6 +1172,16 @@
 "icon": true,
 "w": 46
 },
+"is_ikasugata": {
+"h": 26,
+"icon": true,
+"w": 48
+},
+"is_maguro": {
+"h": 26,
+"icon": true,
+"w": 46
+},
 "is_star": {
 "h": 26,
 "icon": true,
@@ -2538,6 +2548,27 @@
 "size": 11,
 "text": "皿をタップで 看板を決める",
 "w": 136
+},
+"sh_hint2": {
+"color": "WA",
+"h": 14,
+"size": 11,
+"text": "もう一度タップで 皿を外す",
+"w": 136
+},
+"sh_hint3": {
+"color": "GY",
+"h": 14,
+"size": 11,
+"text": "タップで看板・もう一度で外す",
+"w": 156
+},
+"sh_off": {
+"color": "WA",
+"h": 14,
+"size": 11,
+"text": "外す?",
+"w": 30
 },
 "sh_open": {
 "color": "LT",

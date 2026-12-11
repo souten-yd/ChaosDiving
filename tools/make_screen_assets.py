@@ -99,6 +99,8 @@ for i, n in enumerate(DISH): plate(f'sd{i}', n, 12, 'WH'); plate(f'sd{i}h', n, 1
 plate('sh_sign', '看板', 11, 'LT'); plate('sh_req', '求む:', 12, 'WH'); plate('sh_rew', '礼:', 12, 'LT'); plate('sh_open', '店を開ける', 13, 'LT')
 plate('sh_back', '◀ 港', 12, 'WH'); plate('sh_hint', '皿をタップで 看板を決める', 11, 'GY'); plate('sh_stock', '在庫', 12, 'WH'); plate('sh_dish', '皿', 12, 'WH')
 plate('sh_spec', '名物', 12, 'WH'); plate('sh_empty', 'なし', 12, 'GY')
+# 皿を外す（研究で 4 皿目が出てから）: 看板の皿をもう一度タップ → 外す? → もう一度タップで外す
+plate('sh_hint3', 'タップで看板・もう一度で外す', 11, 'GY'); plate('sh_off', '外す?', 11, 'WA'); plate('sh_hint2', 'もう一度タップで 皿を外す', 11, 'WA')
 # 工房
 GEAR = [('フィン', '泳ぐ空気が 1 減る'), ('泡発生器', '捕まえる空気が 3 減る'), ('かご', 'かごの枠 +2'), ('耐圧殻', '危ない所の空気 −1')]
 plate('g_title', '工房・装備', 13, 'CR'); plate('g_parts', '部品', 12, 'C2')
@@ -196,6 +198,8 @@ def icons():
         out['is_' + k] = crop(M.spr(f'sushi_{k}_0'))
         out['if_' + k] = crop(M.spr(f'{k}_0'))
         out['ig_' + k] = crop(M.sil(M.spr(f'{k}_0'), C['H1']))
+    for k in ('maguro', 'ikasugata'):   # 名物の専用の絵（assets/v2/props。タコ・イカの握りの色替え＋手描き）
+        out['is_' + k] = crop(Image.open(OUT / f'props/sushi_{k}_0.png').convert('RGBA'))
     out['ih_sushi'] = half(M.spr('sushi_aji_0')); out['ih_diver'] = half(M.diver('swim_2')); out['ih_aji'] = crop(M.spr('aji_0')); out['ih_uki'] = half(M.spr('uki_0'))
     out['if_star1'] = crop(M.spr('star_1'))
     for k, fr in (('aji', 'aji_0'), ('ika', 'ika_0'), ('tako', 'tako_0'), ('star', 'star_1')):   # 新しい魚の画面（2 倍）

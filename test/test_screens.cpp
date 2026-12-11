@@ -81,6 +81,9 @@ static void rendered(){
  chaos::Game gm;gm.permanent.coins=1280;gm.permanent.day=2;gm.permanent.stock[0]=3;s3::UiState u;u.gearSel=1;std::vector<uint16_t> px;
  {Surface s=surf(px);s3::drawHarbor(s,C,gm,u);frame(hShop,px,P.CR);frame(hDive,px,P.LT);frame(hFish,px,P.CR);frame(hUki,px,P.CR);frame(hExit,px,P.CR);frame(hGear,px,P.CR);frame(hBook,px,P.CR);frame(hSound,px,P.CR);frame(hCoins,px,P.G1);}
  {gm.permanent.signature=1;Surface s=surf(px);s3::drawShop(s,C,gm);for(int i=0;i<3;i++)frame(sCard(i),px,i==1?P.LT:P.CR);frame(sOpen,px,P.LT);frame(sSpec,px,P.CR);}
+ // 皿を外す（店）: 「外す?」の確認中の皿の枠が WA（赤）になる。研究で 4 皿目が出る前は確認に入れない（chooseExcluded が許さない）ので枠は変わらない。目的: 古い英字の店にあった「皿を外す」操作を新しい店から行けるようにした退行の再発防止
+ {auto g2=gm;g2.permanent.research=true;g2.permanent.signature=1;Surface s=surf(px);s3::drawShop(s,C,g2,1);frame(sCard(0),px,P.CR);frame(sCard(1),px,P.WA);frame(sCard(2),px,P.CR);
+  Surface s2=surf(px);s3::drawShop(s2,C,gm,1);frame(sCard(1),px,P.LT);}   // gm は研究なし: arm を渡しても外す?にならない
  {Surface s=surf(px);s3::drawGear(s,C,gm,u);for(int i=0;i<4;i++)frame(gRow(i),px,i==1?P.LT:P.CR);frame(gUp,px,P.CR);frame(gLab,px,P.CR);}   // 買えない間の「強くする」は CR の枠
  {gm.permanent.coins=1000;gm.permanent.parts=9;Surface s=surf(px);s3::drawGear(s,C,gm,u);frame(gUp,px,P.LT);}
  {Surface s=surf(px);s3::drawChart(s,C,gm);frame(cGo,px,P.LT);}

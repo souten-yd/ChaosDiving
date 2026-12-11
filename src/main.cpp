@@ -542,7 +542,7 @@ static bool scrTouch(int x,int y,uint32_t now){
     case Harbor::Gear:gearPage=0;gearConfirm=-1;U.gearSel=0;game.openWorkshop();break;
     case Harbor::Book:journalPage=0;U.jPage=0;U.jSel=-1;game.openJournal();break;
     case Harbor::Sound:toggleAudio(now);break;
-    case Harbor::Shop:menuPage=0;game.openMenu();break;
+    case Harbor::Shop:menuPage=0;U.shopArm=-1;game.openMenu();break;
     case Harbor::Dive:if(beginDive())lastTick=now;break;
     case Harbor::Fish:game.openFishing();break;
     case Harbor::Uki:enterDrone();break;
@@ -550,16 +550,22 @@ static bool scrTouch(int x,int y,uint32_t now){
    }
    draw();return true;}
   case Scene::Menu:{
-   if(kBack.contains(x,y)){game.next();draw();return true;}
+   if(kBack.contains(x,y)){U.shopArm=-1;game.next();draw();return true;}
    if(menuPage>=2){   // 名物（2）・売上の見込み（3）。右下で 名物 → 見込み → 店
     if(kFootR.contains(x,y)){menuPage=menuPage==2?3:0;draw();return true;}
     if(menuPage==2)for(int j=0;j<SpecialtyCount;j++){
      bool tog=spTog(j).contains(x,y),sell=spSell(j).contains(x,y);if(!tog&&!sell)continue;
      if(sell?game.marketSpecialty(j):game.toggleSpecialty(j))saveOK=save();draw();return true;}
     return true;}
-   if(sSpec.contains(x,y)){menuPage=2;draw();return true;}   // 名物・見込み（素材が古い組のときだけ従来の英字）
+   if(sSpec.contains(x,y)){U.shopArm=-1;menuPage=2;draw();return true;}   // 名物・見込み（素材が古い組のときだけ従来の英字）
    int i=shopCard(x,y);auto d=s3::dishes(game);
-   if(i>=0&&i<d.n){if(game.chooseSignature(d.k[i]))saveOK=save();draw();return true;}
+   if(i>=0&&i<d.n){   // 1 回目: 看板にする → 2 回目: 「外す?」→ 3 回目: 皿を外す（研究室の「決定する→実行」と同じ 2 段）。外すと外していた皿が戻る
+    int k=d.k[i];
+    if(U.shopArm==k&&s3::canExclude(game)){if(game.chooseExcluded(k)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}U.shopArm=-1;}
+    else if(game.permanent.signature==k&&s3::canExclude(game))U.shopArm=k;
+    else{U.shopArm=-1;if(game.chooseSignature(k))saveOK=save();}
+    draw();return true;}
+   U.shopArm=-1;
    if(sOpen.contains(x,y)){   // 店を開ける: 今ある皿をすべて売る（従来の SELL を皿の数だけ）
     bool sold=false;for(int j=0;j<d.n;j++)for(int n=0;n<1000&&game.market(d.k[j]);n++)sold=true;
     if(sold){saveOK=save();if(saveOK)cue(Cue::Reward,now);}draw();return true;}

@@ -23,7 +23,7 @@ struct Ctx{
  v3::View* nv=nullptr;                   // 数字（spr_ui.cds の n_w・n_g・n_r）
  const LayerView*(*bg)(int,void*)=nullptr;void* user=nullptr;   // 下地（Bg）を返す。無ければ nullptr
 };
-struct UiState{int gearSel=0,jPage=0,jSel=-1,sound=1,nfId=0,gain=0;bool soundOK=true;};
+struct UiState{int gearSel=0,jPage=0,jSel=-1,sound=1,nfId=0,gain=0,shopArm=-1;bool soundOK=true;};
 inline bool ready(const Ctx&c){return c.pl&&c.pl->find("tl_main")>=0&&c.pl->find("h_shop")>=0&&c.pl->find("sb00")>=0&&c.pl->find("is_aji")>=0;}
 // ---- 札
 inline bool plateFrame(const Ctx&c,const char*n,Frame&f){
@@ -129,25 +129,27 @@ inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&
 struct Dishes{int k[3];int n=0;};
 inline Dishes dishes(const chaos::Game&gm){Dishes d;for(int k=0;k<4&&d.n<3;k++)if(k!=gm.permanent.excluded)d.k[d.n++]=k;return d;}
 inline const char* kindKey(int k){static const char* const N[4]={"aji","ika","tako","star"};return N[k&3];}
-inline void drawShop(Surface&g,const Ctx&c,const chaos::Game&gm){
+// arm: 「外す?」の確認中の皿（種類 0〜3・無ければ -1）。研究で 4 皿目が出てから（chooseExcluded が許す間だけ）
+inline bool canExclude(const chaos::Game&gm){return gm.permanent.research;}
+inline void drawShop(Surface&g,const Ctx&c,const chaos::Game&gm,int arm=-1){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_SHOP,hex(0x5E3229));
  T(g,c,"sh_title",160,6,1);coinChip(g,c,sCoins,gm.permanent.coins);
  {box(g,sRep.x,sRep.y,sRep.x+sRep.w,sRep.y+18,P.CR,P.K1);T(g,c,"sh_rep",sRep.x+6,sRep.y+3);int stars=(gm.permanent.reputation+9)/10;for(int i=0;i<3;i++)v3::diamond(g,sRep.x+40+i*9,sRep.y+9,3,i<stars?P.LT:P.H3);}
  chipHit(g,c,sSpec,"sh_spec",P.CR);T(g,c,"sh_tonight",160,40,1);
  Dishes d=dishes(gm);
  for(int i=0;i<d.n;i++){
-  int k=d.k[i];bool hot=gm.permanent.signature==k;int x=sCard(i).x;char nm[16];
-  box(g,x,62,x+92,150,hot?P.LT:P.CR,P.K1,hot?P.G1:-1);ellipseFill(g,x+18,96,x+74,110,P.H1);
+  int k=d.k[i];bool hot=gm.permanent.signature==k,ask=arm==k&&canExclude(gm);int x=sCard(i).x;char nm[16];
+  box(g,x,62,x+92,150,ask?P.WA:hot?P.LT:P.CR,P.K1,ask?P.WA:hot?P.G1:-1);ellipseFill(g,x+18,96,x+74,110,P.H1);
   char ic[16];snprintf(ic,sizeof ic,"is_%s",kindKey(k));put(g,c,ic,x+46,90);
   snprintf(nm,sizeof nm,hot?"sd%dh":"sd%d",k);T(g,c,nm,x+46,114,1);
   snumI(g,c,"Y",chaos::price(k),x+8,131,'g');snumI(g,c,"x",gm.permanent.stock[k],x+84,131,'w',2);
-  if(hot)T(g,c,"sh_sign",x+46,64,1);
+  if(ask)T(g,c,"sh_off",x+46,64,1);else if(hot)T(g,c,"sh_sign",x+46,64,1);
  }
  box(g,12,156,206,200,P.P2,P.K1);v3::diamond(g,26,178,7,P.P2);v3::diamond(g,26,178,3,P.C2);
  {int w=T(g,c,"sh_req",40,160);char nm[16];snprintf(nm,sizeof nm,"sd%d",std::min<int>(gm.permanent.request,3));T(g,c,nm,40+w+4,160);
   int w2=T(g,c,"sh_rew",40,178);snumI(g,c,"Y",gm.requestReward(),40+w2+4,178,'g');}
  box(g,sOpen.x,sOpen.y,sOpen.x+sOpen.w,sOpen.y+sOpen.h,P.LT,P.NV,P.G1);T(g,c,"sh_open",sOpen.x+sOpen.w/2,169,1);
- footer(g,c);T(g,c,"sh_hint",160,214,1);
+ footer(g,c);T(g,c,arm>=0&&canExclude(gm)?"sh_hint2":canExclude(gm)?"sh_hint3":"sh_hint",160,214,1);
  {int total=0;for(int i=0;i<d.n;i++)total+=gm.permanent.stock[d.k[i]];char b[12];snprintf(b,sizeof b,"%d",total);
   int ws=pw(c,"sh_stock"),wd=pw(c,"sh_dish"),wn=numW(b);int x=312-(ws+4+wn+4+wd);T(g,c,"sh_stock",x,214);snum(g,c,b,x+ws+4,214,'w');T(g,c,"sh_dish",x+ws+4+wn+4,214);}
 }

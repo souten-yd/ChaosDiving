@@ -4102,6 +4102,28 @@
      ]
     },
     {
+     "name": "is_ikasugata",
+     "frames": [
+      "scr/is_ikasugata.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "is_maguro",
+     "frames": [
+      "scr/is_maguro.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "is_star",
      "frames": [
       "scr/is_star.png"
@@ -6261,6 +6283,39 @@
      "name": "sh_hint",
      "frames": [
       "scr/sh_hint.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sh_hint2",
+     "frames": [
+      "scr/sh_hint2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sh_hint3",
+     "frames": [
+      "scr/sh_hint3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sh_off",
+     "frames": [
+      "scr/sh_off.png"
      ],
      "ms": 1000,
      "origin": [
