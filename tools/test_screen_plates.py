@@ -6,7 +6,8 @@
 import json, pathlib, re, unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 META = json.loads((ROOT / 'assets/v2/scr/plates.json').read_text())
-SRC = (ROOT / 'src/screens_v3.h').read_text()
+SRC = (ROOT / 'src/screens_v3.h').read_text() + (ROOT / 'src/screens2_v3.h').read_text()   # 画面の作り直し 2 も同じ決まり
+BGS = ('title', 'harbor', 'shop', 'gear', 'chart', 'journal', 'newfish', 'fish', 'storm')
 class T(unittest.TestCase):
     def test_every_reference_exists(self):
         lits = set(re.findall(r'"([a-z][a-z0-9_%]*)"', SRC))
@@ -14,10 +15,10 @@ class T(unittest.TestCase):
         checked = 0
         for l in sorted(lits):
             if '%s' in l or not ('_' in l or '%' in l): continue      # 種類の組み立て（if_/ig_ + kindKey）と、札でない文字列
-            pat = re.compile('^' + re.escape(l).replace('%02d', r'\d\d').replace('%d', r'\d') + '$')
+            pat = re.compile('^' + re.escape(l).replace('%02d', r'\d\d').replace('%d', r'\d').replace('%u', r'\d') + '$')
             self.assertTrue(any(pat.match(n) for n in names), f'screens_v3.h が引く札が無い: {l}')
             checked += 1
-        self.assertGreater(checked, 80)
+        self.assertGreater(checked, 200)
         for pre in ('if', 'ig'):
             for k in ('aji', 'ika', 'tako', 'star'): self.assertIn(f'{pre}_{k}', names)
         for k in ('aji', 'ika', 'tako', 'star'): self.assertIn(f'is_{k}', names); self.assertIn(f'ix_{k}', names)
@@ -31,8 +32,20 @@ class T(unittest.TestCase):
         self.assertFalse(scr.get('builtin'), '本体の予備に入れない（外の素材。取れなければ従来の画面）')
         for n in got: self.assertLessEqual(len(n), 15, n)
         outs = {it['out'] for it in pack['items']}
-        for n in ('title', 'harbor', 'shop', 'gear', 'chart', 'journal', 'newfish'): self.assertIn(f'scr_{n}.cdl', outs)
+        for n in BGS: self.assertIn(f'scr_{n}.cdl', outs)
+    def test_screens2_tables_cover_game_tables(self):
+        # 札の番号は英字の元の表（目標 8・記録と遺物 6×3 行・研究 6・道具 4・海の種類 12）と同じ数だけある
+        for i in range(8): self.assertIn(f'gl{i}', META)
+        for i in range(6):
+            self.assertIn(f'rs_t{i}', META); self.assertIn(f'lb_n{i}', META); self.assertIn(f'lb_n{i}h', META); self.assertIn(f'lb_e{i}', META)
+            for j in range(3): self.assertIn(f'rs_l{i}_{j}', META)
+        for i in range(4): self.assertIn(f'dr_mod{i}', META); self.assertIn(f'dr_md{i}', META); self.assertIn(f'rk{i}', META)
+        for i in range(12): self.assertIn(f'bm{i}', META)
+        for i in range(3): self.assertIn(f'dr_t{i}', META); self.assertIn(f'rs_term{i}', META); self.assertIn(f'lb_tab{i}', META); self.assertIn(f'lb_tab{i}h', META)
+        import re as _re
+        need = _re.search(r'need\[\]=\{([^}]*)\}', SRC).group(1)   # ready2() が確かめる札は実在する
+        for n in _re.findall(r'"([^"]+)"', need): self.assertIn(n, META)
     def test_assets_exist(self):
         for n in META: self.assertTrue((ROOT / f'assets/v2/scr/{n}.png').exists(), n)
-        for n in ('title', 'harbor', 'shop', 'gear', 'chart', 'journal', 'newfish'): self.assertTrue((ROOT / f'assets/v2/bg/scr_{n}.png').exists(), n)
+        for n in BGS: self.assertTrue((ROOT / f'assets/v2/bg/scr_{n}.png').exists(), n)
 if __name__ == '__main__': unittest.main()

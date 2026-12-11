@@ -1,0 +1,80 @@
+"""画面の作り直し 2（目標・星船の記録・研究室・ウキ・釣り・名物・売上の見込み・結果の段・嵐の確認）の札。
+名前: (文字, 大きさ, 色)。tools/make_screen_assets.py が札の PNG にし、tools/make_screens2.py（見本）と src/screens2_v3.h（本体）が同じ名前で引く。
+英字の元の文（include/chaos/game.hpp・technology.hpp）の並びと同じ番号にする。名前は 15 字まで（cdpack）。"""
+P2 = {}
+def plate(name, text, size, col):
+    assert name not in P2 and len(name) <= 15, name
+    P2[name] = (text, size, col)
+
+# ---- 共通
+plate('b_book', '◀ 図鑑', 12, 'WH'); plate('b_ret', '◀ もどる', 12, 'WH')
+plate('t_skip', 'タップで とばす', 12, 'LT'); plate('t_harbor', 'タップで 港へ', 12, 'LT')
+plate('b_confirm', '決定する', 13, 'LT'); plate('b_claim', '受け取る', 13, 'LT'); plate('b_done', '済み', 13, 'C1'); plate('b_lock', 'まだ', 13, 'GY')
+# ---- 目標（goals[] の並び）
+GOALS = ['第 3 区へ とどく', '魚を 15 種 見つける', '魚を 50 種 見つける', '12 の海を めぐる', '星船の記録を 3 つ', '星船の遺物を 3 つ', '泡やの評判を 30 に', '研究を すべて終える']
+plate('gl_title', '目標', 13, 'CR'); plate('gl_prog', '進み', 10, 'GY'); plate('gl_rew', '礼', 10, 'GY'); plate('gl_count', '達成', 12, 'LT')
+for i, t in enumerate(GOALS): plate(f'gl{i}', t, 12, 'WH')
+# ---- 星船の記録（recordTitles/recordLines の 0〜2・relicNames/relicLines の 3〜5）
+ARCHIVE = [('落ちた星', ['あれは 隕石ではなかった。', 'ここに 船が落ちた。', 'その仕組みは 今も光っている。']),
+           ('ウキの決まり', ['ウキは 星灯標を守っていた。', '灯りの網は 旅人を', '安全な所へ 導く。']),
+           ('核の信号', ['星船の核から', '今も 信号が呼んでいる。', '海は 覚えている。']),
+           ('北のない羅針盤', ['北を指さない 羅針盤。', '次の 生きた星を', '指している。']),
+           ('記憶の種', ['結晶でできた 記録の種。', '船が落ちる前の 海を', '覚えている。']),
+           ('星のレンズ', ['光を 折りたたんだレンズ。', '核はこれで 星の潮を', '読んでいた。'])]
+plate('rs_title', '星船の記録', 13, 'CR'); plate('rs_kind0', '記録', 12, 'P3'); plate('rs_kind1', '遺物', 12, 'P3')
+plate('rs_unk0', '？？？（暗号のまま）', 14, 'GY'); plate('rs_unk1', '？？？（未発見の遺物）', 14, 'GY'); plate('rs_dash', '― ― ― ―', 12, 'H3')
+for i, (t, ls) in enumerate(ARCHIVE):
+    plate(f'rs_t{i}', t, 14, 'C2')
+    for j, l in enumerate(ls): plate(f'rs_l{i}_{j}', l, 12, 'WH')
+for i, n in enumerate((2, 5, 8)): plate(f'rs_term{i}', f'第 {n} 区の端末で 読める', 10, 'GY')
+plate('rs_cache', '保管庫をさがすと 見つかる', 10, 'GY'); plate('rs_map', '海図 ▶', 12, 'WH')
+# ---- 研究室（technologies[] の並び。ページ = 潜水・店・引き上げ）
+TECH = [('泡のレンズ', '捕まえる空気 −2'), ('耐圧の網', '危ない所の空気 −1'), ('献立のレンズ', '看板の皿の値 +10%'),
+        ('注文のつなぎ', '求む の礼 +¥8'), ('引き上げ探知', '引き上げの部品 +1'), ('記録の解読', '保管庫の礼 +¥12')]
+plate('lb_title', '研究室', 13, 'CR'); plate('lb_gear', '工房 ▶', 12, 'WH')
+for i, t in enumerate(['潜水', '店', '引き上げ']): plate(f'lb_tab{i}', t, 12, 'WH'); plate(f'lb_tab{i}h', t, 12, 'LT')
+for i, (n, e) in enumerate(TECH): plate(f'lb_n{i}', n, 12, 'WH'); plate(f'lb_n{i}h', n, 12, 'C2'); plate(f'lb_e{i}', e, 10, 'GY')
+plate('lb_own', '研究済み', 11, 'C1'); plate('lb_need', '要る:', 10, 'WA'); plate('lb_rec', '記録', 10, 'WA'); plate('lb_star', '星もの', 10, 'WA'); plate('lb_prior', '前の研究', 10, 'WA')
+plate('lb_go', '研究する', 13, 'LT')
+# ---- ウキ（遠隔の調査）
+MODS = ['灯り', 'カッター', '推進', '静音']
+BIOMES = ['入り江', 'コンブの森', '沈没船', '光る海', '氷の海', '熱水の海', '骨の谷', '砂地', '磁石の岩場', '配管の海', '海溝', '星船の核']
+plate('dr_title', 'ウキを送る', 13, 'CR'); plate('dr_hull', '強化', 12, 'WH')
+plate('dr_w0', '先に 星灯標を灯そう', 11, 'WA'); plate('dr_w1', '時計が 合っていない', 11, 'WA'); plate('dr_w2', '先に 魚を見つけよう', 11, 'WA')
+plate('dr_lmode', '目的', 10, 'GY'); plate('dr_ltime', '時間', 10, 'GY'); plate('dr_ldest', '行き先', 10, 'GY'); plate('dr_lomit', '外す道具', 10, 'GY')
+plate('dr_m0', '魚をあつめる', 13, 'WH'); plate('dr_m1', '部品をさがす', 13, 'WH')
+for i, t in enumerate(['5 分', '1 時間', '8 時間']): plate(f'dr_t{i}', t, 13, 'WH')
+plate('dr_sec', '第', 13, 'WH'); plate('dr_ku', '区', 13, 'WH'); plate('dr_spare', '予備あり', 10, 'C1')
+for i, t in enumerate(MODS): plate(f'dr_mod{i}', t, 13, 'WH'); plate(f'dr_md{i}', t, 11, 'LT')
+for i, t in enumerate(BIOMES): plate(f'bm{i}', t, 11, 'WH')
+plate('dr_tip', '外すなら', 11, 'GY'); plate('dr_send', '送り出す', 13, 'LT'); plate('dr_nodest', '行き先が まだない', 11, 'GY')
+plate('dr_back', 'ウキが 帰ってきた', 13, 'CR'); plate('dr_rooms', '見つけた部屋', 12, 'WH'); plate('dr_needs', 'が無くて 引き返した', 11, 'WA'); plate('dr_safe', 'ぶじに 帰ってきた', 11, 'WH')
+plate('dr_out', 'ウキ 調査中', 13, 'CR'); plate('dr_left', 'あと', 12, 'WH'); plate('dr_s', '秒', 12, 'WH')
+plate('dr_utitle', 'ウキの強化', 13, 'CR'); plate('dr_nexttab', '次 ▶', 12, 'WH'); plate('dr_hlv', '船体 レベル', 13, 'LT'); plate('dr_dur', '耐久', 12, 'WH')
+plate('dr_bk', 'の予備', 13, 'LT'); plate('dr_bk1', '道具が無い障害を', 11, 'WH'); plate('dr_bk2', '調査ごとに 1 回 しのげる', 11, 'WH'); plate('dr_inst', '取り付け済み', 13, 'C1')
+# ---- 釣り
+plate('fs_pier', '桟橋の釣り', 13, 'CR'); plate('fs_buoy', '星灯標のブイ', 13, 'CR'); plate('fs_site', '場所 ▶', 12, 'WH')
+plate('fs_auto1', '自動 入', 12, 'C2'); plate('fs_auto0', '自動 切', 12, 'GY')
+plate('fs_shadow', '魚影', 12, 'WH'); plate('fs_got', '釣れた:', 12, 'LT'); plate('fs_wait', 'ウキを見て 待つ', 12, 'WH'); plate('fs_bite', '食った! いま合わせる', 12, 'LT')
+plate('fs_h0', '魚影を選んで 投げる', 10, 'GY'); plate('fs_h1', '早く合わせると にげる', 10, 'GY'); plate('fs_h2', '右のボタンか 海をタップ', 10, 'GY'); plate('fs_h3', '押す・離すで 印を緑の中に', 10, 'GY')
+plate('fs_ten', '糸', 10, 'GY'); plate('fs_prog', '寄せ', 10, 'GY')
+plate('fs_cast', '投げる', 13, 'LT'); plate('fs_hook', '合わせる', 13, 'LT'); plate('fs_hold', '引く', 13, 'LT'); plate('fs_waitb', '待つ', 13, 'GY'); plate('fs_none', '魚影なし', 13, 'GY')
+# ---- 店の名物・売上の見込み
+plate('sp_title', '名 物', 16, 'CR'); plate('sp_sub', 'とっておきの 皿', 12, 'LT'); plate('sp_n0', 'マグロ握り', 12, 'WH'); plate('sp_n1', 'イカ姿づくり', 12, 'WH')
+plate('sp_norm', '並', 11, 'WH'); plate('sp_high', '上', 11, 'LT'); plate('sp_auto1', '店で出す: 入', 12, 'C2'); plate('sp_auto0', '店で出す: 切', 12, 'GY')
+plate('sp_sell', '売る', 13, 'LT'); plate('sp_sell0', '売る', 13, 'GY'); plate('sp_fc', '見込み ▶', 12, 'WH')
+plate('fc_title', '売上の見込み', 16, 'CR'); plate('fc_sub', 'いまの在庫で 店を開けると', 12, 'LT'); plate('fc_total', '見込み', 14, 'LT')
+plate('fc_note', '次の水揚げの前の 在庫で数える', 10, 'GY'); plate('fc_shop', '店 ▶', 12, 'WH')
+# ---- 結果の段と、売上のまとめ
+plate('rp_sales', '泡や 開店', 16, 'CR'); plate('rp_storm', '混沌の嵐', 16, 'WA'); plate('rp_disc', '新しい発見', 16, 'C2'); plate('rp_rescue', 'ウキが救助', 16, 'WA')
+plate('rp_storm2', '海が 入れ替わる', 12, 'P3'); plate('rp_rescue2', 'かごの魚は 海へ帰った', 12, 'WH')
+plate('rr_t0', '泡やの売上', 16, 'CR'); plate('rr_t2', '救助 ・ 新しい海へ', 16, 'WA')
+for i, (t, c) in enumerate([('アジ', 'WH'), ('イカ', 'WH'), ('タコ', 'WH'), ('星もの', 'C2')]): plate(f'rk{i}', t, 12, c)
+plate('rr_sp0', '名物 マグロ', 11, 'LT'); plate('rr_sp1', '名物 イカ', 11, 'LT'); plate('rr_total', '合計', 14, 'LT')
+plate('rr_relic', '新しい 星船の遺物!', 12, 'C2'); plate('rr_record', '新しい 星船の記録!', 12, 'C2'); plate('rr_fish', '新しい魚', 12, 'C2'); plate('rr_kinds', '種', 12, 'C2')
+plate('rr_star', '星ものの研究が 進んだ!', 12, 'C2'); plate('rr_req', '求む 達成', 12, 'LT')
+plate('rr_beacon', '星灯標', 11, 'WH'); plate('rr_sec', '第', 11, 'WH'); plate('rr_ku', '区', 11, 'WH'); plate('rr_none', 'まだ 無い', 11, 'GY')
+plate('rr_coast', '沿岸の引き上げ', 11, 'GY'); plate('rr_salv', '引き上げ', 11, 'GY'); plate('rr_part', '部品', 11, 'C2')
+# ---- 嵐の確認（7 日目の最後の潜水）
+plate('st_title', '最後の潜水 ・ 7 日目', 14, 'WA'); plate('st_l0', '帰ると 海が入れ替わる', 12, 'WH'); plate('st_l1', '装備・在庫・記録は 残る', 12, 'WH'); plate('st_l2', 'ウキは 途中の成果で帰る', 12, 'GY')
+plate('st_no', 'やめる', 13, 'WH')

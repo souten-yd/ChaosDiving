@@ -54,7 +54,7 @@ def scr_sprites():
         n=os.path.basename(f)[:-4]; out.append({'name':n,'frames':[f],'ms':1000,'origin':[0,0]})
     return out
 items.append({'out':'spr_scr.cds','type':'sprites','mode':'key','sprites':scr_sprites()})
-for n in ('title','harbor','shop','gear','chart','journal','newfish'):
+for n in ('title','harbor','shop','gear','chart','journal','newfish','fish','storm'):   # fish・storm は画面の作り直し 2（釣り・嵐）
     items.append({'out':f'scr_{n}.cdl','type':'layer','image':f'bg/scr_{n}.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]})
 builtin={'basket_in','beacon_chime','bubble_wrap','bubble_miss','warn_near'}
 for f in sorted(glob.glob('snd/*.wav')):

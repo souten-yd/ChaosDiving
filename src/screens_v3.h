@@ -15,8 +15,8 @@ struct Pal{uint16_t K0,K1,CR,G1,LT,WH,C1,C2,WA,NV,H1,H2,H3,P0,P1,P2,P3,GY,B2,B3,
 inline uint16_t hex(uint32_t v){return rgb565(uint8_t(v>>16),uint8_t(v>>8),uint8_t(v));}
 inline const Pal& pal(){static const Pal p{hex(0x050A1A),hex(0x0B1732),hex(0xFFF1C9),hex(0xCBA66F),hex(0xFFD181),hex(0xF2FFF4),hex(0x38C9CB),hex(0x81F5DB),hex(0xFF685C),hex(0x27306B),
  hex(0x232C55),hex(0x3A477C),hex(0x5C6CA6),hex(0x241A4A),hex(0x4A349A),hex(0x8A6BE8),hex(0xC4B0FF),hex(0x8FA3B8),hex(0x17407A),hex(0x236CA0),hex(0x3B4A6B),hex(0x56657E)};return p;}
-enum Bg{BG_TITLE,BG_HARBOR,BG_SHOP,BG_GEAR,BG_CHART,BG_JOURNAL,BG_NEWFISH,BG_N};
-static const char* const kBgFile[BG_N]={"scr_title.cdl","scr_harbor.cdl","scr_shop.cdl","scr_gear.cdl","scr_chart.cdl","scr_journal.cdl","scr_newfish.cdl"};
+enum Bg{BG_TITLE,BG_HARBOR,BG_SHOP,BG_GEAR,BG_CHART,BG_JOURNAL,BG_NEWFISH,BG_FISH,BG_STORM,BG_N};   // FISH・STORM は画面の作り直し 2（src/screens2_v3.h）
+static const char* const kBgFile[BG_N]={"scr_title.cdl","scr_harbor.cdl","scr_shop.cdl","scr_gear.cdl","scr_chart.cdl","scr_journal.cdl","scr_newfish.cdl","scr_fish.cdl","scr_storm.cdl"};
 // 描く道具の入れ物（素材は呼び出し側が持つ）
 struct Ctx{
  const SpriteSet* pl=nullptr;            // spr_scr.cds（札・小さな絵）

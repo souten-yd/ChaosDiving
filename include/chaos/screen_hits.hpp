@@ -33,4 +33,31 @@ constexpr HitBox jPrev{96,206,64,34},jNext{160,206,64,34},jGoal{240,206,80,34},j
 constexpr int journalCard(int x,int y){for(int i=0;i<kJournalPerPage;i++)if(jCard(i).contains(x,y))return i;return -1;}
 // ---- 新しい魚: どこでも
 constexpr HitBox kNewFish{0,0,320,240};
+// ==== 画面の作り直し 2（見本 tools/make_screens2.py・docs/redesign/v3/screens2）。絵は src/screens2_v3.h
+// ---- 共通: 下の帯の右（海図 ▶・工房 ▶・見込み ▶・店 ▶）。ページ送りは図鑑と同じ jPrev・jNext
+constexpr HitBox kFootR{240,206,80,34};
+// ---- 目標・研究室: 2 行の札と、その右のボタン（受け取る・研究する）
+constexpr HitBox rRow(int i){return {6,30+i*88,308,82};}
+constexpr HitBox rBtn(int i){return {222,50+i*88,86,42};}
+constexpr int rowAt(int x,int y){for(int i=0;i<2;i++)if(rRow(i).contains(x,y))return i;return -1;}
+constexpr int rowButton(int x,int y){for(int i=0;i<2;i++)if(rBtn(i).contains(x,y))return i;return -1;}
+// ---- 研究室: 上の 3 つの見出し（潜水・店・引き上げ）
+constexpr HitBox lTab(int i){return i==0?HitBox{66,3,46,18}:i==1?HitBox{116,3,34,18}:HitBox{154,3,62,18};}
+constexpr int labTab(int x,int y){for(int i=0;i<3;i++)if(lTab(i).contains(x,y))return i;return -1;}
+// ---- ウキ: 4 つの選び（目的・時間・行き先・外す道具）・送り出す（受け取る・強くする）・右上（強化／次）
+constexpr HitBox dOpt(int i){return {6+(i%2)*157,30+(i/2)*58,151,54};}
+constexpr HitBox dSend{212,148,102,52},dHull{268,3,48,18};
+constexpr int droneOpt(int x,int y){for(int i=0;i<4;i++)if(dOpt(i).contains(x,y))return i;return -1;}
+// ---- 釣り: 3 つの魚影・海（合わせる）・右下のボタン（投げる・合わせる・引く）・場所・自動
+constexpr HitBox fShadow(int i){return {110+i*68,84,60,56};}
+constexpr HitBox fAct{212,152,102,48},fSite{262,3,54,18},fAuto{196,3,60,18},fScene{0,24,320,126};
+constexpr int fishShadow(int x,int y){for(int i=0;i<3;i++)if(fShadow(i).contains(x,y))return i;return -1;}
+// ---- 店の名物: 2 行・店で出す（入／切）・売る
+constexpr HitBox spRow(int i){return {12,58+i*74,296,68};}
+constexpr HitBox spTog(int i){return {96,94+i*74,112,26};}
+constexpr HitBox spSell(int i){return {216,70+i*74,84,44};}
+// ---- 嵐の確認（7 日目の最後の潜水）: 潜る・やめる
+constexpr HitBox stGo{40,152,112,48},stNo{168,152,112,48};
+// ---- 結果の段・売上のまとめ: どこでも
+constexpr HitBox kResult{0,0,320,240};
 }

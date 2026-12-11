@@ -4,7 +4,7 @@
 #include <cassert>
 #include <cstdio>
 #include "engine_common.hpp"
-#include "../src/screens_v3.h"
+#include "../src/screens2_v3.h"
 using namespace chaos;using namespace chaos::scr;using engine::SpriteSet;using engine::LayerView;using engine::Surface;
 static void inside(const HitBox&b,int x,int y,int w,int h){   // 見本の矩形 (x,y,w,h) と同じ範囲か。外 1px は当たらない
  assert(b.x==x&&b.y==y&&b.w==w&&b.h==h);
@@ -36,6 +36,31 @@ static void layout(){
  const HitBox hb[]={hExit,hGear,hBook,hSound,hShop,hDive,hFish,hUki,hCoins,hTide};
  for(auto&a:hb)for(auto&b:hb)if(&a!=&b)assert(!(a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h));
 }
+static bool overlap(const HitBox&a,const HitBox&b){return a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;}
+template<size_t N> static void disjoint(const HitBox(&h)[N]){for(auto&a:h)for(auto&b:h)if(&a!=&b)assert(!overlap(a,b));}
+// 画面の作り直し 2: 数字は見本 tools/make_screens2.py の rRow・rBtn・lTabs・dOpt・dSend・fShadow・fAct・spRow・spTog・spSell・stGo・stNo
+static void layout2(){
+ for(int i=0;i<2;i++){inside(rRow(i),6,30+i*88,308,82);inside(rBtn(i),222,50+i*88,86,42);}
+ assert(rowAt(100,60)==0&&rowAt(100,150)==1&&rowAt(100,114)==-1&&rowButton(260,70)==0&&rowButton(260,160)==1&&rowButton(100,70)==-1);
+ for(int i=0;i<2;i++){auto r=rRow(i),b=rBtn(i);assert(b.x>=r.x&&b.x+b.w<=r.x+r.w&&b.y>=r.y&&b.y+b.h<=r.y+r.h);}   // ボタンは行の中
+ inside(lTab(0),66,3,46,18);inside(lTab(1),116,3,34,18);inside(lTab(2),154,3,62,18);assert(labTab(80,10)==0&&labTab(130,10)==1&&labTab(180,10)==2&&labTab(113,10)==-1&&labTab(80,24)==-1);
+ for(int i=0;i<4;i++)inside(dOpt(i),6+(i%2)*157,30+(i/2)*58,151,54);
+ inside(dSend,212,148,102,52);inside(dHull,268,3,48,18);assert(droneOpt(50,50)==0&&droneOpt(200,50)==1&&droneOpt(50,100)==2&&droneOpt(200,100)==3&&droneOpt(159,50)==-1&&droneOpt(50,86)==-1);
+ for(int i=0;i<3;i++)inside(fShadow(i),110+i*68,84,60,56);
+ inside(fAct,212,152,102,48);inside(fSite,262,3,54,18);inside(fAuto,196,3,60,18);assert(fishShadow(140,110)==0&&fishShadow(208,110)==1&&fishShadow(276,110)==2&&fishShadow(172,110)==-1);
+ for(int i=0;i<3;i++)assert(fScene.contains(fShadow(i).x,fShadow(i).y)&&fScene.contains(fShadow(i).x+59,fShadow(i).y+55));   // 魚影は海の中
+ for(int i=0;i<2;i++){inside(spRow(i),12,58+i*74,296,68);inside(spTog(i),96,94+i*74,112,26);inside(spSell(i),216,70+i*74,84,44);}
+ inside(stGo,40,152,112,48);inside(stNo,168,152,112,48);inside(kFootR,240,206,80,34);
+ // 同じ画面の中で、押す場所どうしは重ならない（下の帯の ◀・ページ送り・右の行き先も含む）
+ {const HitBox h[]={kBack,jPrev,jNext,rBtn(0),rBtn(1)};disjoint(h);}                                     // 目標
+ {const HitBox h[]={kBack,jPrev,jNext,kFootR};disjoint(h);}                                              // 星船の記録
+ {const HitBox h[]={kBack,kFootR,lTab(0),lTab(1),lTab(2),rRow(0),rRow(1)};disjoint(h);}                  // 研究室
+ {const HitBox h[]={kBack,dHull,dSend,dOpt(0),dOpt(1),dOpt(2),dOpt(3)};disjoint(h);}                     // ウキ
+ {const HitBox h[]={kBack,fAct,fSite,fAuto,fShadow(0),fShadow(1),fShadow(2)};disjoint(h);}               // 釣り
+ {const HitBox h[]={kBack,fAct,fSite,fAuto,fScene};disjoint(h);}
+ {const HitBox h[]={kBack,kFootR,spTog(0),spSell(0),spTog(1),spSell(1)};disjoint(h);}                    // 名物
+ {const HitBox h[]={stGo,stNo};disjoint(h);}
+}
 // ---- 描いた面の枠（pack があるとき）
 static std::vector<Blob> blobs;static SpriteSet plates,uiSet;static LayerView layers[s3::BG_N];static bool layerOk[s3::BG_N];
 static const LayerView* bgOf(int id,void*){
@@ -62,7 +87,36 @@ static void rendered(){
  {gm.permanent.speciesSeen=0xB;u.jSel=3;Surface s=surf(px);s3::drawJournal(s,C,gm,u);for(int i=0;i<8;i++)frame(jCard(i),px,i==3?P.LT:s3::seen(gm,i)?P.CR:P.H2);frame(jMap,px,P.CR);frame(jRec,px,P.CR);frame(jHelp,px,P.CR);}
  {Surface s=surf(px);s3::drawTitle(s,C,gm);frame({96,213,128,22},px,P.LT);}
  {Surface s=surf(px);s3::drawNewFish(s,C,3);}
+ // ---- 画面の作り直し 2: 描いた枠が当たり判定と同じ所にある（色は状態ごと）
+ assert(s3::ready2(C));
+ {chaos::Game g2;auto&p=g2.permanent;s3::Ui2 u2;p.best=3;p.speciesSeen=0x1FF;Surface s=surf(px);s3::drawGoals(s,C,g2,u2);   // 上は受け取れる・下はまだ
+  frame(rRow(0),px,P.LT);frame(rBtn(0),px,P.LT);frame(rRow(1),px,P.CR);frame(rBtn(1),px,P.CR);
+  p.goalsClaimed=1;Surface s2=surf(px);s3::drawGoals(s2,C,g2,u2);frame(rRow(0),px,P.CR);frame(rBtn(0),px,P.H2);}
+ {chaos::Game g2;s3::Ui2 u2;for(int pg=0;pg<6;pg++){u2.recordPage=pg;g2.permanent.records=pg%2?7:0;g2.permanent.relics=pg%2?0:7;Surface s=surf(px);s3::drawArchive(s,C,g2,u2);frame({6,30,308,170},px,P.P2);}}
+ {chaos::Game g2;auto&p=g2.permanent;s3::Ui2 u2;p.records=7;p.research=true;p.coins=500;p.parts=9;p.tech=1;
+  for(int pg=0;pg<3;pg++){u2.techPage=pg;Surface s=surf(px);s3::drawLab(s,C,g2,u2);for(int i=0;i<3;i++)frame(lTab(i),px,i==pg?P.LT:P.CR);
+   frame(rRow(0),px,pg==0?P.C1:P.CR);frame(rRow(1),px,P.CR);if(pg)frame(rBtn(0),px,P.LT);}   // 研究済みの行は C1 でボタンなし・研究できる行のボタンは LT
+  u2.techPage=0;u2.techConfirm=1;Surface s=surf(px);s3::drawLab(s,C,g2,u2);frame(rBtn(1),px,P.LT);}
+ {chaos::Game g2;auto&p=g2.permanent;s3::Ui2 u2;p.beacon=3;g2.now=chaos::ClockMin+100;u2.droneDest=3;Surface s=surf(px);s3::drawDrone(s,C,g2,u2);
+  for(int i=0;i<4;i++)frame(dOpt(i),px,P.CR);frame(dSend,px,P.LT);frame(dHull,px,P.CR);
+  u2.droneDest=0;p.beacon=0;Surface s1=surf(px);s3::drawDrone(s1,C,g2,u2);frame(dSend,px,P.CR);                       // 行き先が無いと送り出せない
+  u2.droneUpgrade=true;for(unsigned t=0;t<5;t++){u2.droneTab=t;Surface s2=surf(px);s3::drawDrone(s2,C,g2,u2);frame(dSend,px,P.CR);frame(dHull,px,P.CR);}
+  p.rewardReady=true;p.pending.rooms=8;Surface s3_=surf(px);s3::drawDrone(s3_,C,g2,u2);frame(dSend,px,P.LT);           // 帰ってきた: 受け取る
+  p.rewardReady=false;p.mission.active=true;p.mission.duration=1;p.mission.region=3;Surface s4=surf(px);s3::drawDrone(s4,C,g2,u2);}
+ {chaos::Game g2;g2.scene=chaos::Scene::Fishing;g2.permanent.beacon=3;s3::Ui2 u2;Surface s=surf(px);s3::drawFishing(s,C,g2,u2);
+  frame(fShadow(0),px,P.LT);frame(fAct,px,P.LT);frame(fAuto,px,P.CR);frame(fSite,px,P.CR);
+  g2.fishingSlot=2;g2.assist=true;Surface s1=surf(px);s3::drawFishing(s1,C,g2,u2);frame(fShadow(2),px,P.LT);frame(fAuto,px,P.C1);
+  g2.permanent.fished=7;Surface s2=surf(px);s3::drawFishing(s2,C,g2,u2);frame(fAct,px,P.CR);                           // 魚影なし
+  for(auto ph:{chaos::FishingPhase::Waiting,chaos::FishingPhase::Bite,chaos::FishingPhase::Reeling}){g2.fishingTick=1;g2.fishingPhase=ph;g2.tension=100;g2.fishProgress=100;
+   for(unsigned f=0;f<2;f++){u2.frame=f;Surface s3_=surf(px);s3::drawFishing(s3_,C,g2,u2);}frame(fAct,px,ph==chaos::FishingPhase::Waiting?P.CR:P.LT);}}
+ {chaos::Game g2;auto&p=g2.permanent;p.specialtyStock={3,0};p.specialtyEnabled=1;Surface s=surf(px);s3::drawSpecialty(s,C,g2);
+  for(int i=0;i<2;i++)frame(spRow(i),px,P.CR);frame(spTog(0),px,P.C1);frame(spTog(1),px,P.H3);frame(spSell(0),px,P.LT);frame(spSell(1),px,P.CR);
+  Surface s1=surf(px);s3::drawForecast(s1,C,g2);frame({12,156,296,44},px,P.LT);}
+ {chaos::Game g2;s3::Ui2 u2;g2.sold={9,9,9,9};g2.newSpecies=~uint64_t(0);g2.newRecords=1;g2.newRelics=1;   // 段はどれも描ける（多い数でも面からはみ出さない＝落ちない）
+  for(int ph:{s3::PH_SALES,s3::PH_STORM,s3::PH_RESCUE,s3::PH_DISC})for(uint32_t ms:{0u,600u,3000u}){u2.phase=ph;u2.resultMs=ms;Surface s=surf(px);s3::drawResultPhase(s,C,g2,u2);frame({96,209,128,22},px,P.LT);}
+  for(auto e:{chaos::End::Returned,chaos::End::Storm,chaos::End::Lost}){g2.outcome=e;g2.lastValue=99999;g2.permanent.beacon=99;g2.recoveredCount=3;g2.facilityParts=9;g2.facilityCoins=999;Surface s=surf(px);s3::drawSummary(s,C,g2);frame({14,8,292,224},px,P.G1);}}
+ {Surface s=surf(px);s3::drawStormConfirm(s,C);frame(stGo,px,P.LT);frame(stNo,px,P.CR);frame({20,24,280,116},px,P.WA);}
  // 札を読まない（pack が壊れている）ときは ready が false になり、呼び出し側が従来の画面へ戻れる
- s3::Ctx none;assert(!s3::ready(none));
+ s3::Ctx none;assert(!s3::ready(none)&&!s3::ready2(none));
 }
-int main(){layout();rendered();printf("screens ok\n");}
+int main(){layout();layout2();rendered();printf("screens ok\n");}

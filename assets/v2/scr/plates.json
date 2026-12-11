@@ -1,4 +1,130 @@
 {
+"b_book": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "◀ 図鑑",
+"w": 41
+},
+"b_claim": {
+"color": "LT",
+"h": 16,
+"size": 13,
+"text": "受け取る",
+"w": 53
+},
+"b_confirm": {
+"color": "LT",
+"h": 16,
+"size": 13,
+"text": "決定する",
+"w": 53
+},
+"b_done": {
+"color": "C1",
+"h": 16,
+"size": 13,
+"text": "済み",
+"w": 28
+},
+"b_lock": {
+"color": "GY",
+"h": 15,
+"size": 13,
+"text": "まだ",
+"w": 26
+},
+"b_ret": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "◀ もどる",
+"w": 51
+},
+"bm0": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "入り江",
+"w": 35
+},
+"bm1": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "コンブの森",
+"w": 56
+},
+"bm10": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "海溝",
+"w": 24
+},
+"bm11": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "星船の核",
+"w": 46
+},
+"bm2": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "沈没船",
+"w": 35
+},
+"bm3": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "光る海",
+"w": 35
+},
+"bm4": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "氷の海",
+"w": 35
+},
+"bm5": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "熱水の海",
+"w": 46
+},
+"bm6": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "骨の谷",
+"w": 35
+},
+"bm7": {
+"color": "WH",
+"h": 13,
+"size": 11,
+"text": "砂地",
+"w": 24
+},
+"bm8": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "磁石の岩場",
+"w": 57
+},
+"bm9": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "配管の海",
+"w": 46
+},
 "c_beacons": {
 "color": "WH",
 "h": 14,
@@ -125,6 +251,482 @@
 "text": "入口",
 "w": 23
 },
+"dr_back": {
+"color": "CR",
+"h": 16,
+"size": 13,
+"text": "ウキが 帰ってきた",
+"w": 106
+},
+"dr_bk": {
+"color": "LT",
+"h": 16,
+"size": 13,
+"text": "の予備",
+"w": 41
+},
+"dr_bk1": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "道具が無い障害を",
+"w": 89
+},
+"dr_bk2": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "調査ごとに 1 回 しのげる",
+"w": 125
+},
+"dr_dur": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "耐久",
+"w": 26
+},
+"dr_hlv": {
+"color": "LT",
+"h": 16,
+"size": 13,
+"text": "船体 レベル",
+"w": 70
+},
+"dr_hull": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "強化",
+"w": 26
+},
+"dr_inst": {
+"color": "C1",
+"h": 16,
+"size": 13,
+"text": "取り付け済み",
+"w": 80
+},
+"dr_ku": {
+"color": "WH",
+"h": 15,
+"size": 13,
+"text": "区",
+"w": 14
+},
+"dr_ldest": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "行き先",
+"w": 32
+},
+"dr_left": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "あと",
+"w": 24
+},
+"dr_lmode": {
+"color": "GY",
+"h": 12,
+"size": 10,
+"text": "目的",
+"w": 21
+},
+"dr_lomit": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "外す道具",
+"w": 42
+},
+"dr_ltime": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "時間",
+"w": 22
+},
+"dr_m0": {
+"color": "WH",
+"h": 16,
+"size": 13,
+"text": "魚をあつめる",
+"w": 79
+},
+"dr_m1": {
+"color": "WH",
+"h": 16,
+"size": 13,
+"text": "部品をさがす",
+"w": 80
+},
+"dr_md0": {
+"color": "LT",
+"h": 13,
+"size": 11,
+"text": "灯り",
+"w": 22
+},
+"dr_md1": {
+"color": "LT",
+"h": 13,
+"size": 11,
+"text": "カッター",
+"w": 45
+},
+"dr_md2": {
+"color": "LT",
+"h": 14,
+"size": 11,
+"text": "推進",
+"w": 24
+},
+"dr_md3": {
+"color": "LT",
+"h": 14,
+"size": 11,
+"text": "静音",
+"w": 24
+},
+"dr_mod0": {
+"color": "WH",
+"h": 16,
+"size": 13,
+"text": "灯り",
+"w": 26
+},
+"dr_mod1": {
+"color": "WH",
+"h": 15,
+"size": 13,
+"text": "カッター",
+"w": 52
+},
+"dr_mod2": {
+"color": "WH",
+"h": 16,
+"size": 13,
+"text": "推進",
+"w": 28
+},
+"dr_mod3": {
+"color": "WH",
+"h": 16,
+"size": 13,
+"text": "静音",
+"w": 28
+},
+"dr_needs": {
+"color": "WA",
+"h": 14,
+"size": 11,
+"text": "が無くて 引き返した",
+"w": 103
+},
+"dr_nexttab": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "次 ▶",
+"w": 29
+},
+"dr_nodest": {
+"color": "GY",
+"h": 14,
+"size": 11,
+"text": "行き先が まだない",
+"w": 93
+},
+"dr_out": {
+"color": "CR",
+"h": 16,
+"size": 13,
+"text": "ウキ 調査中",
+"w": 68
+},
+"dr_rooms": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "見つけた部屋",
+"w": 74
+},
+"dr_s": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "秒",
+"w": 14
+},
+"dr_safe": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "ぶじに 帰ってきた",
+"w": 92
+},
+"dr_sec": {
+"color": "WH",
+"h": 16,
+"size": 13,
+"text": "第",
+"w": 15
+},
+"dr_send": {
+"color": "LT",
+"h": 15,
+"size": 13,
+"text": "送り出す",
+"w": 54
+},
+"dr_spare": {
+"color": "C1",
+"h": 13,
+"size": 10,
+"text": "予備あり",
+"w": 41
+},
+"dr_t0": {
+"color": "WH",
+"h": 16,
+"size": 13,
+"text": "5 分",
+"w": 26
+},
+"dr_t1": {
+"color": "WH",
+"h": 16,
+"size": 13,
+"text": "1 時間",
+"w": 38
+},
+"dr_t2": {
+"color": "WH",
+"h": 16,
+"size": 13,
+"text": "8 時間",
+"w": 39
+},
+"dr_tip": {
+"color": "GY",
+"h": 14,
+"size": 11,
+"text": "外すなら",
+"w": 45
+},
+"dr_title": {
+"color": "CR",
+"h": 15,
+"size": 13,
+"text": "ウキを送る",
+"w": 65
+},
+"dr_utitle": {
+"color": "CR",
+"h": 16,
+"size": 13,
+"text": "ウキの強化",
+"w": 66
+},
+"dr_w0": {
+"color": "WA",
+"h": 14,
+"size": 11,
+"text": "先に 星灯標を灯そう",
+"w": 103
+},
+"dr_w1": {
+"color": "WA",
+"h": 14,
+"size": 11,
+"text": "時計が 合っていない",
+"w": 103
+},
+"dr_w2": {
+"color": "WA",
+"h": 14,
+"size": 11,
+"text": "先に 魚を見つけよう",
+"w": 103
+},
+"fc_note": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "次の水揚げの前の 在庫で数える",
+"w": 143
+},
+"fc_shop": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "店 ▶",
+"w": 29
+},
+"fc_sub": {
+"color": "LT",
+"h": 15,
+"size": 12,
+"text": "いまの在庫で 店を開けると",
+"w": 147
+},
+"fc_title": {
+"color": "CR",
+"h": 19,
+"size": 16,
+"text": "売上の見込み",
+"w": 98
+},
+"fc_total": {
+"color": "LT",
+"h": 17,
+"size": 14,
+"text": "見込み",
+"w": 44
+},
+"fs_auto0": {
+"color": "GY",
+"h": 15,
+"size": 12,
+"text": "自動 切",
+"w": 40
+},
+"fs_auto1": {
+"color": "C2",
+"h": 15,
+"size": 12,
+"text": "自動 入",
+"w": 40
+},
+"fs_bite": {
+"color": "LT",
+"h": 15,
+"size": 12,
+"text": "食った! いま合わせる",
+"w": 116
+},
+"fs_buoy": {
+"color": "CR",
+"h": 16,
+"size": 13,
+"text": "星灯標のブイ",
+"w": 79
+},
+"fs_cast": {
+"color": "LT",
+"h": 16,
+"size": 13,
+"text": "投げる",
+"w": 40
+},
+"fs_got": {
+"color": "LT",
+"h": 14,
+"size": 12,
+"text": "釣れた:",
+"w": 42
+},
+"fs_h0": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "魚影を選んで 投げる",
+"w": 93
+},
+"fs_h1": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "早く合わせると にげる",
+"w": 103
+},
+"fs_h2": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "右のボタンか 海をタップ",
+"w": 114
+},
+"fs_h3": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "押す・離すで 印を緑の中に",
+"w": 124
+},
+"fs_hold": {
+"color": "LT",
+"h": 16,
+"size": 13,
+"text": "引く",
+"w": 25
+},
+"fs_hook": {
+"color": "LT",
+"h": 16,
+"size": 13,
+"text": "合わせる",
+"w": 53
+},
+"fs_none": {
+"color": "GY",
+"h": 16,
+"size": 13,
+"text": "魚影なし",
+"w": 53
+},
+"fs_pier": {
+"color": "CR",
+"h": 16,
+"size": 13,
+"text": "桟橋の釣り",
+"w": 65
+},
+"fs_prog": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "寄せ",
+"w": 22
+},
+"fs_shadow": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "魚影",
+"w": 26
+},
+"fs_site": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "場所 ▶",
+"w": 41
+},
+"fs_ten": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "糸",
+"w": 12
+},
+"fs_wait": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "ウキを見て 待つ",
+"w": 88
+},
+"fs_waitb": {
+"color": "GY",
+"h": 15,
+"size": 13,
+"text": "待つ",
+"w": 28
+},
 "g_air": {
 "color": "C1",
 "h": 14,
@@ -236,6 +838,90 @@
 "size": 10,
 "text": "危ない所の空気 −1",
 "w": 86
+},
+"gl0": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "第 3 区へ とどく",
+"w": 86
+},
+"gl1": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "魚を 15 種 見つける",
+"w": 107
+},
+"gl2": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "魚を 50 種 見つける",
+"w": 107
+},
+"gl3": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "12 の海を めぐる",
+"w": 92
+},
+"gl4": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "星船の記録を 3 つ",
+"w": 99
+},
+"gl5": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "星船の遺物を 3 つ",
+"w": 99
+},
+"gl6": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "泡やの評判を 30 に",
+"w": 105
+},
+"gl7": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "研究を すべて終える",
+"w": 110
+},
+"gl_count": {
+"color": "LT",
+"h": 15,
+"size": 12,
+"text": "達成",
+"w": 26
+},
+"gl_prog": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "進み",
+"w": 22
+},
+"gl_rew": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "礼",
+"w": 12
+},
+"gl_title": {
+"color": "CR",
+"h": 16,
+"size": 13,
+"text": "目標",
+"w": 27
 },
 "gn0": {
 "color": "WH",
@@ -391,10 +1077,25 @@
 "text": "ウキ",
 "w": 24
 },
+"i_buoy": {
+"h": 33,
+"icon": true,
+"w": 18
+},
 "i_diver": {
 "h": 43,
 "icon": true,
 "w": 84
+},
+"i_pier": {
+"h": 66,
+"icon": true,
+"w": 92
+},
+"i_uki2": {
+"h": 39,
+"icon": true,
+"w": 33
 },
 "if_aji": {
 "h": 16,
@@ -662,6 +1363,230 @@
 "text": "大きさ 大きい",
 "w": 64
 },
+"lb_e0": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "捕まえる空気 −2",
+"w": 76
+},
+"lb_e1": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "危ない所の空気 −1",
+"w": 86
+},
+"lb_e2": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "看板の皿の値 +10%",
+"w": 92
+},
+"lb_e3": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "求む の礼 +¥8",
+"w": 64
+},
+"lb_e4": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "引き上げの部品 +1",
+"w": 86
+},
+"lb_e5": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "保管庫の礼 +¥12",
+"w": 78
+},
+"lb_gear": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "工房 ▶",
+"w": 41
+},
+"lb_go": {
+"color": "LT",
+"h": 16,
+"size": 13,
+"text": "研究する",
+"w": 53
+},
+"lb_n0": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "泡のレンズ",
+"w": 62
+},
+"lb_n0h": {
+"color": "C2",
+"h": 14,
+"size": 12,
+"text": "泡のレンズ",
+"w": 62
+},
+"lb_n1": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "耐圧の網",
+"w": 50
+},
+"lb_n1h": {
+"color": "C2",
+"h": 15,
+"size": 12,
+"text": "耐圧の網",
+"w": 50
+},
+"lb_n2": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "献立のレンズ",
+"w": 74
+},
+"lb_n2h": {
+"color": "C2",
+"h": 15,
+"size": 12,
+"text": "献立のレンズ",
+"w": 74
+},
+"lb_n3": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "注文のつなぎ",
+"w": 74
+},
+"lb_n3h": {
+"color": "C2",
+"h": 15,
+"size": 12,
+"text": "注文のつなぎ",
+"w": 74
+},
+"lb_n4": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "引き上げ探知",
+"w": 74
+},
+"lb_n4h": {
+"color": "C2",
+"h": 15,
+"size": 12,
+"text": "引き上げ探知",
+"w": 74
+},
+"lb_n5": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "記録の解読",
+"w": 62
+},
+"lb_n5h": {
+"color": "C2",
+"h": 15,
+"size": 12,
+"text": "記録の解読",
+"w": 62
+},
+"lb_need": {
+"color": "WA",
+"h": 13,
+"size": 10,
+"text": "要る:",
+"w": 25
+},
+"lb_own": {
+"color": "C1",
+"h": 14,
+"size": 11,
+"text": "研究済み",
+"w": 46
+},
+"lb_prior": {
+"color": "WA",
+"h": 13,
+"size": 10,
+"text": "前の研究",
+"w": 42
+},
+"lb_rec": {
+"color": "WA",
+"h": 13,
+"size": 10,
+"text": "記録",
+"w": 22
+},
+"lb_star": {
+"color": "WA",
+"h": 12,
+"size": 10,
+"text": "星もの",
+"w": 32
+},
+"lb_tab0": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "潜水",
+"w": 26
+},
+"lb_tab0h": {
+"color": "LT",
+"h": 15,
+"size": 12,
+"text": "潜水",
+"w": 26
+},
+"lb_tab1": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "店",
+"w": 14
+},
+"lb_tab1h": {
+"color": "LT",
+"h": 14,
+"size": 12,
+"text": "店",
+"w": 14
+},
+"lb_tab2": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "引き上げ",
+"w": 50
+},
+"lb_tab2h": {
+"color": "LT",
+"h": 15,
+"size": 12,
+"text": "引き上げ",
+"w": 50
+},
+"lb_title": {
+"color": "CR",
+"h": 16,
+"size": 13,
+"text": "研究室",
+"w": 41
+},
 "nf_dot": {
 "color": "LT",
 "h": 6,
@@ -738,6 +1663,447 @@
 "size": 12,
 "text": "大きさ 大きい",
 "w": 77
+},
+"rk0": {
+"color": "WH",
+"h": 13,
+"size": 12,
+"text": "アジ",
+"w": 25
+},
+"rk1": {
+"color": "WH",
+"h": 13,
+"size": 12,
+"text": "イカ",
+"w": 25
+},
+"rk2": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "タコ",
+"w": 25
+},
+"rk3": {
+"color": "C2",
+"h": 14,
+"size": 12,
+"text": "星もの",
+"w": 38
+},
+"rp_disc": {
+"color": "C2",
+"h": 18,
+"size": 16,
+"text": "新しい発見",
+"w": 82
+},
+"rp_rescue": {
+"color": "WA",
+"h": 18,
+"size": 16,
+"text": "ウキが救助",
+"w": 80
+},
+"rp_rescue2": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "かごの魚は 海へ帰った",
+"w": 124
+},
+"rp_sales": {
+"color": "CR",
+"h": 18,
+"size": 16,
+"text": "泡や 開店",
+"w": 70
+},
+"rp_storm": {
+"color": "WA",
+"h": 18,
+"size": 16,
+"text": "混沌の嵐",
+"w": 66
+},
+"rp_storm2": {
+"color": "P3",
+"h": 15,
+"size": 12,
+"text": "海が 入れ替わる",
+"w": 88
+},
+"rr_beacon": {
+"color": "WH",
+"h": 14,
+"size": 11,
+"text": "星灯標",
+"w": 35
+},
+"rr_coast": {
+"color": "GY",
+"h": 14,
+"size": 11,
+"text": "沿岸の引き上げ",
+"w": 79
+},
+"rr_fish": {
+"color": "C2",
+"h": 15,
+"size": 12,
+"text": "新しい魚",
+"w": 50
+},
+"rr_kinds": {
+"color": "C2",
+"h": 14,
+"size": 12,
+"text": "種",
+"w": 14
+},
+"rr_ku": {
+"color": "WH",
+"h": 13,
+"size": 11,
+"text": "区",
+"w": 13
+},
+"rr_none": {
+"color": "GY",
+"h": 14,
+"size": 11,
+"text": "まだ 無い",
+"w": 48
+},
+"rr_part": {
+"color": "C2",
+"h": 14,
+"size": 11,
+"text": "部品",
+"w": 24
+},
+"rr_record": {
+"color": "C2",
+"h": 15,
+"size": 12,
+"text": "新しい 星船の記録!",
+"w": 105
+},
+"rr_relic": {
+"color": "C2",
+"h": 15,
+"size": 12,
+"text": "新しい 星船の遺物!",
+"w": 105
+},
+"rr_req": {
+"color": "LT",
+"h": 15,
+"size": 12,
+"text": "求む 達成",
+"w": 53
+},
+"rr_salv": {
+"color": "GY",
+"h": 14,
+"size": 11,
+"text": "引き上げ",
+"w": 46
+},
+"rr_sec": {
+"color": "WH",
+"h": 13,
+"size": 11,
+"text": "第",
+"w": 13
+},
+"rr_sp0": {
+"color": "LT",
+"h": 14,
+"size": 11,
+"text": "名物 マグロ",
+"w": 59
+},
+"rr_sp1": {
+"color": "LT",
+"h": 14,
+"size": 11,
+"text": "名物 イカ",
+"w": 48
+},
+"rr_star": {
+"color": "C2",
+"h": 15,
+"size": 12,
+"text": "星ものの研究が 進んだ!",
+"w": 129
+},
+"rr_t0": {
+"color": "CR",
+"h": 18,
+"size": 16,
+"text": "泡やの売上",
+"w": 82
+},
+"rr_t2": {
+"color": "WA",
+"h": 19,
+"size": 16,
+"text": "救助 ・ 新しい海へ",
+"w": 137
+},
+"rr_total": {
+"color": "LT",
+"h": 17,
+"size": 14,
+"text": "合計",
+"w": 30
+},
+"rs_cache": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "保管庫をさがすと 見つかる",
+"w": 123
+},
+"rs_dash": {
+"color": "H3",
+"h": 3,
+"size": 12,
+"text": "― ― ― ―",
+"w": 58
+},
+"rs_kind0": {
+"color": "P3",
+"h": 14,
+"size": 12,
+"text": "記録",
+"w": 26
+},
+"rs_kind1": {
+"color": "P3",
+"h": 15,
+"size": 12,
+"text": "遺物",
+"w": 26
+},
+"rs_l0_0": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "あれは 隕石ではなかった。",
+"w": 141
+},
+"rs_l0_1": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "ここに 船が落ちた。",
+"w": 105
+},
+"rs_l0_2": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "その仕組みは 今も光っている。",
+"w": 164
+},
+"rs_l1_0": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "ウキは 星灯標を守っていた。",
+"w": 152
+},
+"rs_l1_1": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "灯りの網は 旅人を",
+"w": 100
+},
+"rs_l1_2": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "安全な所へ 導く。",
+"w": 94
+},
+"rs_l2_0": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "星船の核から",
+"w": 73
+},
+"rs_l2_1": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "今も 信号が呼んでいる。",
+"w": 129
+},
+"rs_l2_2": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "海は 覚えている。",
+"w": 93
+},
+"rs_l3_0": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "北を指さない 羅針盤。",
+"w": 118
+},
+"rs_l3_1": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "次の 生きた星を",
+"w": 88
+},
+"rs_l3_2": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "指している。",
+"w": 67
+},
+"rs_l4_0": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "結晶でできた 記録の種。",
+"w": 130
+},
+"rs_l4_1": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "船が落ちる前の 海を",
+"w": 112
+},
+"rs_l4_2": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "覚えている。",
+"w": 66
+},
+"rs_l5_0": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "光を 折りたたんだレンズ。",
+"w": 141
+},
+"rs_l5_1": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "核はこれで 星の潮を",
+"w": 111
+},
+"rs_l5_2": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "読んでいた。",
+"w": 66
+},
+"rs_map": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "海図 ▶",
+"w": 41
+},
+"rs_t0": {
+"color": "C2",
+"h": 16,
+"size": 14,
+"text": "落ちた星",
+"w": 58
+},
+"rs_t1": {
+"color": "C2",
+"h": 17,
+"size": 14,
+"text": "ウキの決まり",
+"w": 83
+},
+"rs_t2": {
+"color": "C2",
+"h": 17,
+"size": 14,
+"text": "核の信号",
+"w": 58
+},
+"rs_t3": {
+"color": "C2",
+"h": 17,
+"size": 14,
+"text": "北のない羅針盤",
+"w": 100
+},
+"rs_t4": {
+"color": "C2",
+"h": 17,
+"size": 14,
+"text": "記憶の種",
+"w": 58
+},
+"rs_t5": {
+"color": "C2",
+"h": 16,
+"size": 14,
+"text": "星のレンズ",
+"w": 72
+},
+"rs_term0": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "第 2 区の端末で 読める",
+"w": 104
+},
+"rs_term1": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "第 5 区の端末で 読める",
+"w": 104
+},
+"rs_term2": {
+"color": "GY",
+"h": 13,
+"size": 10,
+"text": "第 8 区の端末で 読める",
+"w": 104
+},
+"rs_title": {
+"color": "CR",
+"h": 16,
+"size": 13,
+"text": "星船の記録",
+"w": 67
+},
+"rs_unk0": {
+"color": "GY",
+"h": 17,
+"size": 14,
+"text": "？？？（暗号のまま）",
+"w": 130
+},
+"rs_unk1": {
+"color": "GY",
+"h": 17,
+"size": 14,
+"text": "？？？（未発見の遺物）",
+"w": 144
 },
 "sb00": {
 "color": "WH",
@@ -1585,6 +2951,132 @@
 "size": 11,
 "text": "輪のタイ",
 "w": 45
+},
+"sp_auto0": {
+"color": "GY",
+"h": 15,
+"size": 12,
+"text": "店で出す: 切",
+"w": 69
+},
+"sp_auto1": {
+"color": "C2",
+"h": 15,
+"size": 12,
+"text": "店で出す: 入",
+"w": 69
+},
+"sp_fc": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "見込み ▶",
+"w": 53
+},
+"sp_high": {
+"color": "LT",
+"h": 13,
+"size": 11,
+"text": "上",
+"w": 13
+},
+"sp_n0": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "マグロ握り",
+"w": 59
+},
+"sp_n1": {
+"color": "WH",
+"h": 14,
+"size": 12,
+"text": "イカ姿づくり",
+"w": 72
+},
+"sp_norm": {
+"color": "WH",
+"h": 13,
+"size": 11,
+"text": "並",
+"w": 13
+},
+"sp_sell": {
+"color": "LT",
+"h": 16,
+"size": 13,
+"text": "売る",
+"w": 27
+},
+"sp_sell0": {
+"color": "GY",
+"h": 16,
+"size": 13,
+"text": "売る",
+"w": 27
+},
+"sp_sub": {
+"color": "LT",
+"h": 14,
+"size": 12,
+"text": "とっておきの 皿",
+"w": 85
+},
+"sp_title": {
+"color": "CR",
+"h": 18,
+"size": 16,
+"text": "名 物",
+"w": 38
+},
+"st_l0": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "帰ると 海が入れ替わる",
+"w": 124
+},
+"st_l1": {
+"color": "WH",
+"h": 15,
+"size": 12,
+"text": "装備・在庫・記録は 残る",
+"w": 136
+},
+"st_l2": {
+"color": "GY",
+"h": 15,
+"size": 12,
+"text": "ウキは 途中の成果で帰る",
+"w": 135
+},
+"st_no": {
+"color": "WH",
+"h": 15,
+"size": 13,
+"text": "やめる",
+"w": 40
+},
+"st_title": {
+"color": "WA",
+"h": 17,
+"size": 14,
+"text": "最後の潜水 ・ 7 日目",
+"w": 130
+},
+"t_harbor": {
+"color": "LT",
+"h": 14,
+"size": 12,
+"text": "タップで 港へ",
+"w": 77
+},
+"t_skip": {
+"color": "LT",
+"h": 14,
+"size": 12,
+"text": "タップで とばす",
+"w": 89
 },
 "tl_day": {
 "color": "GY",
