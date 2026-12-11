@@ -283,7 +283,7 @@ namespace hits=chaos::scr;
 #endif
 static bool scrResultNew(){return game.scene==Scene::Result&&game.outcome==End::Returned&&!game.newRelics&&!game.newRecords&&!game.analyzed;}
 static bool scrActive(){
- if(!saveOK||!scrfw::ready())return false;
+ if(!saveOK||game.scene==Scene::Dive||!scrfw::ready())return false;   // 潜水中は画面の素材を取らない（予算のため手放してある）
  if(scrfw::Z.title&&game.scene==Scene::Harbor)return true;
  if(stormConfirm&&game.scene==Scene::Harbor)return scrfw::ready2();
  if(guide.active)return false;
@@ -320,8 +320,8 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  scrfw::legacy();
  if(board::round)M5.Display.fillScreen(0);
  rect(0,0,320,240,11);char s[72];
- if(saveOK&&game.scene==Scene::Dive){if(board::round){shownAir=shownReserve=-1;}if(v3fw::wanted()){topCache.clear();bottomCache.clear();v3fw::enter(game);return;}if(v2::active()){if(board::round)M5.Display.fillScreen(0);topCache.clear();bottomCache.clear();v2::enter(game,viewport);return;}world();hud();return;}
- if(v2::C.inDive){v2::leave();v3fw::leave();}
+ if(saveOK&&game.scene==Scene::Dive){if(board::round){shownAir=shownReserve=-1;}if(v3fw::wanted()){topCache.clear();bottomCache.clear();scrfw::unload();v3fw::enter(game);return;}if(v2::active()){if(board::round)M5.Display.fillScreen(0);topCache.clear();bottomCache.clear();scrfw::unload();v2::enter(game,viewport);return;}world();hud();return;}
+ if(v2::C.inDive)scrfw::endDive();
  snprintf(s,sizeof(s),"DAY %u/7  SEA %lu",game.permanent.day,(unsigned long)game.permanent.epoch+1);textAt(8,8,s,10);
  snprintf(s,sizeof(s),"COINS %lu",(unsigned long)game.permanent.coins);textAt(8,30,s,9);
  if(!saveOK){textAt(8,70,loadBlocked?"SAVE UNREADABLE":"SAVE FAILED",8);textAt(8,104,loadBlocked?"Data preserved. Retry load.":"Progress held in memory.",7,1);if(loadBlocked){button(8,194,148,"RETRY");button(164,194,148,"EXIT");}else button(8,190,304,"RETRY SAVE");return;}

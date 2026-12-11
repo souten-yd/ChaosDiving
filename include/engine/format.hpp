@@ -124,7 +124,7 @@ class Manifest{
   *this=Manifest{};
   if(!d||n<16||std::memcmp(d,"CDM2",4)||d[4]!=kFormatVersion)return false;
   uint16_t c=rd16(d+6);if(size_t(16)+size_t(c)*40!=n)return false;
-  for(unsigned i=0;i<c;i++){uint8_t k=d[16+i*40+28];if(k<1||k>4||d[16+i*40+27]!=0)return false;}
+  for(unsigned i=0;i<c;i++){uint8_t k=d[16+i*40+28];if(k<1||k>4)return false;}   // 名前は 28 文字まで（終端の 0 は要らない。entry() が 29 バイト目へ 0 を付ける）
   d_=d;n_=c;version_=rd32(d+8);return true;
  }
  unsigned count()const{return n_;}

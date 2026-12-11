@@ -61,6 +61,7 @@ class ClipCursor{
  void start(const ClipInfo&c,BlockProvider*bp,uint32_t pos=0){ci_=c;bp_=bp;cur_=-1;pos_=pos;done_=false;underruns=0;}
  bool done()const{return done_;}
  uint32_t position()const{return pos_;}
+ const BlockProvider* provider()const{return bp_;}
  size_t read(int16_t*out,size_t n,bool*under=nullptr){
   size_t got=0;if(under)*under=false;
   while(got<n&&!done_){
@@ -85,6 +86,7 @@ class Voice{
  public:
  uint8_t priority=0;uint32_t serial=0;
  bool active()const{return active_;}
+ bool uses(const BlockProvider*bp)const{return active_&&cur_.provider()==bp;}
  bool stopping()const{return stopAtZero_;}
  uint32_t underruns()const{return cur_.underruns;}
  void start(const ClipInfo&c,BlockProvider*bp,uint32_t outRate,int32_t gainQ16,uint32_t fadeInMs){
@@ -141,6 +143,8 @@ class Mixer{
   sfx_[slot].start(c,bp,outRate,q16(gain*sfxVol),0);sfx_[slot].priority=priority;sfx_[slot].serial=++serial_;++stats.sfxStarted;return slot;
  }
 
+ // この読み出し口を鳴らしている声があるか（手放してよいかの確認）
+ bool uses(const BlockProvider*bp)const{for(auto&v:music_)if(v.uses(bp))return true;for(auto&v:sfx_)if(v.uses(bp))return true;return false;}
  bool idle()const{return !musicPlaying()&&activeSfx()==0;}
  int activeSfx()const{int n=0;for(auto&v:sfx_)n+=v.active();return n;}
  void render(int16_t*out,size_t n){

@@ -22,11 +22,11 @@ class MemReader:public Reader{
  bool read(const char*p,uint32_t off,void*out,size_t n)override{auto*f=find(p);if(!f||uint64_t(off)+n>f->size)return false;std::memcpy(out,f->data+off,n);return true;}
 };
 enum class Route:uint8_t{None,External,Builtin};
-struct StoreStats{uint32_t externalOk=0,builtinUsed=0,failed=0,crcMismatch=0,sizeMismatch=0,overBudget=0,streams=0;size_t used=0;char lastFail[29]{};};
+struct StoreStats{uint32_t released=0,externalOk=0,builtinUsed=0,failed=0,crcMismatch=0,sizeMismatch=0,overBudget=0,streams=0;size_t used=0;char lastFail[29]{};};
 struct ClipHandle{ClipInfo info;BlockProvider* blocks=nullptr;Route route=Route::None;bool streamed=false;};
 class Store{
  struct Entry{char path[29]{};Kind kind=Kind::Sprite;bool used=false,streamed=false;Route route=Route::None;const uint8_t* data=nullptr;uint8_t* owned=nullptr;uint32_t size=0;
-  SpriteSet ss;LayerView lv;ClipInfo ci;MemBlocks mb;StreamBlocks sb;uint8_t* ring=nullptr;uint32_t* tags=nullptr;};
+  SpriteSet ss;LayerView lv;ClipInfo ci;MemBlocks mb;StreamBlocks sb;uint8_t* ring=nullptr;uint32_t* tags=nullptr;uint32_t acct=0;};   // acct: stats.used へ足した量（手放すとき引く）
  static constexpr int kMax=88;   // 新しい潜水の効果音 47・音楽 9・潜水と画面の素材 18 ほど（1 つの電源入れで全部読むと 72 前後）
  Entry e_[kMax];Reader* ext_=nullptr;MemReader* bi_=nullptr;Allocator al_;size_t budget_=0;
  Manifest extM_,biM_;uint8_t* extMData_=nullptr;uint32_t queued_[16]{};int queueN_=0;const char* queuePaths_[16]{};
@@ -48,6 +48,15 @@ class Store{
  }
  void clear(){for(auto&e:e_){if(e.owned)al_.release(e.owned);if(e.ring)al_.release(e.ring);if(e.tags)al_.release(e.tags);e=Entry{};}stats.used=0;queueN_=0;}
  ~Store(){clear();if(extMData_)al_.release(extMData_);}
+ // 取った素材を手放す（場面の切り替えで使わなくなった物。予算を空ける）。
+ // 外から取った物（RAM を使う物）だけ手放す。本体内蔵（Route::Builtin）は RAM を使わないので残す。手放した物を指すポインタ・ClipHandle は
+ // 使えなくなる＝呼び出し側が先に忘れること。Mixer が読んでいる間の音は手放さない（Mixer::uses で確かめてから）。手放したら true
+ bool release(const char*path){for(auto&e:e_)if(e.used&&!std::strncmp(e.path,path,28)&&e.route==Route::External){drop(e);return true;}return false;}
+ // 名前の先頭が prefix の物をすべて手放す。手放した数を返す
+ int releasePrefix(const char*prefix){int n=0;size_t k=std::strlen(prefix);for(auto&e:e_)if(e.used&&e.route==Route::External&&!std::strncmp(e.path,prefix,k)){drop(e);++n;}return n;}
+ // 取ってある音の読み出し口（無ければ nullptr）。Mixer::uses と組み合わせて、鳴り終えてから手放す
+ const BlockProvider* blocksOf(const char*path)const{for(auto&e:e_)if(e.used&&(e.kind==Kind::Sfx||e.kind==Kind::Music)&&!std::strncmp(e.path,path,28))return e.streamed?(const BlockProvider*)&e.sb:(const BlockProvider*)&e.mb;return nullptr;}
+ bool holds(const char*path)const{for(auto&e:e_)if(e.used&&!std::strncmp(e.path,path,28))return true;return false;}
  const SpriteSet* sprites(const char*path){Entry*e=get(path,Kind::Sprite);return e?&e->ss:nullptr;}
  const LayerView* layer(const char*path){Entry*e=get(path,Kind::Layer);return e?&e->lv:nullptr;}
  bool clip(const char*path,ClipHandle&h){
@@ -65,6 +74,7 @@ class Store{
   ManifestEntry me;if(lookup(p,me))get(p,me.kind);return queueN_>0;
  }
  private:
+ void drop(Entry&e){if(e.owned)al_.release(e.owned);if(e.ring)al_.release(e.ring);if(e.tags)al_.release(e.tags);stats.used=stats.used>=e.acct?stats.used-e.acct:0;++stats.released;e=Entry{};}
  bool lookup(const char*path,ManifestEntry&m)const{return (extM_.count()&&extM_.find(path,m))||biM_.find(path,m);}
  Entry* get(const char*path,Kind want){
   for(auto&e:e_)if(e.used&&e.kind==want&&!std::strncmp(e.path,path,28))return &e;
@@ -111,14 +121,14 @@ class Store{
    if(verifyStream&&!verifyWhole(e.path,n,m.crc))return false;
    e.ring=(uint8_t*)al_.alloc(size_t(ringBlocks)*e.ci.blockBytes);e.tags=(uint32_t*)al_.alloc(size_t(ringBlocks)*4);
    if(!e.ring||!e.tags){if(e.ring)al_.release(e.ring);if(e.tags)al_.release(e.tags);e.ring=nullptr;e.tags=nullptr;return false;}
-   e.streamed=true;e.size=n;e.data=nullptr;stats.used+=ring;++stats.streams;return true;
+   e.streamed=true;e.size=n;e.data=nullptr;e.acct=uint32_t(ring);stats.used+=ring;++stats.streams;return true;
   }
   if(stats.used+n>budget_){++stats.overBudget;return false;}
   uint8_t*buf=(uint8_t*)al_.alloc(n);if(!buf)return false;
   if(!ext_->read(e.path,0,buf,n)){al_.release(buf);return false;}
   if(crc32(buf,n)!=m.crc){++stats.crcMismatch;al_.release(buf);return false;}
   if(!parseAll(e,buf,n,false)){al_.release(buf);return false;}
-  e.owned=buf;e.data=buf;e.size=n;stats.used+=n;return true;
+  e.owned=buf;e.data=buf;e.size=n;e.acct=n;stats.used+=n;return true;
  }
  bool verifyWhole(const char*path,uint32_t n,uint32_t want){
   uint8_t chunk[1024];uint32_t crc=0;for(uint32_t off=0;off<n;off+=sizeof chunk){size_t k=std::min<uint32_t>(sizeof chunk,n-off);if(!ext_->read(path,off,chunk,k))return false;crc=crc32(chunk,k,crc);}

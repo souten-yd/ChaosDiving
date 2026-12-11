@@ -7,6 +7,7 @@
 #include "dive_scene.h"
 #include "dive_hud.h"
 #include "generated_engine.h"
+#include "engine/residency.hpp"
 namespace v2 {
 using namespace engine;
 // 面（canvas）= 潜水画面の UI が占める範囲。UI 座標（320x240 の中央が基準）の左上と大きさ
@@ -17,7 +18,7 @@ static const char* const kSfxNames[8]={"sfx_basket_in.cda","sfx_beacon_chime.cda
 struct Ctx:Scene{
  edev::LauncherReader reader;MemReader builtinMem;Store store;Mixer mixer;edev::AudioOut out;M5Canvas canvas{&M5.Display};edev::Presenter pres; 
  bool enabled=true,ready=false,audioReady=false,inDive=false,canvasInternal=false;
- ClipHandle sfx[8];bool sfxOk[8]{};ClipHandle music;bool musicOk=false;const char* musicName=nullptr;char musicBuf[32]{},musicFail[32]{};
+ ClipHandle sfx[8];bool sfxOk[8]{};ClipHandle music;bool musicOk=false;const char* musicName=nullptr;char musicBuf[32]{},musicFail[32]{};residency::Retirer retired;
 };
 static Ctx C;
 // ---- 起動
@@ -62,6 +63,8 @@ inline void enter(const chaos::Game&g,const chaos::Viewport&vp){
  C.pres.invalidate();C.tr.start(Wipe::Fade,0,350,0);
 }
 inline void leave(){C.inDive=false;C.pres.settle();}
+// 従来の潜水の素材を手放す前に、持ち手（組・層・絵の参照）を忘れる。潜水の外でこれらは使われない
+inline void forgetLegacy(){C.main=C.fx=C.dv=C.fh=C.pr=C.hz=nullptr;C.far=C.mid=C.tiles=C.wide=nullptr;for(auto&r:C.move)r=Ref{};for(auto&r:C.fish)r=Ref{};for(auto&r:C.hzBiome)r=Ref{};for(auto&r:C.hzCur)r=Ref{};C.uki=C.beaconOff=C.beaconOn=C.bubbleRing=C.holo=Ref{};C.idGlow=-1;}
 // ---- 1 フレーム: 状態・合成（dive_scene.h）→ HUD → 転送
 inline void frame(uint32_t now,const chaos::Game&g,bool&facingLeft,unsigned visual){
  PerfScope total(Draw);
@@ -92,13 +95,17 @@ bool playCue(chaos::Cue c){
 // 場面ごとの音楽。want = 曲の名前（"bgm_harbor_day" など。pack の bgm_<名前>.cda）・nullptr = 鳴らさない（今の曲は消える）。
 // 戻りは engine の音楽が鳴っている（または消えかけ）なら true＝古い音のトーンは黙る。曲が取れないとき（外の素材が無い）は false＝従来のトーンへ戻る。
 // 切り替えはクロスフェード（Mixer が 2 本を重ねて、古い方を消す）。取れなかった名前は覚えて、毎ループ取りに行かない
+// 今の曲を手放し待ちへ（鳴り終えたら audioTick が手放す）
+inline void retireCurrent(){if(!C.musicName)return;char f[40];snprintf(f,sizeof f,"%s.cda",C.musicName);C.retired.retire(C.store,f);}
 bool musicTick(const char* want,uint32_t fadeMs=700){
  if(!C.audioReady)return false;
- if(!want){if(C.musicName){C.mixer.stopMusic(500);C.musicName=nullptr;}C.musicFail[0]=0;return C.mixer.musicPlaying();}
+ if(!want){if(C.musicName){C.mixer.stopMusic(500);retireCurrent();C.musicName=nullptr;}C.musicFail[0]=0;return C.mixer.musicPlaying();}
  if(C.musicName&&!std::strcmp(C.musicName,want))return true;
  if(!std::strcmp(C.musicFail,want))return C.mixer.musicPlaying();   // 取れなかった曲。トーンへ（消えかけの曲があればそのまま）
  char p[40];snprintf(p,sizeof p,"%s.cda",want);ClipHandle h;
+ C.retired.cancel(p);
  if(!C.store.clip(p,h)){std::strncpy(C.musicFail,want,sizeof C.musicFail-1);return C.mixer.musicPlaying();}
+ retireCurrent();   // 古い曲（今の曲と違うと上で確かめ済み）は消えかけ。鳴り終えたら手放す
  C.music=h;std::strncpy(C.musicBuf,want,sizeof C.musicBuf-1);C.musicName=C.musicBuf;C.mixer.playMusic(h.info,h.blocks,fadeMs,fadeMs);C.musicOk=true;C.musicFail[0]=0;return true;
 }
 // 名前で 1 回鳴らす（ジングルなど。pack の <file>）。素材が無ければ false
@@ -107,8 +114,8 @@ bool playNamed(const char* file,float gain=1.f,uint8_t priority=0){
  return C.mixer.playSfx(h.info,h.blocks,gain,priority)>=0;
 }
 void audioTick(bool soundOn){
- if(!soundOn){if(C.mixer.musicPlaying()||C.mixer.activeSfx()){C.mixer.stopMusic(60);}C.musicName=nullptr;return;}
- C.store.pump(6);C.out.pump(C.mixer,C.pres.perf);
+ if(!soundOn){if(C.mixer.musicPlaying()||C.mixer.activeSfx()){C.mixer.stopMusic(60);}retireCurrent();C.musicName=nullptr;C.retired.sweep(C.store,C.mixer);return;}
+ C.retired.sweep(C.store,C.mixer);C.store.pump(6);C.out.pump(C.mixer,C.pres.perf);
 }
 
 // ---- 計測と操作（シリアル。docs/ENGINE_V2.md の「実機で測る」）

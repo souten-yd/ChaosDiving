@@ -47,6 +47,13 @@ inline void enter(const chaos::Game&gm){
  C.pres.invalidate();
  Serial.printf("[dive3] enter cap=%d terrain=%d sea=%d diver=%d ui=%d heap=%lu psram=%lu\n",D.g->cap,A.terrain!=nullptr,A.sea!=nullptr,A.diver!=nullptr,A.ui!=nullptr,(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram());
 }
+// 潜水の素材を手放す（潜水から出て画面へ戻るとき・予算 6MB のため）。持ち手（絵の参照 Art・従来の潜水の組）を先に忘れてから Store へ返す。
+// 効果音（D.clip）は手放さない（小さく、Mixer が鳴らしている最中かもしれない）。spr_ui は画面と共通なので残る
+inline void unload(){
+ leave();if(D.V){delete D.V;D.V=nullptr;}   // Art ごと捨てる（次の enter が作り直す）
+ v2::forgetLegacy();
+ residency::releaseDive(v2::C.store);
+}
 // 触り（画面の座標へ）。押した・動いた・離した を決まりへ渡す。押した同じループで波紋が出る
 inline void pollTouch(){
  auto d=M5.Touch.getDetail();

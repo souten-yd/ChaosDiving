@@ -21,6 +21,14 @@ inline const LayerView* bgOf(int id,void*){
  if(!Z.bgTried[id]){Z.bgTried[id]=true;Z.bg[id]=v2::C.store.layer(s3::kBgFile[id]);}   // 1 回だけ取る（取れなければ単色の下地）
  return Z.bg[id];
 }
+// 潜水へ入る前に、画面の素材（下地・札）を手放す（予算 6MB のため）。持ち手を忘れ、次に画面へ戻ったとき ready() が取り直す
+inline void unload(){
+ Z.ctx.pl=nullptr;for(int i=0;i<s3::BG_N;i++){Z.bg[i]=nullptr;Z.bgTried[i]=false;}
+ Z.tried=false;Z.ok=Z.ok2=false;
+ residency::releaseScreens(v2::C.store);
+}
+// 潜水から画面へ戻る（従来の画面へも）: 潜水の素材を手放す
+inline void endDive(){v2::leave();v3fw::leave();v3fw::unload();}
 inline bool wanted(){return v2::active();}
 // 素材を 1 回だけ取りに行く。札が揃っていれば true
 inline bool ready(){
@@ -28,7 +36,7 @@ inline bool ready(){
  if(!Z.tried){
   if(board::round){M5.Display.fillScreen(0);M5.Display.setTextColor(0xFFFF,0);M5.Display.setTextDatum(middle_center);M5.Display.drawString("LOADING...",M5.Display.width()/2,M5.Display.height()/2);M5.Display.setTextDatum(top_left);}   // StopWatch は札（約 0.9MB）を Wi-Fi で取る
   Z.tried=true;auto&C=v2::C;Z.ctx.pl=C.store.sprites("spr_scr.cds");
-  Z.nv=new v3::View();Z.nv->art.ui=C.store.sprites("spr_ui.cds");Z.nv->art.bind();Z.ctx.nv=Z.nv;Z.ctx.bg=bgOf;
+  if(!Z.nv)Z.nv=new v3::View();Z.nv->art.ui=C.store.sprites("spr_ui.cds");Z.nv->art.bind();Z.ctx.nv=Z.nv;Z.ctx.bg=bgOf;
   Z.ok=s3::ready(Z.ctx);Z.ok2=Z.ok&&s3::ready2(Z.ctx);   // ok2: 画面の作り直し 2 の札も揃っている（古い素材の組だと false → その画面だけ従来の英字）
   Serial.printf("[screens] plates=%d ui=%d ready=%d ready2=%d heap=%lu psram=%lu\n",Z.ctx.pl!=nullptr,Z.nv->art.ui!=nullptr,Z.ok,Z.ok2,(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram());
  }
@@ -39,7 +47,7 @@ inline bool ready2(){return ready()&&Z.ok2;}
 inline void legacy(){Z.onCanvas=false;v2::C.pres.settle();if(board::round&&v3fw::D.roundCv&&!v3fw::D.on)v3fw::roundEnd();}   // 丸い画面: 面を従来の大きさへ戻す（従来の潜水 v2 が使う）
 inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
  auto&C=v2::C;C.pres.settle();
- if(C.inDive){v2::leave();v3fw::leave();}
+ if(C.inDive)endDive();
  if(board::round&&!v3fw::D.roundCv){   // 丸い画面の面（466x466）。取れなければ新しい画面をやめる（以後は従来の画面・触りも従来）
   if(!v3fw::roundBegin()){v3fw::roundEnd();Z.ok=Z.ok2=false;Z.title=false;Serial.println("[screens] round canvas failed -> legacy");return false;}
   Z.onCanvas=false;}
