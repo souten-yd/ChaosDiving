@@ -60,7 +60,7 @@ static void run(bool cheap,bool round){
 // 手放しの単体: 使用量が戻る・builtin は手放さない・鳴っている曲は Retirer が待つ
 static void unit(){
  DirReader ext(PACK_DIR);Store st;st.init(&ext,nullptr,heapAllocator(),kBudget);st.begin();
- assert(st.layer("terrain.cdl"));size_t u=st.stats.used;assert(u>2000000);
+ assert(st.layer("terrain.cdl"));size_t u=st.stats.used;assert(u>1000000);   // 地形の tileset は 294 枚（autotile の素材）で約 1.4MB。台帳に載ることの確認なので 1MB 超なら足りる
  assert(st.release("terrain.cdl")&&st.stats.used==0&&!st.holds("terrain.cdl")&&!st.release("terrain.cdl"));
  assert(st.layer("terrain.cdl")&&st.stats.used==u);   // 取り直せる
  ClipHandle h;assert(st.clip("bgm_title.cda",h));Mixer mx;mx.outRate=22050;mx.playMusic(h.info,h.blocks,0,0);
@@ -73,6 +73,6 @@ int main(){
  // 参考: 手放さずに全部取ると（従来）予算を超える
  { Rig r(false);for(auto s:kSfx8)r.clip(s);r.sprites("spr_scr.cds");r.sprites("spr_ui.cds");for(auto s:kScr)r.layer(s);
    for(auto s:{"spr_diver.cds","spr_fish.cds","spr_props.cds","spr_main.cds","spr_bub.cds"})r.sprites(s);r.layer("terrain.cdl");r.layer("bg_sea_r.cdl");
-   printf("  (手放さない従来) used=%zu overBudget=%u\n",r.st.stats.used,r.st.stats.overBudget);assert(r.st.stats.overBudget>0||r.st.stats.used>kBudget*9/10);}
+   printf("  (手放さない従来) used=%zu overBudget=%u\n",r.st.stats.used,r.st.stats.overBudget);assert(r.st.stats.overBudget>0||r.st.stats.used>kBudget*8/10);}   // 地形の素材が 2.1MB→1.4MB になり（autotile 化）、手放さない従来でも 9 割は超えない。8 割超えで「手放しが要る」ことは変わらない
  puts("residency ok");
 }

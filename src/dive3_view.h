@@ -16,7 +16,7 @@ using namespace engine;
 using dive3::Game;using dive3::State;using dive3::FS;using dive3::PK;using dive3::Kind;
 // 他の名前空間（chaos）の名前と衝突しないよう、使う名前を 1 つずつ引く（using namespace は使わない）
 using dive3::Fish;using dive3::Diver;using dive3::Pop;using dive3::Shot;using dive3::Aim;using dive3::AimMode;using dive3::PtrKind;using dive3::Result;using dive3::Spec;using dive3::Pt;
-using dive3::SP;using dive3::T;using dive3::EXIT_P;using dive3::CURRENTS;using dive3::WW;using dive3::WH;using dive3::COLS;using dive3::ROWS;using dive3::solid;using dive3::clampf;using dive3::hyp;
+using dive3::SP;using dive3::T;using dive3::exitP;using dive3::WW;using dive3::WH;using dive3::COLS;using dive3::ROWS;using dive3::solid;using dive3::clampf;using dive3::hyp;
 using dive3::BTN_X;using dive3::BTN_Y;using dive3::BTN_W;using dive3::BTN_H;using dive3::Aji;using dive3::Ika;using dive3::Tako;using dive3::Star;using dive3::L_NONE;
 constexpr int SW=dive3::SW,SH=dive3::SH,TILE=dive3::TILE;
 // ---- 色（ART.md のパレット）
@@ -115,13 +115,13 @@ struct Art{
 // ---- 場面の描画の持ち物（素材から作る物・揺れの乱数）
 struct Kelp{float x,y,h,ph;bool gate;};
 struct View{
- Art art;std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;uint32_t rs=12345;
+ Art art;std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;uint32_t rs=12345;const void* kelpFor=nullptr;
  // 帰り道の見た目だけに使う乱数（決まりの rnd とは別。揺れの向き）
  float frand(){rs=rs*1664525u+1013904223u;return float(rs>>8)/16777216.f;}
  void init(){
   kelp.clear();
   for(int r=1;r<dive3::ROWS-1;r++)for(int c=1;c<dive3::COLS-1;c++)if(!dive3::solid(c,r)&&dive3::solid(c,r+1)){
-   int h=(c*7919+r*104729)%11;bool gate=c==3&&r==5;
+   int h=(c*7919+r*104729)%11;bool gate=c==dive3::seabedNow().gateC&&r==dive3::seabedNow().gateR;
    if(h<5||gate)for(int i=0;i<(gate?9:1+h%3);i++)kelp.push_back({float(c*TILE+(gate?3+i*5:8+(h*13+i*17)%32)),float((r+1)*TILE-2),float(gate?40+(i*7)%9:14+(h*5+i*9)%22),c+i*1.7f,gate});
   }
   // 出口の光（Bayer の点描。半透明は使わない）。透過色は 0xF81F
@@ -326,15 +326,16 @@ inline void drawSurfaceLight(Surface&g,float tm,int cx,int cy){
 inline void drawWorld(Surface&g,View&V,const Game&G,int cx,int cy){
 const Col&C=col();const float tm=G.time;Art&A=V.art;
  // 出口の光と浮き縄（絵は光→縄→目印の順）
- if(V.shaftReady){Src sh;sh.px=reinterpret_cast<const uint8_t*>(V.shaft);sh.stride=88;sh.key=0xF81F;blitRegion(g,sh,0,0,88,150,int(EXIT_P.x)-44-cx,-cy);}
- for(int y=0;y<70;y+=6)rect(g,int(EXIT_P.x)+int(std::lround(std::sin(tm*1.5f+y*.08f)*2))-cx,y-cy,1,4,C.c);
- diamond(g,int(EXIT_P.x)+int(std::lround(std::sin(tm*1.5f+5.6f)*2))-cx,74-cy,4,C.g);
+ if(V.shaftReady){Src sh;sh.px=reinterpret_cast<const uint8_t*>(V.shaft);sh.stride=88;sh.key=0xF81F;blitRegion(g,sh,0,0,88,150,int(exitP().x)-44-cx,-cy);}
+ for(int y=0;y<70;y+=6)rect(g,int(exitP().x)+int(std::lround(std::sin(tm*1.5f+y*.08f)*2))-cx,y-cy,1,4,C.c);
+ diamond(g,int(exitP().x)+int(std::lround(std::sin(tm*1.5f+5.6f)*2))-cx,74-cy,4,C.g);
  // 逆流（帯の泡の粒）
- for(auto&Cu:CURRENTS)for(int i=0;i<70;i++){
+ for(auto&Cu:G.sb.currents)for(int i=0;i<70;i++){
   float q=std::fmod(tm*(70+i%5*14)+i*53,Cu.x1-Cu.x0),pxx=Cu.vx<0?Cu.x1-q:Cu.x0+q;int py=int(Cu.y0+6+(i*29)%36);
   if(pxx<cx-8||pxx>cx+g.w)continue;rect(g,int(pxx)-cx,py+int(std::lround(std::sin(tm*3+i)*1.5f))-cy,2+i%3*2,1,i%3?C.s:C.w,i%3?A16(.55f):A16(.7f));}
  // 岩
- if(A.terrain)drawLayer(g,*A.terrain,float(cx),float(cy));else drawTerrainFallback(g,cx,cy);
+ if(A.terrain&&A.terrain->tiles&&A.terrain->tileCount>=dive3::BANK_TILES){LayerView L=*A.terrain;L.map=reinterpret_cast<const uint8_t*>(G.sb.tiles.data());drawLayer(g,L,float(cx),float(cy));}   // 見た目の地図は海底から本体で作った RAM の配列（tileset の絵はそのまま使う）
+ else drawTerrainFallback(g,cx,cy);
  // 世界の外（出口の柱だけ光る）
  uint16_t outc=rgb565(0x10,0x1e,0x3a);
  rect(g,0,0,g.w,-cy,outc);rect(g,0,int(WH)-cy,g.w,g.h,outc);rect(g,-cx-200,0,200,g.h,outc);rect(g,int(WW)-cx,0,g.w,g.h,outc);
@@ -372,6 +373,7 @@ void drawHud(Surface&g,View&V,const Game&G,float tm);
 void drawResult(Surface&g,View&V,const Game&G,float tm);
 // 世界から赤い縁まで（HUD・結果の手前）。丸い画面（dive3_round.h）も同じ物を 346x346 の面へ描く
 inline Pt drawScene(Surface&g,View&V,const Game&G,bool border){
+ dive3::useSeabed(G.sb);if(V.kelpFor!=&G.sb){V.init();V.kelpFor=&G.sb;}   // 海底が変わったら、海底から決まる飾り（海藻）を作り直す
 const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  int shx=0,shy=0;if(G.shake>0){shx=int((V.frand()-.5f)*2*G.shake);shy=int((V.frand()-.5f)*2*G.shake);}
  int cx=int(std::lround(G.cam.x))+shx,cy=int(std::lround(G.cam.y))+shy;

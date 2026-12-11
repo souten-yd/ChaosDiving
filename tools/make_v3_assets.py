@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """新しい潜水（v3 試作）の素材を assets/v2 へ取り込む。正本は design/docs/redesign/v3/proto/assets（試作の絵）。
-  - terrain.png（40x13 マス・48px）→ 重複を除いた 48px タイルの一覧 bg/terrain_tiles.png と、マスの番号表 bg/terrain_map.json（透明のマスは -1）
+  - terrain.png（40x13 マス・48px。手描きの地形）→ 手描きの 1 枚絵を切った素材 assets/painted/terrain_painted_{tiles.png,map.json}（透明のマスは -1）。
+    パックへ入る tileset（bg/terrain_tiles.png・terrain_map.json）は、これを元に tools/terrain_autotile.py が作る（海底は本体が生成して autotile するため）
   - bg_sea.png → bg/bg_sea.png（そのまま）
   - 文字の札 l_*.png → ui/l_*.png（そのまま）／数字の帯 num_{w,g,r,big}.png → ui/n_{w,g,r,big}_NN.png（1 字 1 コマ）
 使い方: python tools/make_v3_assets.py [試作の assets のパス]   （PIL が要る）。出力は git に入れる（pack.json の入力）。"""
@@ -27,8 +28,8 @@ def main():
         grid.append(line)
     n = len(uniq); per = 24; sheet = Image.new('RGBA', (per * TILE, ((n + per - 1) // per) * TILE), (0, 0, 0, 0))
     for i, t in sorted(uniq.values(), key=lambda v: v[0]): sheet.paste(t, ((i % per) * TILE, (i // per) * TILE))
-    sheet.save(OUT / 'bg/terrain_tiles.png', optimize=True)
-    (OUT / 'bg/terrain_map.json').write_text(json.dumps({'tile': TILE, 'cols': cols, 'rows': rows, 'tiles': n, 'map': grid}))
+    (OUT.parent / 'painted').mkdir(exist_ok=True); sheet.save(OUT.parent / 'painted/terrain_painted_tiles.png', optimize=True)
+    (OUT.parent / 'painted/terrain_painted_map.json').write_text(json.dumps({'tile': TILE, 'cols': cols, 'rows': rows, 'tiles': n, 'map': grid}))
     Image.open(SRC / 'bg_sea.png').convert('RGB').save(OUT / 'bg/bg_sea.png', optimize=True)
     sea_r()
     for f in sorted(SRC.glob('l_*.png')): Image.open(f).convert('RGBA').save(OUT / 'ui' / f.name, optimize=True)

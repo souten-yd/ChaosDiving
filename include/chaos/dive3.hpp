@@ -10,27 +10,16 @@
 #include <cstring>
 #include <functional>
 #include <vector>
+#include "seabed.hpp"
 namespace dive3 {
-constexpr int TILE=48,SW=320,SH=240,COLS=40,ROWS=13;
+constexpr int SW=320,SH=240;
 constexpr float WW=COLS*TILE,WH=ROWS*TILE;
-static const char* const MAP[ROWS]={
- "##..####################################",
- "#.......####......########......########",
- "#..........#.........####.........######",
- "#.................................######",
- "###...####....###......######...########",
- "#......######################....#######",
- "#..#..........................#...######",
- "####......####..#####.....##......######",
- "######....######....###...#####..#######",
- "#######..########.....................##",
- "####.......####...######....###.......##",
- "####...........................##.....##",
- "########################################"};
-inline bool solid(int c,int r){return c<0||r<0||c>=COLS||r>=ROWS||MAP[r][c]=='#';}
+// いま使う海底（Game が作る・更新・描くたびに自分のものへ向ける）。無ければ手描きの地図。solid() などの道具はここを引く
+inline const Seabed*& activeSeabed(){static const Seabed* p=nullptr;return p;}
+inline const Seabed& seabedNow(){const Seabed*p=activeSeabed();return p?*p:handmade();}
+inline void useSeabed(const Seabed&s){activeSeabed()=&s;}
+inline bool solid(int c,int r){return seabedNow().solid(c,r);}
 inline bool solidAt(float x,float y){return solid(int(std::floor(x/TILE)),int(std::floor(y/TILE)));}
-struct Pt{float x=0,y=0;};
-inline Pt P(float c,float r){return {c*TILE,r*TILE};}
 inline float hyp(float a,float b){return std::sqrt(a*a+b*b);}
 inline float clampf(float v,float a,float b){return v<a?a:v>b?b:v;}
 // 調整する数字（EXPERIENCE.md §9 の表。試作の T と同じ）。A 操作だけの値は持たない
@@ -46,20 +35,16 @@ inline const Tune T{};
 enum Kind:uint8_t{Aji=0,Ika=1,Tako=2,Star=3};   // game.hpp の kind（AJI・TAI・TAKO・STAR）と同じ番号。TAI の絵は ika
 struct Spec{int size,slots,value;float r;};
 inline const Spec SP[4]={{1,1,30,10},{2,2,90,12},{2,2,120,13},{3,3,400,16}};
-inline const Pt EXIT_P=P(3,0.45f);
+inline Pt exitP(){return seabedNow().exit;}
 // 連鎖の数（1..6。6 以上は 6）に応じた音の名前
 inline const char* const CHAIN_SFX[6]={"chain_1","chain_2","chain_3","chain_4","chain_5","chain_6"};
 // 音楽の帯（海図の色分けと同じ: 浅瀬 = 上 5 行・岩礁 = 5〜8 行・深み = 9 行より下・星船 = 9 行より下の右（海図の霧の領域）。0..3）
 inline int bgmBand(float x,float y){int r=int(std::floor(y/TILE)),c=int(std::floor(x/TILE));return r<5?0:r<9?1:c>20?3:2;}
-struct Current{float x0,x1,y0,y1,vx,vy;};
-inline const Current CURRENTS[2]={{10*TILE,29*TILE,6*TILE,7*TILE,-62,0},{11*TILE,30*TILE,11*TILE,12*TILE,62,0}};
-constexpr float SECRET_X1=3*TILE,SECRET_Y0=5*TILE,SECRET_Y1=7*TILE;
 struct Rng{
  uint32_t a;explicit Rng(uint32_t s=1):a(s){}
  float operator()(){a+=0x6D2B79F5u;uint32_t t=(a^(a>>15))*(1u|a);t=(t+((t^(t>>7))*(61u|t)))^t;return float((t^(t>>14)))/4294967296.f;}
 };
 // ---- 地形の道具（出口からの距離の場・見通し・近い空き・経路）
-struct Field{std::array<float,COLS*ROWS> d;};
 inline void distField(int tx,int ty,Field&f){
  f.d.fill(-1);static std::vector<uint16_t> q;q.clear();q.push_back(uint16_t(ty*COLS+tx));f.d[ty*COLS+tx]=0;
  static const int DC[8]={1,-1,0,0,1,1,-1,-1},DR[8]={0,0,1,-1,1,-1,1,-1};
@@ -73,7 +58,7 @@ inline void distField(int tx,int ty,Field&f){
   }
  }
 }
-inline const Field& exitField(){static Field f;static bool ok=false;if(!ok){distField(int(std::floor(EXIT_P.x/TILE)),0,f);ok=true;}return f;}
+inline const Field& exitField(){const Seabed&sb=seabedNow();if(!sb.exitOk){distField(int(std::floor(sb.exit.x/TILE)),0,sb.exitF);sb.exitOk=true;}return sb.exitF;}
 inline bool clearBox(float x,float y,float h){return !solidAt(x-h,y-h)&&!solidAt(x+h,y-h)&&!solidAt(x-h,y+h)&&!solidAt(x+h,y+h);}
 inline bool los(float ax,float ay,float bx,float by,float h=7){
  int n=int(std::ceil(hyp(bx-ax,by-ay)/8));
@@ -160,17 +145,22 @@ public:
  Stats stats;Diver d;std::vector<Fish> fish;std::vector<Shard> shards;Beacon beacons[2];std::vector<School> schools;
  const Current* inCurrent=nullptr;Rng rnd;
  Game(const Game&)=delete;Game& operator=(const Game&)=delete;   // 魚へのポインタを持つので写さない
- explicit Game(uint32_t seed=1,int capacity=T.cap):cap(capacity),rnd(seed){
-  d.x=EXIT_P.x;d.y=34;beacons[0]={P(19.5f,5).x,P(19.5f,5).y,false,0};beacons[1]={P(36.6f,12).x,P(36.6f,12).y,false,0};
-  fish.reserve(64);populate();camera();
+ // seabed: この潜水の海底（海のシードから generateZone で作ったもの。無ければ手描きの地図）。day: 日（魚の置き場所が日ごとに変わる）。count/size: 魚の数・群れの大きさの倍率（天気など）
+ Seabed sb;BiomeParams biome;int day=1;
+ explicit Game(uint32_t seed=1,int capacity=T.cap,const Seabed* seabed=nullptr,int dayNo=1,float count=1,float size=1,const BiomeParams* bp=nullptr):cap(capacity),rnd(seed),sb(seabed?*seabed:handmade()),day(dayNo){
+  if(bp)biome=*bp;useSeabed(sb);
+  d.x=sb.exit.x;d.y=34;beacons[0]={sb.beacon[0].x,sb.beacon[0].y,false,0};beacons[1]={sb.beacon[1].x,sb.beacon[1].y,false,0};
+  fish.reserve(64);populate(count,size);camera();
  }
+ // 魚・群れ・かけらを置き直す（潜る前に、天気で数や群れの大きさの倍率を変えるとき）。決まりの更新が始まった後は呼ばない
+ void repopulate(float count,float size){fish.clear();schools.clear();shards.clear();populate(count,size);}
  int used()const{int s=pending;for(auto&c:cargo)s+=SP[c.kind].slots;return s;}
  bool catchable(const Fish&f)const{
   switch(f.state){case FS::Swim:case FS::Idle:case FS::Windup:case FS::Jet:case FS::Tired:case FS::Out:case FS::Scare:return !f.ghost;default:return false;}
  }
  static bool tappable(const Fish&f){return f.state!=FS::Wrap&&f.state!=FS::Fly&&f.state!=FS::Gone&&f.state!=FS::Hidden;}
  // 潜水を始める（試作の「タイトルを押す」と同じ）
- void start(){state=State::Dive;setTarget(3.3f*TILE,1.9f*TILE);ev("surface_start");ev(Ev::Bgm,true);}
+ void start(){state=State::Dive;setTarget(sb.start.x,sb.start.y);ev("surface_start");ev(Ev::Bgm,true);}
  void ev(const char* n,float v=1,float rate=1){events.push_back({Ev::Sfx,n,v,rate,false});}
  void ev(Ev t,bool on){events.push_back({t,nullptr,1,1,on});}
  bool timeUp()const{return state==State::Result;}
@@ -182,15 +172,17 @@ private:
  }
  void addIka(float c,float r){Fish f;f.kind=Ika;f.x=c*TILE;f.y=r*TILE;f.hy=r*TILE;f.face=rnd()<.5f?-1:1;f.state=FS::Idle;f.turn=2+rnd()*2;f.anim=rnd()*4;fish.push_back(f);}
  void addTako(float c,float r){Fish f;f.kind=Tako;f.hx=c*TILE;f.hy=r*TILE;f.x=c*TILE;f.y=r*TILE;f.state=FS::Hidden;f.anim=rnd()*4;fish.push_back(f);}
- void populate(){
-  addSchool(6.6f,2.3f,6,70,16);addSchool(15.2f,2.2f,5,60,18);addSchool(29,2.2f,6,70,18);addSchool(24,9.5f,5,150,5);
-  addIka(12.2f,4.5f);addIka(6.8f,7.2f);addIka(23.2f,7.5f);addIka(32.4f,6.6f);addIka(25.6f,10.5f);
-  addTako(1.6f,6.72f);addTako(8.3f,8.72f);addTako(16.5f,8.72f);addTako(6.4f,11.72f);addTako(35,11.72f);
-  {Fish f;f.kind=Star;f.cx=34.2f*TILE;f.cy=9.95f*TILE;f.x=f.cx;f.y=f.cy;f.state=FS::Swim;fish.push_back(f);}
-  static const float S[][2]={{4.2f,1.5f},{5.4f,2.6f},{8.6f,3.4f},{10.2f,3.5f},{11,4.5f},{13.3f,4.5f},{13.2f,1.6f},{16.8f,1.5f},{20.2f,3.6f},{22.5f,3.5f},{24.5f,3.5f},{27,1.6f},{30.5f,1.5f},{32.5f,2.6f},{30,4.5f},{31,5.5f},
-   {1.4f,5.5f},{2.2f,5.4f},{1.5f,6.3f},{2.4f,6.4f},{4.6f,5.5f},{5.2f,7.5f},{9.2f,7.6f},{14.6f,7.4f},{15.4f,7.5f},{12,6.5f},{16,6.5f},{20,6.5f},{24,6.5f},{28,6.5f},{22,7.5f},{24.5f,8.4f},{32.5f,7.5f},{31.6f,8.5f},
-   {17.4f,8.4f},{18.6f,8.5f},{7.5f,9.5f},{5,10.5f},{9.5f,10.5f},{8,11.5f},{14,11.5f},{18,11.5f},{22,11.5f},{26,11.5f},{16,10.4f},{25,10.4f},{27,10.5f},{20,9.5f},{28,9.5f},{36.5f,9.5f},{37,10.6f},{33.5f,11.5f}};
-  for(auto&s:S)shards.push_back({s[0]*TILE,s[1]*TILE,false,rnd()*6,0});
+ void populate(float count,float size){
+  for(auto&o:spawn(sb,biome,day,count,size)){
+   switch(o.kind){
+    case ObjKind::School:addSchool(o.c,o.r,o.n,o.ax,o.ay);break;
+    case ObjKind::Ika:addIka(o.c,o.r);break;
+    case ObjKind::Tako:addTako(o.c,o.r);break;
+    case ObjKind::Shard:shards.push_back({o.c*TILE,o.r*TILE,false,rnd()*6,0});break;
+    default:break;
+   }
+  }
+  {Fish f;f.kind=Star;f.cx=sb.star.x;f.cy=sb.star.y;f.x=f.cx;f.y=f.cy;f.state=FS::Swim;fish.push_back(f);}
  }
  // ---- 粒・輪・文字
  void addPart(const Part&p){parts.push_back(p);}
@@ -218,7 +210,7 @@ public:
   d.bx=dx/L*T.dash;d.by=dy/L*T.dash;d.dashCool=T.dashCool;air-=T.dashCost;d.face=dx>=0?1:-1;ev("dash",.7f);
   spawnBub(d.x-dx/L*20,d.y-dy/L*6,7,40);ev("bubble_emit",.5f,1.5f);shake=std::max(shake,1.5f);return true;
  }
- void toggleReturn(){returning=!returning;d.aimOn=false;ev(returning?"ui_confirm":"ui_back");if(returning)setTarget(EXIT_P.x,EXIT_P.y);}
+ void toggleReturn(){returning=!returning;d.aimOn=false;ev(returning?"ui_confirm":"ui_back");if(returning)setTarget(sb.exit.x,sb.exit.y);}
  void down(float sx,float sy){
   stats.taps++;
   if(state==State::Result){if(endT>1.2f)events.push_back({Ev::Restart,nullptr,1,1,false});return;}
@@ -425,6 +417,7 @@ private:
 public:
  // ---- 1 コマ
  void update(float dt){
+  useSeabed(sb);
   real+=dt;
   if(state==State::Result){endT+=dt;return;}
   // ため（止めの間も指は効く）
@@ -462,7 +455,7 @@ public:
     }else{d.repath-=dt;if(d.repath<=0){d.path=findPath(d.x,d.y,f->x,f->y);d.tgt={f->x,f->y};d.hasTgt=true;d.repath=.2f;}}
    }
   }
-  if(returning&&!d.aimOn&&(!d.hasTgt||hyp(d.tgt.x-EXIT_P.x,d.tgt.y-EXIT_P.y)>2))setTarget(EXIT_P.x,EXIT_P.y);
+  if(returning&&!d.aimOn&&(!d.hasTgt||hyp(d.tgt.x-sb.exit.x,d.tgt.y-sb.exit.y)>2))setTarget(sb.exit.x,sb.exit.y);
   float dvx=0,dvy=0;
   if(!wantStop&&!d.path.empty()){
    while(d.path.size()>1&&los(d.x,d.y,d.path[1].x,d.path[1].y,9))d.path.erase(d.path.begin());
@@ -473,7 +466,7 @@ public:
   }
   float k=1-std::exp(-dt*T.accel);d.vx+=(dvx-d.vx)*k;d.vy+=(dvy-d.vy)*k;
   float bd=std::exp(-dt*T.dashDecay);d.bx*=bd;d.by*=bd;
-  float cx=0,cy=0;inCurrent=nullptr;for(auto&C:CURRENTS)if(d.x>C.x0&&d.x<C.x1&&d.y>C.y0&&d.y<C.y1){inCurrent=&C;cx=C.vx;cy=C.vy;}
+  float cx=0,cy=0;inCurrent=nullptr;for(auto&C:sb.currents)if(d.x>C.x0&&d.x<C.x1&&d.y>C.y0&&d.y<C.y1){inCurrent=&C;cx=C.vx;cy=C.vy;}
   float mx=(d.vx+d.bx+cx)*dt,my=(d.vy+d.by+cy)*dt;
   if(clearBox(d.x+mx,d.y,9))d.x+=mx;else{if(std::fabs(d.bx)>80)bump();d.vx=0;d.bx*=-.3f;}
   if(clearBox(d.x,d.y+my,9))d.y+=my;else{if(std::fabs(d.by)>80)bump();d.vy=0;d.by*=-.3f;}
@@ -506,7 +499,7 @@ public:
   }
   for(auto&b:beacons){b.t+=dt;
    if(!b.on&&hyp(b.x-d.x,b.y-30-d.y)<34){b.on=true;b.t=0;air=std::min(T.airMax,air+T.beaconAir);ev("beacon_ignite");ev("beacon_air",.8f);pop(L_air,b.x-10,b.y-70,numOpt(int(T.beaconAir),"+",1.4f));ring(b.x,b.y-50,6,60,.5f,'s');spawnSpark(b.x,b.y-50,16,'s',110);flash=.25f;}}
-  if(!secretFound&&d.x<SECRET_X1-6&&d.y>SECRET_Y0&&d.y<SECRET_Y1){secretFound=true;ev("secret_room",.6f);ev("jingle.discovery",.7f);PopOpt o;o.big=true;o.max=1.8f;pop(L_kakushi,d.x+30,d.y-34,o);score+=50;shake=2;}
+  if(!secretFound&&sb.hasSecret&&d.x>sb.secX0&&d.x<sb.secX1-6&&d.y>sb.secY0&&d.y<sb.secY1){secretFound=true;ev("secret_room",.6f);ev("jingle.discovery",.7f);PopOpt o;o.big=true;o.max=1.8f;pop(L_kakushi,d.x+30,d.y-34,o);score+=50;shake=2;}
   // 空気と帰り
   bool hasStar=false;for(auto&c:cargo)if(c.kind==Star)hasStar=true;
   float drain=T.drain*(hasStar?T.starDrain:1.f);air-=drain*dt;
@@ -514,7 +507,7 @@ public:
   need=std::max(0.f,fd)/(T.swim*T.returnSpeed*(1-T.cargoSlow*used()))*drain+3;
   int w=air<need?2:air<need+9?1:0;if(w>warn)ev(w==2?"warn_limit":"warn_near",.7f);if((w>0)!=(warn>0))ev(Ev::Low,w>0);warn=w;
   chainT-=dt;if(chainT<=0)chain=0;
-  if(d.y<30&&std::fabs(d.x-EXIT_P.x)<44&&returning){state=State::Surface;endT=0;returning=false;ev("surface_break");ev(Ev::Low,false);spawnBub(d.x,d.y,14,60);}
+  if(d.y<30&&std::fabs(d.x-sb.exit.x)<44&&returning){state=State::Surface;endT=0;returning=false;ev("surface_break");ev(Ev::Low,false);spawnBub(d.x,d.y,14,60);}
   else if(air<=0){air=0;state=State::Rescue;endT=0;rescued=true;ev("air_zero");ev("uki_rescue",.8f);ev(Ev::Low,false);
    int bi=-1;for(size_t i=0;i<cargo.size();i++)if(bi<0||cargo[i].val>cargo[bi].val)bi=int(i);
    Cargo best{};bool has=bi>=0;if(has)best=cargo[bi];cargo.clear();if(has)cargo.push_back(best);score=(has?best.val:0)+shardCount*10;}

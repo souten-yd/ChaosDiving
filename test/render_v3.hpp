@@ -11,13 +11,14 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
  auto lay=[&](LayerView&l,const char*n)->const LayerView*{std::string p=dir+"/"+n;if(!exists(p))return nullptr;blobs.push_back(loadFile(p));return l.parse(blobs.back().data(),blobs.back().size())?&l:nullptr;};
  V.art.ui=spr(ui,"spr_ui.cds");V.art.diver=spr(dv,"spr_diver.cds");V.art.fish=spr(fh,"spr_fish.cds");V.art.props=spr(pr,"spr_props.cds");V.art.main=spr(mn,"spr_main.cds");V.art.fx=spr(fxs,"spr_bub.cds");
  V.art.terrain=lay(ter,"terrain.cdl");V.art.sea=lay(sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();V.init();
- Game G(7);if(round)G.setView(VIEW_ROUND);G.start();const float DT=1.f/60;const int ox=(G.vs.w-320)/2,oy=(G.vs.h-240)/2;   // 画面の大きさが違うとき、画面の座標で渡す物はずらす
+ Seabed gen;const Seabed*sp=nullptr;if(scene.rfind("sea",0)==0){gen=generateZone(std::strtoull(scene.c_str()+3,nullptr,10),0);sp=&gen;}   // sea<海のシード>: 生成した海底（stop/sim などの場面の指定は swim と同じ）
+ Game G(7,T.cap,sp);if(round)G.setView(VIEW_ROUND);G.start();const float DT=1.f/60;const int ox=(G.vs.w-320)/2,oy=(G.vs.h-240)/2;   // 画面の大きさが違うとき、画面の座標で渡す物はずらす
  auto sim=[&](float sec){for(float t=0;t<sec;t+=DT){G.update(DT);G.events.clear();}};
  auto toS=[&](float x,float y){return Pt{x-G.cam.x,y-G.cam.y};};
  auto stop=[&](){G.d.path.clear();G.d.hasTgt=false;};
  auto aji=[&](int n){int k=0;for(auto&f:G.fish)if(f.kind==Aji&&k++==n)return &f;return (Fish*)nullptr;};
  const std::string&N=scene;
- if(N=="swim"){sim(1.5f);G.goTo(330,120);sim(.8f);}
+ if(N=="swim"||sp){sim(1.5f);G.goTo(330,120);sim(.8f);}
  else if(N=="aimB"){sim(2.2f);G.goTo(420,150);G.down(200+ox,150+oy);G.move(230+ox,140+oy);sim(.6f);G.move(236+ox,138+oy);}
  else if(N=="charge"||N=="multi"||N=="fly"){sim(2.4f);Fish*f=aji(0);Pt s=toS(f->x,f->y);G.down(s.x,s.y);sim(.62f);if(N!="charge"){G.up(0,0);sim(N=="multi"?.42f:.78f);}}
  else if(N=="ika"){stop();G.d.x=9*48;G.d.y=3.5f*48;sim(.2f);G.goTo(11.2f*48,4.4f*48);sim(1.75f);}
@@ -32,7 +33,7 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
  else if(N=="beacon"){stop();G.d.x=17.5f*48;G.d.y=3.6f*48;G.air=48;G.goTo(19.3f*48,4.2f*48);sim(1.3f);}
  else if(N=="current"){stop();G.d.x=26.4f*48;G.d.y=6.5f*48;G.cargo.push_back({Star,400,false,false});G.cargo.push_back({Ika,90,false,false});G.score=490;G.toggleReturn();sim(1.6f);}
  else if(N=="result"){for(int v:{30,35,35})G.cargo.push_back({Aji,v,false,false});G.cargo.push_back({Ika,115,false,false});G.cargo.push_back({Star,600,false,false});G.score=815+90;G.shardCount=9;G.bestChain=4;G.time=96;G.state=State::Result;G.endT=9;}
- else if(N=="surface"){stop();G.d.x=EXIT_P.x;G.d.y=60;G.returning=true;sim(1.0f);}
+ else if(N=="surface"){stop();G.d.x=exitP().x;G.d.y=60;G.returning=true;sim(1.0f);}
  else if(N=="fly"){}
  // 見本の場面（絵の確かめ用。決まりは動かさず、魚の状態と位置だけを直に置いて 1 コマ描く）
  else if(N=="zoo1"||N=="zoo2"||N=="zoo3"||N=="tag"||N=="tagover"||N=="tagfull"||N=="tagfill"||N=="tag12"){

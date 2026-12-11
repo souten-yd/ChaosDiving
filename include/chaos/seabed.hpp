@@ -1,0 +1,370 @@
+// 新しい潜水（dive3）の海底。海ごとのシード（海のシード）から、40x13 マスの地図と置き物を整数だけで作る。
+// 浮動小数を決まりに使わない（機種ごとに違う地図になるのを防ぐ）。生成は Arduino・M5 に依存しない（firmware と host の試験・見本で同じコード）。
+// 構成:
+//   BiomeParams   … 地形の性格（開け具合・洞窟の多さ・縦穴・流れの数・魚の数ほか）。既定値＝手描きの地図に近い海。将来 20 種の表になる。
+//   generateZone(seaSeed, zoneIndex, params) … 1 区＝1 枚の地図。海は将来「区」の連なり（右へ進むと次の区。3・6・9 区に星灯標＝lamp）。
+//   Prefab / stampPrefab … 手で設計した部屋（'#'/'.' の型＋出入口）を地図へ押し込む口。遺棄船・洞窟・遺棄ビルなどの入口や中の繋ぎに使う。
+//   Placed        … 置き物（魚・流れ・隠し場所・星・入口・灯標）は「種類＋座標」の一覧。地形が決めるもの（Seabed::items）と、日ごとのもの（spawn）。
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+#include <vector>
+namespace dive3 {
+constexpr int TILE=48,COLS=40,ROWS=13;
+struct Pt{float x=0,y=0;};
+inline Pt P(float c,float r){return {c*TILE,r*TILE};}
+struct Current{float x0,x1,y0,y1,vx,vy;};
+struct Field{std::array<float,COLS*ROWS> d;};
+// ---- 整数の乱数（決まった種で決まった並び）
+inline uint64_t mix64(uint64_t v){v+=0x9e3779b97f4a7c15ULL;v=(v^(v>>30))*0xbf58476d1ce4e5b9ULL;v=(v^(v>>27))*0x94d049bb133111ebULL;return v^(v>>31);}
+struct IRng{
+ uint64_t s;explicit IRng(uint64_t x=1):s(x?x:1){}
+ uint64_t next(){s+=0x9E3779B97F4A7C15ULL;uint64_t z=s;z=(z^(z>>30))*0xBF58476D1CE4E5B9ULL;z=(z^(z>>27))*0x94D049BB133111EBULL;return z^(z>>31);}
+ int below(int n){return n<=1?0:int((next()>>11)%uint64_t(n));}
+ int range(int a,int b){return a+below(b-a+1);}   // a..b
+ bool pct(int p){return below(100)<p;}
+};
+// ---- 置き物
+enum class ObjKind:uint8_t{School,Ika,Tako,Star,Shard,Beacon,Secret,Current,Entrance};
+// 座標は「マス」の単位（1 マス＝48px）。School: n 匹・ax,ay は泳ぐ幅(px)。Secret/Current: (c,r) 左上・w,h マス数。Current: vx,vy は流れ(px/s)。Entrance: tag は入口の種類
+struct Placed{ObjKind kind=ObjKind::School;float c=0,r=0;int n=0;float ax=0,ay=0,w=0,h=0,vx=0,vy=0;int tag=0;};
+// ---- 地形の性格。既定値は手描きの地図に近い海
+struct BiomeParams{
+ int shallowRows=3;      // 浅場の開いた行（1..N）
+ int shallowEnd=32;      // 浅場が終わる列（±2）。この右は岩
+ int ceilBumpPct=35;     // 天井のでこぼこ（岩が垂れる）の出やすさ
+ int rockReef=46,rockDeep=54;   // 岩礁・深場の初めの岩の％（洞窟の多さ・狭さ）
+ int caSteps=2;          // なめらかにする回数
+ int pillarPct=3;        // 開けた所の 1 マスの柱の％
+ int shafts=2;           // 余分な縦穴の数
+ int passage=1;          // 通路の幅（1 か 2）
+ int currents=2;         // 流れの数（0..2）
+ int corridorMin=14;     // 流れの通路の最小の長さ（マス）
+ int hazards=0;          // 危険の数（今回は未使用。将来の置き場）
+ int schools=4,ika=5,tako=5,shards=52;   // 魚・かけらの数（日ごとの倍率は spawn へ）
+ int fishSet=0,palette=0;   // 魚の組み合わせの番号・色の変え方の番号（今回は 0 だけ）
+};
+inline const BiomeParams& defaultBiome(){static const BiomeParams p;return p;}
+// ---- 自動で並べる絵（autotile）の決まり。tools/terrain_autotile.py と同じ（試験で突き合わせる）
+// 岩のマスごとに、水（開き）の向き 4 つ（北1・東2・南4・西8）と、斜めの角の水 4 つ（左上16・右上32・右下64・左下128。両隣が岩のときだけ）で 47 通り。
+// 帯は行で 3 つ（0: 〜7 行・1: 8 行・2: 9 行〜。素材の色の変わり目）。
+constexpr int BANK_SLOT=98,BANK_BANDS=3,BANK_TILES=BANK_SLOT*BANK_BANDS;
+inline const std::array<uint8_t,256>& clsTable(){
+ static std::array<uint8_t,256> t=[]{std::array<uint8_t,256> a;a.fill(255);int n=0;
+  for(int code=0;code<256;code++){int o=code&15,d=code>>4;bool ok=true;
+   if((d&1)&&(o&9))ok=false;if((d&2)&&(o&3))ok=false;if((d&4)&&(o&6))ok=false;if((d&8)&&(o&12))ok=false;
+   if(ok)a[code]=uint8_t(n++);}
+  return a;}();
+ return t;
+}
+inline int bandOfRow(int r){return r<=7?0:r==8?1:2;}
+inline uint16_t autotileIndex(int code,int c,int r,uint64_t seed){
+ uint32_t h=uint32_t(c)*73856093u^uint32_t(r)*19349663u^(uint32_t(seed)*2654435761u);h^=h>>13;h*=0x5bd1e995u;h^=h>>15;
+ int ord=clsTable()[code],slot;
+ if(ord==0)slot=int(h%6);else slot=6+(ord-1)*2+int((h>>7)&1);
+ return uint16_t(bandOfRow(r)*BANK_SLOT+slot);
+}
+// ---- 海底
+struct Seabed{
+ std::array<char,COLS*ROWS> m;uint64_t seed=0;int zone=0;bool hand=false,lamp=false;
+ int exitCol=3;Pt exit,start;
+ std::vector<Placed> items;       // 地形が決める置き物（Current・Secret・Beacon・Star・Entrance）
+ std::vector<Current> currents;   // items の Current から（決まりが引く）
+ bool hasSecret=false;float secX0=0,secX1=0,secY0=0,secY1=0;   // 隠し場所の長方形(px)
+ Pt beacon[2],star;int gateC=-1,gateR=-1;   // 隠し場所の入口のマス（海藻の幕を掛ける）
+ std::array<uint8_t,COLS*ROWS> lock;   // 1: 掘ってはいけない岩（星の窪み・隠し場所の囲い）／2: 空きのまま残す（隠し場所。小さくても埋めず、つなぐ）
+ std::array<uint16_t,COLS*ROWS> tiles;   // 見た目の地図（tileset の番号。0xFFFF=水）
+ mutable Field exitF;mutable bool exitOk=false;
+ Seabed(){m.fill('#');lock.fill(0);tiles.fill(0xFFFF);}
+ bool solid(int c,int r)const{return c<0||r<0||c>=COLS||r>=ROWS||m[size_t(r)*COLS+c]=='#';}
+ char& at(int c,int r){return m[size_t(r)*COLS+c];}
+ // 出口と周りの寸法から、items・currents・隠し場所・星・灯標・見た目の地図を引き直す
+ void finalize(){
+  currents.clear();hasSecret=false;Pt noP;beacon[0]=beacon[1]=star=noP;int nb=0;
+  for(auto&o:items){
+   if(o.kind==ObjKind::Current)currents.push_back({o.c*TILE,(o.c+o.w)*TILE,o.r*TILE,(o.r+o.h)*TILE,o.vx,o.vy});
+   else if(o.kind==ObjKind::Secret){hasSecret=true;secX0=o.c*TILE;secX1=(o.c+o.w)*TILE;secY0=o.r*TILE;secY1=(o.r+o.h)*TILE;}
+   else if(o.kind==ObjKind::Beacon&&nb<2)beacon[nb++]=P(o.c,o.r);
+   else if(o.kind==ObjKind::Star)star=P(o.c,o.r);
+  }
+  exitOk=false;
+  for(int r=0;r<ROWS;r++)for(int c=0;c<COLS;c++){
+   if(!solid(c,r)){tiles[size_t(r)*COLS+c]=0xFFFF;continue;}
+   int code=0;if(!solid(c,r-1))code|=1;if(!solid(c+1,r))code|=2;if(!solid(c,r+1))code|=4;if(!solid(c-1,r))code|=8;
+   if(!(code&9)&&!solid(c-1,r-1))code|=16;if(!(code&3)&&!solid(c+1,r-1))code|=32;if(!(code&6)&&!solid(c+1,r+1))code|=64;if(!(code&12)&&!solid(c-1,r+1))code|=128;
+   tiles[size_t(r)*COLS+c]=autotileIndex(code,c,r,seed);
+  }
+ }
+ int openCount()const{int n=0;for(char ch:m)n+=ch=='.';return n;}
+};
+// 出口の場所（ここから 4 方向で繋がる空きが「届く所」）。斜めの抜けは、両隣が空きのときだけ（決まりの distField と同じ）
+inline int reachFill(const Seabed&sb,std::vector<uint8_t>&seen){
+ seen.assign(COLS*ROWS,0);int sc=sb.exitCol,sr=1;if(sb.solid(sc,sr))return 0;
+ std::vector<int> q;q.push_back(sr*COLS+sc);seen[sr*COLS+sc]=1;
+ for(size_t h=0;h<q.size();h++){int c=q[h]%COLS,r=q[h]/COLS;
+  static const int DC[4]={1,-1,0,0},DR[4]={0,0,1,-1};
+  for(int k=0;k<4;k++){int nc=c+DC[k],nr=r+DR[k];if(sb.solid(nc,nr)||seen[nr*COLS+nc])continue;seen[nr*COLS+nc]=1;q.push_back(nr*COLS+nc);}}
+ return int(q.size());
+}
+// つながりの手当て: 出口から届かない空きは、小さければ岩で埋め、大きければ最短で掘ってつなぐ（塞がった空洞を作らない）
+inline void repairConnectivity(Seabed&sb){
+ std::vector<uint8_t> seen;
+ for(int iter=0;iter<80;iter++){
+  reachFill(sb,seen);
+  std::vector<int> label(COLS*ROWS,-1);int nl=0;std::vector<int> size;std::vector<int> first;
+  for(int i=0;i<COLS*ROWS;i++){
+   if(sb.m[i]!='.'||seen[i]||label[i]>=0)continue;
+   std::vector<int> q{i};label[i]=nl;
+   for(size_t h=0;h<q.size();h++){int c=q[h]%COLS,r=q[h]/COLS;static const int DC[4]={1,-1,0,0},DR[4]={0,0,1,-1};
+    for(int k=0;k<4;k++){int nc=c+DC[k],nr=r+DR[k];if(sb.solid(nc,nr))continue;int j=nr*COLS+nc;if(seen[j]||label[j]>=0)continue;label[j]=nl;q.push_back(j);}}
+   size.push_back(int(q.size()));first.push_back(i);nl++;
+  }
+  if(!nl)return;
+  int big=-1;
+  for(int L=0;L<nl;L++){
+   bool keep=false;for(int i=0;i<COLS*ROWS;i++)if(label[i]==L&&sb.lock[size_t(i)]==2)keep=true;
+   if(size[L]<8&&!keep){for(int i=0;i<COLS*ROWS;i++)if(label[i]==L)sb.m[i]='#';}
+   else if(big<0)big=L;   // 大きい空洞（または残す空洞）を 1 つずつつなぐ
+  }
+  if(big<0)continue;
+  // 届く所の全部から、中の岩も通って最短で大きい空洞へ
+  std::vector<int> prev(COLS*ROWS,-2),q;
+  for(int i=0;i<COLS*ROWS;i++)if(seen[i]){prev[i]=-1;q.push_back(i);}
+  int hit=-1;
+  for(size_t h=0;h<q.size()&&hit<0;h++){int c=q[h]%COLS,r=q[h]/COLS;static const int DC[4]={1,-1,0,0},DR[4]={0,0,1,-1};
+   for(int k=0;k<4;k++){int nc=c+DC[k],nr=r+DR[k];if(nc<1||nr<1||nc>COLS-2||nr>ROWS-2)continue;int j=nr*COLS+nc;if(prev[j]!=-2||(sb.lock[size_t(j)]&&label[j]!=big))continue;prev[j]=q[h];
+    if(label[j]==big){hit=j;break;}q.push_back(j);}}
+  if(hit<0){for(int i=0;i<COLS*ROWS;i++)if(label[i]==big)sb.m[i]='#';continue;}
+  for(int j=prev[hit];j>=0&&!seen[j];j=prev[j])sb.m[j]='.';
+ }
+}
+// ---- 手で設計した部屋（プレハブ）。rows は '#'/'.'。doors は部屋の中の座標（外の水へ繋がる出入口。必ず空きにする）。ex,ey は入口の目印（無ければ -1）
+struct Door{int x,y;};
+struct Prefab{int w=0,h=0;std::vector<std::string> rows;std::vector<Door> doors;int ex=-1,ey=-1,tag=0;};
+// (c0,r0) へ押し込む。外の枠（0 行・12 行・0 列・39 列）には出ない。押し込んだ後に出入口が出口から届くよう手当てする。戻りは押し込めたか
+inline bool stampPrefab(Seabed&sb,const Prefab&pf,int c0,int r0){
+ if(pf.w<=0||pf.h<=0||int(pf.rows.size())!=pf.h)return false;
+ if(c0<1||r0<1||c0+pf.w>COLS-1||r0+pf.h>ROWS-1)return false;
+ for(auto&row:pf.rows)if(int(row.size())!=pf.w)return false;
+ for(int y=0;y<pf.h;y++)for(int x=0;x<pf.w;x++)sb.at(c0+x,r0+y)=pf.rows[y][x]=='#'?'#':'.';
+ for(auto&d:pf.doors)if(d.x>=0&&d.y>=0&&d.x<pf.w&&d.y<pf.h)sb.at(c0+d.x,r0+d.y)='.';
+ repairConnectivity(sb);
+ if(pf.ex>=0&&pf.ey>=0){Placed e;e.kind=ObjKind::Entrance;e.c=float(c0+pf.ex)+.5f;e.r=float(r0+pf.ey)+.5f;e.tag=pf.tag;sb.items.push_back(e);}
+ sb.finalize();return true;
+}
+// ---- 手描きの地図（v3 の最初の固定の海。試験・見本・素材の既定の地図として残す）
+inline const Seabed& handmade(){
+ static const Seabed sb=[]{
+  static const char* const MAP[ROWS]={
+   "##..####################################","#.......####......########......########","#..........#.........####.........######","#.................................######",
+   "###...####....###......######...########","#......######################....#######","#..#..........................#...######","####......####..#####.....##......######",
+   "######....######....###...#####..#######","#######..########.....................##","####.......####...######....###.......##","####...........................##.....##",
+   "########################################"};
+  Seabed s;s.hand=true;s.gateC=3;s.gateR=5;s.exitCol=3;s.exit=P(3,.45f);s.start=P(3.3f,1.9f);
+  for(int r=0;r<ROWS;r++)for(int c=0;c<COLS;c++)s.m[size_t(r)*COLS+c]=MAP[r][c];
+  Placed a;a.kind=ObjKind::Current;a.c=10;a.r=6;a.w=19;a.h=1;a.vx=-62;s.items.push_back(a);
+  a=Placed{};a.kind=ObjKind::Current;a.c=11;a.r=11;a.w=19;a.h=1;a.vx=62;s.items.push_back(a);
+  a=Placed{};a.kind=ObjKind::Secret;a.c=0;a.r=5;a.w=3;a.h=2;s.items.push_back(a);
+  a=Placed{};a.kind=ObjKind::Beacon;a.c=19.5f;a.r=5;s.items.push_back(a);
+  a=Placed{};a.kind=ObjKind::Beacon;a.c=36.6f;a.r=12;s.items.push_back(a);
+  a=Placed{};a.kind=ObjKind::Star;a.c=34.2f;a.r=9.95f;s.items.push_back(a);
+  s.finalize();return s;}();
+ return sb;
+}
+// ---- 生成
+inline bool seabedSane(const Seabed&sb);
+inline Seabed generateZone(uint64_t seaSeed,int zoneIndex,const BiomeParams&p=defaultBiome()){
+ Seabed sb;sb.seed=mix64(seaSeed^mix64(uint64_t(zoneIndex)+0x5eabedULL));sb.zone=zoneIndex;sb.lamp=zoneIndex>0&&(zoneIndex+1)%3==0;
+ IRng R(sb.seed);
+ auto carve=[&](int c,int r){if(c>=1&&c<=COLS-2&&r>=1&&r<=ROWS-2&&sb.lock[size_t(r)*COLS+size_t(c)]!=1)sb.at(c,r)='.';};
+ auto fill=[&](int c,int r){if(c>=1&&c<=COLS-2&&r>=1&&r<=ROWS-2&&sb.lock[size_t(r)*COLS+size_t(c)]!=2)sb.at(c,r)='#';};
+ auto sgn=[](int v){return v>0?1:v<0?-1:0;};
+ const int E=R.range(2,6);sb.exitCol=E;sb.exit=P(float(E),.45f);sb.start=P(float(E)+.3f,1.9f);
+ // 1) 岩礁・深場の洞窟（乱数で埋めて、なめらかにする）
+ for(int r=4;r<=ROWS-2;r++)for(int c=1;c<=COLS-2;c++){int pc=r<9?p.rockReef:p.rockDeep+(c>20?4:0);if(r==4)pc+=14;sb.at(c,r)=R.pct(pc)?'#':'.';}
+ for(int it=0;it<p.caSteps;it++){
+  Seabed cp=sb;
+  for(int r=4;r<=ROWS-2;r++)for(int c=1;c<=COLS-2;c++){int n=0;for(int dr=-1;dr<=1;dr++)for(int dc=-1;dc<=1;dc++)if((dr||dc)&&sb.solid(c+dc,r+dr))n++;
+   cp.at(c,r)=n>=5?'#':n<=3?'.':sb.at(c,r);}
+  sb.m=cp.m;
+ }
+ // 2) 浅場（開けている。右ほど終わる）＋天井のでこぼこ
+ int end=std::min(COLS-3,std::max(14,p.shallowEnd+R.range(-2,2)));
+ for(int c=1;c<=COLS-2;c++)for(int r=1;r<=3;r++){if(c<=end&&r<=p.shallowRows)sb.at(c,r)='.';else sb.at(c,r)='#';}
+ for(int c=10;c<=end;){if(R.pct(p.ceilBumpPct)){int len=R.range(2,5);for(int k=0;k<len&&c+k<=end;k++)fill(c+k,1);
+   if(len>=3&&p.shallowRows>=2&&R.pct(30))for(int k=1;k<len-1&&c+k<=end;k++)fill(c+k,2);c+=len+R.range(1,3);}else c++;}
+ for(int r=1;r<=3;r++)for(int c=1;c<=9;c++)carve(c,r);   // 出口の周り（港）は必ず開ける
+ // 2b) 隠し場所（行き止まりの奥）を先に決める: 入口の 1 マスから横へ 3 マス掘る。まわりの岩は掘らせず、空きは埋めさせない
+ {
+  int dir=R.below(2)?1:-1,gc=dir>0?R.range(3,COLS-9):R.range(8,COLS-3),gr=R.range(5,8);
+  for(int k=0;k<=4;k++){
+   int cc=gc+dir*k;
+   if(k<=3){sb.at(cc,gr)='.';sb.lock[size_t(gr)*COLS+size_t(cc)]=2;}
+   if(k>=1&&k<=3){for(int dr=-1;dr<=1;dr+=2){sb.at(cc,gr+dr)='#';sb.lock[size_t(gr+dr)*COLS+size_t(cc)]=1;}}
+   if(k==4){sb.at(cc,gr)='#';sb.lock[size_t(gr)*COLS+size_t(cc)]=1;}
+  }
+  sb.at(gc-dir,gr)='.';
+  Placed sc;sc.kind=ObjKind::Secret;sc.c=float(std::min(gc+dir*2,gc+dir*3));sc.r=float(gr);sc.w=2;sc.h=1;sb.items.push_back(sc);sb.gateC=gc;sb.gateR=gr;
+ }
+ // 3) 通り道（出口から深場の星の窪みまで必ず通じる）。幅は p.passage
+ auto walk=[&](int c,int r,int tc,int tr){
+  int guard=500;
+  while((c!=tc||r!=tr)&&guard-->0){
+   carve(c,r);if(p.passage>1)carve(c,r+1);
+   int dx=tc-c,dy=tr-r,k=R.below(100);
+   if(k<62){if(std::abs(dx)>=std::abs(dy)&&dx)c+=sgn(dx);else if(dy)r+=sgn(dy);else c+=sgn(dx);}
+   else if(k<82){if(std::abs(dx)>=std::abs(dy)&&dy)r+=sgn(dy);else if(dx)c+=sgn(dx);else r+=sgn(dy);}
+   else{if(R.below(2))c+=R.below(2)?1:-1;else r+=R.below(2)?1:-1;}
+   c=std::min(COLS-2,std::max(1,c));r=std::min(ROWS-2,std::max(1,r));
+  }
+  while(c!=tc){carve(c,r);c+=sgn(tc-c);}while(r!=tr){carve(c,r);r+=sgn(tr-r);}carve(tc,tr);
+ };
+ const int nc0=R.range(34,36),nr0=10;   // 星の窪みの中心（右下の奥）
+ {int dc=std::max(8,end-R.range(1,5));walk(dc,3,std::min(COLS-3,dc+R.range(-3,2)),9);}
+ walk(R.range(24,30),9,nc0-4,nr0);
+ for(int c=nc0-4;c<=nc0-1;c++){carve(c,nr0);}
+ {int lc=R.range(1,4);walk(lc,3,R.range(8,14),R.range(6,7));walk(R.range(8,14),R.range(6,7),R.range(18,24),R.range(9,10));walk(R.range(18,24),R.range(9,10),R.range(24,30),9);}
+ {int a=R.range(4,10),b=R.range(14,20);walk(a,8,a+R.range(-1,4),10);walk(a+2,10,b,10);walk(b,10,R.range(10,22),9);}   // 深場の左（星船より手前）にも通路を通す
+ for(int i=0;i<p.shafts;i++){int c=R.range(6,std::max(7,end-2)),rb=R.range(7,10);for(int r=4;r<=rb;r++)carve(c,r);}
+ // 5) 柱（開けた水の中の 1 マスの岩）
+ if(p.pillarPct>0){Seabed cp=sb;for(int r=5;r<=ROWS-3;r++)for(int c=2;c<=COLS-3;c++){bool all=true;for(int dr=-1;dr<=1&&all;dr++)for(int dc=-1;dc<=1;dc++)if(sb.solid(c+dc,r+dr)){all=false;break;}
+   if(all&&R.pct(p.pillarPct)&&!(std::abs(c-nc0)<=3&&r>=nr0-1))cp.at(c,r)='#';}sb.m=cp.m;}
+ // 6) 外の枠・出口の縦穴
+ for(int c=0;c<COLS;c++){sb.at(c,0)='#';sb.at(c,ROWS-1)='#';}for(int r=0;r<ROWS;r++){sb.at(0,r)='#';sb.at(COLS-1,r)='#';}
+ sb.at(E-1,0)='.';sb.at(E,0)='.';
+ // 7) 流れの通路（長い横の通り道。足りなければ掘って延ばす）
+ auto corridor=[&](int rlo,int rhi,int vx,int cmax){
+  int br=rlo,bc0=1,blen=0;
+  for(int r=rlo;r<=rhi;r++){int c=1;while(c<=cmax){if(sb.solid(c,r)){c++;continue;}int s=c;while(c<=cmax&&!sb.solid(c,r))c++;int len=c-s;int lo=s,hi=c-1;while(lo>1&&sb.lock[size_t(r)*COLS+size_t(lo-1)]!=1)lo--;while(hi<cmax&&sb.lock[size_t(r)*COLS+size_t(hi+1)]!=1)hi++;
+    if(hi-lo+1<p.corridorMin)continue;   // 岩の囲いに阻まれて延ばせない行は選ばない
+    if(len>blen||(len==blen&&R.below(2))){blen=len;br=r;bc0=s;}}}
+  if(!blen){bc0=R.range(10,20);blen=1;carve(bc0,br);}
+  int c0=bc0,c1=bc0+blen-1;
+  bool right=R.below(2);
+  bool rOk=true,lOk=true;auto locked=[&](int c){return sb.lock[size_t(br)*COLS+size_t(c)]==1;};
+  while(c1-c0+1<p.corridorMin&&((c0>1&&lOk)||(c1<cmax&&rOk))){if(((right&&rOk)||!lOk||c0<=1)&&c1<cmax&&rOk){if(locked(c1+1)){rOk=false;}else{c1++;carve(c1,br);}}else if(lOk&&c0>1){if(locked(c0-1)){lOk=false;}else{c0--;carve(c0,br);}}else break;right=!right;}
+  if(c1-c0+1>22){int cut=c1-c0+1-22;c0+=cut/2;c1=c0+21;}
+  Placed cu;cu.kind=ObjKind::Current;cu.c=float(c0);cu.r=float(br);cu.w=float(c1-c0+1);cu.h=1;cu.vx=float(vx);sb.items.push_back(cu);
+ };
+ if(p.currents>=1)corridor(5,8,-62,COLS-2);
+ if(p.currents>=2)corridor(10,11,62,nc0-3);   // 深い流れは星の窪みの手前まで（窪みを塞がない）
+ // 4) 星の窪み（左だけ開いた 3x2。上・右・下は岩）。流れの通路ができた後に岩で囲む
+ for(int c=nc0-1;c<=nc0+2;c++)for(int r=nr0-1;r<=nr0+2;r++)if(c>=nc0-1&&r>=nr0-1){fill(c,r);sb.lock[size_t(r)*COLS+size_t(c)]=1;}
+ for(int c=nc0-1;c<=nc0+1;c++)for(int r=nr0;r<=nr0+1;r++){sb.lock[size_t(r)*COLS+size_t(c)]=0;carve(c,r);}
+ carve(nc0-2,nr0);
+ // 8) 手当て（塞がった空洞を埋める／つなぐ）
+ sb.at(E-1,1)='.';sb.at(E,1)='.';
+ repairConnectivity(sb);
+ for(auto&o:sb.items)if(o.kind==ObjKind::Current)for(int k=0;k<int(o.w);k++)carve(int(o.c)+k,int(o.r));   // 流れの通路は必ず開いている
+ repairConnectivity(sb);
+ // 10) 灯標（空気の足し）: 1 つは中ほど（19 列ごろ・浅場〜岩礁の床）、もう 1 つは星の近くの深場の床
+ {
+  auto floorNear=[&](int tc,int rlo,int rhi,int cmin,int cmax,int avoidC,int avoidR)->Placed{
+   int bd=1<<30,bc=-1,br=-1;
+   for(int r=rlo;r<=rhi;r++)for(int c=cmin;c<=cmax;c++)if(!sb.solid(c,r)&&sb.solid(c,r+1)){
+    if(avoidC>=0&&std::abs(c-avoidC)<=1&&std::abs(r-avoidR)<=1)continue;
+    int d=std::abs(c-tc)*4+R.below(3);if(d<bd){bd=d;bc=c;br=r;}}
+   Placed b;b.kind=ObjKind::Beacon;if(bc<0){bc=E;br=3;}b.c=float(bc)+.5f;b.r=float(br+1);return b;};
+  sb.items.push_back(floorNear(19,3,8,6,32,-1,-1));
+  sb.items.push_back(floorNear(nc0-3,9,11,26,COLS-3,nc0,nr0));
+ }
+ // 11) 星
+ {Placed st;st.kind=ObjKind::Star;st.c=float(nc0)+.5f;st.r=float(nr0)+.5f;sb.items.push_back(st);}
+ sb.finalize();
+ return sb;
+}
+// 地図が約束を守っているか（試験・生成のあとの確認）。守れていなければ false
+inline bool seabedSane(const Seabed&sb){
+ std::vector<uint8_t> seen;int n=reachFill(sb,seen);if(!n||n!=sb.openCount())return false;
+ if(sb.solid(int(sb.start.x/TILE),int(sb.start.y/TILE)))return false;
+ return true;
+}
+// ---- 日ごとの置き物（魚・かけら）。terrain は海のシードで決まり、こちらは day を混ぜて日ごとに変える。count/size は魚の数・群れの大きさの倍率（天気で変える）
+inline std::vector<Placed> spawn(const Seabed&sb,const BiomeParams&p,int day,float count=1,float size=1){
+ std::vector<Placed> out;
+ auto rn=[&](float v,float mul){int k=int(v*mul+.5f);return k<1?1:k;};
+ if(sb.hand){
+  struct S{float c,r;int n;float ax,ay;};
+  static const S sc[]={{6.6f,2.3f,6,70,16},{15.2f,2.2f,5,60,18},{29,2.2f,6,70,18},{24,9.5f,5,150,5}};
+  static const float ik[][2]={{12.2f,4.5f},{6.8f,7.2f},{23.2f,7.5f},{32.4f,6.6f},{25.6f,10.5f}};
+  static const float tk[][2]={{1.6f,6.72f},{8.3f,8.72f},{16.5f,8.72f},{6.4f,11.72f},{35,11.72f}};
+  static const float S_[][2]={{4.2f,1.5f},{5.4f,2.6f},{8.6f,3.4f},{10.2f,3.5f},{11,4.5f},{13.3f,4.5f},{13.2f,1.6f},{16.8f,1.5f},{20.2f,3.6f},{22.5f,3.5f},{24.5f,3.5f},{27,1.6f},{30.5f,1.5f},{32.5f,2.6f},{30,4.5f},{31,5.5f},
+   {1.4f,5.5f},{2.2f,5.4f},{1.5f,6.3f},{2.4f,6.4f},{4.6f,5.5f},{5.2f,7.5f},{9.2f,7.6f},{14.6f,7.4f},{15.4f,7.5f},{12,6.5f},{16,6.5f},{20,6.5f},{24,6.5f},{28,6.5f},{22,7.5f},{24.5f,8.4f},{32.5f,7.5f},{31.6f,8.5f},
+   {17.4f,8.4f},{18.6f,8.5f},{7.5f,9.5f},{5,10.5f},{9.5f,10.5f},{8,11.5f},{14,11.5f},{18,11.5f},{22,11.5f},{26,11.5f},{16,10.4f},{25,10.4f},{27,10.5f},{20,9.5f},{28,9.5f},{36.5f,9.5f},{37,10.6f},{33.5f,11.5f}};
+  int ns=std::min(4,rn(4,count)),ni=std::min(5,rn(5,count)),nt=std::min(5,rn(5,count));
+  for(int i=0;i<ns;i++){Placed o;o.kind=ObjKind::School;o.c=sc[i].c;o.r=sc[i].r;o.n=std::max(1,rn(float(sc[i].n),size));o.ax=sc[i].ax;o.ay=sc[i].ay;out.push_back(o);}
+  for(int i=0;i<ni;i++){Placed o;o.kind=ObjKind::Ika;o.c=ik[i][0];o.r=ik[i][1];out.push_back(o);}
+  for(int i=0;i<nt;i++){Placed o;o.kind=ObjKind::Tako;o.c=tk[i][0];o.r=tk[i][1];out.push_back(o);}
+  for(auto&s:S_){Placed o;o.kind=ObjKind::Shard;o.c=s[0];o.r=s[1];out.push_back(o);}
+  return out;
+ }
+ IRng R(mix64(sb.seed^mix64(uint64_t(day)*0x2545F491ULL+77)));
+ auto open=[&](int c,int r){return !sb.solid(c,r);};
+ auto win=[&](int c,int r,int hw,int hh){for(int dr=-hh;dr<=hh;dr++)for(int dc=-hw;dc<=hw;dc++)if(!open(c+dc,r+dr))return false;return true;};
+ auto cheb=[](float c1,float r1,float c2,float r2){return std::max(std::abs(c1-c2),std::abs(r1-r2));};
+ const float sc0=sb.start.x/TILE,sr0=sb.start.y/TILE;
+ // 候補の中から、すでに置いたものと離れた所を選ぶ（離れた所が無ければ、間隔を縮める）
+ auto pick=[&](std::vector<std::array<int,2>>&cand,const std::vector<Placed>&placed,float gap,float startGap)->int{
+  if(cand.empty())return -1;
+  for(float g=gap;g>=0;g-=2){
+   std::vector<int> ok;
+   for(int i=0;i<int(cand.size());i++){float c=cand[i][0]+.5f,r=cand[i][1]+.5f;if(cheb(c,r,sc0,sr0)<startGap&&g>0)continue;bool fine=true;for(auto&o:placed)if(cheb(c,r,o.c,o.r)<g){fine=false;break;}if(fine)ok.push_back(i);}
+   if(!ok.empty())return ok[size_t(R.below(int(ok.size())))];
+   if(g<=0)break;
+  }
+  return R.below(int(cand.size()));
+ };
+ auto runLen=[&](int c,int r,int dc,int dr){int n=0;while(open(c+dc*(n+1),r+dr*(n+1))&&n<8)n++;return n;};
+ // 群れ: 浅場に 3/4・深場に 1/4。開けた水に置く
+ {
+  int total=rn(float(p.schools),count),nShallow=std::max(total>=2?1:0,int(total*3/4.f+.5f)),nDeep=total-nShallow;
+  static const int base[4]={6,5,6,5};
+  std::vector<Placed> placed;
+  for(int i=0;i<total;i++){
+   bool deep=i>=nShallow;std::vector<std::array<int,2>> cand;
+   for(int pass=0;pass<3&&cand.empty();pass++)
+    for(int r=deep?8:1;r<=(deep?ROWS-2:4);r++)for(int c=2;c<=COLS-3;c++){bool okw=pass==0?win(c,r,deep?1:2,1):pass==1?win(c,r,1,0):open(c,r);if(okw)cand.push_back({c,r});}
+   int k=pick(cand,placed,6,7);if(k<0)continue;
+   int c=cand[size_t(k)][0],r=cand[size_t(k)][1];
+   Placed o;o.kind=ObjKind::School;o.c=c+.5f;o.r=r+.5f;o.n=std::max(2,rn(float(base[i%4]),size));
+   int hl=runLen(c,r,-1,0)+runLen(c,r,1,0)+1,vl=runLen(c,r,0,-1)+runLen(c,r,0,1)+1;
+   o.ax=float(std::min(deep?150:70,std::max(40,hl*20-20)));o.ay=deep?5.f:float(std::min(18,std::max(10,vl*8)));
+   placed.push_back(o);out.push_back(o);
+  }
+  (void)nDeep;
+ }
+ // イカ: 開けた所（3x3 が空き）
+ {
+  std::vector<Placed> placed;int n=rn(float(p.ika),count);
+  for(int i=0;i<n;i++){std::vector<std::array<int,2>> cand;for(int pass=0;pass<2&&cand.empty();pass++)for(int r=2;r<=ROWS-2;r++)for(int c=2;c<=COLS-3;c++)if(pass==0?win(c,r,1,1):open(c,r))cand.push_back({c,r});
+   int k=pick(cand,placed,5,8);if(k<0)continue;Placed o;o.kind=ObjKind::Ika;o.c=cand[size_t(k)][0]+.5f;o.r=cand[size_t(k)][1]+.5f;placed.push_back(o);out.push_back(o);}
+ }
+ // タコ: 岩の窪み（床があり、左か右が岩）
+ {
+  std::vector<Placed> placed;int n=rn(float(p.tako),count);
+  for(int i=0;i<n;i++){std::vector<std::array<int,2>> cand;for(int pass=0;pass<2&&cand.empty();pass++)for(int r=4;r<=ROWS-2;r++)for(int c=1;c<=COLS-2;c++)
+    if(open(c,r)&&sb.solid(c,r+1)&&(pass==1||sb.solid(c-1,r)||sb.solid(c+1,r)))cand.push_back({c,r});
+   int k=pick(cand,placed,4,6);if(k<0)continue;Placed o;o.kind=ObjKind::Tako;o.c=cand[size_t(k)][0]+.3f+float(R.below(5))*.1f;o.r=cand[size_t(k)][1]+.72f;placed.push_back(o);out.push_back(o);}
+ }
+ // かけら: 帯ごとの数（浅場 16・岩礁 18・深場 18 の割合）。空きのマスへ、互いに離して
+ {
+  int tot=p.shards;int q[3]={tot*16/52,tot*18/52,0};q[2]=tot-q[0]-q[1];
+  std::vector<Placed> placed;
+  for(int band=0;band<3;band++){
+   std::vector<std::array<int,2>> cand;
+   for(int r=1;r<=ROWS-2;r++)for(int c=1;c<=COLS-2;c++){int b=r<5?0:r<9?1:2;if(b==band&&open(c,r))cand.push_back({c,r});}
+   if(cand.empty())continue;
+   for(int i=0;i<q[band];i++){
+    for(int tries=0;tries<12;tries++){
+     auto&cc=cand[size_t(R.below(int(cand.size())))];float c=cc[0]+.2f+float(R.below(7))*.1f,r=cc[1]+.2f+float(R.below(7))*.1f;
+     bool fine=true;for(auto&o:placed)if(std::abs(o.c-c)<1.2f&&std::abs(o.r-r)<1.2f){fine=false;break;}
+     if(!fine&&tries<11)continue;Placed o;o.kind=ObjKind::Shard;o.c=c;o.r=r;placed.push_back(o);out.push_back(o);break;}
+   }
+  }
+ }
+ return out;
+}
+}

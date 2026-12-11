@@ -41,7 +41,9 @@ inline void enter(const chaos::Game&gm){
  A.terrain=C.store.layer("terrain.cdl");A.sea=C.store.layer(board::round?"bg_sea_r.cdl":"bg_sea.cdl");A.bind();D.V->init();
  for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s.cda",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';D.ok[i]=C.store.clip(p,D.clip[i]);D.playedAt[i]=0;}
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);
- D.g=new dive3::Game(seed?seed:1,gm.capacity()+2);if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
+ // 海底は海のシード（campaign.seed と epoch）から作る。同じ海（同じ epoch）の 7 日間は同じ海底で、7 日目の帰港か死で epoch が進むと変わる。魚の置き場所は日ごとに変わる。seed（時刻）は動きの乱数だけ
+ const dive3::Seabed sea=dive3::generateZone(chaos::mix(gm.permanent.seed^chaos::mix(gm.permanent.epoch)),0);
+ D.g=new dive3::Game(seed?seed:1,gm.capacity()+2,&sea,int(gm.permanent.day));if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
  D.last=millis();D.on=true;D.down=false;D.done=false;C.inDive=true;D.bgmOn=false;D.low=false;D.band=D.candBand=dive3::bgmBand(D.g->d.x,D.g->d.y);D.candSince=D.last;
  if(auto*b=(uint16_t*)C.canvas.getBuffer()){int w=board::round?v3::RW:v2::cw,h=board::round?v3::RH:v2::ch;Surface s(b,w,h,true);fillRect(s,s.bounds(),0);}
  C.pres.invalidate();
