@@ -6,6 +6,7 @@
 #include "species.hpp"
 #include "recipes.hpp"
 #include "technology.hpp"
+#include "fishing2.hpp"
 namespace chaos {
 constexpr int W=20,H=10,N=W*H,ENTRY=4*W,EXIT=ENTRY+W-1,AirMax=900,CargoMax=10,FishCount=6,BeaconCell=4*W+3,BiomeCount=12;
 inline constexpr const char* biomeNames[]={"BAY","KELP","WRECK","GLOW","ICE","VENT","BONES","SAND","MAGNET","DUCT","TRENCH","CORE"};
@@ -14,7 +15,7 @@ constexpr int price(int kind){return kind==3?65:10+5*kind;}
 enum class Scene:uint8_t{Harbor,Dive,Result,Menu,Fishing,Drone,Workshop,Journal,Chart,Research,Lab,Goals};
 enum class End:uint8_t{None,Returned,Storm,Lost};
 enum class FishingPhase:uint8_t{Idle,Waiting,Bite,Reeling};
-struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;std::array<uint16_t,SpecialtyCount> specialtyStock{},specialtyPremium{};uint8_t specialtyEnabled=3,fished=0,droneLevel=0,droneModules=0,relics=0;uint16_t goalsClaimed=0;};
+struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;std::array<uint16_t,SpecialtyCount> specialtyStock{},specialtyPremium{};uint8_t specialtyEnabled=3,fished=0,droneLevel=0,droneModules=0,relics=0;uint16_t goalsClaimed=0;uint8_t fishLine=0,fishMarket=0;uint64_t fishGold=0,fishEarned=0,fishCaught=0;};   // fished は旧い魚影の印（保存の互換だけ）。fishLine・fishMarket は釣りの強化の段・fishGold は釣りのお金・fishEarned・fishCaught は累計
 inline uint64_t mix(uint64_t v){v+=0x9e3779b97f4a7c15ULL;v=(v^(v>>30))*0xbf58476d1ce4e5b9ULL;v=(v^(v>>27))*0x94d049bb133111ebULL;return v^(v>>31);}
 enum class Tide:uint8_t{Clear,Haze,Current};
 inline Tide tide(const Campaign&c){
@@ -161,7 +162,7 @@ public:
  Campaign permanent{};Scene scene=Scene::Harbor;End outcome=End::None;Region map{};
  uint32_t region=0,farthest=0,anchor=0;int pos=ENTRY,target=-1,air=AirMax,cargo=0,stars=0,value=0,lastValue=0,bubble=-1;
  uint64_t now=0;
- int fishingTick=-1,fishingKind=0,biteDelay=0;FishingPhase fishingPhase=FishingPhase::Idle;bool fishingCaught=false;uint32_t fishingRoll=0;uint8_t fishingSite=0,fishingSlot=0,fishingSpecies=0;
+ fish2::Session fs{};fish2::Bonus fishBonus{};fish2::Env fishEnv{};fish2::Result lastFish{};uint64_t lastFishXp=0,lastFishNew=0;uint32_t fishingRoll=0;bool fishTree=false,fishShown=false;uint8_t fishBranch=0;
  std::array<uint8_t,4> haul{},premiumHaul{};std::array<uint8_t,SpecialtyCount> specialtyHaul{},specialtyHigh{},specialtySold{};uint64_t speciesHaul=0,newSpecies=0;
  static constexpr unsigned AirRefillLimit=2;static constexpr int AirRefill=90;
  std::array<uint32_t,AirRefillLimit> airSites{};unsigned airUsed=0;uint8_t recordHaul=0,newRecords=0,relicHaul=0,newRelics=0;
@@ -172,7 +173,6 @@ public:
  bool smallBubble=false,preciseBubble=false;
  static constexpr int requiredBubble(int kind){return kind==3?3:kind==0?1:2;}
  static constexpr int levelForHold(uint32_t ms){return ms<250?0:ms<600?1:ms<950?2:3;}
- int tension=45,fishProgress=0;bool assist=false;
  bool returning=false;
  struct Capture {uint32_t region=0;uint8_t fish=0;};
  std::array<Capture,CargoMax> caught{};
@@ -314,7 +314,7 @@ public:
   cancelBubble();targetFish=-1;riskId=-1;riskyFish=-1;riskConfirmed=false;smallBubble=false;target=cell;
  }
  void goHome(){if(scene==Scene::Dive){returning=true;target=-1;targetFish=-1;riskId=-1;riskyFish=-1;riskConfirmed=false;cancelBubble();smallBubble=false;}}
- void next(){if(scene==Scene::Result||scene==Scene::Menu||scene==Scene::Fishing||scene==Scene::Drone||scene==Scene::Workshop||scene==Scene::Journal||scene==Scene::Chart||scene==Scene::Research||scene==Scene::Lab||scene==Scene::Goals){scene=Scene::Harbor;fishingTick=-1;fishingPhase=FishingPhase::Idle;}}
+ void next(){if(scene==Scene::Result||scene==Scene::Menu||scene==Scene::Fishing||scene==Scene::Drone||scene==Scene::Workshop||scene==Scene::Journal||scene==Scene::Chart||scene==Scene::Research||scene==Scene::Lab||scene==Scene::Goals){scene=Scene::Harbor;fs=fish2::Session{};fishTree=false;}}
  void openMenu(){if(scene==Scene::Harbor)scene=Scene::Menu;}
  bool chooseExcluded(int k){if(scene!=Scene::Menu||k<0||k>3||(!permanent.research&&k!=3))return false;permanent.excluded=uint8_t(k);if(permanent.signature==k)for(int j=0;j<4;j++)if(j!=k){permanent.signature=uint8_t(j);break;}return true;}
  void credit(uint64_t n){permanent.coins=uint32_t(std::min<uint64_t>(0xffffffffULL,uint64_t(permanent.coins)+n));}
@@ -337,56 +337,38 @@ public:
  int demand(int k)const{return 1+int(mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(k+400))%3)+(k==permanent.signature);}
  int takePrice(int k,bool featured){int p=price(k);if(permanent.premium[k]){--permanent.premium[k];p+=price(k)/2;}--permanent.stock[k];return p+(featured?price(k)/5+(hasTech(MenuLens)?price(k)/10:0):0);}
  bool market(int k){if(scene!=Scene::Menu||k<0||k>3||!permanent.stock[k]||(k==3&&!permanent.research))return false;credit(takePrice(k,false));return true;}
- bool fishingAvailable(int site,int slot)const{return site>=0&&site<2&&slot>=0&&slot<3&&(!site||permanent.beacon)&&!(permanent.fished&(1u<<(site*3+slot)));}
- int fishingRemaining()const{int n=0;for(int i=0;i<3;i++)n+=fishingAvailable(fishingSite,i);return n;}
- void selectFirstShadow(){for(int i=0;i<3;i++)if(fishingAvailable(fishingSite,i)){fishingSlot=i;return;}}
- bool selectSite(int site){if(scene!=Scene::Fishing||fishingTick>=0||site<0||site>1||(site&&!permanent.beacon))return false;fishingSite=uint8_t(site);fishingCaught=false;selectFirstShadow();return true;}
- bool selectShadow(int slot){if(scene!=Scene::Fishing||fishingTick>=0||!fishingAvailable(fishingSite,slot))return false;fishingSlot=uint8_t(slot);fishingCaught=false;return true;}
- unsigned shadowSpecies(int site,int slot)const{
-  auto h=mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(600+site*3+slot));
-  constexpr uint8_t pier[]={0,1,2},buoy[]={16,17,18,25,44,45};
-  // One exclusive slot per site, not necessarily the same visible shadow.
-  unsigned special=unsigned(mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(700+site))%3);
-  if(unsigned(slot)==special)return site?BuoyExclusive:PierExclusive;
-  return site?buoy[h%6]:pier[h%3];
+ // ---- 釣り（F1）。芯の決まりは fishing2.hpp。ここは画面の持ち主（お金・図鑑・泡やの在庫・保存）との結び付き
+ // 効果は fish2::effects の 1 か所（道具の段 + fishBonus）。fishBonus・fishEnv は外から足す口（スキル・海の残り・宝箱。F2 以降）
+ void openFishing(){if(scene==Scene::Harbor){scene=Scene::Fishing;fs=fish2::Session{};fishTree=false;fishBranch=0;fishShown=false;}}
+ fish2::Levels fishLevels()const{return {permanent.fishLine,permanent.fishMarket};}
+ fish2::Effects fishEffects()const{return fish2::effects(fishLevels(),fishBonus);}
+ bool fishIdle()const{return fs.phase==fish2::Phase::Ready||fs.phase==fish2::Phase::Done;}
+ bool castLine(){
+  if(scene!=Scene::Fishing||fishTree||!fishIdle())return false;
+  uint64_t seed=mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(++fishingRoll)^mix(permanent.fishCaught+0x77));
+  fs.start(seed,fishLevels(),fishBonus,fishEnv);return true;
  }
- void openFishing(){if(scene==Scene::Harbor){scene=Scene::Fishing;fishingTick=-1;fishingPhase=FishingPhase::Idle;fishingCaught=false;fishingSite=0;fishingSlot=0;selectFirstShadow();}}
- void cast(){
-  if(scene!=Scene::Fishing||fishingTick>=0||!fishingAvailable(fishingSite,fishingSlot))return;
-  fishingSpecies=uint8_t(shadowSpecies(fishingSite,fishingSlot));fishingKind=species[fishingSpecies].kind;
-  fishingTick=0;fishingPhase=FishingPhase::Waiting;fishingCaught=false;tension=45;fishProgress=0;
-  biteDelay=12+int(mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(++fishingRoll)^mix(fishingSite*3+fishingSlot))%19);
+ // 50ms ごと。dir=-1 左・0・1 右（落とす・引き上げの間の寄せ）。終わった瞬間に結果をお金・図鑑・在庫へ入れる（1 回だけ）
+ void fishTick(int dir){
+  if(scene!=Scene::Fishing||fishTree)return;
+  fs.step(dir);
+  if(fs.phase==fish2::Phase::Done&&!fs.settled)settleFishing();
  }
- void endFishing(bool caughtFish){
-  fishingTick=-1;fishingPhase=FishingPhase::Idle;fishingCaught=caughtFish;
-  if(caughtFish){permanent.fished|=uint8_t(1u<<(fishingSite*3+fishingSlot));permanent.speciesSeen|=speciesBit(fishingSpecies);deposit(fishingKind,false,false);selectFirstShadow();}
+ bool fishTap(){return scene==Scene::Fishing&&!fishTree&&fs.tap();}
+ void settleFishing(){
+  fs.settled=true;const auto&r=fs.result;auto add=[](uint64_t a,uint64_t b){return a>~b?~uint64_t(0):a+b;};
+  permanent.fishGold=add(permanent.fishGold,r.coins);permanent.fishEarned=add(permanent.fishEarned,r.coins);permanent.fishCaught=add(permanent.fishCaught,r.catches);
+  lastFishNew=r.speciesMask&SpeciesMask&~permanent.speciesSeen;permanent.speciesSeen|=r.speciesMask&SpeciesMask;
+  for(int k=0;k<4;k++)for(int n=0;n<std::min<int>(r.byKind[k],3);n++)deposit(k,false,false);   // 泡やの在庫へは 1 投で種類ごとに 3 皿まで（店の釣り合いを崩さない）
+  credit(std::min<uint64_t>(r.coins/20,5000));lastFishXp=r.xp;lastFish=r;
  }
- bool hookFish(){
-  if(scene!=Scene::Fishing||fishingTick<0)return false;
-  if(fishingPhase==FishingPhase::Waiting){endFishing(false);return false;}
-  if(fishingPhase!=FishingPhase::Bite)return false;
-  fishingPhase=FishingPhase::Reeling;fishingTick=0;tension=45;return true;
+ bool upgradeFish(int branch){
+  if(scene!=Scene::Fishing||!fishIdle()||branch<0||branch>1)return false;
+  uint8_t&lv=branch?permanent.fishMarket:permanent.fishLine;if(lv>=fish2::MaxLevel)return false;
+  uint64_t cost=fish2::upgradeCost(branch,lv);if(permanent.fishGold<cost)return false;permanent.fishGold-=cost;++lv;return true;
  }
- void fishTick(bool held=false){
-  if(scene!=Scene::Fishing||fishingTick<0)return;
-  ++fishingTick;
-  if(fishingPhase==FishingPhase::Waiting){
-   if(fishingTick>=biteDelay){fishingPhase=FishingPhase::Bite;fishingTick=0;}
-   return;
-  }
-  if(fishingPhase==FishingPhase::Bite){
-   if(assist){hookFish();return;}
-   if(fishingTick>=14)endFishing(false);
-   return;
-  }
-  if(fishingPhase!=FishingPhase::Reeling){endFishing(false);return;}
-  if(assist)held=tension<55;
-  tension+=held?5+(fishingKind==2):-(3+fishingKind);
-  if(fishingTick%11==0)tension+=6+fishingKind*2+(tide(permanent)==Tide::Current?3:0);
-  if(held&&tension>=25&&tension<=80)fishProgress=std::min(100,fishProgress+3);
-  if(fishProgress>=100){endFishing(true);return;}
-  if(tension>=100||tension<=0||fishingTick>=180)endFishing(false);
- }
+ bool openFishTree(){if(scene!=Scene::Fishing||!fishIdle())return false;fishTree=true;return true;}
+ void closeFishTree(){fishTree=false;}
  void sellHaul(){
   uint32_t before=permanent.coins;
   newSpecies=speciesHaul&~permanent.speciesSeen;

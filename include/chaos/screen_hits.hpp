@@ -48,10 +48,9 @@ constexpr int labTab(int x,int y){for(int i=0;i<3;i++)if(lTab(i).contains(x,y))r
 constexpr HitBox dOpt(int i){return {6+(i%2)*157,30+(i/2)*58,151,54};}
 constexpr HitBox dSend{212,148,102,52},dHull{268,3,48,18};
 constexpr int droneOpt(int x,int y){for(int i=0;i<4;i++)if(dOpt(i).contains(x,y))return i;return -1;}
-// ---- 釣り: 3 つの魚影・海（合わせる）・右下のボタン（投げる・合わせる・引く）・場所・自動
-constexpr HitBox fShadow(int i){return {110+i*68,84,60,56};}
-constexpr HitBox fAct{212,152,102,48},fSite{262,3,54,18},fAuto{196,3,60,18},fScene{0,24,320,126};
-constexpr int fishShadow(int x,int y){for(int i=0;i<3;i++)if(fShadow(i).contains(x,y))return i;return -1;}
+// ---- 釣り（F1）。落とす・引き上げ・水面の間は画面のどこでも触れる（左半分＝左へ寄せる・右半分＝右へ寄せる・水面ではタップで弾く）。
+// 下の 3 つ（港・強化・投げる／もう一度）は投げていないときだけ。強化の木は ◀▶ で枝を切り替え・強化する（港は同じ fBack）
+constexpr HitBox fBack{4,192,72,44},fTree{80,192,84,44},fCast{168,192,148,44},fPrev{4,4,44,26},fNext{272,4,44,26},fBuy{212,192,104,44},fField{0,0,320,240};
 // ---- 店の名物: 2 行・店で出す（入／切）・売る
 constexpr HitBox spRow(int i){return {12,58+i*74,296,68};}
 constexpr HitBox spTog(int i){return {96,94+i*74,112,26};}

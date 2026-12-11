@@ -33,7 +33,7 @@ int main(){
  auto latest=encodeJournal(g.permanent,99);Campaign restored;uint32_t n;assert(decodeStored(latest.data(),latest.size(),restored,n)&&n==99&&restored.goalsClaimed==GoalMask&&restored.relics==7);
  auto before=encodeV12(g.permanent,98);JournalV1 previous{};put(previous,0,JournalMagicV1,4);std::copy(before.begin(),before.end(),previous.begin()+4);put(previous,203,checksum(previous.data(),203),4);
  assert(decodeStored(previous.data(),previous.size(),restored,n)&&n==98&&restored.goalsClaimed==0&&restored.relics==0);
- auto invalid=encode(g.permanent,100);invalid[199]=8;put(invalid,202,checksum(invalid.data(),202),4);assert(!decode(invalid,restored,n));
- Game locked;auto fake=encode(locked.permanent,101);put(fake,200,1,2);put(fake,202,checksum(fake.data(),202),4);assert(!decode(fake,restored,n));
+ auto invalid=encodeV13(g.permanent,100);invalid[199]=8;put(invalid,202,checksum(invalid.data(),202),4);assert(!decode(invalid,restored,n));
+ Game locked;auto fake=encodeV13(locked.permanent,101);put(fake,200,1,2);put(fake,202,checksum(fake.data(),202),4);assert(!decode(fake,restored,n));
  std::cout<<"relics: all 3 types; goals: all "<<GoalCount<<" claims and migration verified\n";
 }
