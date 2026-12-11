@@ -45,6 +45,16 @@ class T(unittest.TestCase):
         import re as _re
         need = _re.search(r'need\[\]=\{([^}]*)\}', SRC).group(1)   # ready2() が確かめる札は実在する
         for n in _re.findall(r'"([^"]+)"', need): self.assertIn(n, META)
+    def test_guide_and_savefail_plates(self):
+        # 案内の札は guide.hpp のページ数（7）× 題 1・行 4 と同じだけある。保存失敗・ボタンの札も揃う（目的: ページを足したのに札が無く英字へ戻る退行を防ぐ）
+        n = len(re.findall(r'^\s*\{"\d / ', (ROOT / 'include/chaos/guide.hpp').read_text(), re.M))
+        self.assertEqual(n, 7)
+        for i in range(n):
+            self.assertIn(f'gd_t{i}', META)
+            for j in range(4): self.assertIn(f'gd_l{i}_{j}', META)
+        for k in ('gd_skip', 'gd_prev', 'gd_next', 'gd_play', 'sf_t0', 'sf_t1', 'sf_a0', 'sf_a1', 'sf_b0', 'sf_retry', 'sf_exit', 'sf_save'): self.assertIn(k, META)
+        for k, v in META.items():
+            if k.startswith(('gd_l', 'gd_t', 'sf_')): self.assertLessEqual(v['w'], 260, k)   # 札は案内の枠（幅 308）の内側に入る
     def test_assets_exist(self):
         for n in META: self.assertTrue((ROOT / f'assets/v2/scr/{n}.png').exists(), n)
         for n in BGS: self.assertTrue((ROOT / f'assets/v2/bg/scr_{n}.png').exists(), n)

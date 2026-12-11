@@ -13,11 +13,12 @@ struct Ui2{
  int goalPage=0,recordPage=0,techPage=0,techConfirm=-1;
  int droneMode=1,droneDuration=0,droneExcluded=3;uint32_t droneDest=0;bool droneUpgrade=false,droneConfirm=false;unsigned droneTab=0;
  unsigned frame=0;          // 釣り・ウキの揺れ（100 ms／1 秒ごとに進む）
+ int guidePage=0;bool saveBlocked=false;   // 遊び方の案内のページ・保存失敗が「読めない」か（false=保存できない）
  uint32_t resultMs=0;int phase=3;   // 結果の段。phase は chaos::ResultPhase の番号（0 売上・1 嵐・2 救助・3 まとめ・4 発見）
 };
 enum{PH_SALES=0,PH_STORM=1,PH_RESCUE=2,PH_SUMMARY=3,PH_DISC=4};
 inline bool ready2(const Ctx&c){
- static const char* const need[]={"gl_title","gl7","rs_l5_2","lb_e5","dr_send","dr_mod3","bm11","fs_cast","sp_sell","fc_total","rp_storm","rr_total","st_no","t_skip","b_confirm","i_uki2","i_pier","i_buoy"};
+ static const char* const need[]={"gl_title","gl7","rs_l5_2","lb_e5","dr_send","dr_mod3","bm11","fs_cast","sp_sell","fc_total","rp_storm","rr_total","st_no","gd_t6","gd_l6_3","gd_play","sf_save","t_skip","b_confirm","i_uki2","i_pier","i_buoy"};
  if(!ready(c))return false;for(auto n:need)if(c.pl->find(n)<0)return false;return true;
 }
 // ---- 共通の部品
@@ -264,6 +265,24 @@ inline void drawSummary(Surface&g,const Ctx&c,const chaos::Game&gm){
  if(gm.coastalParts){int x=26+T(g,c,"rr_coast",26,188)+6;x+=T(g,c,"rr_part",x,188)+3;snum(g,c,"+1",x,188,'w');}
  else if(!lost&&gm.recoveredCount){int x=26+T(g,c,"rr_salv",26,188)+6;x+=T(g,c,"rr_part",x,188)+3;x+=snumI(g,c,"+",gm.facilityParts,x,188,'w',0,false)+8;snumI(g,c,"+Y",gm.facilityCoins,x,188,'g');}
  T(g,c,"t_harbor",160,208,1);
+}
+// ---- 遊び方の案内（7 ページ）と保存失敗。見本は cores3_28・29（tools/make_screens2.py）。文は tools/screens2_defs.py の GUIDE
+inline const char* guideIcon(int p){static const char* const I[]={"ih_diver","ih_diver","is_aji","i_buoy","if_star1","i_uki2","if_aji"};return I[std::clamp(p,0,6)];}
+inline void drawGuide(Surface&g,const Ctx&c,const Ui2&u){
+ using namespace chaos::scr;const Pal&P=pal();int p=std::clamp(u.guidePage,0,6);char nm[16],b[8];
+ drawBg(g,c,BG_CHART,P.K1);header(g);snprintf(nm,sizeof nm,"gd_t%d",p);T(g,c,nm,8,4);snprintf(b,sizeof b,"%d/7",p+1);snum(g,c,b,312,4,'g',2);
+ box(g,6,30,314,150,P.CR,P.K1);
+ for(int j=0;j<4;j++){snprintf(nm,sizeof nm,"gd_l%d_%d",p,j);T(g,c,nm,16,40+j*24);}
+ put(g,c,guideIcon(p),276,70);
+ v3::rect(g,16,134,288,8,P.K0);v3::rect(g,17,135,286,6,P.H1);v3::rect(g,17,135,286*(p+1)/7,6,p==6?P.LT:P.C1);
+ if(p)button(g,c,gdPrev,"gd_prev",false);
+ button(g,c,gdSkip,"gd_skip",false);button(g,c,gdNext,p==6?"gd_play":"gd_next",true);
+}
+inline void drawSaveFail(Surface&g,const Ctx&c,const Ui2&u){
+ using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_JOURNAL,P.K1);
+ box(g,20,24,300,140,P.WA,P.K1);T(g,c,u.saveBlocked?"sf_t0":"sf_t1",160,36,1);v3::rect(g,40,60,240,1,P.H2);
+ if(u.saveBlocked){T(g,c,"sf_a0",160,70,1);T(g,c,"sf_a1",160,92,1);button(g,c,sfRetry,"sf_retry",true);button(g,c,sfExit,"sf_exit",false);}
+ else{T(g,c,"sf_b0",160,70,1);button(g,c,sfSave,"sf_save",true);}
 }
 // ---- 嵐の確認（7 日目の最後の潜水）
 inline void drawStormConfirm(Surface&g,const Ctx&c){

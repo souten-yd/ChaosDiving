@@ -10,7 +10,8 @@ cmp = pathlib.Path(sys.argv[3]) if len(sys.argv) > 3 else out
 MOCK = {'title': '01_title', 'harbor': '02_harbor', 'shop': '03_shop', 'gear': '04_gear', 'chart': '05_chart', 'journal': '06_journal', 'newfish': '09_newfish', 'goals': '11_goals', 'archive': '12_archive',
         'lab': '13_lab', 'uki': '14_uki', 'uki_out': '15_uki_out', 'uki_back': '16_uki_back', 'uki_hull': '17_uki_hull', 'fishing': '18_fishing', 'fishing_bite': '19_fishing_bite', 'fishing_reel': '20_fishing_reel',
         'specialty': '21_specialty', 'forecast': '22_forecast', 'storm': '23_storm', 'rescue': '24_rescue', 'summary': '25_summary', 'summary_storm': '25b_summary_storm', 'summary_lost': '25c_summary_lost',
-        'sales': '26_sales', 'lastdive': '27_lastdive'}
+        'sales': '26_sales', 'lastdive': '27_lastdive',
+        'guide': '28_guide', 'guide_beacon': '28b_guide_beacon', 'guide_last': '28c_guide_last', 'savefail_blocked': '29_savefail_blocked', 'savefail': '29b_savefail'}
 out.mkdir(parents=True, exist_ok=True); cmp.mkdir(parents=True, exist_ok=True)
 for f in sorted(src.glob('*.ppm')):
     n = f.stem; im = Image.open(f).convert('RGB'); name = 'round_' + MOCK.get(n, n)

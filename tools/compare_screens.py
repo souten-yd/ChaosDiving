@@ -11,7 +11,8 @@ MOCK = {'title': 'cores3_01_title', 'harbor': 'cores3_02_harbor', 'shop': 'cores
 MOCK.update({'goals': 'cores3_11_goals', 'archive': 'cores3_12_archive', 'archive_unknown': 'cores3_12b_archive_unknown', 'lab': 'cores3_13_lab', 'uki': 'cores3_14_uki', 'uki_out': 'cores3_15_uki_out',
              'uki_back': 'cores3_16_uki_back', 'uki_hull': 'cores3_17_uki_hull', 'uki_module': 'cores3_17b_uki_module', 'fishing': 'cores3_18_fishing', 'fishing_bite': 'cores3_19_fishing_bite',
              'fishing_reel': 'cores3_20_fishing_reel', 'specialty': 'cores3_21_specialty', 'forecast': 'cores3_22_forecast', 'storm': 'cores3_23_storm', 'rescue': 'cores3_24_rescue',
-             'summary': 'cores3_25_summary', 'summary_storm': 'cores3_25b_summary_storm', 'summary_lost': 'cores3_25c_summary_lost', 'lastdive': 'cores3_27_lastdive'})   # 画面の作り直し 2
+             'summary': 'cores3_25_summary', 'summary_storm': 'cores3_25b_summary_storm', 'summary_lost': 'cores3_25c_summary_lost', 'lastdive': 'cores3_27_lastdive',
+             'guide': 'cores3_28_guide', 'guide_beacon': 'cores3_28b_guide_beacon', 'guide_last': 'cores3_28c_guide_last', 'savefail_blocked': 'cores3_29_savefail_blocked', 'savefail': 'cores3_29b_savefail'})   # 画面の作り直し 2
 cmp = pathlib.Path(sys.argv[4]) if len(sys.argv) > 4 else out
 out.mkdir(parents=True, exist_ok=True); cmp.mkdir(parents=True, exist_ok=True)
 for f in sorted(src.glob('*.ppm')):

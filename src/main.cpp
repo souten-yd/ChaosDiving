@@ -286,20 +286,24 @@ static bool scrActive(){
  if(!saveOK||game.scene==Scene::Dive||!scrfw::ready())return false;   // 潜水中は画面の素材を取らない（予算のため手放してある）
  if(scrfw::Z.title&&game.scene==Scene::Harbor)return true;
  if(stormConfirm&&game.scene==Scene::Harbor)return scrfw::ready2();
- if(guide.active)return false;
+ if(guide.active)return scrfw::ready2();   // 遊び方の案内（札が古い組なら従来の英字）
  switch(game.scene){
   case Scene::Harbor:case Scene::Workshop:case Scene::Chart:case Scene::Journal:return true;
   case Scene::Menu:return menuPage<2||scrfw::ready2();case Scene::Result:return scrResultNew()||scrfw::ready2();
   case Scene::Goals:case Scene::Research:case Scene::Lab:case Scene::Drone:case Scene::Fishing:return scrfw::ready2();   // 画面の作り直し 2（札が古い組なら従来の英字）
   default:return false;}
 }
+// 保存失敗（読めない／保存できない）の新しい画面。札が取れないとき（起動直後で素材が読めない）は false＝従来の英字の画面
+static bool scrFail(){return !saveOK&&game.scene!=Scene::Dive&&scrfw::ready2();}
 static bool scrFishing(){return game.scene==Scene::Fishing&&scrActive();}   // 新しい釣りの画面（動きは draw で全体を描き直す）
 static bool scrDraw(){
+ if(scrFail()){scrfw::Z.u2.saveBlocked=loadBlocked;return scrfw::render(game,scrfw::Id::SaveFail,soundMode,speakerOK);}
  if(!scrActive())return false;
  using scrfw::Id;auto&Z=scrfw::Z;Id id=Id::Harbor;
  Z.ui.chartIdx=chartIndex=s3::chartClamp(game,chartIndex);Z.ui.chartScan=chartScan;   // 海図の区（範囲外なら最後の区へ）
  {auto&u=Z.u2;u.goalPage=goalPage;u.recordPage=recordPage;u.techPage=techPage;u.techConfirm=techConfirm;u.droneMode=droneMode;u.droneDuration=droneDuration;u.droneExcluded=droneExcluded;
   u.droneDest=droneDestination();u.droneUpgrade=droneUpgradePage;u.droneConfirm=droneConfirm;u.droneTab=droneUpgradeTab;u.frame=visualFrame;}
+ if(guide.active&&!(Z.title&&game.scene==Scene::Harbor)){Z.u2.guidePage=int(guide.page);return scrfw::render(game,Id::Guide,soundMode,speakerOK);}   // 遊び方の案内
  if(game.scene==Scene::Result&&!scrResultNew()){   // 嵐・救助・記録や遺物を持ち帰った後: 段（売上・発見・嵐・救助）→ まとめ
   auto ms=millis()-resultStart;auto phase=resultPhase(game.outcome,ms,resultSkipped,game.newSpecies||game.newRecords||game.newRelics);
   Z.u2.resultMs=ms;Z.u2.phase=int(phase);return scrfw::render(game,phase==ResultPhase::Summary?Id::Summary:Id::ResultPhase,soundMode,speakerOK);
@@ -536,8 +540,17 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
 // 新しい画面の触り。見た目の枠と同じ表（chaos/screen_hits.hpp）で当てる。決まり（game・お金・装備・図鑑・セーブ）は従来のまま。true=この触りは新しい画面が受けた
 static bool scrTouch(int x,int y,uint32_t now){
  using namespace hits;using chaos::scr::Harbor;auto&Z=scrfw::Z;auto&U=Z.ui;
+ if(scrFail()){   // 保存失敗: 読めない（もう一度・やめる）／保存できない（もう一度保存）。決まりは従来の英字の画面と同じ
+  if(loadBlocked){if(sfRetry.contains(x,y)){saveOK=restoreCampaign();draw();}else if(sfExit.contains(x,y)){board::soundStop();launcher::back();}}
+  else if(sfSave.contains(x,y)){saveOK=save();draw();}
+  return true;}
  if(!scrActive())return false;
  if(Z.title&&game.scene==Scene::Harbor){Z.title=false;draw();return true;}
+ if(guide.active){   // 遊び方の案内: とばす・つぎへ（最後は あそぶ）・もどる（2 ページ目から）。決まりは従来の英字の画面と同じ
+  if(gdSkip.contains(x,y)){finishGuide();draw();}
+  else if(gdNext.contains(x,y)){if(guide.advance())finishGuide();draw();}
+  else if(guide.page&&gdPrev.contains(x,y)){guide.back();draw();}
+  return true;}
  switch(game.scene){
   case Scene::Harbor:{
    if(stormConfirm){   // 7 日目の最後の潜水の確認（潜る・やめる）
@@ -665,6 +678,7 @@ static void scrKeys(uint32_t now){
  bool a=M5.BtnA.wasPressed(),b=M5.BtnB.wasPressed();if(!(a||b)||!scrActive())return;
  auto press=[&](const HitBox&h){scrTouch(h.x+h.w/2,h.y+h.h/2,now);};
  if(scrfw::Z.title&&game.scene==Scene::Harbor){press(hits::kTitle);return;}
+ if(guide.active){press(a?hits::gdNext:hits::gdPrev);return;}   // 案内: A＝つぎへ・B＝もどる
  switch(game.scene){
   case Scene::Journal:case Scene::Goals:case Scene::Research:case Scene::Chart:press(a?hits::jNext:hits::jPrev);break;
   case Scene::Lab:press(hits::lTab((techPage+(a?1:2))%3));break;
@@ -690,9 +704,9 @@ void loop(){
   if(previous!=ResultPhase::Summary||current!=ResultPhase::Summary)draw();lastResultFrame=now;
  }
  // 丸い画面の新しい画面: 画面の画素のままの座標で当てる（従来の画面は下の 320x240 へ直した座標）
- if(board::round&&game.scene!=Scene::Dive&&scrActive()){PerfScope timing(TouchWork);if(board::tapRaw(x,y))scrTouch(x,y,now);else scrKeys(now);}
+ if(board::round&&game.scene!=Scene::Dive&&(scrActive()||scrFail())){PerfScope timing(TouchWork);if(board::tapRaw(x,y))scrTouch(x,y,now);else scrKeys(now);}
  else if((game.scene==Scene::Dive?(v3fw::active()?false:board::tapDive(x,y)):board::tap(x,y))&&(game.scene==Scene::Dive||game.scene==Scene::Harbor||(y>=0&&y<240))){PerfScope timing(TouchWork);
-  if(!saveOK){if(loadBlocked){int action=splitButton(x,y);if(action==0){saveOK=restoreCampaign();draw();}else if(action==1){board::soundStop();launcher::back();}}else if(HitBox{8,190,304,42}.contains(x,y)){saveOK=save();draw();}}
+  if(!saveOK){if(scrFail()){scrTouch(x,y,now);}else if(loadBlocked){int action=splitButton(x,y);if(action==0){saveOK=restoreCampaign();draw();}else if(action==1){board::soundStop();launcher::back();}}else if(HitBox{8,190,304,42}.contains(x,y)){saveOK=save();draw();}}
   else if(scrTouch(x,y,now)){}
   else if(stormConfirm&&game.scene==Scene::Harbor){int action=splitButton(x,y);if(action==0){if(beginDive())lastTick=now;draw();}else if(action==1){stormConfirm=false;draw();}}
   else if(guide.active){

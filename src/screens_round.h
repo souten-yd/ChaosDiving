@@ -423,6 +423,23 @@ inline void drawSummary(Surface&g,const Ctx&c,const chaos::Game&gm){
  else if(!lost&&gm.recoveredCount){int x=X+T(g,c,"rr_salv",X,270)+6;x+=T(g,c,"rr_part",x,270)+3;x+=snumI(g,c,"+",gm.facilityParts,x,270,'w',0,false)+8;snumI(g,c,"+Y",gm.facilityCoins,x,270,'g');}
  box(g,169,316,297,358,P.LT,P.NV,P.G1);T(g,c,"t_harbor",RC,330,1);
 }
+// ---- 遊び方の案内・保存失敗（見本 round_28・29）。円の内側に縦長で中央寄せ
+inline void drawGuide(Surface&g,const Ctx&c,const Ui2&u){
+ using namespace chaos::scrr;const Pal&P=pal();int p=std::clamp(u.guidePage,0,6);char nm[16],b[8];
+ softBg(g,F_CHART);snprintf(nm,sizeof nm,"gd_t%d",p);T(g,c,nm,RC,92,1);put(g,c,guideIcon(p),RC,134);
+ box(g,79,158,387,270,P.CR,P.K1);
+ for(int j=0;j<4;j++){snprintf(nm,sizeof nm,"gd_l%d_%d",p,j);T(g,c,nm,RC,166+j*22,1);}
+ v3::rect(g,113,258,240,6,P.K0);v3::rect(g,114,259,238,4,P.H1);v3::rect(g,114,259,238*(p+1)/7,4,p==6?P.LT:P.C1);
+ snprintf(b,sizeof b,"%d/7",p+1);snum(g,c,b,RC,278,'g',1);
+ if(p)btn(g,c,gdPrev,"gd_prev");
+ btn(g,c,gdSkip,"gd_skip");btn(g,c,gdNext,p==6?"gd_play":"gd_next",true);
+}
+inline void drawSaveFail(Surface&g,const Ctx&c,const Ui2&u){
+ using namespace chaos::scrr;const Pal&P=pal();softBg(g,F_JOURNAL);
+ box(g,93,130,373,250,P.WA,P.K1);T(g,c,u.saveBlocked?"sf_t0":"sf_t1",RC,144,1);v3::rect(g,113,170,240,1,P.H2);
+ if(u.saveBlocked){T(g,c,"sf_a0",RC,184,1);T(g,c,"sf_a1",RC,208,1);btn(g,c,sfRetry,"sf_retry",true);btn(g,c,sfExit,"sf_exit");}
+ else{T(g,c,"sf_b0",RC,190,1);btn(g,c,sfSave,"sf_save",true);}
+}
 // ---- 嵐の確認（7 日目の最後の潜水）
 inline void drawStormConfirm(Surface&g,const Ctx&c){
  using namespace chaos::scrr;const Pal&P=pal();bgR(g,c,BG_STORM,73,113,P.P0);

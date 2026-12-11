@@ -14,6 +14,7 @@ DESIGN = V3.parents[2]
 for p in (V3 / 'tools', DESIGN / 'tools' / 'concept_art', ROOT / 'tools'):
     sys.path.insert(0, str(p))
 import make_screens as M  # noqa: E402
+import screens2_defs as D  # noqa: E402
 OUT = ROOT / 'docs/redesign/v3/screens_round'
 SCR, BG = ROOT / 'assets/v2/scr', ROOT / 'assets/v2/bg'
 def hx(v): return ((v >> 16) & 255, (v >> 8) & 255, v & 255)
@@ -121,6 +122,8 @@ def spRow(i): return (85, 96 + i * 102, 296, 96)
 def spTog(i): return (169, 138 + i * 102, 112, 48)
 def spSell(i): return (289, 138 + i * 102, 86, 48)
 stGo = (89, 236, 140, 56); stNo = (237, 236, 140, 56)
+gdPrev = (79, 310, 96, 52); gdSkip = (185, 310, 96, 52); gdNext = (291, 310, 96, 52)   # 遊び方の案内
+sfRetry = (89, 270, 140, 56); sfExit = (237, 270, 140, 56); sfSave = (89, 270, 288, 56)   # 保存失敗
 
 
 def menu_button(b, label, icon, hot, badge):
@@ -383,8 +386,26 @@ def lastdive():
     button(stGo, 'c_dive', True); button(stNo, 'st_no', False); save('round_27_lastdive')
 
 
+def guide(page, name):
+    softBg('chart'); T(f'gd_t{page}', 233, 92, 1); put(D.GUIDE_ICONS[page], 233, 134)
+    box(79, 158, 387, 270, CR, K1)
+    for j in range(4): T(f'gd_l{page}_{j}', 233, 166 + j * 22, 1)
+    rect(113, 258, 240, 6, K0); rect(114, 259, 238, 4, H1); rect(114, 259, 238 * (page + 1) // 7, 4, LT if page == 6 else C1)
+    num(f'{page + 1}/7', 233, 278, 'g', 1)
+    if page: button(gdPrev, 'gd_prev', False)
+    button(gdSkip, 'gd_skip', False); button(gdNext, 'gd_play' if page == 6 else 'gd_next', True); save(name)
+
+
+def save_fail(blocked, name):
+    softBg('journal'); box(93, 130, 373, 250, WA); T('sf_t0' if blocked else 'sf_t1', 233, 144, 1); rect(113, 170, 240, 1, H2)
+    if blocked: T('sf_a0', 233, 184, 1); T('sf_a1', 233, 208, 1); button(sfRetry, 'sf_retry', True); button(sfExit, 'sf_exit', False)
+    else: T('sf_b0', 233, 190, 1); button(sfSave, 'sf_save', True)
+    save(name)
+
+
 if __name__ == '__main__':
     title(); harbor(); shop(); gear(); chart(); journal(); newfish(); goals(); archive(); lab(); drone_config(); drone_active(); drone_reward(); drone_upgrade()
     fishing('idle', 'round_18_fishing'); fishing('bite', 'round_19_fishing_bite'); fishing('reel', 'round_20_fishing_reel'); specialty(); forecast(); storm(); rescue(); sales()
     summary('ret', 'round_25_summary'); summary('storm', 'round_25b_summary_storm'); summary('lost', 'round_25c_summary_lost'); lastdive()
+    guide(0, 'round_28_guide'); guide(3, 'round_28b_guide_beacon'); guide(6, 'round_28c_guide_last'); save_fail(True, 'round_29_savefail_blocked'); save_fail(False, 'round_29b_savefail')
     print('wrote', len(list(OUT.glob('round_*.png'))), 'files to', OUT)

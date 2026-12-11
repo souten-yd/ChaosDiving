@@ -61,4 +61,7 @@ constexpr HitBox spTog(int i){return {169,138+i*102,112,48};}
 constexpr HitBox spSell(int i){return {289,138+i*102,86,48};}
 // ---- 嵐の確認: 潜る・やめる
 constexpr HitBox stGo{89,236,140,56},stNo{237,236,140,56};
+// ---- 遊び方の案内・保存失敗（名前は CoreS3 の表と同じ）
+constexpr HitBox gdPrev{79,310,96,52},gdSkip{185,310,96,52},gdNext{291,310,96,52};
+constexpr HitBox sfRetry{89,270,140,56},sfExit{237,270,140,56},sfSave{89,270,288,56};
 }

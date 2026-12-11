@@ -58,6 +58,10 @@ constexpr HitBox spTog(int i){return {96,94+i*74,112,26};}
 constexpr HitBox spSell(int i){return {216,70+i*74,84,44};}
 // ---- 嵐の確認（7 日目の最後の潜水）: 潜る・やめる
 constexpr HitBox stGo{40,152,112,48},stNo{168,152,112,48};
+// ---- 遊び方の案内（見本 tools/make_screens2.py の gdPrev・gdSkip・gdNext）: もどる（2 ページ目から）・とばす・つぎへ（最後は あそぶ）
+constexpr HitBox gdPrev{8,172,96,52},gdSkip{112,172,96,52},gdNext{216,172,96,52};
+// ---- 保存失敗: 読めない（もう一度・やめる）／保存できない（もう一度保存）
+constexpr HitBox sfRetry{40,152,112,48},sfExit{168,152,112,48},sfSave{40,152,240,48};
 // ---- 結果の段・売上のまとめ: どこでも
 constexpr HitBox kResult{0,0,320,240};
 }

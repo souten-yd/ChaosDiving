@@ -30,6 +30,9 @@ static void layout(){
  {const HitBox h[]={kBack,fAct,fSite,fAuto,fShadow(0),fShadow(1),fShadow(2)};screen("釣り",h);}
  {const HitBox h[]={kBack,fAct,fSite,fAuto,fScene};for(auto&a:h)for(auto&b:h)assert(&a==&b||!overlap(a,b));}   // 海（合わせる）はボタンと重ならない
  {const HitBox h[]={stGo,stNo};screen("嵐の確認",h);}
+ {const HitBox h[]={gdPrev,gdSkip,gdNext};screen("案内",h);}
+ {const HitBox h[]={sfRetry,sfExit};screen("保存失敗（読めない）",h);}
+ {const HitBox h[]={sfSave};screen("保存失敗（保存できない）",h);}
  for(int i=0;i<3;i++)assert(fScene.contains(fShadow(i).x,fShadow(i).y)&&fScene.contains(fShadow(i).x+fShadow(i).w-1,fShadow(i).y+fShadow(i).h-1));   // 魚影は海の中
  for(int i=0;i<2;i++){auto r=rRow(i),b=rBtn(i);assert(b.x>=r.x&&b.x+b.w<=r.x+r.w&&b.y>=r.y&&b.y+b.h<=r.y+r.h);auto s=spRow(i);for(auto t:{spTog(i),spSell(i)})assert(t.x>=s.x&&t.x+t.w<=s.x+s.w&&t.y>=s.y&&t.y+t.h<=s.y+s.h);}   // ボタンは行の中
  // 表の引き方（間は当たらない）
@@ -64,7 +67,7 @@ static void rendered(){
  chaos::Game gm;gm.permanent.coins=1280;gm.permanent.day=2;gm.permanent.stock[0]=3;s3::UiState u;u.gearSel=1;std::vector<uint16_t> px;
  {Surface s=surf(px);s3r::drawTitle(s,C,gm);frame({169,318,128,48},px,P.LT);}
  {Surface s=surf(px);s3r::drawHarbor(s,C,gm,u);frame(hShop,px,P.CR);frame(hDive,px,P.LT);frame(hFish,px,P.CR);frame(hUki,px,P.CR);frame(hExit,px,P.CR);frame(hGear,px,P.CR);frame(hBook,px,P.CR);frame(hSound,px,P.CR);frame(hCoins,px,P.G1);
-  for(int x=0;x<466;x++)assert(at(px,x,0)==at(px,73,120)&&at(px,x,465)==at(px,73,359));}   // 下地は外へ伸びる（黒い帯が残らない）
+  for(int x=0;x<466;x++)assert(at(px,x,0)!=0&&at(px,x,465)!=0);}   // 下地は外へ伸びる（黒い帯が残らない）。上下の端は空の濃淡・暗い寄せ（53bef4f）で x ごとに違うので、一様さではなく「黒でない」を見る
  {gm.permanent.signature=1;Surface s=surf(px);s3r::drawShop(s,C,gm);for(int i=0;i<3;i++)frame(sCard(i),px,i==1?P.LT:P.CR);frame(sOpen,px,P.LT);frame(sSpec,px,P.CR);frame(kBack,px,P.CR);
   auto g2=gm;g2.permanent.research=true;Surface s2=surf(px);s3r::drawShop(s2,C,g2,1);frame(sCard(1),px,P.WA);}   // 「外す?」の確認中は赤い枠（CoreS3 と同じ 2 段）
  {Surface s=surf(px);s3r::drawGear(s,C,gm,u);for(int i=0;i<4;i++)frame(gRow(i),px,i==1?P.LT:P.CR);frame(gUp,px,P.CR);frame(gLab,px,P.CR);
@@ -104,6 +107,11 @@ static void rendered(){
   for(int ph:{s3::PH_SALES,s3::PH_STORM,s3::PH_RESCUE,s3::PH_DISC})for(uint32_t ms:{0u,600u,3000u}){u2.phase=ph;u2.resultMs=ms;Surface s=surf(px);s3r::drawResultPhase(s,C,g2,u2);frame({169,328,128,42},px,P.LT);}
   for(auto e:{chaos::End::Returned,chaos::End::Storm,chaos::End::Lost}){g2.outcome=e;g2.lastValue=99999;g2.permanent.beacon=99;g2.recoveredCount=3;g2.facilityParts=9;g2.facilityCoins=999;Surface s=surf(px);s3r::drawSummary(s,C,g2);frame({169,316,128,42},px,P.LT);}}
  {Surface s=surf(px);s3r::drawStormConfirm(s,C);frame(stGo,px,P.LT);frame(stNo,px,P.CR);frame({93,84,280,120},px,P.WA);}
+ // 案内は 7 ページ全部が描け、ボタンの枠が当たり判定と同じ所にある。保存失敗は 2 通り（目的は CoreS3 の試験と同じ）
+ {s3::Ui2 u2;
+  for(int pg=0;pg<7;pg++){u2.guidePage=pg;Surface s=surf(px);s3r::drawGuide(s,C,u2);frame(gdSkip,px,P.CR);frame(gdNext,px,P.LT);frame({79,158,308,112},px,P.CR);if(pg)frame(gdPrev,px,P.CR);}
+  u2.saveBlocked=true;{Surface s=surf(px);s3r::drawSaveFail(s,C,u2);frame(sfRetry,px,P.LT);frame(sfExit,px,P.CR);frame({93,130,280,120},px,P.WA);}
+  u2.saveBlocked=false;{Surface s=surf(px);s3r::drawSaveFail(s,C,u2);frame(sfSave,px,P.LT);}}
  // 下地が取れないとき（その画面の下地だけ欠けた）も単色で描ける
  {s3::Ctx nobg=C;nobg.bg=nullptr;Surface s=surf(px);s3r::drawHarbor(s,nobg,gm,u);frame(hDive,px,P.LT);}
 }

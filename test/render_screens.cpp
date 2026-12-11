@@ -83,6 +83,12 @@ int main(int argc,char**argv){
   else if(n=="summary_lost"){gm.outcome=chaos::End::Lost;gm.lastValue=0;DRAW(drawSummary,gm);}
   else if(n=="summary_req"){gm.outcome=chaos::End::Returned;gm.sold={9,9,9,9};gm.specialtySold={9,9};gm.lastValue=12345;gm.requestDone=true;p.beacon=12;gm.coastalParts=1;DRAW(drawSummary,gm);}
   else if(n=="lastdive"){DRAW(drawStormConfirm);}
+  else if(n=="guide"){u2.guidePage=0;DRAW(drawGuide,u2);}
+  else if(n=="guide_beacon"){u2.guidePage=3;DRAW(drawGuide,u2);}
+  else if(n=="guide_last"){u2.guidePage=6;DRAW(drawGuide,u2);}
+  else if(n.rfind("guide_p",0)==0){u2.guidePage=atoi(n.c_str()+7);DRAW(drawGuide,u2);}   // guide_p<0〜6>: 全ページを目で見る
+  else if(n=="savefail_blocked"){u2.saveBlocked=true;DRAW(drawSaveFail,u2);}
+  else if(n=="savefail"){u2.saveBlocked=false;DRAW(drawSaveFail,u2);}
   else{fprintf(stderr,"unknown scene %s\n",n.c_str());return 2;}
   if(roundMode)for(int y=0;y<SH;y++)for(int x=0;x<SW;x++){float dx=x-232.5f,dy=y-232.5f;if(dx*dx+dy*dy>233.f*233.f)buf[y*SW+x]=0;}
   writePpm(out+"/"+n+".ppm",buf,SW,SH);printf("wrote %s/%s.ppm\n",out.c_str(),n.c_str());

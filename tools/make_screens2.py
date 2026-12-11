@@ -13,6 +13,7 @@ DESIGN = V3.parents[2]
 for p in (V3 / 'tools', DESIGN / 'tools' / 'concept_art', ROOT / 'tools'):
     sys.path.insert(0, str(p))
 import make_screens as M  # noqa: E402
+import screens2_defs as D  # noqa: E402
 C = M.C
 OUT = ROOT / 'docs/redesign/v3/screens2'
 SCR, BG = ROOT / 'assets/v2/scr', ROOT / 'assets/v2/bg'
@@ -66,6 +67,8 @@ def spRow(i): return (12, 58 + i * 74, 296, 68)
 def spTog(i): return (96, 94 + i * 74, 112, 26)
 def spSell(i): return (216, 70 + i * 74, 84, 44)
 stGo = (40, 152, 112, 48); stNo = (168, 152, 112, 48)
+gdPrev = (8, 172, 96, 52); gdSkip = (112, 172, 96, 52); gdNext = (216, 172, 96, 52)   # 遊び方の案内
+sfRetry = (40, 152, 112, 48); sfExit = (168, 152, 112, 48); sfSave = (40, 152, 240, 48)   # 保存失敗
 
 
 def goals():
@@ -249,12 +252,30 @@ def storm_confirm():
     button(stGo, 'c_dive', True); button(stNo, 'st_no', False); save('cores3_27_lastdive')
 
 
+def guide(page, name):
+    bg('chart'); header(); T(f'gd_t{page}', 8, 4); num(f'{page + 1}/7', 312, 4, 'g', 2)
+    box(6, 30, 314, 150, CR, K1)
+    for j in range(4): T(f'gd_l{page}_{j}', 16, 40 + j * 24)
+    put(D.GUIDE_ICONS[page], 276, 70)
+    rect(16, 134, 288, 8, K0); rect(17, 135, 286, 6, H1); rect(17, 135, 286 * (page + 1) // 7, 6, LT if page == 6 else C1)
+    if page: button(gdPrev, 'gd_prev', False)
+    button(gdSkip, 'gd_skip', False); button(gdNext, 'gd_play' if page == 6 else 'gd_next', True); save(name)
+
+
+def save_fail(blocked, name):
+    bg('journal'); box(20, 24, 300, 140, WA, K1, None); T('sf_t0' if blocked else 'sf_t1', 160, 36, 1); rect(40, 60, 240, 1, H2)
+    if blocked: T('sf_a0', 160, 70, 1); T('sf_a1', 160, 92, 1); button(sfRetry, 'sf_retry', True); button(sfExit, 'sf_exit', False)
+    else: T('sf_b0', 160, 70, 1); button(sfSave, 'sf_save', True)
+    save(name)
+
+
 def main():
     goals(); research(0, True, 'cores3_12_archive'); research(4, False, 'cores3_12b_archive_unknown'); lab()
     drone_config(); drone_active(); drone_reward(); drone_upgrade(0, 'cores3_17_uki_hull'); drone_upgrade(2, 'cores3_17b_uki_module')
     fishing('idle', 'cores3_18_fishing'); fishing('bite', 'cores3_19_fishing_bite'); fishing('reel', 'cores3_20_fishing_reel')
     specialty(); forecast(); result_phase('storm', 'cores3_23_storm'); result_phase('rescue', 'cores3_24_rescue')
     summary('sales', 'cores3_25_summary'); summary('storm', 'cores3_25b_summary_storm'); summary('lost', 'cores3_25c_summary_lost'); storm_confirm()
+    guide(0, 'cores3_28_guide'); guide(3, 'cores3_28b_guide_beacon'); guide(6, 'cores3_28c_guide_last'); save_fail(True, 'cores3_29_savefail_blocked'); save_fail(False, 'cores3_29b_savefail')
     print('wrote', len(list(OUT.glob('cores3_*.png'))), 'files to', OUT)
 
 

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include "engine_common.hpp"
 #include "../src/screens2_v3.h"
+#include "chaos/guide.hpp"
 using namespace chaos;using namespace chaos::scr;using engine::SpriteSet;using engine::LayerView;using engine::Surface;
 static void inside(const HitBox&b,int x,int y,int w,int h){   // 見本の矩形 (x,y,w,h) と同じ範囲か。外 1px は当たらない
  assert(b.x==x&&b.y==y&&b.w==w&&b.h==h);
@@ -60,6 +61,10 @@ static void layout2(){
  {const HitBox h[]={kBack,fAct,fSite,fAuto,fScene};disjoint(h);}
  {const HitBox h[]={kBack,kFootR,spTog(0),spSell(0),spTog(1),spSell(1)};disjoint(h);}                    // 名物
  {const HitBox h[]={stGo,stNo};disjoint(h);}
+ // 遊び方の案内・保存失敗: 数字は見本 tools/make_screens2.py の gdPrev・gdSkip・gdNext・sfRetry・sfExit・sfSave
+ inside(gdPrev,8,172,96,52);inside(gdSkip,112,172,96,52);inside(gdNext,216,172,96,52);inside(sfRetry,40,152,112,48);inside(sfExit,168,152,112,48);inside(sfSave,40,152,240,48);
+ {const HitBox h[]={gdPrev,gdSkip,gdNext};disjoint(h);}
+ {const HitBox h[]={sfRetry,sfExit};disjoint(h);}
 }
 // ---- 描いた面の枠（pack があるとき）
 static std::vector<Blob> blobs;static SpriteSet plates,uiSet;static LayerView layers[s3::BG_N];static bool layerOk[s3::BG_N];
@@ -125,6 +130,11 @@ static void rendered(){
   for(int ph:{s3::PH_SALES,s3::PH_STORM,s3::PH_RESCUE,s3::PH_DISC})for(uint32_t ms:{0u,600u,3000u}){u2.phase=ph;u2.resultMs=ms;Surface s=surf(px);s3::drawResultPhase(s,C,g2,u2);frame({96,209,128,22},px,P.LT);}
   for(auto e:{chaos::End::Returned,chaos::End::Storm,chaos::End::Lost}){g2.outcome=e;g2.lastValue=99999;g2.permanent.beacon=99;g2.recoveredCount=3;g2.facilityParts=9;g2.facilityCoins=999;Surface s=surf(px);s3::drawSummary(s,C,g2);frame({14,8,292,224},px,P.G1);}}
  {Surface s=surf(px);s3::drawStormConfirm(s,C);frame(stGo,px,P.LT);frame(stNo,px,P.CR);frame({20,24,280,116},px,P.WA);}
+ // 案内は 7 ページ全部が描け、ボタンの枠が当たり判定と同じ所にある（最初のページに もどる は無い）。保存失敗は 2 通り。目的: 英字だった案内・保存失敗を新しい絵へ移したときに、触る場所と絵がずれない・全ページで札が揃う
+ {s3::Ui2 u2;static_assert(chaos::GuideCount==7);
+  for(int pg=0;pg<7;pg++){u2.guidePage=pg;Surface s=surf(px);s3::drawGuide(s,C,u2);frame(gdSkip,px,P.CR);frame(gdNext,px,P.LT);frame({6,30,308,120},px,P.CR);if(pg)frame(gdPrev,px,P.CR);}
+  u2.saveBlocked=true;{Surface s=surf(px);s3::drawSaveFail(s,C,u2);frame(sfRetry,px,P.LT);frame(sfExit,px,P.CR);frame({20,24,280,116},px,P.WA);}
+  u2.saveBlocked=false;{Surface s=surf(px);s3::drawSaveFail(s,C,u2);frame(sfSave,px,P.LT);}}
  // 札を読まない（pack が壊れている）ときは ready が false になり、呼び出し側が従来の画面へ戻れる
  s3::Ctx none;assert(!s3::ready(none)&&!s3::ready2(none));
 }
