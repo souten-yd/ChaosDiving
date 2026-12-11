@@ -9,9 +9,10 @@ using namespace engine;
 enum class Id:uint8_t{Title,Harbor,Shop,Gear,Chart,Journal,NewFish};
 struct Z_{
  s3::Ctx ctx;s3::UiState ui;v3::View* nv=nullptr;bool tried=false,ok=false,onCanvas=false,title=false;
- const LayerView* bg[s3::BG_N]{};bool bgTried[s3::BG_N]{};uint64_t nfDone=0;
+ const LayerView* bg[s3::BG_N]{};bool bgTried[s3::BG_N]{};uint64_t nfDone=0;int jingleNf=-1;
 };
 static Z_ Z;
+inline bool onTitle(){return Z.title;}
 inline const LayerView* bgOf(int id,void*){
  if(id<0||id>=s3::BG_N)return nullptr;
  if(!Z.bgTried[id]){Z.bgTried[id]=true;Z.bg[id]=v2::C.store.layer(s3::kBgFile[id]);}   // 1 回だけ取る（取れなければ単色の下地）
@@ -36,7 +37,9 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
  if(C.inDive){v2::leave();v3fw::leave();}
  auto*b=(uint16_t*)C.canvas.getBuffer();if(!b)return false;
  if(!Z.onCanvas){C.pres.invalidate();Z.onCanvas=true;}
- Z.ui.sound=sound;Z.ui.soundOK=speakerOK;Surface s(b,v2::cw,v2::ch,true);
+ Z.ui.sound=sound;Z.ui.soundOK=speakerOK;
+ if(id==Id::NewFish){if(Z.jingleNf!=Z.ui.nfId){Z.jingleNf=Z.ui.nfId;if(sound&&speakerOK)v2::playNamed("sfx_jingle_newfish.cda",.8f,1);}}else Z.jingleNf=-1;   // 新しい魚の画面が出た時に 1 回（同じ画面の再描画では鳴らさない）Surface s(b,v2::cw,v2::ch,true);
+ Surface s(b,v2::cw,v2::ch,true);
  switch(id){
   case Id::Title:s3::drawTitle(s,Z.ctx,gm);break;
   case Id::Harbor:s3::drawHarbor(s,Z.ctx,gm,Z.ui);break;

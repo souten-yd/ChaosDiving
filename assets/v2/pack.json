@@ -4934,6 +4934,12 @@
    "rate": 16000
   },
   {
+   "out": "sfx_basket_full.cda",
+   "type": "sfx",
+   "wav": "snd/basket_full.wav",
+   "rate": 16000
+  },
+  {
    "out": "sfx_basket_in.cda",
    "type": "sfx",
    "wav": "snd/basket_in.wav",
@@ -4966,6 +4972,78 @@
    "rate": 16000
   },
   {
+   "out": "bgm_deep.cda",
+   "type": "music",
+   "wav": "snd/bgm_deep.wav",
+   "rate": 16000,
+   "stream": true,
+   "loopWhole": true
+  },
+  {
+   "out": "bgm_fishing.cda",
+   "type": "music",
+   "wav": "snd/bgm_fishing.wav",
+   "rate": 16000,
+   "stream": true,
+   "loopWhole": true
+  },
+  {
+   "out": "bgm_harbor_day.cda",
+   "type": "music",
+   "wav": "snd/bgm_harbor_day.wav",
+   "rate": 16000,
+   "stream": true,
+   "loopWhole": true
+  },
+  {
+   "out": "bgm_lowair_layer.cda",
+   "type": "music",
+   "wav": "snd/bgm_lowair_layer.wav",
+   "rate": 16000,
+   "stream": true,
+   "loopWhole": true
+  },
+  {
+   "out": "bgm_reef.cda",
+   "type": "music",
+   "wav": "snd/bgm_reef.wav",
+   "rate": 16000,
+   "stream": true,
+   "loopWhole": true
+  },
+  {
+   "out": "bgm_shallows.cda",
+   "type": "music",
+   "wav": "snd/bgm_shallows.wav",
+   "rate": 16000,
+   "stream": true,
+   "loopWhole": true
+  },
+  {
+   "out": "bgm_shop_dusk.cda",
+   "type": "music",
+   "wav": "snd/bgm_shop_dusk.wav",
+   "rate": 16000,
+   "stream": true,
+   "loopWhole": true
+  },
+  {
+   "out": "bgm_starship.cda",
+   "type": "music",
+   "wav": "snd/bgm_starship.wav",
+   "rate": 16000,
+   "stream": true,
+   "loopWhole": true
+  },
+  {
+   "out": "bgm_title.cda",
+   "type": "music",
+   "wav": "snd/bgm_title.wav",
+   "rate": 16000,
+   "stream": true,
+   "loopWhole": true
+  },
+  {
    "out": "sfx_bubble_emit.cda",
    "type": "sfx",
    "wav": "snd/bubble_emit.wav",
@@ -4985,6 +5063,12 @@
    "builtin": true
   },
   {
+   "out": "sfx_bubble_pop.cda",
+   "type": "sfx",
+   "wav": "snd/bubble_pop.wav",
+   "rate": 16000
+  },
+  {
    "out": "sfx_bubble_wrap.cda",
    "type": "sfx",
    "wav": "snd/bubble_wrap.wav",
@@ -4992,9 +5076,69 @@
    "builtin": true
   },
   {
+   "out": "sfx_chain_1.cda",
+   "type": "sfx",
+   "wav": "snd/chain_1.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_chain_2.cda",
+   "type": "sfx",
+   "wav": "snd/chain_2.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_chain_3.cda",
+   "type": "sfx",
+   "wav": "snd/chain_3.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_chain_4.cda",
+   "type": "sfx",
+   "wav": "snd/chain_4.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_chain_5.cda",
+   "type": "sfx",
+   "wav": "snd/chain_5.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_chain_6.cda",
+   "type": "sfx",
+   "wav": "snd/chain_6.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_charge_over.cda",
+   "type": "sfx",
+   "wav": "snd/charge_over.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_charge_step.cda",
+   "type": "sfx",
+   "wav": "snd/charge_step.wav",
+   "rate": 16000
+  },
+  {
    "out": "sfx_coin.cda",
    "type": "sfx",
    "wav": "snd/coin.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_count_tick.cda",
+   "type": "sfx",
+   "wav": "snd/count_tick.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_dash.cda",
+   "type": "sfx",
+   "wav": "snd/dash.wav",
    "rate": 16000
   },
   {
@@ -5004,15 +5148,63 @@
    "rate": 16000
   },
   {
+   "out": "sfx_fish_release.cda",
+   "type": "sfx",
+   "wav": "snd/fish_release.wav",
+   "rate": 16000
+  },
+  {
    "out": "sfx_holo_open.cda",
    "type": "sfx",
    "wav": "snd/holo_open.wav",
    "rate": 16000
   },
   {
+   "out": "sfx_jingle_catch.cda",
+   "type": "sfx",
+   "wav": "snd/jingle_catch.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_jingle_discovery.cda",
+   "type": "sfx",
+   "wav": "snd/jingle_discovery.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_jingle_newfish.cda",
+   "type": "sfx",
+   "wav": "snd/jingle_newfish.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_jingle_return.cda",
+   "type": "sfx",
+   "wav": "snd/jingle_return.wav",
+   "rate": 16000
+  },
+  {
    "out": "sfx_line_tension.cda",
    "type": "sfx",
    "wav": "snd/line_tension.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_multi_catch.cda",
+   "type": "sfx",
+   "wav": "snd/multi_catch.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_octopus_out.cda",
+   "type": "sfx",
+   "wav": "snd/octopus_out.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_perfect.cda",
+   "type": "sfx",
+   "wav": "snd/perfect.wav",
    "rate": 16000
   },
   {
@@ -5031,6 +5223,24 @@
    "out": "sfx_reel_tick.cda",
    "type": "sfx",
    "wav": "snd/reel_tick.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_secret_room.cda",
+   "type": "sfx",
+   "wav": "snd/secret_room.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_shard_pick.cda",
+   "type": "sfx",
+   "wav": "snd/shard_pick.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_squid_ink.cda",
+   "type": "sfx",
+   "wav": "snd/squid_ink.wav",
    "rate": 16000
   },
   {
@@ -5121,6 +5331,12 @@
    "out": "sfx_uki_rescue.cda",
    "type": "sfx",
    "wav": "snd/uki_rescue.wav",
+   "rate": 16000
+  },
+  {
+   "out": "sfx_wall_bump.cda",
+   "type": "sfx",
+   "wav": "snd/wall_bump.wav",
    "rate": 16000
   },
   {

@@ -57,9 +57,14 @@ items.append({'out':'spr_scr.cds','type':'sprites','mode':'key','sprites':scr_sp
 for n in ('title','harbor','shop','gear','chart','journal','newfish'):
     items.append({'out':f'scr_{n}.cdl','type':'layer','image':f'bg/scr_{n}.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]})
 builtin={'basket_in','beacon_chime','bubble_wrap','bubble_miss','warn_near'}
+# 音: bgm_* は音楽（ストリーム・曲まるごとループ）。16000Hz: 小さな振動板では 8kHz より上はほぼ聞こえず、StopWatch は Wi-Fi で曲ごとに丸ごと取る（22050Hz より 27% 小さい）。
+# jingle_* は一回鳴らしの効果音（sfx）。音楽の枠（1 曲だけ）を使わず、鳴らしている間は曲が下がる（Mixer の priority）。それ以外は効果音。selection.json は素材の選び方の記録で pack に入れない
+music_rate=16000
 for f in sorted(glob.glob('snd/*.wav')):
     n=os.path.basename(f)[:-4]
-    it={'out':f'sfx_{n}.cda','type':'sfx','wav':f,'rate':sfx_rate}
-    if n in builtin: it['builtin']=True
+    if n.startswith('bgm_'): it={'out':f'{n}.cda','type':'music','wav':f,'rate':music_rate,'stream':True,'loopWhole':True}
+    else:
+        it={'out':f'sfx_{n}.cda','type':'sfx','wav':f,'rate':sfx_rate}
+        if n in builtin: it['builtin']=True
     items.append(it)
 json.dump({'packVersion':3,'items':items},open('pack.json','w'),indent=1,ensure_ascii=False)

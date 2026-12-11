@@ -17,7 +17,7 @@ static const char* const kSfxNames[8]={"sfx_basket_in.cda","sfx_beacon_chime.cda
 struct Ctx:Scene{
  edev::LauncherReader reader;MemReader builtinMem;Store store;Mixer mixer;edev::AudioOut out;M5Canvas canvas{&M5.Display};edev::Presenter pres; 
  bool enabled=true,ready=false,audioReady=false,inDive=false,canvasInternal=false;
- ClipHandle sfx[8];bool sfxOk[8]{};ClipHandle music;bool musicOk=false;const char* musicName=nullptr;
+ ClipHandle sfx[8];bool sfxOk[8]{};ClipHandle music;bool musicOk=false;const char* musicName=nullptr;char musicBuf[32]{},musicFail[32]{};
 };
 static Ctx C;
 // ---- 起動
@@ -89,20 +89,25 @@ bool playCue(chaos::Cue c){
  unsigned i=unsigned(c);if(i>=8||!C.audioReady||!C.sfxOk[i])return false;
  C.mixer.playSfx(C.sfx[i].info,C.sfx[i].blocks,1.f,c==chaos::Cue::Warning?1:0);return true;
 }
-// 場面ごとの音楽。engine が担当するなら true（古い音のシーケンサーは黙る）
-bool musicTick(bool wanted){
+// 場面ごとの音楽。want = 曲の名前（"bgm_harbor_day" など。pack の bgm_<名前>.cda）・nullptr = 鳴らさない（今の曲は消える）。
+// 戻りは engine の音楽が鳴っている（または消えかけ）なら true＝古い音のトーンは黙る。曲が取れないとき（外の素材が無い）は false＝従来のトーンへ戻る。
+// 切り替えはクロスフェード（Mixer が 2 本を重ねて、古い方を消す）。取れなかった名前は覚えて、毎ループ取りに行かない
+bool musicTick(const char* want,uint32_t fadeMs=700){
  if(!C.audioReady)return false;
- if(wanted){
-  const char*name=C.store.externalManifest()?"bgm_long.cda":"bgm_dive.cda";
-  if(C.musicName!=name){ // 外に長い曲があればそれ、無ければ本体の短い曲
-   ClipHandle h;if(!C.store.clip(name,h)){name="bgm_dive.cda";if(!C.store.clip(name,h))return false;}
-   C.music=h;C.musicName=name;C.mixer.playMusic(h.info,h.blocks,600,600);C.musicOk=true;
-  }
- }else if(C.musicName){C.mixer.stopMusic(500);C.musicName=nullptr;}
- return C.musicName!=nullptr||C.mixer.musicPlaying();
+ if(!want){if(C.musicName){C.mixer.stopMusic(500);C.musicName=nullptr;}C.musicFail[0]=0;return C.mixer.musicPlaying();}
+ if(C.musicName&&!std::strcmp(C.musicName,want))return true;
+ if(!std::strcmp(C.musicFail,want))return C.mixer.musicPlaying();   // 取れなかった曲。トーンへ（消えかけの曲があればそのまま）
+ char p[40];snprintf(p,sizeof p,"%s.cda",want);ClipHandle h;
+ if(!C.store.clip(p,h)){std::strncpy(C.musicFail,want,sizeof C.musicFail-1);return C.mixer.musicPlaying();}
+ C.music=h;std::strncpy(C.musicBuf,want,sizeof C.musicBuf-1);C.musicName=C.musicBuf;C.mixer.playMusic(h.info,h.blocks,fadeMs,fadeMs);C.musicOk=true;C.musicFail[0]=0;return true;
+}
+// 名前で 1 回鳴らす（ジングルなど。pack の <file>）。素材が無ければ false
+bool playNamed(const char* file,float gain=1.f,uint8_t priority=0){
+ if(!C.audioReady)return false;ClipHandle h;if(!C.store.clip(file,h))return false;
+ return C.mixer.playSfx(h.info,h.blocks,gain,priority)>=0;
 }
 void audioTick(bool soundOn){
- if(!soundOn){if(C.mixer.musicPlaying()||C.mixer.activeSfx()){C.mixer.stopMusic(60);}return;}
+ if(!soundOn){if(C.mixer.musicPlaying()||C.mixer.activeSfx()){C.mixer.stopMusic(60);}C.musicName=nullptr;return;}
  C.store.pump(6);C.out.pump(C.mixer,C.pres.perf);
 }
 

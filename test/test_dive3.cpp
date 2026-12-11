@@ -4,12 +4,15 @@
 // 目的: 試作の決まりの移し間違い（数値・動き・かごの入れ替え・ため・連鎖）を、数字の幅で見張る。根拠: 試作 test_play.js の出力（時間 88〜99 秒・初捕り 1.2〜1.7 秒・毎分 5.1〜6.1 匹）。
 #include <cassert>
 #include <cstdio>
+#include <cstring>
+#include <set>
 #include <string>
 #include "chaos/dive3.hpp"
 using namespace dive3;
 static const float DT=1.f/60;
 struct Opt{float noise=0,react=0;bool careful=false,multi=false,drag=false;};
 struct Run{float time,score,first,perMin,hit;int shots,misses,chain,multi,rescued,wrong;std::string cargo;State state;};
+static std::set<std::string> seenSfx;   // ボットの潜水で鳴った効果音の名前（新しい音のきっかけが決まりから出ることの確認）
 static bool roundV(const ViewSpec&v){return v.w!=SW;}
 static Run play(int seed,Opt opt,const ViewSpec&vw=VIEW_CORE){
  Game G{uint32_t(seed)};G.setView(vw);G.start();const bool rnd=roundV(vw);const float cw=vw.w/2.f,ch=vw.h/2.f;
@@ -24,7 +27,7 @@ static Run play(int seed,Opt opt,const ViewSpec&vw=VIEW_CORE){
  // 指で触れる範囲（CoreS3: 空気の帯とかごの外。StopWatch: 円の内側＝半径 199 の中）
  auto usable=[&](float sx,float sy){if(rnd)return hyp(sx-cw,sy-ch)<196&&!G.inBtn(sx,sy);return sx>0&&sx<SW&&sy>0&&sy<SH&&!(sx>250&&sy>175)&&!(sx<100&&sy>215);};
  for(int step=0;step<60*400&&(G.state==State::Dive||G.state==State::Surface||G.state==State::Rescue);step++){
-  G.update(DT);G.events.clear();t+=DT;cooldown-=DT;if(G.state!=State::Dive)continue;
+  G.update(DT);for(auto&e:G.events)if(e.t==Ev::Sfx)seenSfx.insert(e.n);G.events.clear();t+=DT;cooldown-=DT;if(G.state!=State::Dive)continue;
   Diver&d=G.d;int freeSlots=G.cap-G.used();
   bool cheap=false;for(auto&c:G.cargo)if(c.kind==Aji)cheap=true;bool done=ri>=NR;
   if(!G.returning&&(G.air<G.need+14||(freeSlots==0&&!cheap)||done)){G.toggleReturn();continue;}
@@ -120,5 +123,23 @@ int main(){
  snprintf(m,sizeof m,"[%s] 毎分の捕獲が 4.5〜7.0 匹（試作 5.1〜6.1）",nm);CHECK(rateIn,m);
  snprintf(m,sizeof m,"[%s] ためた大きい泡で群れをまとめ捕りできる（最大まとめが平均 2 匹以上）",nm);CHECK(multiIn,m);
  }
+ // 8) 音の組み込み（新しい効果音・ジングル・音楽の切り替え）のきっかけ。名前は src/dive_v3.h の kSfx と assets/v2/snd の wav と同じ
+ {char m[200];
+  for(const char*n:{"bubble_pop","multi_catch","chain_1","chain_2","charge_step","charge_over","dash","wall_bump","squid_ink","octopus_out","basket_full","shard_pick","jingle.catch","jingle.return","perfect"}){
+   bool hit=seenSfx.count(n)>0;
+   if(!hit){   // ボットの手では出にくいもの（ため過ぎ・ダッシュ・壁・かごの入れ替え・隠し部屋）は直に起こして確かめる
+    Game G{1};G.start();G.events.clear();
+    if(!std::strcmp(n,"dash")){for(int i=0;i<120;i++)G.update(DT);G.events.clear();G.dash(1,0);}
+    else if(!std::strcmp(n,"charge_over")||!std::strcmp(n,"charge_step")){for(int i=0;i<120;i++)G.update(DT);G.events.clear();G.down(100,100);G.move(100,100);for(int i=0;i<150;i++)G.update(DT);}
+    else if(!std::strcmp(n,"basket_full")){for(int i=0;i<8;i++)G.cargo.push_back({Aji,30,false,false});G.cap=8;for(auto&f:G.fish)if(f.kind==Ika&&G.catchable(f)){Shot s{f.x,f.y,0,0,&f,3,true,false,0,1};G.shotsLive.push_back(s);break;}for(int i=0;i<30;i++)G.update(DT);}
+    else if(!std::strcmp(n,"wall_bump")){for(int i=0;i<120;i++)G.update(DT);G.events.clear();G.d.bx=-300;G.d.by=0;G.d.x=60;G.d.y=2*TILE;for(int i=0;i<60;i++)G.update(DT);}
+    else if(!std::strcmp(n,"octopus_out")){for(int i=0;i<30;i++)G.update(DT);G.d.x=8.3f*TILE;G.d.y=8.0f*TILE;G.d.path.clear();G.d.hasTgt=false;for(int i=0;i<400;i++){G.d.x=8.3f*TILE;G.d.y=8.0f*TILE;G.update(DT);for(auto&e:G.events)if(e.t==Ev::Sfx)seenSfx.insert(e.n);G.events.clear();}}
+    for(auto&e:G.events)if(e.t==Ev::Sfx)seenSfx.insert(e.n);hit=seenSfx.count(n)>0;
+   }
+   snprintf(m,sizeof m,"新しい音のきっかけ「%s」が決まりから出る",n);CHECK(hit,m);
+  }
+  {Game G{1};for(int i=0;i<8;i++)G.cargo.push_back({Aji,30,false,false});G.score=240;G.events.clear();G.makeRoom(SP[Ika]);bool r=false;for(auto&e:G.events)if(e.t==Ev::Sfx&&!std::strcmp(e.n,"fish_release"))r=true;CHECK(r,"かごの入れ替えで逃がすと fish_release が出る");}
+  CHECK(bgmBand(100,100)==0&&bgmBand(1500,300)==1&&bgmBand(400,500)==2&&bgmBand(1500,500)==3,"音楽の帯: 浅瀬・岩礁・深み・星船");
+  CHECK(std::strcmp(CHAIN_SFX[5],"chain_6")==0,"連鎖の音は 6 まで");}
  printf(fails?"FAILED\n":"PASS dive3\n");return fails?1:0;
 }

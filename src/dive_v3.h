@@ -8,10 +8,13 @@
 namespace v3fw {
 using namespace engine;
 // 効果音（sfx_<名前>.cda）。決まりが ev() で出す名前のうち、素材があるもの。無ければ鳴らさない
-static const char* const kSfx[]={"bubble_emit","bubble_grow","bubble_wrap","bubble_miss","basket_in","basket_star_leak","beacon_chime","beacon_ignite","beacon_air","coin","fish_bite","reel_tick",
- "starbubble_first","starbubble_resonance","surface_start","surface_break","ui_tap","ui_back","ui_confirm","ui_page","warn_near","warn_limit","uki_rescue","air_zero"};
+// 名前の "." はファイル名で "_"（ジングル "jingle.catch" → sfx_jingle_catch.cda）。新しい音（bubble_pop 以降）の鳴らす時は include/chaos/dive3.hpp の ev()
+static const char* const kSfx[]={"bubble_emit","bubble_grow","bubble_wrap","bubble_miss","basket_in","basket_star_leak","beacon_chime","beacon_ignite","beacon_air","fish_bite",
+ "starbubble_first","starbubble_resonance","surface_start","surface_break","ui_tap","ui_back","ui_confirm","ui_page","warn_near","warn_limit","uki_rescue","air_zero",
+ "bubble_pop","multi_catch","chain_1","chain_2","chain_3","chain_4","chain_5","chain_6","perfect","charge_step","charge_over","dash","wall_bump","squid_ink","octopus_out","fish_release","basket_full","shard_pick","secret_room",
+ "jingle.catch","jingle.discovery","jingle.return"};
 constexpr int kSfxN=int(sizeof(kSfx)/sizeof(kSfx[0]));
-struct S{dive3::Game*g=nullptr;v3::View*V=nullptr;bool on=false,down=false,done=false,keyA=false,keyB=false,roundCv=false,roundFail=false;uint32_t last=0;float lx=0,ly=0;ClipHandle clip[kSfxN];bool ok[kSfxN]{};};
+struct S{dive3::Game*g=nullptr;v3::View*V=nullptr;bool on=false,down=false,done=false,keyA=false,keyB=false,roundCv=false,roundFail=false,bgmOn=false,low=false;uint32_t last=0;float lx=0,ly=0;ClipHandle clip[kSfxN];bool ok[kSfxN]{};uint32_t playedAt[kSfxN]{};int band=0,candBand=0;uint32_t candSince=0;};
 static S D;
 inline bool wanted(){return v2::active()&&!D.roundFail;}   // 丸い画面の面が取れなかったときは、その潜水だけ従来の絵で遊ぶ
 inline bool active(){return D.on;}
@@ -26,7 +29,7 @@ inline bool roundBegin(){
 inline void roundEnd(){
  if(D.roundCv){D.roundCv=false;v2::makeCanvas(false);if(!v2::C.pres.setMode(edev::PresentMode::DbufDiff))v2::C.pres.setMode(edev::PresentMode::Full);}
 }
-inline void leave(){if(D.g){delete D.g;D.g=nullptr;}D.on=false;D.down=false;D.keyA=D.keyB=false;D.roundFail=false;roundEnd();}
+inline void leave(){if(D.g){delete D.g;D.g=nullptr;}D.on=false;D.bgmOn=D.low=false;D.down=false;D.keyA=D.keyB=false;D.roundFail=false;roundEnd();}
 inline void enter(const chaos::Game&gm){
  auto&C=v2::C;C.pres.settle();leave();
  if(board::round){   // StopWatch: 素材は Wi-Fi で取る（数 MB・数秒）ので、取る前に読み込みの表示を出す。決まりは 346x346 の画面を見る
@@ -36,10 +39,10 @@ inline void enter(const chaos::Game&gm){
  if(!D.V)D.V=new v3::View();v3::Art&A=D.V->art;
  A.ui=C.store.sprites("spr_ui.cds");A.diver=C.store.sprites("spr_diver.cds");A.fish=C.store.sprites("spr_fish.cds");A.props=C.store.sprites("spr_props.cds");A.main=C.store.sprites("spr_main.cds");A.fx=C.store.sprites("spr_bub.cds");
  A.terrain=C.store.layer("terrain.cdl");A.sea=C.store.layer(board::round?"bg_sea_r.cdl":"bg_sea.cdl");A.bind();D.V->init();
- for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s.cda",kSfx[i]);D.ok[i]=C.store.clip(p,D.clip[i]);}
+ for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s.cda",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';D.ok[i]=C.store.clip(p,D.clip[i]);D.playedAt[i]=0;}
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);
  D.g=new dive3::Game(seed?seed:1,gm.capacity()+2);if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
- D.last=millis();D.on=true;D.down=false;D.done=false;C.inDive=true;
+ D.last=millis();D.on=true;D.down=false;D.done=false;C.inDive=true;D.bgmOn=false;D.low=false;D.band=D.candBand=dive3::bgmBand(D.g->d.x,D.g->d.y);D.candSince=D.last;
  if(auto*b=(uint16_t*)C.canvas.getBuffer()){int w=board::round?v3::RW:v2::cw,h=board::round?v3::RH:v2::ch;Surface s(b,w,h,true);fillRect(s,s.bounds(),0);}
  C.pres.invalidate();
  Serial.printf("[dive3] enter cap=%d terrain=%d sea=%d diver=%d ui=%d heap=%lu psram=%lu\n",D.g->cap,A.terrain!=nullptr,A.sea!=nullptr,A.diver!=nullptr,A.ui!=nullptr,(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram());
@@ -63,14 +66,32 @@ inline void pollTouch(){
   D.keyA=a;D.keyB=b;
  }
 }
-inline void playEvents(){
+// 効果音。声は 6 本（Mixer::kSfx）。連打で濁らないよう、同じ音は 70ms 以内に重ねない（連鎖の chain_N とジングルは別の名前・長い音なので別）。
+// 声が 5 本以上埋まっているときは、小さい音（gain 0.5 未満）は鳴らさない。警告（warn_*）とジングルは priority 1＝鳴る間は曲が下がり、先に声を奪われない
+inline void playEvents(uint32_t now){
  bool snd=soundMode&&speakerOK;
  for(auto&e:D.g->events){
   if(e.t==dive3::Ev::Restart){D.done=true;continue;}
+  if(e.t==dive3::Ev::Bgm){D.bgmOn=e.on;continue;}
+  if(e.t==dive3::Ev::Low){D.low=e.on;continue;}
   if(e.t!=dive3::Ev::Sfx||!snd)continue;
-  for(int i=0;i<kSfxN;i++)if(D.ok[i]&&!std::strcmp(kSfx[i],e.n)){v2::C.mixer.playSfx(D.clip[i].info,D.clip[i].blocks,std::min(1.f,e.v),i>=20&&i<=21?1:0);break;}
+  for(int i=0;i<kSfxN;i++)if(D.ok[i]&&!std::strcmp(kSfx[i],e.n)){
+   float gain=std::min(1.f,e.v);bool loud=!std::strncmp(kSfx[i],"warn_",5)||!std::strncmp(kSfx[i],"jingle.",7);
+   if(!loud&&now-D.playedAt[i]<70)break;
+   if(!loud&&gain<.5f&&v2::C.mixer.activeSfx()>=5)break;
+   D.playedAt[i]=now;v2::C.mixer.playSfx(D.clip[i].info,D.clip[i].blocks,gain,loud?1:0);break;
+  }
  }
  D.g->events.clear();
+}
+// 潜水の音楽の名前。空気が少ないとき（決まりの Ev::Low＝prototype の setLow と同じ「帰りの空気が足りない」判定）は低空気の曲へ差し替える（Mixer は曲を 2 本重ねられないのでクロスフェード）。
+// 帯（dive3::bgmBand）は境で行き来しても曲が揺れないよう、1.5 秒そこに居てから替える。結果へ上がった後（Ev::Bgm false）は nullptr＝曲を止める（ジングルだけ）
+inline const char* bgm(uint32_t now){
+ if(!D.on||!D.g||!D.bgmOn)return nullptr;
+ static const char* const N[4]={"bgm_shallows","bgm_reef","bgm_deep","bgm_starship"};
+ int b=dive3::bgmBand(D.g->d.x,D.g->d.y);
+ if(b!=D.candBand){D.candBand=b;D.candSince=now;}else if(b!=D.band&&now-D.candSince>=1500)D.band=b;
+ return D.low?"bgm_lowair_layer":N[D.band];
 }
 // 潜水の結果を従来の game へ移し、売上へ（finish）。戻りは game.scene==Result
 inline void finishInto(chaos::Game&gm){
@@ -87,7 +108,7 @@ inline bool frame(uint32_t now,chaos::Game&gm){
  if(now-D.last<uint32_t(v2::kFrameMs))return false;
  auto&C=v2::C;float dt=std::min(.05f,float(now-D.last)/1000.f);D.last=now;
  {int n=std::max(1,int(std::ceil(dt*60.f)));for(int i=0;i<n;i++)D.g->update(dt/n);}
- playEvents();
+ playEvents(now);
  if(D.done){finishInto(gm);leave();return true;}
  if(!C.pres.overlaps())C.pres.settle();
  auto*buf=(uint16_t*)C.canvas.getBuffer();if(!buf)return false;

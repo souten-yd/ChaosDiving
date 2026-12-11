@@ -17,7 +17,8 @@
 #include "chaos/guide.hpp"
 #include <cstring>
 using namespace chaos;
-namespace v2{bool active();bool playCue(chaos::Cue);bool musicTick(bool);void audioTick(bool);void printStats();void resetStats();void command(const char*);} // 定義は dive_v2.h
+namespace v3fw{inline bool active();inline const char* bgm(uint32_t);}namespace scrfw{inline bool onTitle();}   // 定義は dive_v3.h・screens_fw.h
+namespace v2{bool active();bool playCue(chaos::Cue);bool musicTick(const char*,uint32_t);bool playNamed(const char*,float,uint8_t);void audioTick(bool);void printStats();void resetStats();void command(const char*);} // 定義は dive_v2.h
 static Game game;
 static Guide guide;static bool guideSeen=false;
 static Performance performance;
@@ -77,8 +78,18 @@ static void audioTick(uint32_t now){PerfScope timing(Audio);
  else if(game.scene==Scene::Fishing)t=Track::Fishing;
  else if(game.scene==Scene::Drone)t=Track::Drone;
  else if(game.scene==Scene::Result){auto phase=resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics);t=phase==ResultPhase::Sales?Track::Sales:phase==ResultPhase::Storm||phase==ResultPhase::Rescue?Track::Storm:Track::Silent;}
- bool engineMusic=v2::musicTick(t==Track::Dive);v2::audioTick(true);
- if(engineMusic)t=Track::Silent; // engine の音楽が鳴る場面は、古い音（トーン）を黙らせる
+ // 場面ごとの曲（pack の bgm_*）。nullptr＝曲なし。曲が取れないとき（外の素材が無い）は engineMusic が false で、従来のトーン（t）が鳴る
+ const char* bgm=nullptr;bool diveV3=game.scene==Scene::Dive&&v3fw::active();
+ if(!saveOK)bgm=nullptr;
+ else if(diveV3)bgm=v3fw::bgm(now);
+ else if(game.scene==Scene::Dive)bgm="bgm_shallows";
+ else if(game.scene==Scene::Fishing)bgm="bgm_fishing";
+ else if(game.scene==Scene::Menu)bgm="bgm_shop_dusk";   // 店（寿司屋・夕方）
+ else if(game.scene==Scene::Result)bgm=t==Track::Sales?"bgm_shop_dusk":nullptr;   // 売上は店の曲。浮上直後・新しい魚・嵐は曲なし（ジングルが鳴る）
+ else if(scrfw::onTitle()&&game.scene==Scene::Harbor)bgm="bgm_title";
+ else bgm="bgm_harbor_day";
+ bool engineMusic=v2::musicTick(bgm,diveV3&&bgm&&!std::strcmp(bgm,"bgm_lowair_layer")?400:700);v2::audioTick(true);
+ if(engineMusic||diveV3)t=Track::Silent; // engine の音楽が鳴る場面（と新しい潜水＝曲なしは意図）は、古い音（トーン）を黙らせる
  if(sound.select(t,now))board::soundStop(0);
  auto play=[](SoundNote note,uint8_t channel){if(!note.changed)return;if(note.midi&&note.duration)board::soundTone(frequency(note.midi),note.duration,channel);else board::soundStop(channel);};
  play(sound.music(now),0);play(sound.effect(now),1);
@@ -558,7 +569,7 @@ static bool scrTouch(int x,int y,uint32_t now){
  }
 }
 void setup(){
- launcher::begin("chaosdiving","0.3.0");
+ launcher::begin("chaosdiving","0.4.0");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);

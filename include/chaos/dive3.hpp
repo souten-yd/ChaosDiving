@@ -47,6 +47,10 @@ enum Kind:uint8_t{Aji=0,Ika=1,Tako=2,Star=3};   // game.hpp の kind（AJI・TAI
 struct Spec{int size,slots,value;float r;};
 inline const Spec SP[4]={{1,1,30,10},{2,2,90,12},{2,2,120,13},{3,3,400,16}};
 inline const Pt EXIT_P=P(3,0.45f);
+// 連鎖の数（1..6。6 以上は 6）に応じた音の名前
+inline const char* const CHAIN_SFX[6]={"chain_1","chain_2","chain_3","chain_4","chain_5","chain_6"};
+// 音楽の帯（海図の色分けと同じ: 浅瀬 = 上 5 行・岩礁 = 5〜8 行・深み = 9 行より下・星船 = 9 行より下の右（海図の霧の領域）。0..3）
+inline int bgmBand(float x,float y){int r=int(std::floor(y/TILE)),c=int(std::floor(x/TILE));return r<5?0:r<9?1:c>20?3:2;}
 struct Current{float x0,x1,y0,y1,vx,vy;};
 inline const Current CURRENTS[2]={{10*TILE,29*TILE,6*TILE,7*TILE,-62,0},{11*TILE,30*TILE,11*TILE,12*TILE,62,0}};
 constexpr float SECRET_X1=3*TILE,SECRET_Y0=5*TILE,SECRET_Y1=7*TILE;
@@ -211,7 +215,7 @@ public:
  void goTo(float x,float y){setTarget(x,y);}
  bool dash(float dx,float dy){
   float L=hyp(dx,dy);if(L<1||d.dashCool>0||state!=State::Dive)return false;
-  d.bx=dx/L*T.dash;d.by=dy/L*T.dash;d.dashCool=T.dashCool;air-=T.dashCost;d.face=dx>=0?1:-1;
+  d.bx=dx/L*T.dash;d.by=dy/L*T.dash;d.dashCool=T.dashCool;air-=T.dashCost;d.face=dx>=0?1:-1;ev("dash",.7f);
   spawnBub(d.x-dx/L*20,d.y-dy/L*6,7,40);ev("bubble_emit",.5f,1.5f);shake=std::max(shake,1.5f);return true;
  }
  void toggleReturn(){returning=!returning;d.aimOn=false;ev(returning?"ui_confirm":"ui_back");if(returning)setTarget(EXIT_P.x,EXIT_P.y);}
@@ -224,7 +228,7 @@ public:
   Pt w=toWorld(sx,sy);Fish* f=fishAt(w.x,w.y);
   ptr={};ptr.on=true;ptr.sx=sx;ptr.sy=sy;ptr.x0=sx;ptr.y0=sy;ptr.t0=real;ptr.kind=PtrKind::Undecided;ptr.fish=f;
   if(f){   // 魚を直接タップ＝狙いを付けて寄り、届いたら放つ（自動の泡）
-   if(used()+SP[f->kind].slots>cap&&!makeRoom(SP[f->kind],true)){pop(L_full,f->x,f->y-20);ev("ui_back");basketBump=.3f;overT=.7f;ptr.on=false;return;}
+   if(used()+SP[f->kind].slots>cap&&!makeRoom(SP[f->kind],true)){pop(L_full,f->x,f->y-20);ev("basket_full",.7f);basketBump=.3f;overT=.7f;ptr.on=false;return;}
    ptr.kind=PtrKind::Lock;d.aim=Aim{};d.aim.f=f;d.aimOn=true;ev("ui_tap",.6f);
   }
  }
@@ -306,7 +310,7 @@ public:
   if(freed<need_||lost>=sp.value)return false;if(dry)return true;
   std::sort(out.begin(),out.end(),std::greater<int>());
   for(int i:out){Cargo c=cargo[i];cargo.erase(cargo.begin()+i);score-=c.val;released.push_back({c.kind,0,int(released.size())});}
-  ev("ui_page",.5f);return true;
+  ev("fish_release",.6f);return true;
  }
 private:
  void resolve(Shot&s){
@@ -319,13 +323,13 @@ private:
   for(Fish* g:hits){
    const Spec&sp=SP[g->kind];
    if(sp.size>lv){small=true;continue;}
-   if(used()+sp.slots>cap&&!makeRoom(sp)){pop(L_full,g->x,g->y-18);basketBump=.3f;overT=.7f;continue;}
+   if(used()+sp.slots>cap&&!makeRoom(sp)){pop(L_full,g->x,g->y-18);ev("basket_full",.7f);basketBump=.3f;overT=.7f;continue;}
    pending+=sp.slots;g->state=FS::Wrap;g->st=-n*0.07f;g->lv=std::max(sp.size,1);g->perfect=s.perfect&&g==s.hit&&sp.size==lv;g->sneak=g==s.hit&&s.sneak;g->multi=0;g->vx=g->vy=0;n++;
   }
-  if(n>=2){for(Fish*g:hits)if(g->state==FS::Wrap)g->multi=n;bestMulti=std::max(bestMulti,n);PopOpt o=numOpt(n,"x",1.3f);o.big=true;pop(L_matome,s.x,s.y-34,o);}
+  if(n>=2){for(Fish*g:hits)if(g->state==FS::Wrap)g->multi=n;bestMulti=std::max(bestMulti,n);ev("multi_catch",.8f);PopOpt o=numOpt(n,"x",1.3f);o.big=true;pop(L_matome,s.x,s.y-34,o);}
   if(n)ring(s.x,s.y,4,(s.manual?T.area[lv]:0)+14,.22f,'w');else popFx(s.x,s.y,lv-1,4,(s.manual?T.area[lv]:0)+14,.22f,'r');
   if(!n){   // 外れたら弾ける（連鎖は切らない。群れは散る）
-   misses++;ev("bubble_miss",s.hit||s.dodged?.7f:.35f,1.2f);spawnBub(s.x,s.y,5+lv*2,60);
+   misses++;if(s.hit||s.dodged)ev("bubble_miss",.7f,1.2f);else ev("bubble_pop",.5f);spawnBub(s.x,s.y,5+lv*2,60);
    if(small)pop(L_small,s.x,s.y-16);else if(s.dodged)pop(L_miss,s.x,s.y-16);
    for(auto&sc:schools)if(hyp(sc.cx-s.x,sc.cy-s.y)<70)sc.scare=.7f;
    if(small&&s.hit->kind==Star)ev("starbubble_resonance",.5f);
@@ -340,9 +344,9 @@ private:
   freeze=std::max(freeze,T.hitstop[sp.size]+(g.perfect?.03f:0));shake=std::max(shake,1.5f+sp.size*1.3f+(g.perfect?1:0));
   char col=g.kind==Star?'s':g.perfect?'g':'w';
   spawnSpark(g.x,g.y,6+sp.size*5,col,80+sp.size*30);spawnBub(g.x,g.y,4+sp.size*2,50);popFx(g.x,g.y,sp.size>=3?2:1,T.ringR[sp.size],T.ringR[sp.size]+16,.25f,col);
-  ev("bubble_wrap",.9f,std::min(1.9f,1+.09f*float(chain-1)));
+  ev("bubble_wrap",.9f,std::min(1.9f,1+.09f*float(chain-1)));ev(CHAIN_SFX[std::min(chain,6)-1],.55f);
   if(g.kind==Star){flash=.5f;ev("starbubble_first");ev("jingle.discovery",.7f);PopOpt o;o.big=true;o.max=1.6f;pop(L_hoshi,g.x,g.y-40,o);}
-  else if(g.perfect){PopOpt o;o.big=true;pop(L_pittari,g.x,g.y-30,o);ev("beacon_chime",.6f,1.3f);}
+  else if(g.perfect){PopOpt o;o.big=true;pop(L_pittari,g.x,g.y-30,o);ev("beacon_chime",.6f,1.3f);ev("perfect",.7f);}
   else if(g.sneak){PopOpt o;o.big=true;pop(L_fuiuchi,g.x,g.y-30,o);}
   if(chain>=2)pop(L_rensa,g.x+4,g.y-46,numOpt(chain,"x",1,'g'));
   if(stats.firstCatch<0)stats.firstCatch=time;stats.catches.push_back(time);
@@ -368,7 +372,7 @@ private:
    if(sc>bs){bs=sc;bx=ux;by=uy;}
   }
   f.state=FS::Jet;f.st=0;f.vx=bx*330;f.vy=by*330;f.face=bx>=0?-1:1;
-  ev("bubble_emit",.4f,.7f);
+  if(f.kind==Ika)ev("squid_ink",.55f);else ev("bubble_emit",.4f,.7f);
   for(int i=0;i<6;i++){Part p{};p.k=PK::Ink;p.x=f.x+(rnd()-.5f)*10;p.y=f.y+(rnd()-.5f)*10;p.vx=(rnd()-.5f)*20;p.vy=-6;p.max=1;p.r=i==0?5.f:4.f;addPart(p);}   // 最初の 1 つ（r=5）だけが大きな墨の絵の雲
  }
  void updFish(Fish&f,float dt){
@@ -396,7 +400,7 @@ private:
   }else if(f.kind==Tako){
    // 待ち伏せ: 潜水士がじっとしていると出てくる。動くと引っこむ
    bool calm=d.still>1.15f||dd>170;
-   if(f.state==FS::Hidden){f.out=std::max(0.f,f.out-dt*5);if(calm&&f.st>.8f&&state==State::Dive){f.state=FS::Out;f.st=0;if(dd<170){pop(L_deta,f.hx,f.hy-34);ev("fish_bite",.5f,.8f);}}}
+   if(f.state==FS::Hidden){f.out=std::max(0.f,f.out-dt*5);if(calm&&f.st>.8f&&state==State::Dive){f.state=FS::Out;f.st=0;if(dd<170){pop(L_deta,f.hx,f.hy-34);ev("octopus_out",.6f);}}}
    else if(f.state==FS::Out){f.out=std::min(1.f,f.out+dt*4);if(dspeed>30&&dd<150&&dd>0){f.warn+=dt;if(f.warn>.42f){f.state=FS::Hidden;f.st=0;f.warn=0;}}else f.warn=0;}
    f.x=f.hx;f.y=f.hy-4-f.out*14;
   }else if(f.kind==Star){
@@ -417,7 +421,7 @@ private:
   for(auto&r:released)r.t+=dt;released.erase(std::remove_if(released.begin(),released.end(),[](const Released&r){return r.t>=.9f;}),released.end());
  }
  void camera(){cam.x=d.x-vs.w/2.f;cam.y=d.y-vs.h/2.f;}   // 潜水士は画面の中央。世界が動く
- void bump(){if(d.bumpT<=0){d.bumpT=.3f;shake=std::max(shake,2.5f);ev("ui_back",.4f,.7f);spawnBub(d.x,d.y,5,50);}}
+ void bump(){if(d.bumpT<=0){d.bumpT=.3f;shake=std::max(shake,2.5f);ev("wall_bump",.5f);spawnBub(d.x,d.y,5,50);}}
 public:
  // ---- 1 コマ
  void update(float dt){
@@ -433,8 +437,8 @@ public:
   if(ptr.on&&ptr.kind==PtrKind::Undecided&&state==State::Dive&&real-ptr.t0>T.holdB){Pt w=toWorld(ptr.sx,ptr.sy);startCharge(ptr,w.x-d.x,w.y-d.y);}   // 動かさず押し続ける＝ため
   if(d.aimOn&&d.aim.mode==AimMode::Hold){
    Aim&a=d.aim;a.t+=dt;int lv=levelFor(a.t);
-   if(lv!=a.level){a.level=lv;ev("reel_tick",.6f,.9f+lv*.25f);ring(d.x+d.face*30,d.y-2,4,12.f+lv*5,.2f,'g');}
-   if(a.t>T.overcharge){d.aimOn=false;air-=1;ptr.on=false;ev("bubble_miss",.6f);spawnBub(d.x+d.face*30,d.y,10,70);pop(L_miss,d.x,d.y-26);}
+   if(lv!=a.level){a.level=lv;ev("charge_step",.6f,.9f+lv*.25f);ring(d.x+d.face*30,d.y-2,4,12.f+lv*5,.2f,'g');}
+   if(a.t>T.overcharge){d.aimOn=false;air-=1;ptr.on=false;ev("charge_over",.7f);spawnBub(d.x+d.face*30,d.y,10,70);pop(L_miss,d.x,d.y-26);}
   }
   shake=std::max(0.f,shake-dt*14);flash=std::max(0.f,flash-dt*1.6f);basketBump=std::max(0.f,basketBump-dt);fillT=std::max(0.f,fillT-dt);overT=std::max(0.f,overT-dt);
   for(auto&r:ripples)r.t+=dt;ripples.erase(std::remove_if(ripples.begin(),ripples.end(),[](const Ripple&r){return r.t>=.3f;}),ripples.end());
@@ -498,11 +502,11 @@ public:
   for(auto&s:shards)if(!s.got){
    s.t+=dt;float dd=hyp(s.x-d.x,s.y-d.y);
    if(dd<34){s.pull=std::min(1.f,s.pull+dt*5);s.x+=(d.x-s.x)*s.pull*dt*12;s.y+=(d.y-s.y)*s.pull*dt*12;}
-   if(dd<12){s.got=true;shardCount++;score+=10;shardStreak++;shardT=1.3f;ev("coin",.45f,std::min(2.f,.9f+shardStreak*.12f));spawnSpark(s.x,s.y,5,'s',60);}
+   if(dd<12){s.got=true;shardCount++;score+=10;shardStreak++;shardT=1.3f;ev("shard_pick",.5f,std::min(2.f,.9f+shardStreak*.12f));spawnSpark(s.x,s.y,5,'s',60);}
   }
   for(auto&b:beacons){b.t+=dt;
    if(!b.on&&hyp(b.x-d.x,b.y-30-d.y)<34){b.on=true;b.t=0;air=std::min(T.airMax,air+T.beaconAir);ev("beacon_ignite");ev("beacon_air",.8f);pop(L_air,b.x-10,b.y-70,numOpt(int(T.beaconAir),"+",1.4f));ring(b.x,b.y-50,6,60,.5f,'s');spawnSpark(b.x,b.y-50,16,'s',110);flash=.25f;}}
-  if(!secretFound&&d.x<SECRET_X1-6&&d.y>SECRET_Y0&&d.y<SECRET_Y1){secretFound=true;ev("jingle.discovery",.7f);PopOpt o;o.big=true;o.max=1.8f;pop(L_kakushi,d.x+30,d.y-34,o);score+=50;shake=2;}
+  if(!secretFound&&d.x<SECRET_X1-6&&d.y>SECRET_Y0&&d.y<SECRET_Y1){secretFound=true;ev("secret_room",.6f);ev("jingle.discovery",.7f);PopOpt o;o.big=true;o.max=1.8f;pop(L_kakushi,d.x+30,d.y-34,o);score+=50;shake=2;}
   // 空気と帰り
   bool hasStar=false;for(auto&c:cargo)if(c.kind==Star)hasStar=true;
   float drain=T.drain*(hasStar?T.starDrain:1.f);air-=drain*dt;
