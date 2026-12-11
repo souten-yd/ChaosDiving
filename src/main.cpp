@@ -279,20 +279,33 @@ static bool scrResultNew(){return game.scene==Scene::Result&&game.outcome==End::
 static bool scrActive(){
  if(board::round||!saveOK||!scrfw::ready())return false;
  if(scrfw::Z.title&&game.scene==Scene::Harbor)return true;
- if(stormConfirm&&game.scene==Scene::Harbor)return false;
+ if(stormConfirm&&game.scene==Scene::Harbor)return scrfw::ready2();
  if(guide.active)return false;
- switch(game.scene){case Scene::Harbor:case Scene::Workshop:case Scene::Chart:case Scene::Journal:return true;case Scene::Menu:return menuPage<2;case Scene::Result:return scrResultNew();default:return false;}
+ switch(game.scene){
+  case Scene::Harbor:case Scene::Workshop:case Scene::Chart:case Scene::Journal:return true;
+  case Scene::Menu:return menuPage<2||scrfw::ready2();case Scene::Result:return scrResultNew()||scrfw::ready2();
+  case Scene::Goals:case Scene::Research:case Scene::Lab:case Scene::Drone:case Scene::Fishing:return scrfw::ready2();   // 画面の作り直し 2（札が古い組なら従来の英字）
+  default:return false;}
 }
+static bool scrFishing(){return game.scene==Scene::Fishing&&scrActive();}   // 新しい釣りの画面（動きは draw で全体を描き直す）
 static bool scrDraw(){
  if(!scrActive())return false;
  using scrfw::Id;auto&Z=scrfw::Z;Id id=Id::Harbor;
+ {auto&u=Z.u2;u.goalPage=goalPage;u.recordPage=recordPage;u.techPage=techPage;u.techConfirm=techConfirm;u.droneMode=droneMode;u.droneDuration=droneDuration;u.droneExcluded=droneExcluded;
+  u.droneDest=droneDestination();u.droneUpgrade=droneUpgradePage;u.droneConfirm=droneConfirm;u.droneTab=droneUpgradeTab;u.frame=visualFrame;}
+ if(game.scene==Scene::Result&&!scrResultNew()){   // 嵐・救助・記録や遺物を持ち帰った後: 段（売上・発見・嵐・救助）→ まとめ
+  auto ms=millis()-resultStart;auto phase=resultPhase(game.outcome,ms,resultSkipped,game.newSpecies||game.newRecords||game.newRelics);
+  Z.u2.resultMs=ms;Z.u2.phase=int(phase);return scrfw::render(game,phase==ResultPhase::Summary?Id::Summary:Id::ResultPhase,soundMode,speakerOK);
+ }
  if(game.scene==Scene::Result){   // 新種の画面を 1 つずつ → 売上は港の札に出して港へ
   uint64_t rem=game.newSpecies&~Z.nfDone;
   if(!rem){Z.ui.gain=game.lastValue;Z.nfDone=0;game.next();}
   else{int bit=0;while(!(rem>>bit&1))++bit;Z.ui.nfId=bit;id=Id::NewFish;}
  }
- if(game.scene==Scene::Harbor&&id!=Id::NewFish)id=Z.title?Id::Title:Id::Harbor;
- else if(game.scene==Scene::Menu)id=Id::Shop;else if(game.scene==Scene::Workshop)id=Id::Gear;else if(game.scene==Scene::Chart)id=Id::Chart;else if(game.scene==Scene::Journal)id=Id::Journal;
+ if(game.scene==Scene::Harbor&&id!=Id::NewFish)id=Z.title?Id::Title:stormConfirm?Id::StormConfirm:Id::Harbor;
+ else if(game.scene==Scene::Menu)id=menuPage==2?Id::Specialty:menuPage==3?Id::Forecast:Id::Shop;
+ else if(game.scene==Scene::Goals)id=Id::Goals;else if(game.scene==Scene::Research)id=Id::Archive;else if(game.scene==Scene::Lab)id=Id::Lab;
+ else if(game.scene==Scene::Drone)id=Id::Drone;else if(game.scene==Scene::Fishing)id=Id::Fishing;else if(game.scene==Scene::Workshop)id=Id::Gear;else if(game.scene==Scene::Chart)id=Id::Chart;else if(game.scene==Scene::Journal)id=Id::Journal;
  return scrfw::render(game,id,soundMode,speakerOK);
 }
 static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
@@ -520,6 +533,9 @@ static bool scrTouch(int x,int y,uint32_t now){
  if(Z.title&&game.scene==Scene::Harbor){Z.title=false;draw();return true;}
  switch(game.scene){
   case Scene::Harbor:{
+   if(stormConfirm){   // 7 日目の最後の潜水の確認（潜る・やめる）
+    if(stGo.contains(x,y)){if(beginDive())lastTick=now;draw();}else if(stNo.contains(x,y)){stormConfirm=false;draw();}
+    return true;}
    auto h=chaos::scr::harborAt(x,y);if(h==Harbor::None)return true;U.gain=0;
    switch(h){
     case Harbor::Exit:board::soundStop();launcher::back();return true;
@@ -535,7 +551,13 @@ static bool scrTouch(int x,int y,uint32_t now){
    draw();return true;}
   case Scene::Menu:{
    if(kBack.contains(x,y)){game.next();draw();return true;}
-   if(sSpec.contains(x,y)){menuPage=2;draw();return true;}   // 名物・見込みは従来の画面（英字）
+   if(menuPage>=2){   // 名物（2）・売上の見込み（3）。右下で 名物 → 見込み → 店
+    if(kFootR.contains(x,y)){menuPage=menuPage==2?3:0;draw();return true;}
+    if(menuPage==2)for(int j=0;j<SpecialtyCount;j++){
+     bool tog=spTog(j).contains(x,y),sell=spSell(j).contains(x,y);if(!tog&&!sell)continue;
+     if(sell?game.marketSpecialty(j):game.toggleSpecialty(j))saveOK=save();draw();return true;}
+    return true;}
+   if(sSpec.contains(x,y)){menuPage=2;draw();return true;}   // 名物・見込み（素材が古い組のときだけ従来の英字）
    int i=shopCard(x,y);auto d=s3::dishes(game);
    if(i>=0&&i<d.n){if(game.chooseSignature(d.k[i]))saveOK=save();draw();return true;}
    if(sOpen.contains(x,y)){   // 店を開ける: 今ある皿をすべて売る（従来の SELL を皿の数だけ）
@@ -544,7 +566,7 @@ static bool scrTouch(int x,int y,uint32_t now){
    return true;}
   case Scene::Workshop:{
    if(kBack.contains(x,y)){game.next();draw();return true;}
-   if(gLab.contains(x,y)){techPage=0;techConfirm=-1;game.openLab();draw();return true;}   // 研究は従来の画面（英字）
+   if(gLab.contains(x,y)){techPage=0;techConfirm=-1;game.openLab();draw();return true;}
    int r=gearRow(x,y);if(r>=0){U.gearSel=r;draw();return true;}
    if(gUp.contains(x,y)){if(game.upgrade(U.gearSel)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();return true;}
    return true;}
@@ -563,13 +585,65 @@ static bool scrTouch(int x,int y,uint32_t now){
    if(jHelp.contains(x,y)){guide.open();draw();return true;}
    int i=journalCard(x,y);if(i>=0&&U.jPage*kJournalPerPage+i<SpeciesCount){U.jSel=U.jPage*kJournalPerPage+i;draw();return true;}
    return true;}
-  case Scene::Result:   // 新しい魚の画面: どこでも触れば次へ
-   Z.nfDone|=uint64_t(1)<<U.nfId;draw();return true;
+  case Scene::Result:
+   if(!scrResultNew()){   // 段（売上・発見・嵐・救助）はとばす・まとめは港へ。どこでも
+    if(resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics)!=ResultPhase::Summary)resultSkipped=true;else game.next();
+    draw();return true;}
+   Z.nfDone|=uint64_t(1)<<U.nfId;draw();return true;   // 新しい魚の画面: どこでも触れば次へ
+  // ---- 画面の作り直し 2。決まりは従来の触りと同じ（場所だけ新しい絵に合わせる）
+  case Scene::Goals:{
+   const int pages=GoalCount/2;
+   if(kBack.contains(x,y)){game.backToBook();draw();return true;}
+   if(jPrev.contains(x,y)){goalPage=(goalPage+pages-1)%pages;draw();return true;}
+   if(jNext.contains(x,y)){goalPage=(goalPage+1)%pages;draw();return true;}
+   int row=rowButton(x,y);if(row>=0){if(game.claimGoal(goalPage*2+row)){saveOK=save();if(saveOK)cue(Cue::Reward,now);}draw();}
+   return true;}
+  case Scene::Research:{
+   if(kBack.contains(x,y)){game.next();draw();return true;}
+   if(kFootR.contains(x,y)){chartIndex=game.permanent.beacon;chartScan=false;game.openChart();draw();return true;}
+   if(jPrev.contains(x,y)){recordPage=(recordPage+5)%6;draw();return true;}
+   if(jNext.contains(x,y)){recordPage=(recordPage+1)%6;draw();return true;}
+   return true;}
+  case Scene::Lab:{
+   if(kBack.contains(x,y)){techConfirm=-1;game.next();draw();return true;}
+   if(kFootR.contains(x,y)){techConfirm=-1;gearPage=0;gearConfirm=-1;U.gearSel=0;game.openWorkshop();draw();return true;}
+   int tab=labTab(x,y);if(tab>=0){techPage=tab;techConfirm=-1;draw();return true;}
+   int row=rowAt(x,y);if(row>=0){int k=techPage*2+row;   // 1 回目で「決定する」・2 回目で研究
+    if(game.canResearch(k)){if(techConfirm==k){if(game.unlockTech(k)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}techConfirm=-1;}else techConfirm=k;}
+    else techConfirm=-1;draw();}
+   return true;}
+  case Scene::Drone:{
+   bool busy=game.permanent.mission.active||game.permanent.rewardReady;
+   if(droneUpgradePage&&!busy){   // 強化（船体・道具の予備 4 つ）
+    if(kBack.contains(x,y)){droneUpgradePage=droneConfirm=false;draw();}
+    else if(dHull.contains(x,y)){droneUpgradeTab=(droneUpgradeTab+1)%5;droneConfirm=false;draw();}
+    else if(dSend.contains(x,y)){if(droneConfirm){if(droneUpgradeTab?game.upgradeModule(droneUpgradeTab-1):game.upgradeDrone()){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}droneConfirm=false;}else droneConfirm=true;draw();}
+    return true;}
+   if(kBack.contains(x,y)){game.next();draw();return true;}
+   if(dSend.contains(x,y)&&!game.permanent.mission.active){if(game.permanent.rewardReady){if(game.claim()){saveOK=save();if(saveOK)cue(Cue::Reward,now);}}else if(game.dispatch(droneMode,droneDuration,droneExcluded,droneDestination()))saveOK=save();draw();return true;}
+   if(busy)return true;
+   if(dHull.contains(x,y)){droneUpgradePage=true;droneUpgradeTab=0;droneConfirm=false;draw();return true;}
+   switch(droneOpt(x,y)){
+    case 0:droneMode=1-droneMode;break;
+    case 1:droneDuration=(droneDuration+1)%3;break;
+    case 2:{auto dest=droneDestination();droneTarget=dest>3?dest-3:game.permanent.beacon;break;}
+    case 3:droneExcluded=(droneExcluded+1)%4;break;
+    default:return true;}
+   draw();return true;}
+  case Scene::Fishing:{
+   bool biting=game.fishingPhase==FishingPhase::Waiting||game.fishingPhase==FishingPhase::Bite;
+   if(kBack.contains(x,y)){game.next();draw();}
+   else if(fAct.contains(x,y)&&game.fishingTick<0){game.cast();lastTick=now;draw();}
+   else if((fAct.contains(x,y)||fScene.contains(x,y))&&biting){if(game.hookFish())cue(Cue::Capture,now);else cue(Cue::FishMissed,now);lastTick=now;draw();}
+   else if(fishShadow(x,y)>=0&&game.fishingTick<0){game.selectShadow(fishShadow(x,y));draw();}
+   else if(fSite.contains(x,y)){game.selectSite(1-game.fishingSite);draw();}
+   else if(fAuto.contains(x,y)){game.assist=!game.assist;draw();}
+   return true;}
   default:return false;
  }
 }
 void setup(){
- launcher::begin("chaosdiving","0.4.0");
+ launcher::begin("chaosdiving","0.5.0");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
@@ -677,7 +751,7 @@ void loop(){
    }else{game.releaseBubble(now-bubbleDown);if(game.smallBubble)cue(Cue::Warning,now);bubbleGesture=false;updateDive(before);hud();}
   }
  }
- if(saveOK&&game.scene==Scene::Fishing&&now-lastTick>=100){lastTick=now;++visualFrame;auto phase=game.fishingPhase;if(game.fishingTick>=0){PerfScope timing(Simulation);game.fishTick(board::heldIn(8,194,156,236));}if(phase!=game.fishingPhase){if(game.fishingPhase==FishingPhase::Idle){if(game.fishingCaught){saveOK=save();if(saveOK)cue(Cue::FishCaught,now);}else cue(Cue::FishMissed,now);}else if(game.fishingPhase==FishingPhase::Bite)cue(Cue::Capture,now);draw();}else fishingMotion();}
+ if(saveOK&&game.scene==Scene::Fishing&&now-lastTick>=100){lastTick=now;++visualFrame;auto phase=game.fishingPhase;if(game.fishingTick>=0){PerfScope timing(Simulation);game.fishTick(scrFishing()?board::heldIn(scr::fAct.x,scr::fAct.y,scr::fAct.x+scr::fAct.w,scr::fAct.y+scr::fAct.h):board::heldIn(8,194,156,236));}if(phase!=game.fishingPhase){if(game.fishingPhase==FishingPhase::Idle){if(game.fishingCaught){saveOK=save();if(saveOK)cue(Cue::FishCaught,now);}else cue(Cue::FishMissed,now);}else if(game.fishingPhase==FishingPhase::Bite)cue(Cue::Capture,now);draw();}else if(scrFishing())draw();else fishingMotion();}
  if(saveOK&&game.scene==Scene::Dive&&!v3fw::active()&&now-lastTick>=200){
   lastTick=now;auto before=diveVisual(game,visualFrame,facingLeft);auto old=game.region;int p=game.pos,risk=game.riskyFish;auto prevAnchor=game.anchor;auto oldRecords=game.recordHaul;auto oldRecovered=game.recoveredCount;int oldCargo=game.cargo;{PerfScope timing(Simulation);game.tick();}
   if(game.scene==Scene::Dive){if(game.anchor!=prevAnchor)cue(Cue::Beacon,now);else if(game.recordHaul!=oldRecords)cue(Cue::Record,now);else if(game.recoveredCount!=oldRecovered)cue(Cue::Reward,now);else if(game.cargo>oldCargo)cue(Cue::Capture,now);else if(game.riskyFish>=0&&risk<0)cue(Cue::Warning,now);}if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;

@@ -136,6 +136,55 @@ plate('nf_first', 'はじめての 魚!', 16, 'C2'); plate('nf_star', 'はじめ
 for i, n in enumerate(KIND): plate(f'nk{i}', n, 12, 'LT')
 for i, n in enumerate(['小さい', 'ふつう', '大きい']): plate(f'nz{i}', '大きさ ' + n, 12, 'LT')
 plate('gain', '水揚げ', 11, 'LT'); plate('uki_rooms', '部屋', 10, 'GY')
+# 画面の作り直し 2（目標・記録・研究室・ウキ・釣り・名物・見込み・結果の段・嵐の確認）。札の表は tools/screens2_defs.py（見本 tools/make_screens2.py と共用）
+sys.path.insert(0, str(ROOT / 'tools'))
+import screens2_defs  # noqa: E402
+for _n, _v in screens2_defs.P2.items():
+    assert _n not in P, _n
+    P[_n] = _v
+
+
+def fish_bg():
+    """釣り: 夕方の空と海（水面 y=66）。桟橋・ブイ・魚影・ウキは本体が上に描く。"""
+    from PIL import ImageDraw
+    im = M.dither_bg(320, 240, ('B2', 'B3', 'B4', 'D0', 'D1', 'S4'), lambda x, y: np.clip(0.25 + y / 90.0, 0, 1) + 0 * x)
+    sea = M.dither_bg(320, 174, ('K0', 'K1', 'B1', 'B2', 'B3'), lambda x, y: np.clip(0.98 - y / 210.0 + 0.04 * np.sin(x / 23.0 + y / 9.0), 0, 1))
+    im.alpha_composite(sea, (0, 66)); d = ImageDraw.Draw(im)
+    d.line((0, 66, 319, 66), fill=C['C1'] + (255,))
+    for y in range(68, 84, 3):                              # 水面のきらめき
+        for x in range(0, 320):
+            if (x * 5 + y * 11) % 37 < 4: d.point((x, y), fill=C['C2' if (x + y) % 3 == 0 else 'B4'] + (255,))
+    for x, y, w in ((30, 40, 26), (120, 34, 40), (230, 44, 30)):   # 雲
+        d.rectangle((x, y, x + w, y + 3), fill=C['CR'] + (255,)); d.rectangle((x + 5, y - 3, x + w - 8, y), fill=C['CR'] + (255,))
+    for x in range(0, 320, 7):                              # 海の底の岩
+        h = 6 + (x * 13) % 9; d.rectangle((x, 206 - h, x + 6, 206), fill=C['K0'] + (255,))
+    return im
+
+
+def storm_bg():
+    """嵐: 紫の雲と荒れた海。稲妻・雨は本体が動かして描く。"""
+    from PIL import ImageDraw
+    im = M.dither_bg(320, 240, ('K0', 'H0', 'P0', 'S0', 'P1'), lambda x, y: np.clip(0.42 + 0.30 * np.sin(y / 13.0 + 2.2 * np.sin(x / 47.0) + x / 90.0) + 0.10 * np.sin(x / 9.0 + y / 23.0) - y / 600.0, 0, 1))
+    sea = M.dither_bg(320, 80, ('K0', 'K1', 'B1', 'B2'), lambda x, y: np.clip(0.75 - y / 90.0 + 0.22 * np.sin(x / 19.0 + y / 5.0), 0, 1))
+    im.alpha_composite(sea, (0, 160)); d = ImageDraw.Draw(im)
+    for x in range(0, 320):                                 # 波がしら
+        y = 160 + int(4 * np.sin(x / 15.0) + 2 * np.sin(x / 6.0))
+        d.line((x, y, x, 163), fill=C['K1'] + (255,)); d.point((x, y), fill=C['H3' if x % 5 else 'GY'] + (255,))
+    return im
+
+
+def pier_icon():
+    """桟橋（左端から海へ）。板・杭・竿。左上が原点で、板の上面が y=20。"""
+    from PIL import ImageDraw
+    im = Image.new('RGBA', (92, 66), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    def c(k): return C[k] + (255,)
+    for x in (10, 44, 78):                                  # 杭
+        d.rectangle((x, 24, x + 5, 65), fill=c('WK')); d.line((x, 24, x, 65), fill=c('WD'))
+    d.rectangle((0, 20, 88, 25), fill=c('WD')); d.line((0, 20, 88, 20), fill=c('WL')); d.line((0, 26, 88, 26), fill=c('WK'))
+    for x in range(8, 88, 12): d.line((x, 21, x, 25), fill=c('WK'))
+    d.line((62, 19, 90, 0), fill=c('G1')); d.line((62, 20, 64, 20), fill=c('K1'))   # 竿
+    d.rectangle((50, 12, 60, 19), fill=c('NV')); d.rectangle((52, 6, 58, 11), fill=c('PK')); d.rectangle((50, 4, 60, 6), fill=c('LT'))   # 釣り人
+    return im
 
 
 def icons():
@@ -152,6 +201,7 @@ def icons():
     for k, fr in (('aji', 'aji_0'), ('ika', 'ika_0'), ('tako', 'tako_0'), ('star', 'star_1')):   # 新しい魚の画面（2 倍）
         s = crop(M.spr(fr)); out['ix_' + k] = s.resize((s.width * 2, s.height * 2), Image.NEAREST)
     out['i_diver'] = crop(M.diver('idle_0'))
+    out['i_uki2'] = crop(M.spr('uki_0')); out['i_buoy'] = half(M.spr('beacon_on_0')); out['i_pier'] = pier_icon()   # 画面の作り直し 2
     return out
 
 
@@ -160,7 +210,7 @@ def main():
     BG.mkdir(parents=True, exist_ok=True); SCR.mkdir(parents=True, exist_ok=True)
     for f in SCR.glob('*.png'): f.unlink()
     with tempfile.TemporaryDirectory() as tmp:
-        bgs = {'scr_title': title_bg(tmp), 'scr_harbor': harbor_bg(), 'scr_shop': shop_bg(), **dither_bgs()}
+        bgs = {'scr_title': title_bg(tmp), 'scr_harbor': harbor_bg(), 'scr_shop': shop_bg(), **dither_bgs(), 'scr_fish': fish_bg(), 'scr_storm': storm_bg()}
     for n, im in bgs.items():
         assert im.size == (320, 240); im.convert('RGB').save(BG / f'{n}.png', optimize=True)
     meta = {}
