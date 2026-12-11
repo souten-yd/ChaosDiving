@@ -42,15 +42,28 @@ def line(x0, y0, x1, y1, col): ImageDraw.Draw(_im).line((x0, y0, x1, y1), fill=c
 def diamond(cx, cy, r, col): M.diamond(_im, cx, cy, r, col)
 def ellipse(x0, y0, x1, y1, col): ImageDraw.Draw(_im).ellipse((x0, y0, x1, y1), fill=col + (255,))
 def center(b, n): g = plate(n); _im.alpha_composite(g, (b[0] + (b[2] - g.width) // 2, b[1] + (b[3] - g.height) // 2))
-def bgR(n, ox, oy, below=None):
-    """下地 320x240 を (ox,oy) に置き、外は端の列・行の色を伸ばす。below があれば下は単色（点や岩の列を伸ばさない）。"""
+def q565(c): return ((c[0] >> 3) << 3 | c[0] >> 5, (c[1] >> 2) << 2 | c[1] >> 6, (c[2] >> 3) << 3 | c[2] >> 5)
+def mix3(a, b, t): return tuple((a[i] * (256 - t) + b[i] * t) >> 8 for i in range(3))
+def bgR(n, ox, oy, below=None, top=None):
+    """下地 320x240 を (ox,oy) に置き、外へ伸ばす（src/screens_round.h の bgR と同じ整数の式・16bit 色）。
+    横は端の 16 列×前後 3 行の平均へ 8px で移して外ほど K0 へ寄せる、上は一番上の行を写して top の色へ寄せる、below があれば下は単色。"""
     global _im
-    s = Image.open(BG / f'scr_{n}.png').convert('RGBA'); _im = Image.new('RGBA', (466, 466), K0 + (255,)); _im.paste(s, (ox, oy))
-    _im.paste(s.crop((0, 0, 1, 240)).resize((ox, 240), Image.NEAREST), (0, oy)); _im.paste(s.crop((319, 0, 320, 240)).resize((466 - ox - 320, 240), Image.NEAREST), (ox + 320, oy))
-    row = _im.crop((0, oy, 466, oy + 1))
-    if oy > 0: _im.paste(row.resize((466, oy), Image.NEAREST), (0, 0))
-    row = _im.crop((0, oy + 239, 466, oy + 240))
-    if oy + 240 < 466: _im.paste(row.resize((466, 466 - oy - 240), Image.NEAREST), (0, oy + 240))
+    src = Image.open(BG / f'scr_{n}.png').convert('RGB').load(); W = 466
+    G = [[q565(K0)] * W for _ in range(W)]
+    for y in range(240):
+        for x in range(320): G[oy + y][ox + x] = q565(src[x, y])
+    y0, y1 = max(0, oy), min(W, oy + 240); dk = q565(K0)
+    for y in range(y0, y1):
+        for side in (0, 1):
+            ex, bx, w = (ox + 319, ox + 304, W - (ox + 320)) if side else (ox, ox, ox)
+            if w <= 0: continue
+            px = [G[yy][x] for yy in range(max(y0, y - 3), min(y1 - 1, y + 3) + 1) for x in range(bx, bx + 16)]
+            band = tuple(sum(p[i] for p in px) // len(px) for i in range(3)); edge = G[y][ex]
+            for d in range(1, w + 1): G[y][ex + d if side else ex - d] = q565(mix3(mix3(edge, band, min(d, 8) * 32), dk, d * 80 // w))
+    for y in range(y0):
+        G[y] = list(G[y0]) if top is None else [q565(mix3(p, q565(top), (y0 - y) * 192 // y0)) for p in G[y0]]
+    for y in range(y1, W): G[y] = list(G[y1 - 1])
+    _im = Image.new('RGB', (W, W)); _im.putdata([p for row in G for p in row]); _im = _im.convert('RGBA')
     if below: rect(0, oy + 240, 466, 466 - oy - 240, below)
 def softBg(kind):
     """暗い下地（chart・journal・gear・newfish）はコードで描く（src/screens_round.h の softBg と同じ整数の式）。"""
@@ -117,13 +130,13 @@ def menu_button(b, label, icon, hot, badge):
 
 
 def title():
-    bgR('title', 73, 96, K0); T('tl_sub', 233, 60, 1); T('tl_main', 233, 278, 1)
+    bgR('title', 73, 96, K0, hx(0x241A4A)); T('tl_sub', 233, 60, 1); T('tl_main', 233, 278, 1)
     box(169, 318, 297, 366, LT, K1); T('tl_tap', 233, 335, 1)
     T('tl_ver', 190, 392); w = T('tl_day', 276, 392, 2); num('3', 276 - w - 3, 392, 'w', 2); save('round_01_title')
 
 
 def harbor():
-    bgR('harbor', 73, 120); coin_chip(hCoins, 'Y1,280'); chip(hTide, 'h_thaze', CR); diamond(hTide[0] + 10, hTide[1] + 9, 5, P2)
+    bgR('harbor', 73, 120, None, hx(0x3E8FD0)); coin_chip(hCoins, 'Y1,280'); chip(hTide, 'h_thaze', CR); diamond(hTide[0] + 10, hTide[1] + 9, 5, P2)
     button(hGear, 'h_gear', False); button(hBook, 'h_book', False); button(hSound, 'h_snd1', False); button(hExit, 'h_exit', False)
     menu_button(hShop, 'h_shop', 'ih_sushi', False, True); menu_button(hDive, 'h_dive', 'ih_diver', True, False)
     menu_button(hFish, 'h_fish', 'ih_aji', False, False); menu_button(hUki, 'h_uki', 'ih_uki', False, False); save('round_02_harbor')

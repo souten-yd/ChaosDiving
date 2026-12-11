@@ -11,14 +11,30 @@ namespace s3r {
 using namespace engine;using namespace s3;using chaos::HitBox;
 using s3::pal;using s3::button;using s3::box;using s3::line;using s3::put;using s3::chip;using s3::cost;   // main.cpp の同じ名前（pal・button など）より先に見つける
 constexpr int RC=chaos::scrr::kCenter;
-// 下地を (ox,oy) へ。外は端の列・行を伸ばす。below>=0 なら下は単色（点や岩の列を伸ばさない）
-inline void bgR(Surface&g,const Ctx&c,int id,int ox,int oy,uint16_t fallback,int below=-1){
+// 下地を (ox,oy) へ。外へは伸ばすが、端の 1 列をそのまま伸ばすと筋になる（12/11 見直し）ので、
+// 横: 端の 16 列×前後 3 行の平均（帯の色）へ 8px で移し、外へ行くほど K0 へ寄せる（最大 80/256）。
+// 上: 置いた絵の一番上の行を写し、top>=0 なら上へ行くほど top の色へ寄せる（最大 192/256。単色の空にしない）。
+// below>=0 なら下は単色（点や岩の列を伸ばさない）。色の計算は 8bit に戻した整数だけ（tools/make_screens_round.py の bgR と同じ式）
+struct C3{int r,g,b;};
+inline C3 un5(uint16_t v,bool sw){if(sw)v=swap16(v);int r=v>>11,gg=(v>>5)&63,b=v&31;return {r<<3|r>>2,gg<<2|gg>>4,b<<3|b>>2};}
+inline uint16_t pk5(C3 c,bool sw){uint16_t v=uint16_t((c.r>>3)<<11|(c.g>>2)<<5|(c.b>>3));return sw?swap16(v):v;}
+inline C3 mix3(C3 a,C3 b,int t){return {(a.r*(256-t)+b.r*t)>>8,(a.g*(256-t)+b.g*t)>>8,(a.b*(256-t)+b.b*t)>>8};}
+inline void bgR(Surface&g,const Ctx&c,int id,int ox,int oy,uint16_t fallback,int below=-1,int top=-1){
  const LayerView*L=c.bg?c.bg(id,c.user):nullptr;
  if(!(L&&L->w==320&&L->h==240&&!L->tiles)){fillRect(g,g.bounds(),fallback);return;}
  Src s;s.px=L->px;s.alpha=L->alpha;s.stride=L->w;s.key=L->key;s.opaque=true;blitRegion(g,s,0,0,320,240,ox,oy);
- const int y0=std::max(0,oy),y1=std::min(g.h,oy+240);
- for(int y=y0;y<y1;y++){uint16_t*r=g.row(y);uint16_t a=r[ox],b=r[ox+319];for(int x=0;x<ox;x++)r[x]=a;for(int x=ox+320;x<g.w;x++)r[x]=b;}
- for(int y=0;y<y0;y++)std::copy_n(g.row(y0),g.w,g.row(y));
+ const int y0=std::max(0,oy),y1=std::min(g.h,oy+240);const bool sw=g.swapped;const C3 dk=un5(hex(0x050A1A),false);
+ if(ox>0&&ox+320<=g.w)for(int y=y0;y<y1;y++){uint16_t*r=g.row(y);
+  for(int side=0;side<2;side++){
+   const int ex=side?ox+319:ox,bx=side?ox+304:ox,w=side?g.w-(ox+320):ox;if(w<=0)continue;
+   long sr=0,sg=0,sb=0;int n=0;
+   for(int yy=std::max(y0,y-3);yy<=std::min(y1-1,y+3);yy++){const uint16_t*q=g.row(yy);for(int x=bx;x<bx+16;x++){C3 p=un5(q[x],sw);sr+=p.r;sg+=p.g;sb+=p.b;n++;}}
+   const C3 band{int(sr/n),int(sg/n),int(sb/n)},edge=un5(r[ex],sw);
+   for(int d=1;d<=w;d++)r[side?ex+d:ex-d]=pk5(mix3(mix3(edge,band,std::min(d,8)*32),dk,d*80/w),sw);
+  }}
+ for(int y=0;y<y0;y++){uint16_t*r=g.row(y);const uint16_t*sr0=g.row(y0);
+  if(top<0){std::copy_n(sr0,g.w,r);continue;}
+  const C3 z=un5(uint16_t(top),false);const int t=(y0-y)*192/y0;for(int x=0;x<g.w;x++)r[x]=pk5(mix3(un5(sr0[x],sw),z,t),sw);}
  for(int y=y1;y<g.h;y++)std::copy_n(g.row(y1-1),g.w,g.row(y));
  if(below>=0&&y1<g.h)fillRect(g,{0,y1,g.w,g.h-y1},uint16_t(below));
 }
@@ -56,13 +72,13 @@ inline void backBtn(Surface&g,const Ctx&c,const char*n="sh_back"){btn(g,c,chaos:
 inline void footBtn(Surface&g,const Ctx&c,const char*n,bool hot=false){btn(g,c,chaos::scrr::kFootR,n,hot);}
 // ---- 題
 inline void drawTitle(Surface&g,const Ctx&c,const chaos::Game&gm){
- const Pal&P=pal();bgR(g,c,BG_TITLE,73,96,P.K0,P.K0);
+ const Pal&P=pal();bgR(g,c,BG_TITLE,73,96,P.K0,P.K0,hex(0x241A4A));
  T(g,c,"tl_sub",RC,60,1);T(g,c,"tl_main",RC,278,1);box(g,169,318,297,366,P.LT,P.K1);T(g,c,"tl_tap",RC,335,1);
  T(g,c,"tl_ver",190,392);int w=T(g,c,"tl_day",276,392,2);snumI(g,c,"",gm.permanent.day,276-w-3,392,'w',2,false);
 }
 // ---- 港（見本 stopwatch_01_harbor。工房・図鑑・音・出るは絵の左右の端）
 inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
- using namespace chaos::scrr;const Pal&P=pal();bgR(g,c,BG_HARBOR,73,120,P.K1);
+ using namespace chaos::scrr;const Pal&P=pal();bgR(g,c,BG_HARBOR,73,120,P.K1,-1,hex(0x3E8FD0));
  coinChip(g,c,hCoins,gm.permanent.coins);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,hTide.x+10,hTide.y+9,5,tideColor(gm));
  if(u.gain>0){box(g,hGain.x,hGain.y,hGain.x+hGain.w,hGain.y+18,P.G1,P.K1);snumI(g,c,"+Y",u.gain,hGain.x+hGain.w/2,hGain.y+3,'g',1);}
  btn(g,c,hGear,"h_gear");btn(g,c,hBook,"h_book");btn(g,c,hSound,!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2");btn(g,c,hExit,"h_exit");
