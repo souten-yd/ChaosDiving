@@ -315,44 +315,8 @@ inline void drawDroneUpgrade(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui
 inline void drawDrone(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
  if(gm.permanent.rewardReady)s3r::drawDroneReward(g,c,gm);else if(gm.permanent.mission.active)s3r::drawDroneActive(g,c,gm,u);else if(u.droneUpgrade)s3r::drawDroneUpgrade(g,c,gm,u);else s3r::drawDroneConfig(g,c,gm,u);   // s3 に同じ名前がある（引数の型から両方見える）ので名指し
 }
-// ---- 釣り（桟橋・星灯標のブイ）。海の絵は (73,70) から
-inline void drawFishing(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
- using namespace chaos::scrr;using chaos::FishingPhase;const Pal&P=pal();char nm[16];
- bool idle=gm.fishingTick<0;auto ph=gm.fishingPhase;int sel=std::clamp<int>(gm.fishingSlot,0,2),bob=int(u.frame%2);
- bgR(g,c,BG_FISH,73,70,P.B2,P.K0);
- int tipX=163,tipY=116;if(gm.fishingSite){put(g,c,"i_buoy",133,122);tipX=135;tipY=108;}
- else{T(g,c,"i_pier",73,116);for(int y=136;y<143;y++)v3::rect(g,0,y,73,1,g.get(73,y));}   // 桟橋の板を左の端まで
- for(int i=0;i<3;i++){
-  auto b=fShadow(i);if(!gm.fishingAvailable(gm.fishingSite,i))continue;
-  if(!(i==sel&&ph==FishingPhase::Reeling))put(g,c,"ig_aji",b.x+b.w/2,b.y+b.h/2);
-  if(i==sel&&idle){outline(g,b.x,b.y,b.w,b.h,P.LT);v3::diamond(g,b.x+b.w/2,b.y-6,3,P.LT);}
- }
- T(g,c,gm.fishingSite?"fs_buoy":"fs_pier",RC,26,1);
- boxHit(g,fAuto,gm.assist?P.C1:P.CR,P.K1);centerPlate(g,c,fAuto,gm.assist?"fs_auto1":"fs_auto0");
- if(idle&&gm.permanent.beacon)btn(g,c,fSite,"fs_site");
- int fx=fShadow(sel).x+30;
- if(ph==FishingPhase::Waiting){line(g,tipX,tipY,fx,128+bob,P.CR);floatAt(g,fx,138+bob);}
- else if(ph==FishingPhase::Bite){line(g,tipX,tipY,fx,132,P.CR);floatAt(g,fx,142);v3::rect(g,fx-12,136,5,1,P.WH);v3::rect(g,fx+8,136,5,1,P.WH);if(!bob)snum(g,c,"!",fx-2,110,'r');}
- else if(ph==FishingPhase::Reeling){
-  int hx=fx-(fx-173)*std::clamp(gm.fishProgress,0,100)/100;line(g,tipX,tipY,hx,136,P.CR);
-  snprintf(nm,sizeof nm,"if_%s",kindKey(gm.fishingKind));put(g,c,nm,hx,156+bob);
- }
- box(g,79,242,279,298,P.P2,P.K1);int left=gm.fishingRemaining();
- if(idle){
-  char b[8];snprintf(b,sizeof b,"%d/3",left);
-  if(gm.fishingCaught){int x=87+T(g,c,"fs_got",87,250)+4;snprintf(nm,sizeof nm,"sn%02d",std::min<int>(gm.fishingSpecies,chaos::SpeciesCount-1));T(g,c,nm,x,251);snum(g,c,b,271,250,'g',2);}
-  else{int x=87+T(g,c,"fs_shadow",87,250)+6;snum(g,c,b,x,250,'g');}
-  T(g,c,"fs_h0",87,274);
- }else if(ph==FishingPhase::Waiting){T(g,c,"fs_wait",87,250);T(g,c,"fs_h1",87,274);}
- else if(ph==FishingPhase::Bite){T(g,c,"fs_bite",87,250);T(g,c,"fs_h2",87,274);}
- else{
-  T(g,c,"fs_ten",87,253);v3::rect(g,113,252,160,11,P.K0);v3::rect(g,114,253,158,9,P.H1);v3::rect(g,114+158*25/100,253,158*55/100,9,hex(0x2F6B58));v3::rect(g,114+156*std::clamp(gm.tension,0,100)/100,250,3,15,P.LT);
-  T(g,c,"fs_prog",87,275);v3::rect(g,113,275,160,9,P.K0);v3::rect(g,114,276,158,7,P.H1);v3::rect(g,114,276,158*std::clamp(gm.fishProgress,0,100)/100,7,P.C1);
- }
- if(idle)btn(g,c,fAct,left?"fs_cast":"fs_none",left>0);
- else btn(g,c,fAct,ph==FishingPhase::Reeling?"fs_hold":ph==FishingPhase::Bite?"fs_hook":"fs_waitb",ph!=FishingPhase::Waiting);
- backBtn(g,c);if(ph==FishingPhase::Reeling)T(g,c,"fs_h3",RC,312,1);
-}
+// ---- 釣り（F1: 落とす → 引き上げ → 水面で弾く・強化の木）。絵は src/fishing_view.h（CoreS3 と丸い画面で同じ描き方・配置だけ違う）
+inline void drawFishing(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){s3::fview::draw(g,c,gm,u.frame,s3::fview::roundL());}
 // ---- 店の名物
 inline void drawSpecialty(Surface&g,const Ctx&c,const chaos::Game&gm){
  using namespace chaos::scrr;const Pal&P=pal();char nm[16];shopHead(g,c,"sp_title","sp_sub");coinChip(g,c,sCoins1,gm.permanent.coins);

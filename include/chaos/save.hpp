@@ -14,7 +14,8 @@ using RecordV9=std::array<uint8_t,170>;
 using RecordV10=std::array<uint8_t,175>;
 using RecordV11=std::array<uint8_t,192>;
 using RecordV12=std::array<uint8_t,199>;
-using Record=std::array<uint8_t,206>;
+using RecordV13=std::array<uint8_t,206>;
+using Record=std::array<uint8_t,236>;
 template<class R> inline void put(R&r,int off,uint64_t v,int n){for(int i=0;i<n;i++)r[off+i]=uint8_t(v>>(8*i));}
 template<class R> inline uint64_t get(const R&r,int off,int n){uint64_t v=0;for(int i=0;i<n;i++)v|=uint64_t(r[off+i])<<(8*i);return v;}
 inline uint32_t checksum(const uint8_t*p,size_t n){uint32_t crc=0xffffffffu;while(n--){crc^=*p++;for(int i=0;i<8;i++)crc=(crc>>1)^(0xedb88320u & (0u-(crc&1u)));}return ~crc;}
@@ -130,14 +131,24 @@ inline bool decode(const RecordV12&r,Campaign&c,uint32_t&gen){
  auto&m=next.mission;if(std::min<uint8_t>(1,r[193])!=m.rules||(!m.active&&(r[193]||r[194]))||(r[194]&&(r[193]!=2||!(r[192]&(1u<<m.excluded)))))return false;
  next.droneModules=r[192];m.rules=r[193];m.backup=r[194];c=next;gen=n;return true;
 }
-inline Record encode(const Campaign&c,uint32_t gen){
- Record r{};auto p=encodeV12(c,gen);std::copy(p.begin(),p.end(),r.begin());r[199]=c.relics;put(r,200,c.goalsClaimed,2);put(r,202,checksum(r.data(),202),4);return r;
+inline RecordV13 encodeV13(const Campaign&c,uint32_t gen){
+ RecordV13 r{};auto p=encodeV12(c,gen);std::copy(p.begin(),p.end(),r.begin());r[199]=c.relics;put(r,200,c.goalsClaimed,2);put(r,202,checksum(r.data(),202),4);return r;
 }
-inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+inline bool decode(const RecordV13&r,Campaign&c,uint32_t&gen){
  if(get(r,202,4)!=checksum(r.data(),202)||r[199]>=1u<<RelicCount||(get(r,200,2)&~GoalMask))return false;
  RecordV12 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
  next.relics=r[199];next.goalsClaimed=get(r,200,2);
  if(next.goalsClaimed&~goalEligibleMask(next))return false;
  c=next;gen=n;return true;
+}
+// V14: 釣りの強化の段（糸と針・市場）・釣りのお金・累計（釣りの大改修 F1）。古い保存は段 0・お金 0 で読む
+inline Record encode(const Campaign&c,uint32_t gen){
+ Record r{};auto p=encodeV13(c,gen);std::copy(p.begin(),p.end(),r.begin());r[206]=c.fishLine;r[207]=c.fishMarket;put(r,208,c.fishGold,8);put(r,216,c.fishEarned,8);put(r,224,c.fishCaught,8);put(r,232,checksum(r.data(),232),4);return r;
+}
+inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+ if(get(r,232,4)!=checksum(r.data(),232)||r[206]>6||r[207]>6)return false;
+ RecordV13 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
+ uint64_t gold=get(r,208,8),earned=get(r,216,8);if(gold>earned)return false;
+ next.fishLine=r[206];next.fishMarket=r[207];next.fishGold=gold;next.fishEarned=earned;next.fishCaught=get(r,224,8);c=next;gen=n;return true;
 }
 }

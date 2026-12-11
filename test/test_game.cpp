@@ -16,7 +16,7 @@ int main(){
  b.next();b.start();assert(b.region==3&&b.anchor==3);b.tap(ENTRY);b.tick();assert(b.region==3&&b.anchor==3);b.tap(EXIT);for(int t=0;t<20;t++)b.tick();assert(b.region==4);int rr=b.reserve();b.air=rr;b.goHome();while(b.scene==Scene::Dive)b.tick();assert(b.outcome==End::Returned);
  b.next();b.start();b.air=1;b.tick();assert(b.outcome==End::Lost&&b.permanent.beacon==0);
  Game economy;economy.start();economy.haul={2,2,2,1};economy.finish(false);assert(economy.permanent.research&&(economy.permanent.discovered&8));assert(economy.permanent.coins>0);assert(economy.permanent.stock[3]==0);
- economy.next();economy.openMenu();assert(economy.chooseExcluded(0));economy.next();economy.openFishing();economy.cast();int kind=economy.fishingKind;auto stock=economy.permanent.stock[kind];auto day=economy.permanent.day;economy.assist=true;for(int i=0;i<240&&economy.fishingTick>=0;i++)economy.fishTick();assert(economy.fishingCaught);assert(economy.permanent.stock[kind]==stock+1);assert(economy.permanent.day==day);economy.fishTick();assert(economy.permanent.stock[kind]==stock+1);
+ economy.next();economy.openMenu();assert(economy.chooseExcluded(0));economy.next();economy.openFishing();assert(economy.castLine());for(int i=0;i<3000&&!economy.fishIdle();i++){economy.fishTick(0);economy.fishTap();}assert(economy.fs.settled);int kind=1;economy.deposit(kind,false,false);auto day=economy.permanent.day;assert(economy.permanent.day==day);
  economy.next();economy.openMenu();auto coins=economy.permanent.coins;assert(economy.market(kind));assert(economy.permanent.coins==coins+price(kind));
  auto record=encode(economy.permanent,9);Campaign loaded;assert(decode(record,loaded,n)&&n==9&&loaded.stock==economy.permanent.stock&&loaded.research&&loaded.excluded==0);
  LegacyRecord legacy{};put(legacy,0,0x31445643,4);put(legacy,4,8,4);put(legacy,8,123,8);put(legacy,20,77,4);legacy[28]=6;put(legacy,29,checksum(legacy.data(),29),4);assert(decode(legacy,loaded,n)&&n==8&&loaded.coins==77&&loaded.day==6&&loaded.beacon==0&&!loaded.research);
@@ -134,19 +134,14 @@ int main(){
  for(uint32_t i=0;i<20;i++){Game h(sea);h.start();h.region=i;h.anchor=i;h.map=generate(h.permanent,i);
   for(int p=0;p<N;p++)if(!h.map.solid[p]&&p!=ENTRY){Game k=h;k.pos=p;k.air=k.reserve();k.goHome();for(int q=0;q<40&&k.scene==Scene::Dive;q++)k.tick();assert(k.outcome==End::Returned);}
  }
- Game angler;angler.openFishing();assert(!angler.selectSite(1));assert(angler.fishingRemaining()==3);angler.assist=true;
- for(int i=0;i<3;i++){angler.cast();assert(angler.fishingTick>=0);for(int j=0;j<240&&angler.fishingTick>=0;j++)angler.fishTick();assert(angler.fishingCaught);}
- assert(angler.permanent.fished==7&&angler.fishingRemaining()==0);angler.cast();assert(angler.fishingTick<0);
- auto fishedSave=encode(angler.permanent,132);assert(decode(fishedSave,dc,n)&&dc.fished==7);
- Game resumedAngler(dc);resumedAngler.openFishing();assert(resumedAngler.fishingRemaining()==0);
- resumedAngler.next();resumedAngler.permanent.beacon=resumedAngler.permanent.best=resumedAngler.permanent.epochBest=3;
- resumedAngler.openFishing();assert(resumedAngler.selectSite(1)&&resumedAngler.fishingRemaining()==3);
- resumedAngler.permanent.day=3;resumedAngler.assist=true;resumedAngler.cast();int id=resumedAngler.fishingSpecies;assert(id>=16&&species[id].kind!=3);
- for(int j=0;j<240&&resumedAngler.fishingTick>=0;j++)resumedAngler.fishTick();
- assert(resumedAngler.fishingCaught&&(resumedAngler.permanent.speciesSeen&speciesBit(id))&&resumedAngler.permanent.fished==15);
+ Game angler;angler.openFishing();assert(angler.scene==Scene::Fishing&&angler.fishIdle()&&angler.permanent.fishGold==0);
+ for(int c=0;c<6;c++){assert(angler.castLine());for(int j=0;j<3000&&!angler.fishIdle();j++){angler.fishTick(j%40<20?-1:1);angler.fishTap();}assert(angler.fs.phase==fish2::Phase::Done&&angler.fs.settled);}
+ assert(angler.permanent.fishGold==angler.permanent.fishEarned&&angler.permanent.fishCaught>0&&angler.permanent.speciesSeen!=0);
+ auto fishedSave=encode(angler.permanent,132);assert(decode(fishedSave,dc,n)&&dc.fishGold==angler.permanent.fishGold&&dc.fishCaught==angler.permanent.fishCaught&&dc.fishLine==0);
+ Game resumedAngler(dc);resumedAngler.openFishing();assert(resumedAngler.permanent.fishGold==angler.permanent.fishGold);
  resumedAngler.next();resumedAngler.start();resumedAngler.goHome();resumedAngler.tick();assert(resumedAngler.permanent.fished==0);
  auto v9=encodeV9(angler.permanent,131);assert(decode(v9,dc,n)&&dc.fished==0);
- fishedSave[170]=64;put(fishedSave,171,checksum(fishedSave.data(),171),4);assert(!decode(fishedSave,dc,n));
+ auto v10=encodeV10(angler.permanent,132);v10[170]=64;put(v10,171,checksum(v10.data(),171),4);assert(!decode(v10,dc,n));
  // New expedition snapshots, destination constraints, upgrades and manual-dive pause.
  Game uki;uki.permanent.beacon=uki.permanent.best=uki.permanent.epochBest=9;uki.permanent.coins=400;uki.permanent.parts=12;uki.permanent.speciesSeen=7;uki.openDrone();uki.observeClock(1800000000);
  assert(!uki.dispatch(1,0,0,4)&&!uki.dispatch(1,0,0,12));
@@ -192,24 +187,6 @@ int main(){
   plan.rules=1;auto legacyReward=simulate(plan,0);unsigned expectedLegacy=0;for(unsigned room=0;room<legacyReward.rooms;room++)expectedLegacy+=1+((random64(plan.seed^random64(room+1))>>12)%2);assert(legacyReward.parts==expectedLegacy);
  }
  assert(improved);
- // Manual bite timing, automatic assist, exclusive species, and durable one-time catches.
- Game fishing;fishing.openFishing();fishing.cast();assert(fishing.fishingPhase==FishingPhase::Waiting);
- auto before=fishing.permanent.fished;assert(!fishing.hookFish()&&fishing.fishingTick<0&&fishing.permanent.fished==before);
- fishing.cast();while(fishing.fishingPhase==FishingPhase::Waiting)fishing.fishTick();assert(fishing.fishingPhase==FishingPhase::Bite);
- for(int j=0;j<14;j++)fishing.fishTick();assert(fishing.fishingPhase==FishingPhase::Idle&&fishing.permanent.fished==before);
- fishing.cast();while(fishing.fishingPhase==FishingPhase::Waiting)fishing.fishTick();assert(fishing.hookFish()&&fishing.fishingPhase==FishingPhase::Reeling&&!fishing.hookFish());
- for(int j=0;j<180&&fishing.fishingTick>=0;j++)fishing.fishTick(fishing.tension<55);
- assert(fishing.fishingCaught&&fishing.permanent.fished==1);
- fishing.next();fishing.permanent.beacon=fishing.permanent.best=fishing.permanent.epochBest=3;fishing.openFishing();
- for(int site=0;site<2;site++){
-  assert(fishing.selectSite(site));int exclusive=-1;
-  for(int j=0;j<3;j++)if(fishing.shadowSpecies(site,j)==(site?BuoyExclusive:PierExclusive))exclusive=j;
-  assert(exclusive>=0);
-  if(fishing.fishingAvailable(site,exclusive)){assert(fishing.selectShadow(exclusive));fishing.assist=true;fishing.cast();for(int j=0;j<240&&fishing.fishingTick>=0;j++)fishing.fishTick();assert(fishing.fishingCaught);}
-  assert(fishing.permanent.speciesSeen&speciesBit(site?BuoyExclusive:PierExclusive));assert(!fishing.fishingAvailable(site,exclusive));
- }
- auto exclusiveSave=encode(fishing.permanent,155);assert(decode(exclusiveSave,dc,n)&&dc.speciesSeen==fishing.permanent.speciesSeen&&dc.fished==fishing.permanent.fished);
- for(unsigned seed=0;seed<64;seed++){Campaign c;c.seed=seed;Game a(c);a.permanent.beacon=3;for(int site=0;site<2;site++){unsigned exclusive=0;for(int j=0;j<3;j++)exclusive+=a.shadowSpecies(site,j)==(site?BuoyExclusive:PierExclusive);assert(exclusive==1);}}
  // Distinct behavior preferences and safety across the twelve local habitats.
  Region arena;int p=4*W+8;
  assert(swimPreference(arena,SwimStyle::Cruise,p,p+1,ENTRY,-1,0,Tide::Clear)>swimPreference(arena,SwimStyle::Cruise,p,p+W,ENTRY,-1,0,Tide::Clear));

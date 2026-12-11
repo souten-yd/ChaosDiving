@@ -66,12 +66,29 @@ int main(int argc,char**argv){
   else if(n=="uki_hull"){p.beacon=3;p.parts=4;p.droneLevel=1;u2.droneUpgrade=true;u2.droneTab=0;DRAW(drawDroneUpgrade,gm,u2);}
   else if(n=="uki_module"){p.beacon=3;p.parts=9;u2.droneUpgrade=true;u2.droneTab=2;DRAW(drawDroneUpgrade,gm,u2);}
   else if(n=="uki_hull_max"){p.beacon=3;p.parts=9;p.droneLevel=2;u2.droneUpgrade=true;DRAW(drawDroneUpgrade,gm,u2);}
-  else if(n=="fishing"){p.beacon=3;gm.scene=chaos::Scene::Fishing;DRAW(drawFishing,gm,u2);}
-  else if(n=="fishing_bite"){p.beacon=3;gm.scene=chaos::Scene::Fishing;gm.fishingTick=2;gm.fishingPhase=chaos::FishingPhase::Bite;DRAW(drawFishing,gm,u2);}
-  else if(n=="fishing_reel"){p.beacon=3;gm.scene=chaos::Scene::Fishing;gm.fishingTick=20;gm.fishingPhase=chaos::FishingPhase::Reeling;gm.tension=52;gm.fishProgress=60;DRAW(drawFishing,gm,u2);}
-  else if(n=="fishing_wait"){gm.scene=chaos::Scene::Fishing;gm.fishingTick=2;gm.fishingSlot=1;gm.assist=true;gm.fishingPhase=chaos::FishingPhase::Waiting;DRAW(drawFishing,gm,u2);}
-  else if(n=="fishing_buoy"){p.beacon=3;p.fished=0x08|0x20;gm.scene=chaos::Scene::Fishing;gm.fishingSite=1;gm.fishingSlot=1;gm.fishingCaught=true;gm.fishingSpecies=7;DRAW(drawFishing,gm,u2);}
-  else if(n=="fishing_empty"){p.fished=7;gm.scene=chaos::Scene::Fishing;DRAW(drawFishing,gm,u2);}
+  // ---- 釣り（F1）。同じ種・同じ操り手で決まった場面まで進めて描く。fishing_f<番号> は 15 コマごとの連続の絵
+  else if(n.rfind("fishing",0)==0){
+   gm.scene=chaos::Scene::Fishing;p.fishGold=1234;p.fishLine=5;p.fishMarket=3;p.fishEarned=9999;
+   bool tree=n.rfind("fishing_tree",0)==0;
+   auto bot=[&](bool down){const auto&q=gm.fs;int best=-1,bd=1<<30;
+    for(int i=0;i<q.fishCount;i++){const auto&f=q.fish[i];if(f.hooked)continue;
+     if(down){int dy=f.y-q.hy,dx=std::abs(f.x-q.hx);if(dy<-10||dy>70||dx>60)continue;if(dx<bd){bd=dx;best=i;}}
+     else{int dy=q.hy-f.y;if(dy<-5||dy>110)continue;int d=dy+std::abs(f.x-q.hx);if(d<bd){bd=d;best=i;}}}
+    if(best<0)return 0;int dx=q.fish[best].x-q.hx;if(down)return dx>=0?-1:1;return dx>6?1:dx<-6?-1:0;};
+   auto run=[&](auto stop){gm.castLine();for(int t=0;t<4000&&!stop(gm.fs);t++){int d=gm.fs.phase==chaos::fish2::Phase::Drop?bot(true):gm.fs.phase==chaos::fish2::Phase::Reel?bot(false):0;gm.fishTick(d);if(gm.fs.phase==chaos::fish2::Phase::Splash&&gm.fs.phaseTick>=3&&gm.fs.tick%3==0)gm.fishTap();}};
+   using chaos::fish2::Phase;
+   if(n=="fishing"){gm.openFishing();}
+   else if(n=="fishing_drop"){gm.fishEnv.spawnPermille=1000;run([](const chaos::fish2::Session&q){return q.phase!=Phase::Drop||q.tick>=70;});}
+   else if(n=="fishing_reel"){run([](const chaos::fish2::Session&q){return q.phase==Phase::Reel&&q.hookedCount>=4&&q.hy<=120;});}
+   else if(n=="fishing_splash"){run([](const chaos::fish2::Session&q){return q.phase==Phase::Splash&&q.phaseTick>=9;});}
+   else if(n=="fishing_result"){p.fishLine=6;p.fishMarket=4;run([](const chaos::fish2::Session&q){return q.phase==Phase::Done;});gm.lastFishNew=3;}
+   else if(n=="fishing_result0"){p.fishLine=0;p.fishMarket=0;gm.fs=chaos::fish2::Session{};gm.fs.phase=Phase::Done;gm.fs.settled=true;gm.lastFish=chaos::fish2::Result{};}
+   else if(n=="fishing_tree"){gm.fishTree=true;gm.fishBranch=0;p.fishLine=2;p.fishGold=3500;}
+   else if(n=="fishing_tree_market"){gm.fishTree=true;gm.fishBranch=1;p.fishMarket=1;p.fishGold=90;}
+   else if(n=="fishing_tree_big"){gm.fishTree=true;gm.fishBranch=1;p.fishMarket=5;p.fishGold=123456789012ULL;}
+   else if(n.rfind("fishing_f",0)==0){int target=atoi(n.c_str()+9)*15;run([&](const chaos::fish2::Session&q){return int(q.tick)>=target||q.phase==Phase::Done;});}
+   else{fprintf(stderr,"unknown scene %s\n",n.c_str());return 2;}
+   (void)tree;u2.frame=gm.fs.tick/2;DRAW(drawFishing,gm,u2);}
   else if(n=="specialty"){p.specialtyStock={4,0};p.specialtyPremium={1,0};p.specialtyEnabled=1;DRAW(drawSpecialty,gm);}
   else if(n=="forecast"){p.stock={6,2,0,1};p.reputation=20;DRAW(drawForecast,gm);}
   else if(n=="storm"){u2.phase=s3::PH_STORM;DRAW(drawResultPhase,gm,u2);}
