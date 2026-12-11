@@ -1,9 +1,10 @@
-// 潜水以外の新しい画面（src/screens_v3.h・screens2_v3.h）の firmware 側の結線。CoreS3 だけ（丸い画面は従来のまま）。
+// 潜水以外の新しい画面（src/screens_v3.h・screens2_v3.h・丸い画面は screens_round.h）の firmware 側の結線。CoreS3（320x240）と StopWatch（丸い 466x466）。
+// 丸い画面は潜水と同じ 466x466 の面（v3fw::roundBegin）へ描く。面が取れないときは新しい画面をやめ、従来の画面のまま遊ぶ。
 // dive_v3.h の後に main.cpp から include される（v2::C の canvas・Store・Presenter を使う）。
 // 札・下地（spr_scr.cds・scr_*.cdl）は外の素材。取れないとき ready() が false になり、main.cpp は従来の英字の画面で描く（落ちない）。
 // 描く先は潜水と同じ canvas。転送は Presenter（差分）。従来の画面（M5.Display へ直接）へ移るときは legacy() を呼び、戻るとき全面を送り直す。
 #pragma once
-#include "screens2_v3.h"
+#include "screens_round.h"
 namespace scrfw {
 using namespace engine;
 enum class Id:uint8_t{Title,Harbor,Shop,Gear,Chart,Journal,NewFish,
@@ -20,11 +21,12 @@ inline const LayerView* bgOf(int id,void*){
  if(!Z.bgTried[id]){Z.bgTried[id]=true;Z.bg[id]=v2::C.store.layer(s3::kBgFile[id]);}   // 1 回だけ取る（取れなければ単色の下地）
  return Z.bg[id];
 }
-inline bool wanted(){return !board::round&&v2::active();}
+inline bool wanted(){return v2::active();}
 // 素材を 1 回だけ取りに行く。札が揃っていれば true
 inline bool ready(){
  if(!wanted())return false;
  if(!Z.tried){
+  if(board::round){M5.Display.fillScreen(0);M5.Display.setTextColor(0xFFFF,0);M5.Display.setTextDatum(middle_center);M5.Display.drawString("LOADING...",M5.Display.width()/2,M5.Display.height()/2);M5.Display.setTextDatum(top_left);}   // StopWatch は札（約 0.9MB）を Wi-Fi で取る
   Z.tried=true;auto&C=v2::C;Z.ctx.pl=C.store.sprites("spr_scr.cds");
   Z.nv=new v3::View();Z.nv->art.ui=C.store.sprites("spr_ui.cds");Z.nv->art.bind();Z.ctx.nv=Z.nv;Z.ctx.bg=bgOf;
   Z.ok=s3::ready(Z.ctx);Z.ok2=Z.ok&&s3::ready2(Z.ctx);   // ok2: 画面の作り直し 2 の札も揃っている（古い素材の組だと false → その画面だけ従来の英字）
@@ -34,14 +36,40 @@ inline bool ready(){
 }
 inline bool ready2(){return ready()&&Z.ok2;}
 // 従来の画面（M5.Display へ直接）へ移る。転送中の DMA を待ち、次に新しい画面へ戻るときは全面を送り直す
-inline void legacy(){Z.onCanvas=false;v2::C.pres.settle();}
+inline void legacy(){Z.onCanvas=false;v2::C.pres.settle();if(board::round&&v3fw::D.roundCv&&!v3fw::D.on)v3fw::roundEnd();}   // 丸い画面: 面を従来の大きさへ戻す（従来の潜水 v2 が使う）
 inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
  auto&C=v2::C;C.pres.settle();
  if(C.inDive){v2::leave();v3fw::leave();}
+ if(board::round&&!v3fw::D.roundCv){   // 丸い画面の面（466x466）。取れなければ新しい画面をやめる（以後は従来の画面・触りも従来）
+  if(!v3fw::roundBegin()){v3fw::roundEnd();Z.ok=Z.ok2=false;Z.title=false;Serial.println("[screens] round canvas failed -> legacy");return false;}
+  Z.onCanvas=false;}
  auto*b=(uint16_t*)C.canvas.getBuffer();if(!b)return false;
  if(!Z.onCanvas){C.pres.invalidate();Z.onCanvas=true;}
  Z.ui.sound=sound;Z.ui.soundOK=speakerOK;
  if(id==Id::NewFish){if(Z.jingleNf!=Z.ui.nfId){Z.jingleNf=Z.ui.nfId;if(sound&&speakerOK)v2::playNamed("sfx_jingle_newfish.cda",.8f,1);}}else Z.jingleNf=-1;   // 新しい魚の画面が出た時に 1 回（同じ画面の再描画では鳴らさない）Surface s(b,v2::cw,v2::ch,true);
+ if(board::round){
+  Surface s(b,v3::RW,v3::RH,true);
+  switch(id){
+   case Id::Title:s3r::drawTitle(s,Z.ctx,gm);break;
+   case Id::Harbor:s3r::drawHarbor(s,Z.ctx,gm,Z.ui);break;
+   case Id::Shop:s3r::drawShop(s,Z.ctx,gm,Z.ui.shopArm);break;
+   case Id::Gear:s3r::drawGear(s,Z.ctx,gm,Z.ui);break;
+   case Id::Chart:s3r::drawChart(s,Z.ctx,gm,Z.ui);break;
+   case Id::Journal:s3r::drawJournal(s,Z.ctx,gm,Z.ui);break;
+   case Id::NewFish:s3r::drawNewFish(s,Z.ctx,Z.ui.nfId);break;
+   case Id::Goals:s3r::drawGoals(s,Z.ctx,gm,Z.u2);break;
+   case Id::Archive:s3r::drawArchive(s,Z.ctx,gm,Z.u2);break;
+   case Id::Lab:s3r::drawLab(s,Z.ctx,gm,Z.u2);break;
+   case Id::Drone:s3r::drawDrone(s,Z.ctx,gm,Z.u2);break;
+   case Id::Fishing:s3r::drawFishing(s,Z.ctx,gm,Z.u2);break;
+   case Id::Specialty:s3r::drawSpecialty(s,Z.ctx,gm);break;
+   case Id::Forecast:s3r::drawForecast(s,Z.ctx,gm);break;
+   case Id::ResultPhase:s3r::drawResultPhase(s,Z.ctx,gm,Z.u2);break;
+   case Id::Summary:s3r::drawSummary(s,Z.ctx,gm);break;
+   case Id::StormConfirm:s3r::drawStormConfirm(s,Z.ctx);break;
+  }
+  C.pres.push();return true;
+ }
  Surface s(b,v2::cw,v2::ch,true);
  switch(id){
   case Id::Title:s3::drawTitle(s,Z.ctx,gm);break;

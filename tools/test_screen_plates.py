@@ -6,7 +6,7 @@
 import json, pathlib, re, unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 META = json.loads((ROOT / 'assets/v2/scr/plates.json').read_text())
-SRC = (ROOT / 'src/screens_v3.h').read_text() + (ROOT / 'src/screens2_v3.h').read_text()   # 画面の作り直し 2 も同じ決まり
+SRC = (ROOT / 'src/screens_v3.h').read_text() + (ROOT / 'src/screens2_v3.h').read_text() + (ROOT / 'src/screens_round.h').read_text()   # 画面の作り直し 2・丸い画面も同じ決まり（丸い画面は札を増やさない）
 BGS = ('title', 'harbor', 'shop', 'gear', 'chart', 'journal', 'newfish', 'fish', 'storm')
 class T(unittest.TestCase):
     def test_every_reference_exists(self):

@@ -274,10 +274,16 @@ static void fishingMotion(){
 static void button(int x,int y,int w,const char* label,int c=6){rect(x,y,w,42,0);textAt(x+8,y+14,label,c);}
 static int journalPage=0,recordPage=0,goalPage=0,techPage=0,techConfirm=-1;static uint32_t chartIndex=0;static bool chartScan=false;
 static const char* kinds[]={"AJI","TAI","TAKO","STAR"};
-// ---- 新しい画面（CoreS3・src/screens_v3.h）。素材が取れない・丸い画面・従来の画面を残した所は false で、下の従来の draw が描く
+// ---- 新しい画面（CoreS3 は src/screens_v3.h・丸い画面は src/screens_round.h）。素材が取れない・従来の画面を残した所は false で、下の従来の draw が描く
+// 触る場所の表は機種ごと（名前は同じ）。触りの本体 scrTouch は 1 つで、同じ操作が同じ結果になる
+#if defined(APP_BOARD_STOPWATCH)
+namespace hits=chaos::scrr;
+#else
+namespace hits=chaos::scr;
+#endif
 static bool scrResultNew(){return game.scene==Scene::Result&&game.outcome==End::Returned&&!game.newRelics&&!game.newRecords&&!game.analyzed;}
 static bool scrActive(){
- if(board::round||!saveOK||!scrfw::ready())return false;
+ if(!saveOK||!scrfw::ready())return false;
  if(scrfw::Z.title&&game.scene==Scene::Harbor)return true;
  if(stormConfirm&&game.scene==Scene::Harbor)return scrfw::ready2();
  if(guide.active)return false;
@@ -529,7 +535,7 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
 }
 // 新しい画面の触り。見た目の枠と同じ表（chaos/screen_hits.hpp）で当てる。決まり（game・お金・装備・図鑑・セーブ）は従来のまま。true=この触りは新しい画面が受けた
 static bool scrTouch(int x,int y,uint32_t now){
- using namespace chaos::scr;auto&Z=scrfw::Z;auto&U=Z.ui;
+ using namespace hits;using chaos::scr::Harbor;auto&Z=scrfw::Z;auto&U=Z.ui;
  if(!scrActive())return false;
  if(Z.title&&game.scene==Scene::Harbor){Z.title=false;draw();return true;}
  switch(game.scene){
@@ -537,7 +543,7 @@ static bool scrTouch(int x,int y,uint32_t now){
    if(stormConfirm){   // 7 日目の最後の潜水の確認（潜る・やめる）
     if(stGo.contains(x,y)){if(beginDive())lastTick=now;draw();}else if(stNo.contains(x,y)){stormConfirm=false;draw();}
     return true;}
-   auto h=chaos::scr::harborAt(x,y);if(h==Harbor::None)return true;U.gain=0;
+   auto h=harborAt(x,y);if(h==Harbor::None)return true;U.gain=0;
    switch(h){
     case Harbor::Exit:board::soundStop();launcher::back();return true;
     case Harbor::Gear:gearPage=0;gearConfirm=-1;U.gearSel=0;game.openWorkshop();break;
@@ -585,7 +591,7 @@ static bool scrTouch(int x,int y,uint32_t now){
    if(jNext.contains(x,y)){if(chartIndex<game.permanent.epochBest)++chartIndex;draw();return true;}
    return true;}
   case Scene::Journal:{
-   const int pages=s3::journalPages();
+   const int pages=(SpeciesCount+kJournalPerPage-1)/kJournalPerPage;
    if(kBack.contains(x,y)){game.next();draw();return true;}
    if(jPrev.contains(x,y)){U.jPage=(U.jPage+pages-1)%pages;U.jSel=-1;draw();return true;}
    if(jNext.contains(x,y)){U.jPage=(U.jPage+1)%pages;U.jSel=-1;draw();return true;}
@@ -652,6 +658,21 @@ static bool scrTouch(int x,int y,uint32_t now){
   default:return false;
  }
 }
+// 丸い画面のボタン（A 黄・B 青）。画面の同じ場所を押したのと同じ道を通す（別の決まりを作らない）:
+//  ページのある画面（図鑑・目標・星船の記録・海図）は A＝次 ▶・B＝前 ◀。研究室は A/B で見出しを送る。ウキの強化は A＝次。
+//  どこでも触れば進む画面（題・新しい魚・結果の段・まとめ）は A/B でも進む。ほかの画面では何もしない（押し間違いで売る・強くするが起きない）
+static void scrKeys(uint32_t now){
+ bool a=M5.BtnA.wasPressed(),b=M5.BtnB.wasPressed();if(!(a||b)||!scrActive())return;
+ auto press=[&](const HitBox&h){scrTouch(h.x+h.w/2,h.y+h.h/2,now);};
+ if(scrfw::Z.title&&game.scene==Scene::Harbor){press(hits::kTitle);return;}
+ switch(game.scene){
+  case Scene::Journal:case Scene::Goals:case Scene::Research:case Scene::Chart:press(a?hits::jNext:hits::jPrev);break;
+  case Scene::Lab:press(hits::lTab((techPage+(a?1:2))%3));break;
+  case Scene::Drone:if(a&&droneUpgradePage&&!game.permanent.mission.active&&!game.permanent.rewardReady)press(hits::dHull);break;
+  case Scene::Result:press(hits::kResult);break;
+  default:break;
+ }
+}
 void setup(){
  launcher::begin("chaosdiving","0.5.1");
  Serial.begin(115200);
@@ -668,7 +689,9 @@ void loop(){
   auto previous=resultPhase(game.outcome,lastResultFrame-resultStart,false,game.newSpecies||game.newRecords||game.newRelics),current=resultPhase(game.outcome,now-resultStart,false,game.newSpecies||game.newRecords||game.newRelics);
   if(previous!=ResultPhase::Summary||current!=ResultPhase::Summary)draw();lastResultFrame=now;
  }
- if((game.scene==Scene::Dive?(v3fw::active()?false:board::tapDive(x,y)):board::tap(x,y))&&(game.scene==Scene::Dive||game.scene==Scene::Harbor||(y>=0&&y<240))){PerfScope timing(TouchWork);
+ // 丸い画面の新しい画面: 画面の画素のままの座標で当てる（従来の画面は下の 320x240 へ直した座標）
+ if(board::round&&game.scene!=Scene::Dive&&scrActive()){PerfScope timing(TouchWork);if(board::tapRaw(x,y))scrTouch(x,y,now);else scrKeys(now);}
+ else if((game.scene==Scene::Dive?(v3fw::active()?false:board::tapDive(x,y)):board::tap(x,y))&&(game.scene==Scene::Dive||game.scene==Scene::Harbor||(y>=0&&y<240))){PerfScope timing(TouchWork);
   if(!saveOK){if(loadBlocked){int action=splitButton(x,y);if(action==0){saveOK=restoreCampaign();draw();}else if(action==1){board::soundStop();launcher::back();}}else if(HitBox{8,190,304,42}.contains(x,y)){saveOK=save();draw();}}
   else if(scrTouch(x,y,now)){}
   else if(stormConfirm&&game.scene==Scene::Harbor){int action=splitButton(x,y);if(action==0){if(beginDive())lastTick=now;draw();}else if(action==1){stormConfirm=false;draw();}}
@@ -761,7 +784,7 @@ void loop(){
    }else{game.releaseBubble(now-bubbleDown);if(game.smallBubble)cue(Cue::Warning,now);bubbleGesture=false;updateDive(before);hud();}
   }
  }
- if(saveOK&&game.scene==Scene::Fishing&&now-lastTick>=100){lastTick=now;++visualFrame;auto phase=game.fishingPhase;if(game.fishingTick>=0){PerfScope timing(Simulation);game.fishTick(scrFishing()?board::heldIn(scr::fAct.x,scr::fAct.y,scr::fAct.x+scr::fAct.w,scr::fAct.y+scr::fAct.h):board::heldIn(8,194,156,236));}if(phase!=game.fishingPhase){if(game.fishingPhase==FishingPhase::Idle){if(game.fishingCaught){saveOK=save();if(saveOK)cue(Cue::FishCaught,now);}else cue(Cue::FishMissed,now);}else if(game.fishingPhase==FishingPhase::Bite)cue(Cue::Capture,now);draw();}else if(scrFishing())draw();else fishingMotion();}
+ if(saveOK&&game.scene==Scene::Fishing&&now-lastTick>=100){lastTick=now;++visualFrame;auto phase=game.fishingPhase;if(game.fishingTick>=0){PerfScope timing(Simulation);game.fishTick(scrFishing()?(board::round?board::heldRaw(hits::fAct):board::heldIn(hits::fAct.x,hits::fAct.y,hits::fAct.x+hits::fAct.w,hits::fAct.y+hits::fAct.h)):board::heldIn(8,194,156,236));}if(phase!=game.fishingPhase){if(game.fishingPhase==FishingPhase::Idle){if(game.fishingCaught){saveOK=save();if(saveOK)cue(Cue::FishCaught,now);}else cue(Cue::FishMissed,now);}else if(game.fishingPhase==FishingPhase::Bite)cue(Cue::Capture,now);draw();}else if(scrFishing())draw();else fishingMotion();}
  if(saveOK&&game.scene==Scene::Dive&&!v3fw::active()&&now-lastTick>=200){
   lastTick=now;auto before=diveVisual(game,visualFrame,facingLeft);auto old=game.region;int p=game.pos,risk=game.riskyFish;auto prevAnchor=game.anchor;auto oldRecords=game.recordHaul;auto oldRecovered=game.recoveredCount;int oldCargo=game.cargo;{PerfScope timing(Simulation);game.tick();}
   if(game.scene==Scene::Dive){if(game.anchor!=prevAnchor)cue(Cue::Beacon,now);else if(game.recordHaul!=oldRecords)cue(Cue::Record,now);else if(game.recoveredCount!=oldRecovered)cue(Cue::Reward,now);else if(game.cargo>oldCargo)cue(Cue::Capture,now);else if(game.riskyFish>=0&&risk<0)cue(Cue::Warning,now);}if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;

@@ -1,0 +1,64 @@
+#pragma once
+// 新しい画面の触る場所・丸い画面（StopWatch 466x466）。座標は画面の画素（左上が 0,0・中心 233,233）。
+// 名前は CoreS3 の表（screen_hits.hpp の chaos::scr）と同じ。main.cpp の触りは 1 つの本体で、機種ごとに表だけを替える（同じ操作が同じ結果になる）。
+// 決まり: 押す場所は 48px 以上・円の内側（半径 217）に収まる・同じ画面の中で重ならない（test_screens.cpp が確かめる）。
+// 見本は docs/redesign/v3/screens_round（作り方 tools/make_screens_round.py）。絵は src/screens_round.h。
+#include "screen_hits.hpp"
+namespace chaos::scrr {
+using chaos::scr::Harbor;
+constexpr int kSize=466,kCenter=233,kSafe=217;
+constexpr bool inSafe(const HitBox&b){   // 四隅が円の内側
+ auto in=[](int x,int y){return (x-kCenter)*(x-kCenter)+(y-kCenter)*(y-kCenter)<=kSafe*kSafe;};
+ return in(b.x,b.y)&&in(b.x+b.w-1,b.y)&&in(b.x,b.y+b.h-1)&&in(b.x+b.w-1,b.y+b.h-1);
+}
+// ---- 題・新しい魚・結果: どこでも
+constexpr HitBox kTitle{0,0,kSize,kSize},kNewFish{0,0,kSize,kSize},kResult{0,0,kSize,kSize};
+// ---- 共通: 下の 2 つ（左＝もどる・右＝その画面の行き先）と、左右の端のページ送り（◀ ▶。ボタン B・A でも同じ）
+constexpr HitBox kBack{138,378,92,48},kFootR{236,378,92,48},jPrev{24,185,48,96},jNext{394,185,48,96};
+// ---- 港（見本 stopwatch_01_harbor: 上の札・下の 4 つ。工房・図鑑・音・出るは絵の左右の端）
+constexpr HitBox hCoins{144,40,62,18},hTide{210,40,112,18},hGain{202,62,62,18};
+constexpr HitBox hShop{70,312,74,52},hDive{154,336,74,52},hFish{238,336,74,52},hUki{322,312,74,52};
+constexpr HitBox hGear{25,185,48,48},hBook{25,237,48,48},hSound{393,185,48,48},hExit{393,237,48,48};
+constexpr Harbor harborAt(int x,int y){
+ if(hExit.contains(x,y))return Harbor::Exit;if(hGear.contains(x,y))return Harbor::Gear;if(hBook.contains(x,y))return Harbor::Book;if(hSound.contains(x,y))return Harbor::Sound;
+ if(hShop.contains(x,y))return Harbor::Shop;if(hDive.contains(x,y))return Harbor::Dive;if(hFish.contains(x,y))return Harbor::Fish;if(hUki.contains(x,y))return Harbor::Uki;
+ return Harbor::None;
+}
+// ---- 店: 3 皿の札・店を開ける・名物（右下）
+constexpr HitBox sCard(int i){return {85+i*102,100,92,88};}
+constexpr HitBox sOpen{165,250,136,52},sSpec=kFootR,sCoins{168,58,62,18},sRep{234,58,64,18},sRequest{85,196,296,46},sCoins1{202,58,62,18};
+constexpr int shopCard(int x,int y){for(int i=0;i<3;i++)if(sCard(i).contains(x,y))return i;return -1;}
+// ---- 工房: 4 行・強くする・研究（右下）
+constexpr HitBox gRow(int i){return {85,88+i*52,296,48};}
+constexpr HitBox gUp{143,300,180,48},gLab=kFootR;
+constexpr int gearRow(int x,int y){for(int i=0;i<4;i++)if(gRow(i).contains(x,y))return i;return -1;}
+// ---- 海図: ここから潜る・信号／地図（右下）。前・次の区は jPrev・jNext
+constexpr HitBox cGo{285,234,102,56},cScan=kFootR;
+// ---- 図鑑: 8 枚・海図・記録・遊び方・目標（右下）
+constexpr int kJournalPerPage=8;
+constexpr HitBox jCard(int i){return {77+(i%4)*78,90+(i/4)*62,74,58};}
+constexpr HitBox jMap{79,272,100,48},jRec{183,272,100,48},jHelp{287,272,100,48},jGoal=kFootR;
+constexpr int journalCard(int x,int y){for(int i=0;i<kJournalPerPage;i++)if(jCard(i).contains(x,y))return i;return -1;}
+// ---- 目標・研究室: 2 行の札と、その右のボタン
+constexpr HitBox rRow(int i){return {79,112+i*88,308,82};}
+constexpr HitBox rBtn(int i){return {295,132+i*88,86,48};}
+constexpr int rowAt(int x,int y){for(int i=0;i<2;i++)if(rRow(i).contains(x,y))return i;return -1;}
+constexpr int rowButton(int x,int y){for(int i=0;i<2;i++)if(rBtn(i).contains(x,y))return i;return -1;}
+// ---- 研究室: 上の 3 つの見出し（潜水・店・引き上げ）
+constexpr HitBox lTab(int i){return {109+i*84,58,80,48};}
+constexpr int labTab(int x,int y){for(int i=0;i<3;i++)if(lTab(i).contains(x,y))return i;return -1;}
+// ---- ウキ: 4 つの選び・送り出す（受け取る・強くする）・強化／次（右下）
+constexpr HitBox dOpt(int i){return {79+(i%2)*157,92+(i/2)*58,151,54};}
+constexpr HitBox dSend{165,264,136,52},dHull=kFootR;
+constexpr int droneOpt(int x,int y){for(int i=0;i<4;i++)if(dOpt(i).contains(x,y))return i;return -1;}
+// ---- 釣り: 3 つの魚影・海（合わせる）・右のボタン（投げる・合わせる・引く）・場所・自動
+constexpr HitBox fShadow(int i){return {183+i*68,154,60,56};}
+constexpr HitBox fAct{285,242,102,56},fSite{237,54,100,48},fAuto{129,54,100,48},fScene{73,106,320,130};
+constexpr int fishShadow(int x,int y){for(int i=0;i<3;i++)if(fShadow(i).contains(x,y))return i;return -1;}
+// ---- 店の名物: 2 行・店で出す（入／切）・売る
+constexpr HitBox spRow(int i){return {85,96+i*102,296,96};}
+constexpr HitBox spTog(int i){return {169,138+i*102,112,48};}
+constexpr HitBox spSell(int i){return {289,138+i*102,86,48};}
+// ---- 嵐の確認: 潜る・やめる
+constexpr HitBox stGo{89,236,140,56},stNo{237,236,140,56};
+}
