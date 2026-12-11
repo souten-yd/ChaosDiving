@@ -7,7 +7,7 @@
  "tide_weather":{"Clear":"clear","Haze":"fog","Current":"rain","day7":"storm"},
  "wx":{
   "clear":{"wind":44,"rain":0,"clouds":2,"gulls":4,"lamp":0,"fog":0,"k_sky":0,"k_other":0,"mul":64,"mix":{"dawn":"d8c8cc","day":"c8d4dc","dusk":"d0a8a0","night":"26304a"}},
-  "fog":{"wind":14,"rain":0,"clouds":1,"gulls":1,"lamp":90,"fog":1,"k_sky":130,"k_other":56,"mul":64,"mix":{"dawn":"d8c8cc","day":"c8d4dc","dusk":"d0a8a0","night":"26304a"}},
+  "fog":{"wind":14,"rain":0,"clouds":1,"gulls":1,"lamp":90,"fog":1,"k_sky":70,"k_other":20,"mul":64,"mix":{"dawn":"d8c8cc","day":"c8d4dc","dusk":"d0a8a0","night":"26304a"}},
   "rain":{"wind":150,"rain":56,"clouds":4,"gulls":1,"lamp":130,"fog":0,"k_sky":190,"k_other":60,"mul":54,"mix":{"dawn":"8a8c9c","day":"7c8ca0","dusk":"6a5a78","night":"141c30"}},
   "storm":{
    "wind":250,
@@ -152,8 +152,8 @@
     {"fx":"wcap","rect":[206,108,320,136],"n":3},
     {"fx":"splash","rows":[[0,200,139],[200,320,138],[0,320,166],[0,320,174]]}
    ],
-   "fog_profile":[[0,1],[80,3],[140,5],[180,6]],
-   "mist_profile":[[84,0],[104,3],[140,1],[160,3],[179,2]]
+   "fog_profile":[[0,7],[80,12],[140,14],[180,16]],
+   "mist_profile":[[70,0],[104,11],[136,7],[160,12],[180,10]]
   },
   "fish":{
    "bg":"scr_fish",
@@ -187,8 +187,8 @@
     {"fx":"wcap","rect":[0,72,320,180],"n":9},
     {"fx":"splash","rows":[[0,320,80],[0,320,110],[0,320,140],[0,320,170]]}
    ],
-   "fog_profile":[[0,1],[66,4],[120,3],[192,2]],
-   "mist_profile":[[44,0],[66,5],[100,2],[130,0]],
+   "fog_profile":[[0,7],[66,15],[120,12],[192,8]],
+   "mist_profile":[[40,0],[66,12],[100,7],[140,0]],
    "grades":{"night":{"glint":[14,22,36,0,0,0]},"dusk":{"glint":[60,50,52,0,0,0]}}
   },
   "title":{
@@ -238,8 +238,8 @@
     {"fx":"divebubbles","at":[66,116],"top":60,"n":3},
     {"fx":"splash","rows":[[112,320,51],[112,320,53],[0,112,41]]}
    ],
-   "fog_profile":[[0,1],[30,4],[50,6]],
-   "mist_profile":[[24,0],[44,4],[50,5]]
+   "fog_profile":[[0,7],[30,12],[51,15]],
+   "mist_profile":[[20,0],[42,11],[51,12]]
   },
   "storm":{
    "bg":"scr_storm",
@@ -278,5 +278,7 @@
    "grades":{"dawn":{"obj":[62,62,66,2,2,6]},"day":{"obj":[68,68,66,6,6,4]},"dusk":{"obj":[64,64,64,0,0,0]},"night":{"obj":[46,42,46,0,0,0]}},
    "fx":[{"fx":"wobble","rect":[0,1,320,31],"anchor":"top","amp":[3,30],"lean":10,"speed":[5,18]},{"fx":"pool","at":[160,96],"r":150,"ry":96,"lv":9,"flicker":true}]
   }
- }
+ },
+ "fog_k":{"fix":0,"sky":150,"cloud":150,"sea":170,"land":150,"obj":64,"glow":24,"glint":110,"deep":0,"neon":0,"sun":110},
+ "mist_color":"f4dcd8"
 }

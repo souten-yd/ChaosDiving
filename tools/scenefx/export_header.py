@@ -41,6 +41,7 @@ def build():
     F = D['flash']; L.append(f"inline constexpr uint32_t kFlashColor={rgb(F['color'])};inline constexpr int kFlashKSky={F['k_sky']},kFlashKOther={F['k_other']},kFlashWindowMs={F['window_ms']},kFlashStepMs={F['step_ms']};")
     L.append('inline constexpr int kFlashLevels[]={' + ','.join(map(str, F['levels'])) + '};')
     L.append('inline constexpr uint32_t kRainColor[4]={' + ','.join(rgb(D['rain_color'][t]) for t in TODS) + '},kStarColor[2]={' + ','.join(rgb(c) for c in D['star_color']) + '};')
+    L.append('inline constexpr uint8_t kFogK[R_COUNT]={' + ','.join(str(D['fog_k'][r]) for r in REGS) + '};inline constexpr uint32_t kMistColor=' + rgb(D['mist_color']) + ';   // 霧・朝靄へ寄せる強さ（領域ごと・段 8 のとき）')
     L.append('// 色の変換 [時間帯][領域][掛ける R,G,B（64=1 倍）・足す R,G,B]。kGradeDefault は小さな絵にも使う')
     def gtab(get): return '{' + ','.join('{' + ','.join('{' + ','.join(map(str, get(t, r))) + '}' for r in REGS) + '}' for t in TODS) + '}'
     L.append('inline constexpr int16_t kGradeDefault[4][R_COUNT][6]=' + gtab(lambda t, r: D['grades'][t][r]) + ';')

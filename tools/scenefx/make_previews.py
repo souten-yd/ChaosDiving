@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """一枚絵の動き・天気・時間帯の見本（docs/redesign/v3/scenefx/preview/）。参照描画 tools/scenefx/sfx.py をそのまま使う。
-使い方: /data1tb/ControlDeck/runtime-lifecycle/.venv/bin/python tools/scenefx/make_previews.py [名前の一部...]
+使い方: /data1tb/ControlDeck/runtime-lifecycle/.venv/bin/python tools/scenefx/make_previews.py [名前の一部... | --all]（何も渡さないとリポジトリに置く分 KEEP だけ）
 出力: 港の 4 時間帯 × 4 天気の表（静止画）、画面ごとの動く GIF（CoreS3 は 12 コマ/秒、丸い画面は 8 コマ/秒）、領域の図"""
 import pathlib, sys
 sys.dont_write_bytecode = True
@@ -92,7 +92,10 @@ JOBS = {
     'shop_night_storm': lambda: gif('shop_night_storm', 'shop', 'night', 'storm', t0=storm_t0('shop', 'night')),
     'regions': lambda: [regions(s) for s in sfx.DEF['scenes']],
 }
+# リポジトリに置く見本（一覧と、1 画面 2 本までの GIF。合計 3MB 以内）。ほかは名前を渡すか --all で手元に作る
+KEEP = ('harbor_grid', 'title_grid', 'fish_grid', 'regions', 'harbor_dawn_fog', 'harbor_round_night_storm_ui', 'title_dusk_clear', 'title_night_clear',
+        'fish_day_clear', 'fish_night_fog', 'storm_dusk', 'storm_round_night', 'shop_night_storm')
 if __name__ == '__main__':
-    pick = sys.argv[1:]
+    pick = [a for a in sys.argv[1:] if a != '--all']
     for k, f in JOBS.items():
-        if not pick or any(p in k for p in pick): f()
+        if '--all' in sys.argv or (k in KEEP if not pick else any(p in k for p in pick)): f()

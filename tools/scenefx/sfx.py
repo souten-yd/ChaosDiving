@@ -143,6 +143,32 @@ def color_for(rgb, region, env, sc, flash=0, c565=None, pulse=64):
     if flash and region != REG['fix']:
         F = DEF['flash']; ca = mix3(ca, hx(F['color']), flash * (F['k_sky'] if region in (REG['sky'], REG['cloud']) else F['k_other']) >> 8)
     return ca
+HAZE_N = 8   # 霧の段の数（0=なし .. 8=その領域の一番強い寄せ方）
+def haze_rows(sc, env, t):
+    """霧・朝靄の強さを絵の行ごとに。戻り値 (f[240], 霧の色)。f は 1/16 段（0..128）。霧でも朝でもなければ (None, None)。
+    高さごとの濃さ（profile の 0..16）に、ゆっくり上下へ流れる帯を 2 つ足す。clip_y より下は 0"""
+    d = sc.d
+    if d.get('indoor'): return None, None
+    if env.wx['fog']: prof, lvl, col, mist = d.get('fog_profile'), 256, env.todmix(env.wx['mix']), False
+    elif env.weather == 0 and env.dawn > 0: prof, lvl, col, mist = d.get('mist_profile'), env.dawn, hx(DEF['mist_color']), True
+    else: return None, None
+    if not prof: return None, None
+    wind = env.wind(t); f = [0] * 240
+    for y in range(min(240, d.get('clip_y', 240))):
+        if y < prof[0][0]: base = 0 if mist else prof[0][1] * 16
+        elif y >= prof[-1][0]: base = 0 if mist else prof[-1][1] * 16
+        else:
+            (ya, da), (yb, db) = next((p, q) for p, q in zip(prof, prof[1:]) if p[0] <= y < q[0]); base = da * 16 + (db - da) * 16 * (y - ya) // (yb - ya)   # 1/16 単位の濃さ（0..256）
+        if base <= 0: continue
+        w = asr(SIN8[(y * 5 + asr(t * (6 + (wind >> 3)), 6)) & 255] * 40 + SIN8[(y * 13 - asr(t * 5, 6) + 80) & 255] * 20, 7)   # 流れる帯（±2.5 ほど）
+        f[y] = clamp((base + w) * lvl >> 9, 0, HAZE_N * 16)
+    return f, col
+def haze_tables(sc, tab, col):
+    """霧へ寄せた表 [段 0..8][組]。寄せる強さは領域ごと（fog_k。遠景・水面・空は強く、建物と人は弱く、灯りはほとんど寄せない）"""
+    K = DEF['fog_k']; out = []
+    for l in range(HAZE_N + 1):
+        out.append([int(tab[i]) if l == 0 else p565(mix3(u565(int(tab[i])), col, K[DEF['regions'][region]] * l >> 3)) for i, (_, region) in enumerate(sc.classes)])
+    return np.array(out, np.int32)
 def build_tables(sc, env, flash, pulse):
     """組ごとの色（565）。tab=ふつう、lit=灯りの溜まりの中（元の色を暖かくして半分まぜる）"""
     tab, lit = [], []
@@ -166,7 +192,7 @@ class Frame:
         self.W, self.H = (466, 466) if round_ else (320, 240)
         self.ox, self.oy = (sc.d['round']['ox'], sc.d['round']['oy']) if round_ else (0, 0)
         self.F = np.zeros((self.H, self.W), np.int32)
-        self.cy = sc.d.get('clip_y', 240)   # 天気（雨・霧）を描く下の端（絵の中の y）
+        self.haze = (None, None); self.cy = sc.d.get('clip_y', 240)   # 天気（雨・霧）を描く下の端（絵の中の y）
     def region_at(self, x, y):
         """画面の座標 → 領域。絵の外は端の列・行をそのまま（丸い画面の伸ばした所）。絵より下は fix"""
         sy = y - self.oy
@@ -176,13 +202,16 @@ class Frame:
         if 0 <= x < self.W and 0 <= y < self.H and (mask is None or self.region_at(x, y) in mask): self.F[y, x] = c
     def blit(self, s, x, y, region, flip=False, mask=None, flash=0):
         """小さな絵。色は領域 region の決まりで変換（1 枚 8 色ほどなので色ごとに 1 回）"""
-        cache = {}
+        cache = {}; hz, hcol = self.haze
         for j in range(s.h):
             for i in range(s.w):
                 v = s.px[j][s.w - 1 - i if flip else i]
                 if v < 0: continue
-                if v not in cache: cache[v] = p565(color_for(u565(v), region, self.env, None, flash))
-                self.put(x + i, y + j, cache[v], mask)
+                l = (hz[clamp(y + j - self.oy, 0, 239)] + 8) >> 4 if hz is not None and y + j - self.oy < 240 else 0   # 小さな絵も行の段で霧へ寄せる（網目なし）
+                if (v, l) not in cache:
+                    c = color_for(u565(v), region, self.env, None, flash)
+                    cache[(v, l)] = p565(mix3(c, hcol, DEF['fog_k'][DEF['regions'][region]] * l >> 3) if l else c)
+                self.put(x + i, y + j, cache[(v, l)], mask)
     def rgb(self):
         r, g, b = self.F >> 11, self.F >> 5 & 63, self.F & 31
         a = np.stack([r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2], -1).astype(np.uint8)
@@ -227,6 +256,12 @@ def base_layer(fr, tab, lit):
             dy = asr(SIN8N[(xs * 3 + asr(t, 3)) & 255] * amp + SIN8N[(xs * 7 - asr(t, 2)) & 255] * (amp >> 1) + 64, 7)
             sy[y0:y1, x0:x1] = np.clip(ys + dy, y0, y1 - 1)
     C = cls[sy, sx]; out = tab[C]
+    # 霧・朝靄: 行ごとの段で「霧へ寄せた表」を引く。段の境目（端数 4/16..12/16）だけ Bayer の網目で隣の段となじませる
+    hz, hcol = haze_rows(sc, env, t); fr.haze = (hz, hcol); lev = None
+    if hz is not None:
+        f = np.array(hz, np.int32); dth = np.clip(((f & 15) - 4) * 2, 0, 16)
+        lev = np.minimum(HAZE_N, (f >> 4)[:, None] + (B4[sy & 3, np.tile(np.arange(320, dtype=np.int32), (240, 1)) & 3] < dth[:, None]))
+        out = haze_tables(sc, tab, hcol)[lev, C]; lit_h = haze_tables(sc, lit, hcol)
     # 灯りの溜まり（Bayer の網目で lit の表へ）
     lamp = env.lamp
     if lamp > 0:
@@ -239,7 +274,7 @@ def base_layer(fr, tab, lit):
             d = ((xx - cx) * (xx - cx) * 256) // (rx * rx) + ((yy - cy) * (yy - cy) * 256) // (ry * ry)   # 0..256 が円の中
             lv = ((256 - d) * e['lv'] >> 8) * lamp >> 8; lv = lv - (fl if e.get('flicker') else (fl >> 1))
             m = (d < 256) & (B4[yy & 3, xx & 3] < lv)
-            sub = out[y0:y1, x0:x1]; sub[m] = lit[C[y0:y1, x0:x1]][m]
+            sub = out[y0:y1, x0:x1]; sub[m] = (lit[C[y0:y1, x0:x1]] if lev is None else lit_h[lev[y0:y1, x0:x1], C[y0:y1, x0:x1]])[m]
     fr.F[fr.oy:fr.oy + 240, fr.ox:fr.ox + 320] = out
 
 def base_layer_static(fr, tab):
@@ -347,7 +382,7 @@ def draw_fx(fr, flash, fl_s, fl_h):
                 fr.blit(spr(f'sx_wcap_{a * 3 // life}'), x, y, REG['sea'], mask=WATER, flash=flash)
 
 def draw_weather(fr, flash, fl_s, fl_h):
-    """雨・しぶき・霧・稲妻。絵の中の y が clip_y より上だけ（下の操作の場所へは描かない）。横は画面いっぱい"""
+    """雨・しぶき・稲妻（霧と朝靄は base_layer が色の表で出す）。絵の中の y が clip_y より上だけ（下の操作の場所へは描かない）。横は画面いっぱい"""
     sc, env, t = fr.sc, fr.env, fr.t; d = sc.d; W, ox, oy = fr.W, fr.ox, fr.oy; ybot = min(fr.H, oy + fr.cy); wind = env.wind(t)
     if d.get('indoor') or ybot <= 0: return
     # 稲妻（光り始めの 2 段だけ）: 上から折れ線。空の画素の上にだけ
@@ -360,22 +395,6 @@ def draw_weather(fr, flash, fl_s, fl_h):
                 if fr.region_at(xx, y) not in SKY: y = ybot; break
                 fr.put(xx, y, col); fr.put(xx + 1, y, col); y += 1
             x = nx
-    # 霧と朝靄: 高さごとの濃さ（0..16）＋ゆっくり流れる帯。Bayer の網目より濃い所を霧の色に
-    for prof, lvl, col in ((d.get('fog_profile'), 256 if env.wx['fog'] else 0, env.todmix(env.wx['mix'])), (d.get('mist_profile'), env.dawn if env.weather == 0 else 0, hx('f4dcd8'))):
-        if not prof or lvl <= 0: continue
-        mist = prof is d.get('mist_profile')
-        ys = np.arange(0, ybot, dtype=np.int32); sy = np.clip(ys - oy, 0, 239); base = np.zeros(len(ys), np.int32)   # base は 1/16 段
-        for (ya, da), (yb, db) in zip(prof, prof[1:]):
-            m = (sy >= ya) & (sy <= yb); base[m] = da * 16 + (db - da) * 16 * (sy[m] - ya) // max(1, yb - ya)
-        if not mist: base[sy < prof[0][0]] = prof[0][1] * 16; base[sy > prof[-1][0]] = prof[-1][1] * 16   # 霧は範囲の外も端の濃さ、靄は範囲の中だけ
-        xs = np.arange(W, dtype=np.int32); bx = (xs - ox) >> 2
-        band = np.array([hsh(5, int(v) & 0xFFFFFFFF) & 255 for v in ((ys - oy) >> 2)], np.int32)   # 4 行ごとに種で位相を変えて、横に流れる筋にする
-        a1 = SIN8N[(bx[None, :] * 8 + band[:, None] - asr(t * (6 + (wind >> 3)), 7)) & 255] * 22
-        a2 = SIN8N[(bx[None, :] * 20 + band[:, None] * 3 + asr(t * 5, 7) + 80) & 255] * 10   # 1/16 段の単位で ±2 段ほど
-        dens = np.where(base[:, None] > 0, (base[:, None] + asr(a1 + a2, 7)) * lvl >> 12, 0)   # 0..16
-        m = B4[ys[:, None] & 3, xs[None, :] & 3] < dens
-        m &= (np.array([[fr.region_at(0, int(y)) != REG['fix']] for y in ys]))
-        fr.F[:ybot][m] = p565(col)
     # 雨: 1 本ずつ種で決めた列を、風で傾けて落とす
     n = env.wx['rain']
     if n:
