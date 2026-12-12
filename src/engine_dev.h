@@ -59,6 +59,7 @@ class Presenter{
   if(m==PresentMode::Diff&&!prev_){prev_=(uint8_t*)heap_caps_malloc(bytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);if(!prev_)return false;}
   if(m!=PresentMode::Diff&&prev_){heap_caps_free(prev_);prev_=nullptr;}
   bool wantShadow=m==PresentMode::Dbuf||m==PresentMode::DbufDiff||m==PresentMode::Flip;
+  if(mode_==PresentMode::Flip&&m!=PresentMode::Flip&&!flip_&&shadow_&&cv_&&cv_->getBuffer())std::memcpy(cv_->getBuffer(),shadow_,bytes);   // Flip を抜けるとき、最後に描いた面が 2 枚目なら canvas へ写す（場面の切り替えの効果・港の画面は canvas の最後の絵を使う）
   if(wantShadow&&!shadow_){shadow_=(uint8_t*)heap_caps_malloc(bytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);if(!shadow_)return false;shadowCanvas_.setColorDepth(16);shadowCanvas_.setBuffer(shadow_,w_,h_,16);}
   if(!wantShadow&&shadow_){shadowCanvas_.deleteSprite();heap_caps_free(shadow_);shadow_=nullptr;}
   if(m==PresentMode::Flip&&shadow_)std::memset(shadow_,0,bytes);   // 2 枚目の初めの中身（丸い画面の外の角は描かないことがある）
@@ -92,7 +93,7 @@ class Presenter{
    case PresentMode::Flip:if(!shadow_){fullPush(*cv_,false);break;}settle();
     if(asyncSend&&startAsync()){as_.src=flip_?&shadowCanvas_:cv_;as_.x=sx_;as_.y=sy_;__asm__ __volatile__("memw":::"memory");as_.busy=true;xTaskNotifyGive(as_.task);if(perf){++perf->presentFull;perf->presentBytes+=bytes;}}
     else fullPush(flip_?shadowCanvas_:*cv_,true);
-    flip_=!flip_;break;   // 描き終えた面を送り、次はもう 1 枚へ   // 描き終えた面を送り、次はもう 1 枚へ
+    flip_=!flip_;break;   // 描き終えた面を送り、次はもう 1 枚へ
    case PresentMode::Diff:{
     if(prev_&&prevValid_){int n=engine::diffRects(cur,(const uint16_t*)prev_,w_,h_,w_,rects,opts,&st);if(perf)perf->dirtyTiles+=st.dirtyTiles;
      if(n==0){if(perf)++perf->presentSkipped;break;}

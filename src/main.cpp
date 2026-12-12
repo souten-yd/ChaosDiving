@@ -691,6 +691,7 @@ static void testCommand(const char*c){
  int n=0;
  if(!strcmp(c,"dive")){guide.skip();if(game.scene!=Scene::Harbor)game.scene=Scene::Harbor;stormConfirm=game.permanent.day==7;bool ok=beginDive();if(ok)lastTick=millis();draw();Serial.printf("T DIVE %s scene=%d\n",ok?"OK":"ERR",int(game.scene));}
  else if(sscanf(c,"dun %d",&n)==1){auto*g=v3fw::D.g;if(!g||!v3fw::active()){Serial.println("T DUN ERR not diving");return;}g->testEnterDungeon(n);Serial.printf("T DUN %d now=%d\n",n,g->dun);}
+ else if(!strcmp(c,"end")){if(v3fw::D.on){v3fw::D.done=true;Serial.println("T END OK");}else Serial.println("T END ERR not diving");}   // 潜水を終えて港へ戻す（画面の切り替えの試験）
  else if(!strcmp(c,"leave")){auto*g=v3fw::D.g;if(g){g->testLeaveDungeon();Serial.println("T LEAVE OK");}}
  else if(!strcmp(c,"stack")){Serial.printf("T STACK free_min=%u heap=%u psram=%u\n",unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(ESP.getFreeHeap()),unsigned(ESP.getFreePsram()));}
  else if(!strcmp(c,"state")){auto*g=v3fw::D.g;Serial.printf("T STATE scene=%d dive3=%d dun=%d day=%d\n",int(game.scene),int(v3fw::active()),g?g->dun:-9,int(game.permanent.day));}
@@ -698,14 +699,14 @@ static void testCommand(const char*c){
   Serial.printf("T PROF frames=%u total_avg_us=%u",unsigned(P.n),unsigned(tot/n));for(int i=0;i<12;i++)Serial.printf(" %s=%u",nm[i],unsigned(P.us[i]/n));Serial.println();}
  else if(!strcmp(c,"dual")){auto&W=v3fw::DW;Serial.printf("T DUAL c1jobs=%lu task=%d jobs=%lu work_avg_us=%lu wait_avg_us=%lu stack_free=%u\n",(unsigned long)W.c1jobs,W.task!=nullptr,(unsigned long)W.jobs,(unsigned long)(W.jobs?W.workUs/W.jobs:0),(unsigned long)(W.jobs?W.waitUs/W.jobs:0),W.task?unsigned(uxTaskGetStackHighWaterMark(W.task)):0u);W.jobs=W.c1jobs=0;W.workUs=W.waitUs=0;}
  else if(!strcmp(c,"prof reset")){v3::d3clock=[]()->uint32_t{return uint32_t(micros());};v3::d3prof=v3::D3Prof{};Serial.println("T PROF RESET");}
- else Serial.println("T ERR commands: dive | dun N | leave | stack | state | prof | prof reset");
+ else Serial.println("T ERR commands: dive | dun N | leave | end | stack | state | prof | prof reset");
 }
 #ifndef M5OS_ELF_APP
 // セーブの読み替え（save.hpp の版ごとの decode）が深いので、loop のスタックを広げる（既定 8KB では足りない）
 SET_LOOP_TASK_STACK_SIZE(32*1024);
 #endif
 void setup(){
- launcher::begin("chaosdiving","0.9.9");
+ launcher::begin("chaosdiving","0.9.10");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
