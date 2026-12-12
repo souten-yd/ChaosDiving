@@ -56,6 +56,11 @@ def scr_sprites():
 items.append({'out':'spr_scr.cds','type':'sprites','mode':'key','sprites':scr_sprites()})
 for n in ('title','harbor','shop','gear','chart','journal','newfish','fish','storm'):   # fish・storm は画面の作り直し 2（釣り・嵐）
     items.append({'out':f'scr_{n}.cdl','type':'layer','image':f'bg/scr_{n}.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]})
+# 一枚絵の動き・天気・時間帯の小さな絵（35 枚・雲・かもめ・歩く人・旗など。tools/scenefx/make_fx_assets.py が assets/v2/fx/sx_*.png を作る）。
+# scr_ で始まる名前にして、潜水へ入るとき releaseScreens が画面の素材と一緒に手放す。左上が原点・切り詰めない（描く位置が参照描画と同じになる）。外の素材（取れないときは小さな絵だけ描かない）
+def fx_sprites():
+    return [{'name':os.path.basename(f)[:-4],'frames':[f],'ms':1000,'origin':[0,0]} for f in sorted(glob.glob('fx/sx_*.png'))]
+items.append({'out':'scr_fx.cds','type':'sprites','mode':'key','sprites':fx_sprites()})
 builtin={'basket_in','beacon_chime','bubble_wrap','bubble_miss','warn_near'}
 # 音: bgm_* は音楽（ストリーム・曲まるごとループ）。16000Hz: 小さな振動板では 8kHz より上はほぼ聞こえず、StopWatch は Wi-Fi で曲ごとに丸ごと取る（22050Hz より 27% 小さい）。
 # jingle_* は一回鳴らしの効果音（sfx）。音楽の枠（1 曲だけ）を使わず、鳴らしている間は曲が下がる（Mixer の priority）。それ以外は効果音。selection.json は素材の選び方の記録で pack に入れない
