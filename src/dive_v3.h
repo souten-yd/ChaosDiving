@@ -15,7 +15,7 @@ static const char* const kSfx[]={"bubble_emit","bubble_grow","bubble_wrap","bubb
  "bubble_pop","multi_catch","chain_1","chain_2","chain_3","chain_4","chain_5","chain_6","perfect","charge_step","charge_over","dash","wall_bump","squid_ink","octopus_out","fish_release","basket_full","shard_pick","secret_room",
  "jingle.catch","jingle.discovery","jingle.return"};
 constexpr int kSfxN=int(sizeof(kSfx)/sizeof(kSfx[0]));
-struct S{dive3::Game*g=nullptr;v3::View*V=nullptr;bool on=false,down=false,done=false,keyA=false,keyB=false,roundCv=false,roundFail=false,bgmOn=false,low=false;uint32_t last=0;float lx=0,ly=0;ClipHandle clip[kSfxN];bool ok[kSfxN]{};uint32_t playedAt[kSfxN]{};int band=0,candBand=0;uint32_t candSince=0;};
+struct S{dive3::Game*g=nullptr;uint32_t dunSerial=~0u;v3::View*V=nullptr;bool on=false,down=false,done=false,keyA=false,keyB=false,roundCv=false,roundFail=false,bgmOn=false,low=false;uint32_t last=0;float lx=0,ly=0;ClipHandle clip[kSfxN];bool ok[kSfxN]{};uint32_t playedAt[kSfxN]{};int band=0,candBand=0;uint32_t candSince=0;};
 static S D;
 inline bool wanted(){return v2::active()&&!D.roundFail;}   // 丸い画面の面が取れなかったときは、その潜水だけ従来の絵で遊ぶ
 inline bool active(){return D.on;}
@@ -39,8 +39,8 @@ inline void enter(const chaos::Game&gm){
  }
  if(!D.V)D.V=new v3::View();v3::Art&A=D.V->art;
  A.ui=C.store.sprites("spr_ui.cds");A.diver=C.store.sprites("spr_diver.cds");A.fish=C.store.sprites("spr_fish.cds");A.props=C.store.sprites("spr_props.cds");A.main=C.store.sprites("spr_main.cds");A.fx=C.store.sprites("spr_bub.cds");A.deco=C.store.sprites("spr_deco.cds");
- A.terrain=C.store.layer("terrain.cdl");{dive3::DunPlan pl[3];const int np=dive3::dunAll(chaos::seaSeedOf(gm.permanent),pl);for(int k=0;k<dive3::DUN_BANDS;k++)A.dunT[k]=nullptr;for(int i=0;i<np;i++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",pl[i].id+1);A.dunT[pl[i].id]=C.store.layer(fn);}}   // ダンジョンの壁の絵は、この海に入口があるものだけ（メモリの予算。最大 3 つ＝計画の 2 つと、どの海にもある核への回廊 D8）
- A.sea=C.store.layer(board::round?"bg_sea_r.cdl":"bg_sea.cdl");A.bind();D.V->init();
+ A.sea=C.store.layer(board::round?"bg_sea_r.cdl":"bg_sea.cdl");A.terrain=C.store.layer("terrain.cdl");for(int k=0;k<dive3::DUN_BANDS;k++)A.dunT[k]=nullptr;D.dunSerial=~0u;   // ダンジョンの壁の絵は syncDunTiles が区ごとに読む（いまの区と隣の区に入口があるもの・入っているもの。PSRAM の予算）
+ A.bind();D.V->init();
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);
  // 海底は海のシード（campaign.seed と epoch）から作る。同じ海（同じ epoch）の 7 日間は同じ海底で、7 日目の帰港か死で epoch が進むと変わる。魚の置き場所は日ごとに変わる。seed（時刻）は動きの乱数だけ
  // 海は 12 区が横につながる。出発の区は港（0）か、灯した星灯標（区 3・6・9）。潜水の中で区の出入りに合わせて、いまの区と隣の区だけを作る
@@ -113,12 +113,23 @@ inline const char* bgm(uint32_t now){
 }
 inline void finishInto(chaos::Game&gm){chaos::finishDive3(gm,*D.g);}   // 結果の移し方は include/chaos/dive_result.hpp（host の試験と同じ道）
 // 1 ループ分。戻りは「潜水が終わり、game を Result へ進めた」とき true
+// ダンジョンの壁の絵（terrain_dN.cdl・1 つ約 360KB）を、要る物だけ持つ: いまの区・隣の区に入口があるダンジョンと、入っているダンジョン。区が替わったら見直す
+inline void syncDunTiles(){
+ if(!D.g||!D.V)return;dive3::Game&G=*D.g;if(uint32_t(G.zoneSerial)==D.dunSerial)return;D.dunSerial=uint32_t(G.zoneSerial);
+ bool need[dive3::DUN_BANDS]{};if(G.dun>=0&&G.dun<dive3::DUN_BANDS)need[G.dun]=true;
+ if(G.dun<0){const dive3::Seabed*zs[2]={&G.sb,G.nbOn?&G.nb:nullptr};for(const dive3::Seabed*z:zs){if(!z)continue;for(auto&it:z->items)if(it.kind==dive3::ObjKind::Entrance&&it.tag>0&&it.tag<=dive3::DUN_BANDS)need[it.tag-1]=true;}}
+ v3::Art&A=D.V->art;
+ for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);
+  if(!need[k]&&A.dunT[k]){A.dunT[k]=nullptr;v2::C.store.release(fn);}}
+ for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);
+  if(need[k]&&!A.dunT[k])A.dunT[k]=v2::C.store.layer(fn);}
+}
 inline bool frame(uint32_t now,chaos::Game&gm){
  if(!D.on||!D.g)return false;
  pollTouch();
  if(now-D.last<uint32_t(v2::kFrameMs))return false;
  auto&C=v2::C;float dt=std::min(.05f,float(now-D.last)/1000.f);D.last=now;
- {int n=std::max(1,int(std::ceil(dt*60.f)));for(int i=0;i<n;i++)D.g->update(dt/n);}
+ {int n=std::max(1,int(std::ceil(dt*60.f)));for(int i=0;i<n;i++)D.g->update(dt/n);}syncDunTiles();
  playEvents(now);
  if(D.done){finishInto(gm);leave();return true;}
  if(!C.pres.overlaps())C.pres.settle();
