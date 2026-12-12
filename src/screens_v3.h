@@ -43,11 +43,12 @@ inline void put(Surface&g,const Ctx&c,const char*n,int cx,int cy,bool flip=false
  Frame f;if(!plateFrame(c,n,f))return;blitPlate(g,c,f,int(cx-f.w/2.0),int(cy-f.h/2.0),flip);
 }
 // ---- 数字（コンマも出す。¥ は Y・× は x）。inkTop は見本の文字の上端（数字の札の高さは 16・字の上端は 4 下）
-inline int numW(const char*s){int w=0;for(;*s;s++)w+=*s==','?4:(*s=='+'||*s=='Y')?8:7;return w;}   // + と ¥ は幅 8（¥ の絵は 9 画素幅で、次の数字に触れないように）
+inline int numW(const char*s){int w=0;for(;*s;s++)w+=(*s==','||*s=='.')?4:(*s=='+'||*s=='Y')?8:7;return w;}   // + と ¥ は幅 8（¥ の絵は 9 画素幅で、次の数字に触れないように）
 inline int snum(Surface&g,const Ctx&c,const char*s,int x,int inkTop,char colc='w',int align=0){
  int w=numW(s);int x0=x-(align==1?w/2:align==2?w:0);int y=inkTop-4;
  for(int i=0;s[i];i++){
   if(s[i]==','){v3::rect(g,x0+1,y+12,2,2,v3::colOf(colc));v3::px(g,x0,y+14,v3::colOf(colc));x0+=4;continue;}
+  if(s[i]=='.'){v3::rect(g,x0+1,y+12,2,2,v3::colOf(colc));x0+=4;continue;}
   if(s[i]=='+'){uint16_t k=v3::colOf(colc);v3::rect(g,x0,y+8,6,2,k);v3::rect(g,x0+2,y+6,2,6,k);x0+=8;continue;}   // 数字と同じ太さ（2 画素）の十字。数字の字の高さ（y+3〜y+14）の真ん中
   char t[2]={s[i],0};v3::num(g,*c.nv,t,x0,y,colc,0);x0+=s[i]=='Y'?8:7;
  }

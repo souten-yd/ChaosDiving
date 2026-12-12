@@ -9,7 +9,7 @@ inline constexpr GuidePage guidePages[]={
  {"4 / BEACONS",{"Light beacons at 3,6,9...","Return to keep the beacon.","Next dive starts there.","Send UKI from the harbor."}},
  {"5 / GROWTH",{"Collect ship records.","GEAR and LAB unlock tech.","Use coins and parts.","New fish fill your BOOK."}},
  {"6 / STORM",{"Day 7 resets the sea.","Running out of O2 too.","Gear and research remain.","Start a new sea cycle."}},
- {"7 / FISHING",{"Select a shadow. CAST.","Tap HOOK when it bites.","Hold / release in green.","AUTO assists both steps."}}
+ {"7 / FISHING",{"Touch left/right to steer.","Touch a fish to reel up.","Tap the leaping fish.","Quick taps make combos."}}
 };
 constexpr unsigned GuideCount=sizeof(guidePages)/sizeof(guidePages[0]);
 struct Guide {

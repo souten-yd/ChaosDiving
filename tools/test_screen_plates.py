@@ -6,7 +6,7 @@
 import json, pathlib, re, unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 META = json.loads((ROOT / 'assets/v2/scr/plates.json').read_text())
-SRC = (ROOT / 'src/screens_v3.h').read_text() + (ROOT / 'src/screens2_v3.h').read_text() + (ROOT / 'src/screens_round.h').read_text()   # 画面の作り直し 2・丸い画面も同じ決まり（丸い画面は札を増やさない）
+SRC = (ROOT / 'src/screens_v3.h').read_text() + (ROOT / 'src/screens2_v3.h').read_text() + (ROOT / 'src/screens_round.h').read_text() + (ROOT / 'src/fishing_view.h').read_text()   # 釣り（F1）の絵も同じ決まり。 画面の作り直し 2・丸い画面も同じ決まり（丸い画面は札を増やさない）
 BGS = ('title', 'harbor', 'shop', 'gear', 'chart', 'journal', 'newfish', 'fish', 'storm')
 class T(unittest.TestCase):
     def test_every_reference_exists(self):
@@ -45,6 +45,14 @@ class T(unittest.TestCase):
         import re as _re
         need = _re.search(r'need\[\]=\{([^}]*)\}', SRC).group(1)   # ready2() が確かめる札は実在する
         for n in _re.findall(r'"([^"]+)"', need): self.assertIn(n, META)
+    def test_fishing_plates(self):
+        # 釣り（F1）: 強化の木の名前・効果の札は 2 枝 x 6 段、数の単位は 万 億 兆 京（shortNum の unit 1〜4）。目的: 段や単位を足して札を忘れ、画面に文字が出ない退行を防ぐ
+        for i in range(6):
+            for pre in ('ln', 'le', 'mn', 'me'): self.assertIn(f'{pre}{i}', META)
+        for i in range(1, 5): self.assertIn(f'fu_{i}', META)
+        for k in ('ft_l', 'ft_m', 'ft_buy', 'ft_own', 'fs_cast', 'fs_again', 'fs_tree', 'fs_gold', 'fs_res', 'fs_none', 'fs_h0', 'fs_h1', 'fs_h2', 'fs_h3', 'rr_fish', 'rr_kinds'): self.assertIn(k, META)
+        for k, v in META.items():
+            if k.startswith(('ln', 'le', 'mn', 'me')) and k[2:].isdigit(): self.assertLessEqual(len(v['text']), 28, k)   # 札の文は 28 文字まで
     def test_guide_and_savefail_plates(self):
         # 案内の札は guide.hpp のページ数（7）× 題 1・行 4 と同じだけある。保存失敗・ボタンの札も揃う（目的: ページを足したのに札が無く英字へ戻る退行を防ぐ）
         n = len(re.findall(r'^\s*\{"\d / ', (ROOT / 'include/chaos/guide.hpp').read_text(), re.M))

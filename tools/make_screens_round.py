@@ -296,6 +296,7 @@ def drone_upgrade():
 def floatAt(x, y): rect(x - 2, y - 6, 5, 4, WA); rect(x - 2, y - 2, 5, 4, WH); rect(x, y - 10, 1, 4, K1)
 
 
+# 釣りは F1 で作り替えた。この旧い見本の fishing() は呼ばない（札 fs_auto0 などは無い）。新しい見本は test/render_screens.cpp が出す
 def fishing(phase, name):
     bgR('fish', 73, 70, K0); T('i_pier', 73, 116)
     for y in range(136, 143): rect(0, y, 73, 1, _im.getpixel((73, y))[:3])   # 桟橋の板を左の端まで
@@ -405,7 +406,7 @@ def save_fail(blocked, name):
 
 if __name__ == '__main__':
     title(); harbor(); shop(); gear(); chart(); journal(); newfish(); goals(); archive(); lab(); drone_config(); drone_active(); drone_reward(); drone_upgrade()
-    fishing('idle', 'round_18_fishing'); fishing('bite', 'round_19_fishing_bite'); fishing('reel', 'round_20_fishing_reel'); specialty(); forecast(); storm(); rescue(); sales()
+    specialty(); forecast(); storm(); rescue(); sales()
     summary('ret', 'round_25_summary'); summary('storm', 'round_25b_summary_storm'); summary('lost', 'round_25c_summary_lost'); lastdive()
     guide(0, 'round_28_guide'); guide(3, 'round_28b_guide_beacon'); guide(6, 'round_28c_guide_last'); save_fail(True, 'round_29_savefail_blocked'); save_fail(False, 'round_29b_savefail')
     print('wrote', len(list(OUT.glob('round_*.png'))), 'files to', OUT)

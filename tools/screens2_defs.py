@@ -52,13 +52,20 @@ plate('dr_back', 'ウキが 帰ってきた', 13, 'CR'); plate('dr_rooms', '見�
 plate('dr_out', 'ウキ 調査中', 13, 'CR'); plate('dr_left', 'あと', 12, 'WH'); plate('dr_s', '秒', 12, 'WH')
 plate('dr_utitle', 'ウキの強化', 13, 'CR'); plate('dr_nexttab', '次 ▶', 12, 'WH'); plate('dr_hlv', '船体 レベル', 13, 'LT'); plate('dr_dur', '耐久', 12, 'WH')
 plate('dr_bk', 'の予備', 13, 'LT'); plate('dr_bk1', '道具が無い障害を', 11, 'WH'); plate('dr_bk2', '調査ごとに 1 回 しのげる', 11, 'WH'); plate('dr_inst', '取り付け済み', 13, 'C1')
-# ---- 釣り
-plate('fs_pier', '桟橋の釣り', 13, 'CR'); plate('fs_buoy', '星灯標のブイ', 13, 'CR'); plate('fs_site', '場所 ▶', 12, 'WH')
-plate('fs_auto1', '自動 入', 12, 'C2'); plate('fs_auto0', '自動 切', 12, 'GY')
-plate('fs_shadow', '魚影', 12, 'WH'); plate('fs_got', '釣れた:', 12, 'LT'); plate('fs_wait', 'ウキを見て 待つ', 12, 'WH'); plate('fs_bite', '食った! いま合わせる', 12, 'LT')
-plate('fs_h0', '魚影を選んで 投げる', 10, 'GY'); plate('fs_h1', '早く合わせると にげる', 10, 'GY'); plate('fs_h2', '右のボタンか 海をタップ', 10, 'GY'); plate('fs_h3', '押す・離すで 印を緑の中に', 10, 'GY')
-plate('fs_ten', '糸', 10, 'GY'); plate('fs_prog', '寄せ', 10, 'GY')
-plate('fs_cast', '投げる', 13, 'LT'); plate('fs_hook', '合わせる', 13, 'LT'); plate('fs_hold', '引く', 13, 'LT'); plate('fs_waitb', '待つ', 13, 'GY'); plate('fs_none', '魚影なし', 13, 'GY')
+# ---- 釣り（F1: 落とす → 引き上げ → 水面で弾く。強化の木は「糸と針」「市場」）。釣りの決まりは include/chaos/fishing2.hpp
+plate('fs_pier', '桟橋の釣り', 13, 'CR'); plate('fs_cast', '投げる', 13, 'LT'); plate('fs_again', 'もう一度', 13, 'LT'); plate('fs_tree', '強化', 13, 'WH')
+plate('fs_gold', '釣りのお金', 10, 'GY'); plate('fs_catch', '掛かり', 10, 'GY'); plate('fs_deep', '深さ', 10, 'GY')
+plate('fs_h0', '魚をさけて 深く 落とそう', 10, 'GY'); plate('fs_h1', '左右を タッチして 寄せる', 10, 'GY'); plate('fs_h2', '触れた魚を まとめて 引き上げる', 10, 'GY'); plate('fs_h3', 'タップで 弾く!', 13, 'LT')
+plate('fs_res', '釣果', 13, 'CR'); plate('fs_n', '匹', 12, 'WH'); plate('fs_kinds', '種類', 12, 'GY'); plate('fs_amt', '売上', 12, 'GY'); plate('fs_dep', '最深', 12, 'GY'); plate('fs_m', 'm', 12, 'WH'); plate('fs_combo', 'コンボ', 12, 'GY')
+plate('fs_cnt', '釣った数', 12, 'GY'); plate('fs_none', '何も 掛からなかった', 12, 'GY'); plate('fs_sp', '種', 12, 'WH')
+for _i, _t in enumerate(['万', '億', '兆', '京']): plate(f'fu_{_i + 1}', _t, 12, 'LT')   # 数の単位（shortNum の unit 1〜4）
+plate('ft_l', '糸と針', 13, 'CR'); plate('ft_m', '市場', 13, 'CR'); plate('ft_buy', '強化する', 13, 'LT'); plate('ft_own', '済み', 11, 'C1')
+FLINE = [('大きな針', 'あたりの幅が 広がる'), ('掛かる数 3', '一度に 3 匹まで 掛かる'), ('深く 落ちる', '深い層へ 届く'),
+         ('掛かる数 8', '一度に 8 匹まで 掛かる'), ('はやい糸', '落ちる・上がるが 速い'), ('すべり針', '最初の魚を すり抜け・20 匹')]
+FMARKET = [('売りこみ', '売値 ×1.5'), ('コンボの勢い', 'コンボの伸び ×2'), ('店の看板', '売値 ×2.5'),
+           ('品ぞろえ', '1 投で 3 種以上 +50%'), ('市場の顔', '売値 ×5'), ('名人の手', 'コンボ ×3・猶予が 長い')]
+for _i, (_n, _e) in enumerate(FLINE): plate(f'ln{_i}', _n, 12, 'WH'); plate(f'le{_i}', _e, 10, 'GY')
+for _i, (_n, _e) in enumerate(FMARKET): plate(f'mn{_i}', _n, 12, 'WH'); plate(f'me{_i}', _e, 10, 'GY')
 # ---- 店の名物・売上の見込み
 plate('sp_title', '名 物', 16, 'CR'); plate('sp_sub', 'とっておきの 皿', 12, 'LT'); plate('sp_n0', 'マグロ握り', 12, 'WH'); plate('sp_n1', 'イカ姿づくり', 12, 'WH')
 plate('sp_norm', '並', 11, 'WH'); plate('sp_high', '上', 11, 'LT'); plate('sp_auto1', '店で出す: 入', 12, 'C2'); plate('sp_auto0', '店で出す: 切', 12, 'GY')
@@ -85,7 +92,7 @@ GUIDE = [('もぐる', ['水を タップして 泳ぐ', '魚を タップで �
          ('星灯標', ['3・6・9 区で 星灯標を灯す', '帰ると 灯りが 残る', '次の潜水は そこから', '港から ウキを 送れる']),
          ('育てる', ['星船の記録を 集める', '工房と 研究室で 強くする', 'コインと 部品を使う', '新しい魚は 図鑑へ']),
          ('嵐', ['7 日目の 潜水で 嵐が来る', '空気が尽きても 同じ', '装備と 研究は 残る', '新しい海で やり直す']),
-         ('釣り', ['魚影を えらんで 投げる', '食ったら 合わせる', '引くは 押す・離すで 緑の中', '自動は どちらも 助ける'])]
+         ('釣り', ['落とす間に 左右へ 寄せる', '魚に触れたら 引き上げ', '水面で タップして 弾く', 'つなげて 弾くと コンボ'])]
 GUIDE_ICONS = ['ih_diver', 'ih_diver', 'is_aji', 'i_buoy', 'if_star1', 'i_uki2', 'if_aji']   # 各ページの小さな絵（既存の絵）
 for i, (t, ls) in enumerate(GUIDE):
     plate(f'gd_t{i}', t, 13, 'CR')

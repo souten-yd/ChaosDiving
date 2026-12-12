@@ -47,9 +47,7 @@ static void layout2(){
  inside(lTab(0),66,3,46,18);inside(lTab(1),116,3,34,18);inside(lTab(2),154,3,62,18);assert(labTab(80,10)==0&&labTab(130,10)==1&&labTab(180,10)==2&&labTab(113,10)==-1&&labTab(80,24)==-1);
  for(int i=0;i<4;i++)inside(dOpt(i),6+(i%2)*157,30+(i/2)*58,151,54);
  inside(dSend,212,148,102,52);inside(dHull,268,3,48,18);assert(droneOpt(50,50)==0&&droneOpt(200,50)==1&&droneOpt(50,100)==2&&droneOpt(200,100)==3&&droneOpt(159,50)==-1&&droneOpt(50,86)==-1);
- for(int i=0;i<3;i++)inside(fShadow(i),110+i*68,84,60,56);
- inside(fAct,212,152,102,48);inside(fSite,262,3,54,18);inside(fAuto,196,3,60,18);assert(fishShadow(140,110)==0&&fishShadow(208,110)==1&&fishShadow(276,110)==2&&fishShadow(172,110)==-1);
- for(int i=0;i<3;i++)assert(fScene.contains(fShadow(i).x,fShadow(i).y)&&fScene.contains(fShadow(i).x+59,fShadow(i).y+55));   // 魚影は海の中
+ inside(fBack,4,192,72,44);inside(fTree,80,192,84,44);inside(fCast,168,192,148,44);inside(fPrev,4,4,44,26);inside(fNext,272,4,44,26);inside(fBuy,212,192,104,44);   // 釣り（F1）
  for(int i=0;i<2;i++){inside(spRow(i),12,58+i*74,296,68);inside(spTog(i),96,94+i*74,112,26);inside(spSell(i),216,70+i*74,84,44);}
  inside(stGo,40,152,112,48);inside(stNo,168,152,112,48);inside(kFootR,240,206,80,34);
  // 同じ画面の中で、押す場所どうしは重ならない（下の帯の ◀・ページ送り・右の行き先も含む）
@@ -57,8 +55,8 @@ static void layout2(){
  {const HitBox h[]={kBack,jPrev,jNext,kFootR};disjoint(h);}                                              // 星船の記録
  {const HitBox h[]={kBack,kFootR,lTab(0),lTab(1),lTab(2),rRow(0),rRow(1)};disjoint(h);}                  // 研究室
  {const HitBox h[]={kBack,dHull,dSend,dOpt(0),dOpt(1),dOpt(2),dOpt(3)};disjoint(h);}                     // ウキ
- {const HitBox h[]={kBack,fAct,fSite,fAuto,fShadow(0),fShadow(1),fShadow(2)};disjoint(h);}               // 釣り
- {const HitBox h[]={kBack,fAct,fSite,fAuto,fScene};disjoint(h);}
+ {const HitBox h[]={fBack,fTree,fCast};disjoint(h);}                                                       // 釣り（投げる前・結果）
+ {const HitBox h[]={fBack,fPrev,fNext,fBuy};disjoint(h);}                                                   // 釣り（強化の木）
  {const HitBox h[]={kBack,kFootR,spTog(0),spSell(0),spTog(1),spSell(1)};disjoint(h);}                    // 名物
  {const HitBox h[]={stGo,stNo};disjoint(h);}
  // 遊び方の案内・保存失敗: 数字は見本 tools/make_screens2.py の gdPrev・gdSkip・gdNext・sfRetry・sfExit・sfSave
@@ -117,12 +115,16 @@ static void rendered(){
   u2.droneUpgrade=true;for(unsigned t=0;t<5;t++){u2.droneTab=t;Surface s2=surf(px);s3::drawDrone(s2,C,g2,u2);frame(dSend,px,P.CR);frame(dHull,px,P.CR);}
   p.rewardReady=true;p.pending.rooms=8;Surface s3_=surf(px);s3::drawDrone(s3_,C,g2,u2);frame(dSend,px,P.LT);           // 帰ってきた: 受け取る
   p.rewardReady=false;p.mission.active=true;p.mission.duration=1;p.mission.region=3;Surface s4=surf(px);s3::drawDrone(s4,C,g2,u2);}
- {chaos::Game g2;g2.scene=chaos::Scene::Fishing;g2.permanent.beacon=3;s3::Ui2 u2;Surface s=surf(px);s3::drawFishing(s,C,g2,u2);
-  frame(fShadow(0),px,P.LT);frame(fAct,px,P.LT);frame(fAuto,px,P.CR);frame(fSite,px,P.CR);
-  g2.fishingSlot=2;g2.assist=true;Surface s1=surf(px);s3::drawFishing(s1,C,g2,u2);frame(fShadow(2),px,P.LT);frame(fAuto,px,P.C1);
-  g2.permanent.fished=7;Surface s2=surf(px);s3::drawFishing(s2,C,g2,u2);frame(fAct,px,P.CR);                           // 魚影なし
-  for(auto ph:{chaos::FishingPhase::Waiting,chaos::FishingPhase::Bite,chaos::FishingPhase::Reeling}){g2.fishingTick=1;g2.fishingPhase=ph;g2.tension=100;g2.fishProgress=100;
-   for(unsigned f=0;f<2;f++){u2.frame=f;Surface s3_=surf(px);s3::drawFishing(s3_,C,g2,u2);}frame(fAct,px,ph==chaos::FishingPhase::Waiting?P.CR:P.LT);}}
+ {chaos::Game g2;g2.scene=chaos::Scene::Fishing;s3::Ui2 u2;g2.permanent.fishGold=500;   // 釣り: 投げる前は強化を買えると強化が光る（500 ≥ 60）
+  Surface s=surf(px);s3::drawFishing(s,C,g2,u2);frame(fBack,px,P.CR);frame(fTree,px,P.LT);frame(fCast,px,P.LT);
+  g2.permanent.fishGold=0;Surface s0=surf(px);s3::drawFishing(s0,C,g2,u2);frame(fTree,px,P.CR);
+  g2.permanent.fishGold=500;g2.permanent.fishLine=6;g2.permanent.fishMarket=6;g2.castLine();   // 投げた後は全コマが描ける（水の中・引き上げ・水面・弾けた輪）
+  for(int t=0;t<3000&&!g2.fishIdle();t++){g2.fishTick(t%40<20?-1:1);g2.fishTap();if(t%8==0){u2.frame=unsigned(t/8);Surface sx=surf(px);s3::drawFishing(sx,C,g2,u2);}}
+  assert(g2.fishIdle());Surface s2=surf(px);s3::drawFishing(s2,C,g2,u2);frame(fCast,px,P.LT);frame({36,8,248,176},px,P.G1);   // 結果の札
+  g2.fishTree=true;g2.permanent.fishLine=0;g2.permanent.fishMarket=0;   // 強化の木: 買える・最大では買えない
+  for(int br=0;br<2;br++){g2.fishBranch=uint8_t(br);Surface s3_=surf(px);s3::drawFishing(s3_,C,g2,u2);frame(fBuy,px,P.LT);frame(fBack,px,P.CR);frame(fPrev,px,P.CR);frame(fNext,px,P.CR);}
+  g2.permanent.fishLine=6;g2.fishBranch=0;Surface s4=surf(px);s3::drawFishing(s4,C,g2,u2);frame(fBuy,px,P.CR);
+  g2.permanent.fishLine=0;g2.permanent.fishGold=10;Surface s5=surf(px);s3::drawFishing(s5,C,g2,u2);frame(fBuy,px,P.CR);}   // お金が足りない
  {chaos::Game g2;auto&p=g2.permanent;p.specialtyStock={3,0};p.specialtyEnabled=1;Surface s=surf(px);s3::drawSpecialty(s,C,g2);
   for(int i=0;i<2;i++)frame(spRow(i),px,P.CR);frame(spTog(0),px,P.C1);frame(spTog(1),px,P.H3);frame(spSell(0),px,P.LT);frame(spSell(1),px,P.CR);
   Surface s1=surf(px);s3::drawForecast(s1,C,g2);frame({12,156,296,44},px,P.LT);}

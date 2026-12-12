@@ -161,6 +161,7 @@ def floatAt(x, y):
     rect(x - 2, y - 6, 5, 4, WA); rect(x - 2, y - 2, 5, 4, WH); rect(x, y - 10, 1, 4, K1)
 
 
+# 釣りは F1 で作り替えた。この旧い見本の fishing() は呼ばない（札 fs_auto0 などは無い）。新しい見本は test/render_screens.cpp が出す
 def fishing(phase, name):
     bg('fish'); T('i_pier', 0, 46)
     for i in range(3):
@@ -272,7 +273,7 @@ def save_fail(blocked, name):
 def main():
     goals(); research(0, True, 'cores3_12_archive'); research(4, False, 'cores3_12b_archive_unknown'); lab()
     drone_config(); drone_active(); drone_reward(); drone_upgrade(0, 'cores3_17_uki_hull'); drone_upgrade(2, 'cores3_17b_uki_module')
-    fishing('idle', 'cores3_18_fishing'); fishing('bite', 'cores3_19_fishing_bite'); fishing('reel', 'cores3_20_fishing_reel')
+    pass
     specialty(); forecast(); result_phase('storm', 'cores3_23_storm'); result_phase('rescue', 'cores3_24_rescue')
     summary('sales', 'cores3_25_summary'); summary('storm', 'cores3_25b_summary_storm'); summary('lost', 'cores3_25c_summary_lost'); storm_confirm()
     guide(0, 'cores3_28_guide'); guide(3, 'cores3_28b_guide_beacon'); guide(6, 'cores3_28c_guide_last'); save_fail(True, 'cores3_29_savefail_blocked'); save_fail(False, 'cores3_29b_savefail')
