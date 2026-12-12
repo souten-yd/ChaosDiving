@@ -616,7 +616,12 @@ inline void drawCountHud(Surface&g,View&V,const Game&G,float tm,int x,int y){
 void drawHud(Surface&g,View&V,const Game&G,float tm);
 void drawResult(Surface&g,View&V,const Game&G,float tm);
 // 世界から赤い縁まで（HUD・結果の手前）。丸い画面（dive3_round.h）も同じ物を 346x346 の面へ描く
+// 段ごとの描く時間（実機の t prof）。d3clock を板が入れたときだけ測る
+inline uint32_t (*d3clock)()=nullptr;
+struct D3Prof{uint64_t us[12]{};uint32_t n=0;};inline D3Prof d3prof;
+struct D3Mark{uint32_t t=0;int i=0;void m(){if(!d3clock)return;uint32_t now=d3clock();if(i>0)d3prof.us[i-1]+=now-t;t=now;++i;}};
 inline Pt drawScene(Surface&g,View&V,const Game&G,bool border){
+ D3Mark PM;PM.m();
  G.bindWorld();if(V.kelpFor!=&G.sb||V.kelpSerial!=G.zoneSerial){V.init();V.kelpFor=&G.sb;V.kelpSerial=G.zoneSerial;}   // 海底・持っている区が変わったら、海底から決まる飾り（海藻）を作り直す
 const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  int shx=0,shy=0;if(G.shake>0){shx=int((V.frand()-.5f)*2*G.shake);shy=int((V.frand()-.5f)*2*G.shake);}
@@ -627,22 +632,28 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  {int sw_=A.sea?A.sea->w-g.w:80,sh_=A.sea?A.sea->h-g.h:320;const float wwAll=G.sea12?float(G.nz)*WW:WW;int bx=-int(std::lround(clampf(G.cam.x/(wwAll-g.w),0,1)*sw_)),by=-int(std::lround(clampf(G.cam.y/(WH-g.h),0,1)*sh_));
   if(G.dun>=0){vGradient(g,g.bounds(),rgb565(0x0c,0x10,0x1e),rgb565(0x05,0x07,0x10));drawShipBack(g,V.sc,G,tm,cx,cy);}   // 船内: 海の背景でなく、船体の奥の壁（視差つき。素材が無くても壁と肋材は出る）
   else if(A.sea){Src s;s.px=A.sea->px;s.stride=A.sea->w;s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.bounds(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
+ PM.m();   // 0 奥の海
  // 奥行き: 遠景の山並みと影（視差）→ 遠くの群れ → 水面からの光の筋。どれも地形の下
  if(G.dun<0){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない
+ PM.m();   // 1 遠景
  drawJelly(g,G,tm,cx,cy,false);
  drawWash(g,G,cx,cy,g.w>400?g.w/2:0);   // バイオームの水の色
- drawWorld(g,V,G,cx,cy);
+ PM.m();   // 2 水の色
+ drawWorld(g,V,G,cx,cy);PM.m();   // 3 地形
   drawDunBack(g,V.art.dun,G,tm,cx,cy);
  drawDeco(g,V.sc,G,tm,cx,cy,false);   // 床と天井の飾り（光らない物）・床から立つ泡
  drawKelp(g,V,tm,cx,cy,false);
- drawSnow(g,G,tm,cx,cy);
+ drawSnow(g,G,tm,cx,cy);PM.m();   // 4 飾り・海藻
  // 魚（星の魚は暗い所でも見えるよう、暗さの後で描く）→ 暗さ → 光る物（星灯標・星のかけら・星の魚）。暗さはライト（潜水士の周り）の外を暗くする
  for(auto&f:G.fish)if(f.kind!=Star)drawFish(g,V,G,f,cx,cy,tm);
  if(G.dun>=0)shipPoolsSave(g,V.sc,tm,cx,cy);else V.sc.npool=0;   // 非常灯の周りの画素を、暗さの前に取っておく
+ PM.m();   // 5 魚
  drawDarkness(g,G,cx,cy,tm,g.w>400?g.w/2:0,&V.sc);
  if(G.dun>=0){shipPoolsRestore(g,V.sc,tm);drawShipGlow(g,V.sc,G,tm,cx,cy);}else drawGateRims(g,G,tm,cx,cy);   // 船内: 非常灯の明かりと奥の光／海: 入口の船体の縁光
+ PM.m();   // 6 暗さ
  // 暗がりでも見える景色: 光る結晶・茸・苔・星船の光る六角、遠い回路の光、夜光の粒と遠くの目
  drawDunGlow(g,V.art.dun,G,tm,cx,cy);if(G.dun<0)drawFarLights(g,V.sc,G,tm,cx,cy);drawDeco(g,V.sc,G,tm,cx,cy,true);drawJelly(g,G,tm,cx,cy,true);drawDarkLife(g,G,tm,cx,cy);drawBeam(g,G,tm,cx,cy);
+ PM.m();   // 7 光る物
  // 星灯標（空気だまり）
  for(auto&b:G.beacons){int bx=SX(b.x),by=SY(b.y);
   if(b.on){glow(g,bx,by-61,26+int(std::lround(std::sin(tm*3)*2)),C.s,.09f);spr(g,A.beaconOn,unsigned(int(tm*6))%4,bx,by-34);}
@@ -688,6 +699,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
   int tx=SX(d.tgt.x),ty=SY(d.tgt.y);static const int U4[4][2]={{-1,-1},{1,-1},{-1,1},{1,1}};
   for(auto&u:U4){px(g,tx+u[0]*5,ty+u[1]*5,C.w);px(g,tx+u[0]*4,ty+u[1]*5,C.w);px(g,tx+u[0]*5,ty+u[1]*4,C.w);}
  }
+ PM.m();   // 8 灯標・星の魚・仲間・狙い
  drawDiver(g,V,G,cx,cy,tm);
  drawKelp(g,V,tm,cx,cy,true);
  for(auto&s:G.shotsLive)drawBubbleShot(g,A,s,cx,cy,tm);
@@ -709,6 +721,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  if(G.flash>0)rect(g,0,0,g.w,g.h,C.w,std::min(16u,A16(G.flash*.7f)));
  if(border&&G.warn&&G.state==State::Dive){float a2=(G.warn==2?.28f:.14f)*(.6f+.4f*std::sin(tm*(G.warn==2?10:5)));unsigned a=A16(a2);
   rect(g,0,0,SW,3,C.r,a);rect(g,0,SH-3,SW,3,C.r,a);rect(g,0,0,3,SH,C.r,a);rect(g,SW-3,0,3,SH,C.r,a);}
+ PM.m();if(d3clock)++d3prof.n;   // 9 潜水士・粒・霞
  return {float(cx),float(cy)};
 }
 inline void drawDive(Surface&g,View&V,const Game&G){

@@ -694,7 +694,10 @@ static void testCommand(const char*c){
  else if(!strcmp(c,"leave")){auto*g=v3fw::D.g;if(g){g->testLeaveDungeon();Serial.println("T LEAVE OK");}}
  else if(!strcmp(c,"stack")){Serial.printf("T STACK free_min=%u heap=%u psram=%u\n",unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(ESP.getFreeHeap()),unsigned(ESP.getFreePsram()));}
  else if(!strcmp(c,"state")){auto*g=v3fw::D.g;Serial.printf("T STATE scene=%d dive3=%d dun=%d day=%d\n",int(game.scene),int(v3fw::active()),g?g->dun:-9,int(game.permanent.day));}
- else Serial.println("T ERR commands: dive | dun N | leave | stack | state");
+ else if(!strcmp(c,"prof")){static const char*nm[10]={"sea","far","wash","terrain","deco","fish","dark","glow","objs","diver"};auto&P=v3::d3prof;uint32_t n=P.n?P.n:1;uint64_t tot=0;for(int i=0;i<10;i++)tot+=P.us[i];
+  Serial.printf("T PROF frames=%u total_avg_us=%u",unsigned(P.n),unsigned(tot/n));for(int i=0;i<10;i++)Serial.printf(" %s=%u",nm[i],unsigned(P.us[i]/n));Serial.println();}
+ else if(!strcmp(c,"prof reset")){v3::d3clock=[]()->uint32_t{return uint32_t(micros());};v3::d3prof=v3::D3Prof{};Serial.println("T PROF RESET");}
+ else Serial.println("T ERR commands: dive | dun N | leave | stack | state | prof | prof reset");
 }
 #ifndef M5OS_ELF_APP
 // セーブの読み替え（save.hpp の版ごとの decode）が深いので、loop のスタックを広げる（既定 8KB では足りない）
