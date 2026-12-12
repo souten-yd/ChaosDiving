@@ -98,7 +98,7 @@ int main(){
      auto draw=[&](std::vector<uint16_t>&b){V.rs=12345;Surface s(b.data()+PAD,W,H,false);if(round)v3::drawDiveRound(s,V,G);else v3::drawDive(s,V,G);};
      draw(buf);for(int i=0;i<PAD;i++)if(buf[size_t(i)]!=0xA5C3||buf[size_t(PAD)+size_t(W)*H+size_t(i)]!=0xA5C3)guardOk=false;
      buf2.assign(buf.size(),0xA5C3);draw(buf2);if(buf!=buf2)sameOk=false;
-     if(!pass){pools+=V.sc.npool;lights+=V.sc.nsl;}
+     if(!pass){pools+=V.bc0.ship.npool;lights+=V.bc0.ship.nsl;}
      G.time+=41.7f;draw(buf);for(int i=0;i<PAD;i++)if(buf[size_t(i)]!=0xA5C3||buf[size_t(PAD)+size_t(W)*H+size_t(i)]!=0xA5C3)guardOk=false;
      frames+=3;}}
   }

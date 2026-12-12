@@ -223,14 +223,18 @@ struct ShipLight{int16_t x,y;uint16_t c;uint8_t r,a,kind=0,seed=0;};   // 船内
 struct ShipPool{int16_t x,y,r;uint16_t c;};                        // 非常灯の明かりの届く円（暗さの前の画素を取っておき、暗さの後に網目で戻す）
 struct ShipHint{int16_t x,y,w,h;};                    // 暗がりに薄く残す形（肋材の縁・奥の甲板の線・コンテナの上の縁）
 constexpr int SHIP_LIGHTS=96,SHIP_POOLS=5,SHIP_POOL_R=40,SHIP_HINTS=200;
+// 描く途中の作業場（船内の奥の光・形・非常灯の画素の取り置き）。帯ごと（コアごと）に 1 つ（BandCtx が持つ）。Scenery（素材と 1 コマに 1 回の計算）は描く間は読むだけ
+struct ShipWork{
+ ShipLight sl[SHIP_LIGHTS];int nsl=0;ShipHint hint[SHIP_HINTS];int nhint=0;ShipPool pool[SHIP_POOLS];int npool=0;std::vector<uint16_t> poolBuf;
+ bool freezerOff=false;   // 冷凍機が止まっているか（drawShipBack が帯ごとに立てる。止まると送風機が止まり、灯りが消えて、霧が薄くなる）
+};
 struct Scenery{
  Ref dk[DECO_KINDS],far[FAR_COUNT],sbk[SBK_COUNT];bool ok=false;int lampKind=-1,lanternKind=-1;bool poolWarm=false;int lamps3[8]={-1,-1,-1,-1,-1,-1,-1,-1},lanterns3[8]={-1,-1,-1,-1,-1,-1,-1,-1},lampAlt5=-1;uint16_t poolCol[DECO_KINDS]={};   // lampAlt5: D6 の書庫の塔・温室の吊り灯（結晶の吊り灯）・poolCol: 灯りの明かりの円の色（0＝従来どおり）   // lampKind・lanternKind: いまのダンジョンの灯り（build が決める）
  std::vector<DecoItem> items;
- ShipLight sl[SHIP_LIGHTS];int nsl=0;ShipHint hint[SHIP_HINTS];int nhint=0;ShipPool pool[SHIP_POOLS];int npool=0;std::vector<uint16_t> poolBuf;
  // このコマの遠景（暗がりの色分けにも使う）。top[k][i]: 山並み k の i 本目の柱の上の端（画面の y）・bot[k]: 下の端・off[k]: 柱の並びの左のずれ
  int16_t top[FAR_RANGES][FAR_COLS];int bot[FAR_RANGES],off[FAR_RANGES],minTop[FAR_RANGES],ncol=0,tintL=0;bool farOn=false;
- // 帯ごとに描くとき、柱の高さなどの画面全体の計算は 1 コマに 1 回だけ（beginDiveFrame が farReady を倒す）。drawFar の途中の値
- bool farReady=false;int farBase[FAR_RANGES],farFx0[FAR_RANGES],farMaxTop[FAR_RANGES];bool farOnK[FAR_RANGES];uint8_t farLay[FAR_RANGES][FAR_COLS];
+ // 帯ごとに描くとき、柱の高さなどの画面全体の計算は 1 コマに 1 回だけ（beginDiveFrame が prepareFar を呼ぶ。描く間は読むだけ）
+ int farBase[FAR_RANGES],farFx0[FAR_RANGES],farMaxTop[FAR_RANGES];bool farOnK[FAR_RANGES];uint8_t farLay[FAR_RANGES][FAR_COLS];
  int decoMargin=0;   // 飾りの絵・光のにじみが、置いた点（sy）から縦にはみ出す最大の画素数（帯の外の飾りを飛ばす判断に使う）
  void bind(const SpriteSet*s){
   ok=s!=nullptr;for(int i=0;i<DECO_KINDS;i++)dk[i]=findIn(s,kDeco[i].name);
@@ -304,7 +308,7 @@ inline float coreBeat(float tm){
  return std::max(bump(ph/1.0f),.55f*bump((ph-.95f)/1.0f));
 }
 // ---- 飾りを描く。glowPass=false: 暗さの前（光らない物）・true: 暗さの後（光る物と、そのにじみ）
-inline void drawDeco(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy,bool glowPass){
+inline void drawDeco(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int cy,bool glowPass){
  if(!S.ok)return;const Col&C=col();
  for(auto&d:S.items){
   if(d.x<cx-40||d.x>cx+g.w+40||d.y<cy-60||d.y>cy+g.h+200)continue;
@@ -337,22 +341,24 @@ inline int farHeight(int k,int col,int L){
  if(t%(L>=2?6u:9u)==0)h+=12+int((t>>8)%uint32_t(L>=2?56:34));
  return ((h*kFar[k].hmax/150)&~3)+8;
 }
-// 遠景を描く（奥の海の 1 枚絵の上・地形の下）。山並み→沈んだ船や星船の影→中層の昆布の森→星船の域の窓の光
-inline void drawFar(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy){
+// 遠景の画面全体の計算（柱の上の端・層・暗がりの色分けの元）。1 コマに 1 回、描く前に（beginDiveFrame から）呼ぶ。w・h は画面全体の幅・高さ（帯の幅・高さでなく）
+inline void prepareFar(Scenery&S,const Game&G,int cx,int cy,int w,int h){
  int (&base)[FAR_RANGES]=S.farBase;int (&fx0)[FAR_RANGES]=S.farFx0;int (&maxTop)[FAR_RANGES]=S.farMaxTop;bool (&on)[FAR_RANGES]=S.farOnK;uint8_t (&lay)[FAR_RANGES][FAR_COLS]=S.farLay;
- if(!S.farReady){   // 画面全体の計算は 1 コマに 1 回（帯ごとに描くときは最初の帯だけ。結果は帯に関係しない）
- S.farReady=true;S.farOn=false;S.ncol=std::min(FAR_COLS,g.w/4+2);S.tintL=layerAtX(G,float(cx+g.w/2));const int camY=cy+g.h/2;
+ S.farOn=false;S.ncol=std::min(FAR_COLS,w/4+2);S.tintL=layerAtX(G,float(cx+w/2));const int camY=cy+h/2;
  // 1) 山並みごとに柱の上の端を決める（暗がりの色分けもこれを使う）
  for(int k=0;k<FAR_RANGES;k++){
-  const FarRange&R=kFar[k];base[k]=g.h/2+int((R.row*TILE-camY)*R.par);fx0[k]=int(std::floor(cx*R.par));
+  const FarRange&R=kFar[k];base[k]=h/2+int((R.row*TILE-camY)*R.par);fx0[k]=int(std::floor(cx*R.par));
   S.bot[k]=base[k]+R.thick;S.off[k]=pmod(fx0[k],4);S.minTop[k]=S.bot[k];maxTop[k]=-32768;const int col0=fdiv(fx0[k],4);
-  on[k]=!(base[k]-R.hmax-70>=g.h||S.bot[k]+20<=0);
+  on[k]=!(base[k]-R.hmax-70>=h||S.bot[k]+20<=0);
   if(!on[k]){for(int i=0;i<S.ncol;i++)S.top[k][i]=int16_t(S.bot[k]);continue;}
   S.farOn=true;
   for(int i=0;i<S.ncol;i++){const int L=layerAtX(G,float(cx+i*4-S.off[k]));lay[k][i]=uint8_t(L);const int top=base[k]-farHeight(k,col0+i,L);
    S.top[k][i]=int16_t(top);if(top<S.minTop[k])S.minTop[k]=top;if(top>maxTop[k])maxTop[k]=top;}
  }
- }
+}
+// 遠景を描く（奥の海の 1 枚絵の上・地形の下）。山並み→沈んだ船や星船の影→中層の昆布の森→星船の域の窓の光。prepareFar の後（S は読むだけ）
+inline void drawFar(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int cy){
+ const int (&base)[FAR_RANGES]=S.farBase;const int (&fx0)[FAR_RANGES]=S.farFx0;const int (&maxTop)[FAR_RANGES]=S.farMaxTop;const bool (&on)[FAR_RANGES]=S.farOnK;const uint8_t (&lay)[FAR_RANGES][FAR_COLS]=S.farLay;
  // 2) 奥から描く。手前の山並みに隠れる所は塗らない（重ね塗りを減らす）
  for(int k=0;k<FAR_RANGES;k++){
   if(!on[k])continue;const int col0=fdiv(fx0[k],4);
@@ -435,7 +441,7 @@ inline void drawSnow(Surface&g,const Game&G,float tm,int cx,int cy){
  }
 }
 // ---- 遠くの群れの影・大きな影（鯨・エイ）。開けた水の奥をゆっくり横切る（視差 0.4）
-inline void drawFarLife(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy){
+inline void drawFarLife(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int cy){
  const float par=.4f;const int camY=cy+g.h/2,L=layerAtX(G,float(cx+g.w/2));if(L>=3)return;
  static const uint8_t kc[3][3]={{0x18,0x52,0x88},{0x10,0x32,0x64},{0x1A,0x36,0x68}};
  for(int s=L>=2?2:0;s<3;s++){

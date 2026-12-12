@@ -141,7 +141,7 @@ inline bool frame(uint32_t now,chaos::Game&gm){
  v2::audioUnlock();   // 描く・送る間は core 0 が音を混ぜる（dive_v2.h の音の錠）
  if(board::round){Surface out(buf,v3::RW,v3::RH,true);v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();v2::audioLock();return false;}
  if(C.bands>1&&C.canvasInternal){   // 帯ごとに描いて、描けた帯から DMA で送る（送る間に次の帯を描く。docs: perf-checklist の 9 章）
-  v3::beginDiveFrame(*D.V,*D.g);const int n=C.bands,H=v2::ch;
+  v3::beginDiveFrame(*D.V,*D.g,v2::cw,v2::ch);const int n=C.bands,H=v2::ch;
   const int tail=(C.bandTail>0&&n>1)?C.bandTail:0,body=H-tail,nb=tail?n-1:n;
   for(int k=0;k<n;k++){const int y0=k<nb?body*k/nb:body,y1=k<nb?body*(k+1)/nb:H;Surface b(buf+size_t(y0)*v2::cw,v2::cw,H,true);v3::drawDiveBand(b,*D.V,*D.g,y0,y1);C.pres.bandPush(buf+size_t(y0)*v2::cw,y0,y1-y0);}
   v2::audioLock();return false;

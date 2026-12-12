@@ -39,9 +39,9 @@ inline void caveMoss(Surface&g,int x,int y,unsigned seed){
 }
 // ---- 奥の壁を描くときの持ち物（面・光と形の積み先・壁の座標）
 struct DunWall{
- Surface&g;Scenery&S;int room,W,H,xa,ox,oy;float tm,beat,ax,ay;uint16_t c[6];int ex0=1<<20,ex1=-(1<<20);   // ex0..ex1: 光と形を積まない帯（面の y。後から別の絵で塗り直す所）
- void hint(int x,int y,int w,int h)const{if(S.nhint<SHIP_HINTS&&!(y>=ex0&&y<ex1)&&x<g.w&&x+w>0&&y<g.h&&y+h>0)S.hint[S.nhint++]={int16_t(x+xa),int16_t(y),int16_t(w),int16_t(h)};}
- void light(int x,int y,uint16_t col_,int r,int a,int kind=0,unsigned seed=0)const{if(S.nsl<SHIP_LIGHTS&&!(y>=ex0&&y<ex1)&&x>=-r-8&&x<g.w+r+8&&y>=-r-8&&y<g.h+r+8)S.sl[S.nsl++]={int16_t(x+xa),int16_t(y),col_,uint8_t(r),uint8_t(a<0?0:a>16?16:a),uint8_t(kind),uint8_t(seed)};}
+ Surface&g;const Scenery&S;ShipWork&wk;int room,W,H,xa,ox,oy;float tm,beat,ax,ay;uint16_t c[6];int ex0=1<<20,ex1=-(1<<20);   // ex0..ex1: 光と形を積まない帯（面の y。後から別の絵で塗り直す所）
+ void hint(int x,int y,int w,int h)const{if(wk.nhint<SHIP_HINTS&&!(y>=ex0&&y<ex1)&&x<g.w&&x+w>0&&y<g.h&&y+h>0)wk.hint[wk.nhint++]={int16_t(x+xa),int16_t(y),int16_t(w),int16_t(h)};}
+ void light(int x,int y,uint16_t col_,int r,int a,int kind=0,unsigned seed=0)const{if(wk.nsl<SHIP_LIGHTS&&!(y>=ex0&&y<ex1)&&x>=-r-8&&x<g.w+r+8&&y>=-r-8&&y<g.h+r+8)wk.sl[wk.nsl++]={int16_t(x+xa),int16_t(y),col_,uint8_t(r),uint8_t(a<0?0:a>16?16:a),uint8_t(kind),uint8_t(seed)};}
  int U(float lc)const{return int(lc*TILE*SHIP_PAR);}int V(float lr)const{return int(lr*TILE*SHIP_PAR);}
  void ramp(const uint8_t t[6][3]){for(int i=0;i<6;i++)c[i]=rgb565(t[i][0],t[i][1],t[i][2]);}
 };
@@ -495,9 +495,9 @@ inline void drawLabNear(DunWall&D){
 }
 #include "dive3_dunwall45.h"   // 星船の格納庫（D4）・冬眠区画（D5）の奥の壁
 #include "dive3_dunwall678.h"   // 結晶の書庫（D6）・落ちた軌道塔（D7）・核への回廊（D8）の奥の壁
-inline void drawDunRoom(Surface&g,Scenery&S,int dun,int room,float tm,float ax,float ay,int W,int H,int xa){
+inline void drawDunRoom(Surface&g,const Scenery&S,ShipWork&wk,int dun,int room,float tm,float ax,float ay,int W,int H,int xa){
  if(room<0||room>=SHIP_ROOMS)room=room<0?0:SHIP_ROOMS-1;const float p=SHIP_PAR;
- DunWall D{g,S,room,W,H,xa,int(std::floor(ax*p))-W/2+xa,int(std::floor(ay*p))-H/2,tm,coreBeat(tm),ax,ay,{}};
+ DunWall D{g,S,wk,room,W,H,xa,int(std::floor(ax*p))-W/2+xa,int(std::floor(ay*p))-H/2,tm,coreBeat(tm),ax,ay,{}};
  if(dun>=5){if(room>2&&dun!=6)room=2;D.room=room;drawLibRoom(D,dun);return;}
  if(dun==3){D.ramp(kHangarRamp[room]);drawHangarWall(D);drawHangarNear(D);return;}
  if(dun==4){if(room>2)room=2;D.room=room;D.ramp(kCryoRamp[room]);drawCryoWall(D);drawCryoNear(D);return;}

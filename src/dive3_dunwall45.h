@@ -6,7 +6,8 @@
 //       医務室は診察台・心拍のモニタ・生体ゲルの槽。霧は網目の濃さをゆっくり揺らして出す。手前に霜の付いた配管の柱。
 // 計算量: 矩形と点だけ（遺棄船の機関室と同じ桁）。
 #pragma once
-inline bool gFreezerOff=false;   // 冷凍機が止まっているか（drawDunBack が毎フレーム立てる。止まると送風機が止まり、灯りが消えて、霧が薄くなる）
+//（冷凍機が止まっているかは ShipWork::freezerOff。グローバルに持たない）
+//   // 冷凍機が止まっているか（drawDunBack が毎フレーム立てる。止まると送風機が止まり、灯りが消えて、霧が薄くなる）
 static const uint8_t kHangarRamp[4][6][3]={
  {{8,12,20},{14,20,32},{22,31,47},{34,46,66},{52,68,92},{96,118,146}},
  {{9,10,22},{15,17,34},{24,26,50},{36,40,70},{54,60,98},{98,106,154}},
@@ -90,7 +91,7 @@ inline void drawHangarNear(DunWall&D){
   for(int y=-pmod(oyn,160);y<g.h;y+=160){fillRect(g,{x-3,y,21,5},c0);fillRect(g,{x-3,y,21,1},c[2]);hazardBand(g,x,y+40,15,12,ye,bk);}}
 }
 inline void drawCryoWall(DunWall&D){
- Surface&g=D.g;const uint16_t*c=D.c;const int room=D.room,ox=D.ox,oy=D.oy;const float tm=D.tm;const int PW=48,PH=32;const bool off=gFreezerOff;
+ Surface&g=D.g;const uint16_t*c=D.c;const int room=D.room,ox=D.ox,oy=D.oy;const float tm=D.tm;const int PW=48,PH=32;const bool off=D.wk.freezerOff;
  const uint16_t tl=rgb565(90,230,215),tlH=rgb565(180,250,240),gel=rgb565(110,230,120),gelD=rgb565(40,110,60),fr=rgb565(222,240,248),frD=rgb565(150,190,214);
  fillRect(g,g.bounds(),c[1]);
  for(int m=fdiv(oy,PH);m<=fdiv(oy+g.h,PH);m++){const int y=m*PH-oy;const int sh=int(sh2(uint32_t(m),uint32_t(room+3))%PW);   // 1 段ごとに継ぎ目がずれる化粧板

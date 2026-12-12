@@ -29,14 +29,17 @@ inline uint16_t add565(uint16_t src,uint16_t dst,unsigned a){ // 加算合成（
 // 帯（バンド）: 面は「画面全体の高さ h のうち、y0 <= y < y1 の行だけがメモリにある」ことがある。座標は画面全体のまま（y は 0..h-1）。
 // px は y0 の行の先頭を指す。全画面の面は y0=0・y1=h（今までと同じ）。帯を 2〜8 本に分けて描くと、1 本を DMA で送りながら次の帯を描ける。
 // 帯の外の行へ row() を呼ぶと、別のメモリを壊さないよう捨て場の 1 行を返し、bandStray を増やす（試験はこれが 0 なのを確かめる）
+// 2 つのコアが別々の帯を同時に描くときは、帯（コア）ごとに BandScratch を持たせて Surface::scr へ向ける（捨て場を共有しない）。向けない面は下の bandScratch・bandStray（1 スレッド用）
+struct BandScratch{uint16_t row[1024];uint32_t stray=0;};
 inline uint16_t bandScratch[1024];
 inline uint32_t bandStray=0;
 struct Surface{
  uint16_t* px=nullptr;int w=0,h=0,stride=0;bool swapped=false;int y0=0,y1=0;   // h: 画面全体の高さ（配置の計算に使う）。帯は y0..y1（y1 は含まない）
+ BandScratch* scr=nullptr;   // 帯の外の row() の捨て場（null なら共有の bandScratch）。band・cols・view・window で引き継ぐ
  Surface()=default;
  Surface(uint16_t*p,int w_,int h_,bool sw=false,int stride_=0):px(p),w(w_),h(h_),stride(stride_?stride_:w_),swapped(sw),y0(0),y1(h_){}
- uint16_t* row(int y){if(unsigned(y-y0)>=unsigned(y1-y0)){++bandStray;return bandScratch;}return px+size_t(y-y0)*stride;}
- const uint16_t* row(int y)const{if(unsigned(y-y0)>=unsigned(y1-y0)){++bandStray;return bandScratch;}return px+size_t(y-y0)*stride;}
+ uint16_t* row(int y){if(unsigned(y-y0)>=unsigned(y1-y0)){if(scr){++scr->stray;return scr->row;}++bandStray;return bandScratch;}return px+size_t(y-y0)*stride;}
+ const uint16_t* row(int y)const{if(unsigned(y-y0)>=unsigned(y1-y0)){if(scr){++scr->stray;return scr->row;}++bandStray;return bandScratch;}return px+size_t(y-y0)*stride;}
  uint16_t get(int x,int y)const{uint16_t v=row(y)[x];return swapped?swap16(v):v;}
  void put(int x,int y,uint16_t c){if(x>=0&&y>=y0&&x<w&&y<y1)row(y)[x]=swapped?swap16(c):c;}
  Rect bounds()const{return {0,y0,w,y1-y0};}   // 描ける範囲（帯の中）。はみ出しの切り取りはこれで行う
@@ -47,9 +50,9 @@ struct Surface{
  Surface cols(int xa,int xb)const{Surface s=*this;s.px=px+xa;s.w=xb-xa;return s;}
  // 矩形 r（画面の座標。面の内側）の窓。座標は r の左上が (0,0) のまま（帯で切っても原点は動かない＝網目の位相などが全画面と同じ）。
  // 帯の外の行は y0..y1 の外として扱う。帯と重ならないときは y1<=y0（描く行が無い）
- Surface window(Rect r)const{Surface s;s.swapped=swapped;s.stride=stride;s.w=r.w;s.h=r.h;s.y0=std::max(0,y0-r.y);s.y1=std::min(r.h,y1-r.y);if(s.y1<s.y0)s.y1=s.y0;s.px=px+size_t(std::max(r.y,y0)-y0)*stride+r.x;return s;}
+ Surface window(Rect r)const{Surface s;s.swapped=swapped;s.scr=scr;s.stride=stride;s.w=r.w;s.h=r.h;s.y0=std::max(0,y0-r.y);s.y1=std::min(r.h,y1-r.y);if(s.y1<s.y0)s.y1=s.y0;s.px=px+size_t(std::max(r.y,y0)-y0)*stride+r.x;return s;}
  // 矩形 r（画面の座標）だけの面。座標は r の左上が (0,0)。帯の外は切る
- Surface view(Rect r)const{r=Rect::intersect(r,bounds());Surface s;s.swapped=swapped;s.stride=stride;if(r.empty())return s;s.px=px+size_t(r.y-y0)*stride+r.x;s.w=r.w;s.h=r.h;s.y0=0;s.y1=r.h;return s;}
+ Surface view(Rect r)const{r=Rect::intersect(r,bounds());Surface s;s.swapped=swapped;s.scr=scr;s.stride=stride;if(r.empty())return s;s.px=px+size_t(r.y-y0)*stride+r.x;s.w=r.w;s.h=r.h;s.y0=0;s.y1=r.h;return s;}
 };
 inline void fillRect(Surface&s,Rect r,uint16_t c){
  r=Rect::intersect(r,s.bounds());if(r.empty())return;uint16_t v=s.swapped?swap16(c):c;

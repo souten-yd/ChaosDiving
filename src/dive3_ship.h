@@ -28,15 +28,15 @@ inline void ditherRect(Surface&g,int x,int y,int w,int h,uint16_t c,int lvl){
 }
 // ---- 奥の壁（1 部屋ぶん）。g: その部屋の列だけに切った面（左端が画面の xa）・ax,ay: カメラの中心（部屋の中の座標 px）・W,H: 画面の大きさ
 // 光は S.sl へ「画面の座標」で積む（暗さの後に drawShipGlow が置く）
-inline void drawShipRoom(Surface&g,Scenery&S,int room,float tm,float ax,float ay,int W,int H,int xa){
+inline void drawShipRoom(Surface&g,const Scenery&S,ShipWork&wk,int room,float tm,float ax,float ay,int W,int H,int xa){
  if(room<0||room>=SHIP_ROOMS)room=room<0?0:SHIP_ROOMS-1;
  const ShipRoomDef&D=kShipRoom[room];const float p=SHIP_PAR;const float beat=coreBeat(tm);
  const int ox=int(std::floor(ax*p))-W/2+xa,oy=int(std::floor(ay*p))-H/2;   // 奥の壁の座標 (u,v) の、この面の左上
  const int dir=D.tilt;auto tiltU=[&](int u){return dir*fdiv(u,32);};
  const uint16_t cw=rgb565(D.wall[0],D.wall[1],D.wall[2]),clo=rgb565(D.lo[0],D.lo[1],D.lo[2]),chi=rgb565(D.hi[0],D.hi[1],D.hi[2]),cdk=rgb565(D.deck[0],D.deck[1],D.deck[2]);
  const uint16_t seamD=rgb565(D.lo[0]*2/3,D.lo[1]*2/3,D.lo[2]*2/3),seamL=rgb565(D.hi[0]+8,D.hi[1]+10,D.hi[2]+14);
- auto hint=[&](int x,int y,int w,int h){if(S.nhint<SHIP_HINTS&&x<g.w&&x+w>0&&y<g.h&&y+h>0)S.hint[S.nhint++]={int16_t(x+xa),int16_t(y),int16_t(w),int16_t(h)};};
- auto light=[&](int x,int y,uint16_t c,int r,int a){if(S.nsl<SHIP_LIGHTS&&x>=-r&&x<g.w+r&&y>=-r&&y<g.h+r)S.sl[S.nsl++]={int16_t(x+xa),int16_t(y),c,uint8_t(r),uint8_t(a)};};
+ auto hint=[&](int x,int y,int w,int h){if(wk.nhint<SHIP_HINTS&&x<g.w&&x+w>0&&y<g.h&&y+h>0)wk.hint[wk.nhint++]={int16_t(x+xa),int16_t(y),int16_t(w),int16_t(h)};};
+ auto light=[&](int x,int y,uint16_t c,int r,int a){if(wk.nsl<SHIP_LIGHTS&&x>=-r&&x<g.w+r&&y>=-r&&y<g.h+r)wk.sl[wk.nsl++]={int16_t(x+xa),int16_t(y),c,uint8_t(r),uint8_t(a)};};
  const int deckV=int(D.deckRow*TILE*p);
  auto deckY=[&](int u){return deckV+tiltU(u)-oy;};                        // 奥の甲板の線の画面の y（u の所）
  auto U=[&](float lc){return int(lc*TILE*p);};auto V_=[&](float lr){return int(lr*TILE*p);};
@@ -180,25 +180,25 @@ inline void drawShipRoom(Surface&g,Scenery&S,int room,float tm,float ax,float ay
 #include "dive3_dunwall.h"   // 鳴き洞（D2）・旧・海洋研究所（D3）の奥の壁（drawDunRoom）
 namespace v3 {
 // 奥の壁の全部（持っている部屋を、部屋の境で切って描く）。船内の背景の単色の代わり
-inline void drawShipBack(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy){
- S.nsl=0;S.nhint=0;gFreezerOff=G.dun==4&&(G.runs[4].doors&8)!=0;
+inline void drawShipBack(Surface&g,const Scenery&S,ShipWork&wk,const Game&G,float tm,int cx,int cy){
+ wk.nsl=0;wk.nhint=0;wk.freezerOff=G.dun==4&&(G.runs[4].doors&8)!=0;
  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z||z->layer<4)continue;
   const int x0=int(G.zoneX(*z))-cx,xa=std::max(0,x0),xb=std::min(g.w,x0+int(WW));if(xb<=xa)continue;
   Surface sub=g.cols(xa,xb);
   const int dn=z->layer-4;const float ax=float(cx+g.w/2)-G.zoneX(*z),ay=float(cy+g.h/2);
-  if(dn>=1)drawDunRoom(sub,S,dn,z->zone,tm,ax,ay,g.w,g.h,xa);else drawShipRoom(sub,S,z->zone,tm,ax,ay,g.w,g.h,xa);}
+  if(dn>=1)drawDunRoom(sub,S,wk,dn,z->zone,tm,ax,ay,g.w,g.h,xa);else drawShipRoom(sub,S,wk,z->zone,tm,ax,ay,g.w,g.h,xa);}
 }
 // 暗さの後: 奥の光をもう一度置く（岩＝船体の上には置かない）
-inline void drawShipGlow(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int cy){
+inline void drawShipGlow(Surface&g,const ShipWork&wk,const Game&G,float tm,int cx,int cy){
  (void)tm;
  // 暗がりに薄く残す形（肋材の縁・奥の甲板の線・コンテナの上の縁）: 真っ暗な所だけ・船体の上とライトの届く所には置かない
  {const float dk=G.darkNow(),lr=G.fx.lightR*G.bfx.light*1.35f;const int lx=int(G.d.x)-cx,ly=int(G.d.y)-cy;const uint16_t hc=rgb565(15,24,46);
-  for(int i=0;i<S.nhint;i++){const ShipHint&Hn=S.hint[i];const int mx=Hn.x+Hn.w/2,my=Hn.y+Hn.h/2;
+  for(int i=0;i<wk.nhint;i++){const ShipHint&Hn=wk.hint[i];const int mx=Hn.x+Hn.w/2,my=Hn.y+Hn.h/2;
    if(dive3::ambient16(float(my+cy),dk)>5||solid(fdiv(mx+cx,TILE),fdiv(my+cy,TILE))||solid(fdiv(Hn.x+cx,TILE),fdiv(Hn.y+cy,TILE))||solid(fdiv(Hn.x+Hn.w-1+cx,TILE),fdiv(Hn.y+Hn.h-1+cy,TILE)))continue;
    if(hyp(float(mx-lx),float(my-ly))<lr+16.f)continue;
    fillRect(g,{Hn.x,Hn.y,Hn.w,Hn.h},hc);}}
  {const float lr=G.fx.lightR*G.bfx.light;const int lx=int(G.d.x)-cx,ly=int(G.d.y)-cy;
- for(int i=0;i<S.nsl;i++){const ShipLight&L=S.sl[i];
+ for(int i=0;i<wk.nsl;i++){const ShipLight&L=wk.sl[i];
   if(solid(fdiv(L.x+cx,TILE),fdiv(L.y+cy,TILE)))continue;
   if(L.kind){   // 光る物の形（水晶・苔・茸・水槽の液・光る粒）: ライトの届く所は暗さの前の絵が見えているので、重ねない（潜水士や魚の上に描かない）
    const float dd=hyp(float(L.x-lx),float(L.y-ly));
@@ -212,20 +212,20 @@ inline void drawShipGlow(Surface&g,const Scenery&S,const Game&G,float tm,int cx,
   px(g,L.x,L.y,L.c,L.a);px(g,L.x+1,L.y,L.c,L.a);if(L.r){px(g,L.x,L.y+1,L.c,L.a);px(g,L.x+1,L.y+1,L.c,L.a);}}}
 }
 // ---- 非常灯の明かり。save: 暗さの前（画面にある灯の周りの画素を取っておく）→ restore: 暗さの後（円の中を網目で戻し、赤いにじみを足す）
-inline void shipPoolsSave(Surface&g,Scenery&S,float tm,int cx,int cy){
- S.npool=0;if(S.lampKind<0||!S.ok)return;const int R=SHIP_POOL_R,D=R*2+1;
+inline void shipPoolsSave(Surface&g,const Scenery&S,ShipWork&wk,float tm,int cx,int cy){
+ wk.npool=0;if(S.lampKind<0||!S.ok)return;const int R=SHIP_POOL_R,D=R*2+1;
  for(auto&d:S.items){const bool fl=int(d.kind)==S.lanternKind;if(int(d.kind)!=S.lampKind&&!fl)continue;const int sx=int(d.x)-cx,sy=int(d.y)-cy+(fl?-8:8);
-  if(sx<-R||sx>=g.w+R||sy<-R||sy>=g.h+R)continue;if(S.npool>=SHIP_POOLS)break;
-  if(S.poolBuf.size()<size_t(SHIP_POOLS)*D*D)S.poolBuf.assign(size_t(SHIP_POOLS)*D*D,0);
-  uint16_t*b=S.poolBuf.data()+size_t(S.npool)*D*D;
+  if(sx<-R||sx>=g.w+R||sy<-R||sy>=g.h+R)continue;if(wk.npool>=SHIP_POOLS)break;
+  if(wk.poolBuf.size()<size_t(SHIP_POOLS)*D*D)wk.poolBuf.assign(size_t(SHIP_POOLS)*D*D,0);
+  uint16_t*b=wk.poolBuf.data()+size_t(wk.npool)*D*D;
   for(int y=0;y<D;y++){const int yy=sy-R+y;if(yy<g.y0||yy>=g.y1)continue;const uint16_t*row=g.row(yy);const int xs=std::max(0,sx-R),xe=std::min(g.w,sx+R+1);
    if(xe>xs)std::memcpy(b+size_t(y)*D+(xs-(sx-R)),row+xs,size_t(xe-xs)*2);}
-  S.pool[S.npool++]={int16_t(sx),int16_t(sy),int16_t(R),S.poolCol[d.kind]};}
+  wk.pool[wk.npool++]={int16_t(sx),int16_t(sy),int16_t(R),S.poolCol[d.kind]};}
  (void)tm;
 }
-inline void shipPoolsRestore(Surface&g,const Scenery&S,float tm){
+inline void shipPoolsRestore(Surface&g,const Scenery&S,const ShipWork&wk,float tm){
  const float beat=coreBeat(tm);const int R=SHIP_POOL_R,D=R*2+1;const float k=.62f+.38f*beat;const int r2=R*R;
- for(int i=0;i<S.npool;i++){const ShipPool&P=S.pool[i];const uint16_t*b=S.poolBuf.data()+size_t(i)*D*D;
+ for(int i=0;i<wk.npool;i++){const ShipPool&P=wk.pool[i];const uint16_t*b=wk.poolBuf.data()+size_t(i)*D*D;
   for(int y=0;y<D;y++){const int yy=P.y-R+y;if(yy<g.y0||yy>=g.y1)continue;uint16_t*row=g.row(yy);const uint8_t*bay=dive3::kBayer4[yy&3];const int dy=y-R;
    const int hw=int(std::sqrt(float(r2-dy*dy)));const int xs=std::max(0,P.x-hw),xe=std::min(g.w,P.x+hw+1);
    for(int xx=xs;xx<xe;xx++){const int dx=xx-P.x,d2=dx*dx+dy*dy;const int lvl=int(float(r2-d2)*26.f*k/float(r2));if(bay[xx&3]<lvl)row[xx]=b[size_t(y)*D+size_t(xx-(P.x-R))];}}
