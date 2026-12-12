@@ -210,8 +210,8 @@ enum Far:uint8_t{FAR_SHIP,FAR_WHALE,FAR_MANTA,FAR_STARSHIP,FAR_RUIN,FAR_COUNT};
 // ---- 不透明な地形タイルが覆う所（1 コマに 1 回 beginDiveFrame が作り、帯の中では読むだけ）。地形はこの升の画素を全部上書きするので、その下に描く物は描かなくても絵が同じ
 // 画面を地形のタイルの行（48px）に分け、行ごとに「覆われた x の区間」（隣り合う升はつなぐ）を持つ。上限を超えたら捨てる（覆いが減るだけで絵は同じ）
 struct Occ{
- static constexpr int MR=12,MI=12;
- bool on=false;int w=0,h=0,nr=0;int16_t ry0[MR],ry1[MR];uint8_t ni[MR];int16_t xa[MR][MI],xb[MR][MI];
+ static constexpr int kOccRows=12,kOccSpans=12;   // 名前は MR・MI にしない（ESP32 の xtensa/specreg.h のマクロ MR とぶつかる）
+ bool on=false;int w=0,h=0,nr=0;int16_t ry0[kOccRows],ry1[kOccRows];uint8_t ni[kOccRows];int16_t xa[kOccRows][kOccSpans],xb[kOccRows][kOccSpans];
  // 画面の中の矩形 [x0,x1)x[y0,y1) が、不透明な升だけで全部覆われているか（画面の外は見ない。中が空なら true＝描くものが無い）
  bool covers(int x0,int y0,int x1,int y1)const{
   if(!on)return false;x0=std::max(x0,0);y0=std::max(y0,0);x1=std::min(x1,w);y1=std::min(y1,h);if(x0>=x1||y0>=y1)return true;

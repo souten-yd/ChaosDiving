@@ -32,7 +32,9 @@ inline void px(Surface&s,int x,int y,uint16_t c,unsigned a=16){
 }
 inline void rect(Surface&s,int x,int y,int w,int h,uint16_t c,unsigned a=16){
  if(a>=16){fillRect(s,{x,y,w,h},c);return;}
- Rect r=Rect::intersect({x,y,w,h},s.bounds());for(int j=r.y;j<r.y+r.h;j++)for(int i=r.x;i<r.x+r.w;i++)px(s,i,j,c,a);
+ if(!a)return;Rect r=Rect::intersect({x,y,w,h},s.bounds());if(r.empty())return;   // 行ごとに直接混ぜる（px を 1 画素ずつ呼ぶと HUD だけで 1 コマ 5ms・2026-12-12 実測）。計算は px と同じ blend565
+ for(int j=r.y;j<r.y+r.h;j++){uint16_t*p=s.row(j)+r.x;
+  if(s.swapped)for(int i=0;i<r.w;i++)p[i]=swap16(blend565(c,swap16(p[i]),a));else for(int i=0;i<r.w;i++)p[i]=blend565(c,p[i],a);}
 }
 inline void disc(Surface&s,int cx,int cy,int r,uint16_t c,unsigned a=16,bool add=false){
  for(int y=std::max(-r,s.y0-cy);y<=std::min(r,s.y1-1-cy);y++){int w=int(std::floor(std::sqrt(float(r*r-y*y))));   // 帯の外の行は計算しない
@@ -732,8 +734,8 @@ inline void buildOcc(View&V,const Game&G,int cx,int cy,int w,int h){
  Occ&O=V.occ;O.on=false;O.nr=0;O.w=w;O.h=h;const Art&A=V.art;
  if(G.dun>=0||!A.terrain||!A.terrain->tiles||A.terrain->tileCount<dive3::BANK_SLOT*4||A.terrain->wrapX()||A.terrain->wrapY()||A.terrain->w<=0||A.terrain->h<=0)return;
  const int tw=A.terrain->w,th=A.terrain->h;const int offY=int(float(cy)*A.terrain->parY/256.f)-A.terrain->offY;
- const int r0=floorDivi(offY,th),r1=floorDivi(h-1+offY,th),nr=r1-r0+1;if(nr<1||nr>Occ::MR)return;
- constexpr int TI=24;int16_t ta[Occ::MR][TI],tb[Occ::MR][TI];uint8_t tn[Occ::MR]={};
+ const int r0=floorDivi(offY,th),r1=floorDivi(h-1+offY,th),nr=r1-r0+1;if(nr<1||nr>Occ::kOccRows)return;
+ constexpr int TI=24;int16_t ta[Occ::kOccRows][TI],tb[Occ::kOccRows][TI];uint8_t tn[Occ::kOccRows]={};
  for(int k=0;k<nr;k++){O.ry0[k]=int16_t(std::max(0,(r0+k)*th-offY));O.ry1[k]=int16_t(std::min(h,(r0+k)*th-offY+th));}
  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;
   TerrZone Z;terrainZone(V,G,*z,cx,Z);const int offX=int(Z.camX*Z.L.parX/256.f);
@@ -746,7 +748,7 @@ inline void buildOcc(View&V,const Game&G,int cx,int cy,int w,int h){
    const int k=r-r0;if(tn[k]<TI){ta[k][tn[k]]=int16_t(xa);tb[k][tn[k]]=int16_t(xb);++tn[k];}}}
  for(int k=0;k<nr;k++){   // x の順に並べ、重なる・隣り合う区間をつなぐ
   for(int i=1;i<tn[k];i++){const int16_t a=ta[k][i],b=tb[k][i];int j=i-1;while(j>=0&&ta[k][j]>a){ta[k][j+1]=ta[k][j];tb[k][j+1]=tb[k][j];--j;}ta[k][j+1]=a;tb[k][j+1]=b;}
-  int n=0;for(int i=0;i<tn[k];i++){if(n>0&&ta[k][i]<=O.xb[k][n-1]){if(tb[k][i]>O.xb[k][n-1])O.xb[k][n-1]=tb[k][i];}else if(n<Occ::MI){O.xa[k][n]=ta[k][i];O.xb[k][n]=tb[k][i];++n;}}
+  int n=0;for(int i=0;i<tn[k];i++){if(n>0&&ta[k][i]<=O.xb[k][n-1]){if(tb[k][i]>O.xb[k][n-1])O.xb[k][n-1]=tb[k][i];}else if(n<Occ::kOccSpans){O.xa[k][n]=ta[k][i];O.xb[k][n]=tb[k][i];++n;}}
   O.ni[k]=uint8_t(n);}
  O.nr=nr;O.on=true;
 }
