@@ -14,6 +14,8 @@ enum class Id:uint8_t{Title,Harbor,Shop,Gear,Chart,Journal,NewFish,
 struct Z_{
  s3::Ctx ctx;s3::UiState ui;s3::Ui2 u2;v3::View* nv=nullptr;bool tried=false,ok=false,ok2=false,onCanvas=false,title=false;
  const LayerView* bg[s3::BG_N]{};bool bgTried[s3::BG_N]{};uint64_t nfDone=0;int jingleNf=-1;
+ // 動く下地（scenefx）。開いている画面 1 枚ぶん（組の番号の表 76,800 バイトを PSRAM に）。取れなければ今までの下地
+ chaos::scenefx::State fx;s3::FxCtx fxc;const SpriteSet* fxSpr=nullptr;bool fxSprTried=false;uint32_t fxFail=0,lastFx=0;
 };
 static Z_ Z;
 inline bool onTitle(){return Z.title;}
@@ -22,8 +24,31 @@ inline const LayerView* bgOf(int id,void*){
  if(!Z.bgTried[id]){Z.bgTried[id]=true;Z.bg[id]=v2::C.store.layer(s3::kBgFile[id]);}   // 1 回だけ取る（取れなければ単色の下地）
  return Z.bg[id];
 }
+// ---- 動く下地（題・港・店・嵐の確認）。画面を開いたとき 1 回 begin し、毎コマ scenefx::draw が下地の代わりに描く
+inline void* fxAlloc(size_t n){void*p=heap_caps_malloc(n,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);return p?p:heap_caps_malloc(n,MALLOC_CAP_8BIT);}
+inline void fxFree(void*p){heap_caps_free(p);}
+inline int fxSceneFor(int id){using namespace chaos::scenefx;return id==int(Id::Title)?S_TITLE:id==int(Id::Harbor)?S_HARBOR:id==int(Id::Shop)?S_SHOP:id==int(Id::StormConfirm)?S_STORM:-1;}
+inline void fxClose(){Z.ctx.fx=nullptr;chaos::scenefx::end(Z.fx,fxFree);}
+// 画面 id を描く前に呼ぶ。動かす画面なら Z.ctx.fx を入れる（毎コマの時刻・天気もここで）。素材や表が取れなければ入れない（今までの下地）
+inline void fxPrepare(const chaos::Game&gm,Id id){
+ namespace sx=chaos::scenefx;int sc=fxSceneFor(int(id));
+ if(sc<0||!Z.ok){fxClose();return;}   // 動かない画面へ移ったら表を手放す（PSRAM を返す）
+ if(Z.fx.id!=sc){
+  fxClose();if(Z.fxFail>>sc&1)return;
+  const LayerView*L=bgOf(s3::fxBgOf(sc),nullptr);
+  if(!L||!sx::begin(Z.fx,sc,*L,fxAlloc)){Z.fxFail|=1u<<sc;Serial.printf("[scenefx] begin failed scene=%d\n",sc);return;}
+  if(!Z.fxSprTried){Z.fxSprTried=true;Z.fxSpr=v2::C.store.sprites(sx::kFxPackFile);}
+  sx::bindSprites(Z.fx,Z.fxSpr);Serial.printf("[scenefx] scene=%d sprites=%d psram=%lu\n",sc,Z.fx.haveSpr,(unsigned long)ESP.getFreePsram());
+ }
+ const auto&p=gm.permanent;uint64_t ck=board::clock();auto&e=Z.fxc.env;
+ e.minute=sx::minuteOfUtc(ck,chaos::validClock(ck));e.weather=sx::weatherOf(p.day,int(chaos::tide(p)));e.seed=uint32_t(chaos::mix(p.seed^(uint64_t(p.epoch)<<8)^p.day));
+ Z.fxc.st=&Z.fx;Z.fxc.tMs=millis();Z.ctx.fx=&Z.fxc;Z.lastFx=Z.fxc.tMs;
+}
+// 動く下地を描き直す時か（CoreS3 は約 12fps・丸い画面は約 8fps）。動く画面が出ているときだけ true
+inline bool fxDue(uint32_t now){return Z.ctx.fx&&now-Z.lastFx>=(board::round?125u:83u);}
 // 潜水へ入る前に、画面の素材（下地・札）を手放す（予算 6MB のため）。持ち手を忘れ、次に画面へ戻ったとき ready() が取り直す
 inline void unload(){
+ fxClose();Z.fxSpr=nullptr;Z.fxSprTried=false;Z.fxFail=0;   // 小さな絵の束 scr_fx.cds は下の releaseScreens で手放す
  Z.ctx.pl=nullptr;for(int i=0;i<s3::BG_N;i++){Z.bg[i]=nullptr;Z.bgTried[i]=false;}
  Z.tried=false;Z.ok=Z.ok2=false;
  residency::releaseScreens(v2::C.store);
@@ -45,7 +70,7 @@ inline bool ready(){
 }
 inline bool ready2(){return ready()&&Z.ok2;}
 // 従来の画面（M5.Display へ直接）へ移る。転送中の DMA を待ち、次に新しい画面へ戻るときは全面を送り直す
-inline void legacy(){Z.onCanvas=false;v2::C.pres.settle();if(board::round&&v3fw::D.roundCv&&!v3fw::D.on)v3fw::roundEnd();}   // 丸い画面: 面を従来の大きさへ戻す（従来の潜水 v2 が使う）
+inline void legacy(){Z.ctx.fx=nullptr;Z.onCanvas=false;v2::C.pres.settle();if(board::round&&v3fw::D.roundCv&&!v3fw::D.on)v3fw::roundEnd();}   // 丸い画面: 面を従来の大きさへ戻す（従来の潜水 v2 が使う）
 inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
  auto&C=v2::C;C.pres.settle();
  if(C.inDive)endDive();
@@ -54,7 +79,7 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
   Z.onCanvas=false;}
  auto*b=(uint16_t*)C.canvas.getBuffer();if(!b)return false;
  if(!Z.onCanvas){C.pres.invalidate();Z.onCanvas=true;}
- Z.ui.sound=sound;Z.ui.soundOK=speakerOK;
+ Z.ui.sound=sound;Z.ui.soundOK=speakerOK;fxPrepare(gm,id);
  if(id==Id::NewFish){if(Z.jingleNf!=Z.ui.nfId){Z.jingleNf=Z.ui.nfId;if(sound&&speakerOK)v2::playNamed("sfx_jingle_newfish.cda",.8f,1);}}else Z.jingleNf=-1;   // 新しい魚の画面が出た時に 1 回（同じ画面の再描画では鳴らさない）Surface s(b,v2::cw,v2::ch,true);
  if(board::round){
   Surface s(b,v3::RW,v3::RH,true);

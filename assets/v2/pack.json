@@ -8344,6 +8344,398 @@
    ]
   },
   {
+   "out": "scr_fx.cds",
+   "type": "sprites",
+   "mode": "key",
+   "sprites": [
+    {
+     "name": "sx_boat",
+     "frames": [
+      "fx/sx_boat.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_bubble_0",
+     "frames": [
+      "fx/sx_bubble_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_bubble_1",
+     "frames": [
+      "fx/sx_bubble_1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_cloud_0",
+     "frames": [
+      "fx/sx_cloud_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_cloud_1",
+     "frames": [
+      "fx/sx_cloud_1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_cloud_2",
+     "frames": [
+      "fx/sx_cloud_2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_dry_0",
+     "frames": [
+      "fx/sx_dry_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_dry_1",
+     "frames": [
+      "fx/sx_dry_1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_dry_2",
+     "frames": [
+      "fx/sx_dry_2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_dry_3",
+     "frames": [
+      "fx/sx_dry_3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_flag_0",
+     "frames": [
+      "fx/sx_flag_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_flag_1",
+     "frames": [
+      "fx/sx_flag_1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_flag_2",
+     "frames": [
+      "fx/sx_flag_2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_flag_3",
+     "frames": [
+      "fx/sx_flag_3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_flag_4",
+     "frames": [
+      "fx/sx_flag_4.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_gull_0",
+     "frames": [
+      "fx/sx_gull_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_gull_1",
+     "frames": [
+      "fx/sx_gull_1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_gull_2",
+     "frames": [
+      "fx/sx_gull_2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_gullf_0",
+     "frames": [
+      "fx/sx_gullf_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_gullf_1",
+     "frames": [
+      "fx/sx_gullf_1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_gullf_2",
+     "frames": [
+      "fx/sx_gullf_2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_lantern",
+     "frames": [
+      "fx/sx_lantern.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_moon",
+     "frames": [
+      "fx/sx_moon.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_umbrella",
+     "frames": [
+      "fx/sx_umbrella.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_walka_0",
+     "frames": [
+      "fx/sx_walka_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_walka_1",
+     "frames": [
+      "fx/sx_walka_1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_walka_2",
+     "frames": [
+      "fx/sx_walka_2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_walka_3",
+     "frames": [
+      "fx/sx_walka_3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_walkb_0",
+     "frames": [
+      "fx/sx_walkb_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_walkb_1",
+     "frames": [
+      "fx/sx_walkb_1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_walkb_2",
+     "frames": [
+      "fx/sx_walkb_2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_walkb_3",
+     "frames": [
+      "fx/sx_walkb_3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_wcap_0",
+     "frames": [
+      "fx/sx_wcap_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_wcap_1",
+     "frames": [
+      "fx/sx_wcap_1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sx_wcap_2",
+     "frames": [
+      "fx/sx_wcap_2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
    "out": "sfx_air_zero.cda",
    "type": "sfx",
    "wav": "snd/air_zero.wav",

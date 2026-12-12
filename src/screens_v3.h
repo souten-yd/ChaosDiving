@@ -8,6 +8,7 @@
 #include "dive3_view.h"
 #include "chaos/game.hpp"
 #include "chaos/screen_hits.hpp"
+#include "chaos/scenefx.hpp"
 namespace s3 {
 using namespace engine;
 // ---- 色（ART.md の全体パレット）
@@ -17,11 +18,16 @@ inline const Pal& pal(){static const Pal p{hex(0x050A1A),hex(0x0B1732),hex(0xFFF
  hex(0x232C55),hex(0x3A477C),hex(0x5C6CA6),hex(0x241A4A),hex(0x4A349A),hex(0x8A6BE8),hex(0xC4B0FF),hex(0x8FA3B8),hex(0x17407A),hex(0x236CA0),hex(0x3B4A6B),hex(0x56657E)};return p;}
 enum Bg{BG_TITLE,BG_HARBOR,BG_SHOP,BG_GEAR,BG_CHART,BG_JOURNAL,BG_NEWFISH,BG_FISH,BG_STORM,BG_N};   // FISH・STORM は画面の作り直し 2（src/screens2_v3.h）
 static const char* const kBgFile[BG_N]={"scr_title.cdl","scr_harbor.cdl","scr_shop.cdl","scr_gear.cdl","scr_chart.cdl","scr_journal.cdl","scr_newfish.cdl","scr_fish.cdl","scr_storm.cdl"};
+// 一枚絵の動き・天気・時間帯（include/chaos/scenefx.hpp）。画面の呼び出し側が、動かす画面（題・港・店・嵐の確認）のときだけ入れる（無ければ今までの下地）
+struct FxCtx{chaos::scenefx::State*st=nullptr;chaos::scenefx::Env env;uint32_t tMs=0;};
+inline int fxSceneOf(int bg){return bg==BG_TITLE?chaos::scenefx::S_TITLE:bg==BG_HARBOR?chaos::scenefx::S_HARBOR:bg==BG_SHOP?chaos::scenefx::S_SHOP:bg==BG_FISH?chaos::scenefx::S_FISH:bg==BG_STORM?chaos::scenefx::S_STORM:-1;}
+inline int fxBgOf(int scene){using namespace chaos::scenefx;return scene==S_TITLE?BG_TITLE:scene==S_HARBOR?BG_HARBOR:scene==S_SHOP?BG_SHOP:scene==S_FISH?BG_FISH:BG_STORM;}
 // 描く道具の入れ物（素材は呼び出し側が持つ）
 struct Ctx{
  const SpriteSet* pl=nullptr;            // spr_scr.cds（札・小さな絵）
  v3::View* nv=nullptr;                   // 数字（spr_ui.cds の n_w・n_g・n_r）
  const LayerView*(*bg)(int,void*)=nullptr;void* user=nullptr;   // 下地（Bg）を返す。無ければ nullptr
+ const FxCtx* fx=nullptr;                // 動く下地（開いている画面の分だけ）。無ければ今までの下地
 };
 struct UiState{int gearSel=0,jPage=0,jSel=-1,sound=1,nfId=0,gain=0,shopArm=-1;uint32_t chartIdx=0;bool chartScan=false;bool soundOK=true;};
 inline bool ready(const Ctx&c){return c.pl&&c.pl->find("tl_main")>=0&&c.pl->find("h_shop")>=0&&c.pl->find("sb00")>=0&&c.pl->find("is_aji")>=0;}
@@ -74,7 +80,14 @@ inline void line(Surface&g,int x0,int y0,int x1,int y1,uint16_t c){
  int dx=std::abs(x1-x0),sx=x0<x1?1:-1,dy=-std::abs(y1-y0),sy=y0<y1?1:-1,e=dx+dy;
  for(;;){v3::px(g,x0,y0,c);if(x0==x1&&y0==y1)break;int e2=2*e;if(e2>=dy){e+=dy;x0+=sx;}if(e2<=dx){e+=dx;y0+=sy;}}
 }
+// 動く下地が開いていて、この下地の画面ならそれで描く（丸い画面は 466x466 の面・外へ伸ばすのもこの中）。描けたら true
+inline bool drawFxBg(Surface&g,const Ctx&c,int id,bool round){
+ if(!c.fx||!c.fx->st||!c.fx->st->ready())return false;int sc=fxSceneOf(id);if(sc<0||c.fx->st->id!=sc)return false;
+ if(g.w<(round?466:320)||g.h<(round?466:240))return false;
+ chaos::scenefx::draw(g,*c.fx->st,c.fx->env,c.fx->tMs,round);return true;
+}
 inline void drawBg(Surface&g,const Ctx&c,int id,uint16_t fallback){
+ if(drawFxBg(g,c,id,false))return;
  const LayerView*L=c.bg?c.bg(id,c.user):nullptr;
  if(L&&L->w==320&&L->h==240&&!L->tiles)drawLayer(g,*L,0,0);else fillRect(g,g.bounds(),fallback);
 }

@@ -770,6 +770,7 @@ void loop(){
    if(rightBottom.contains(x,y)){game.next();draw();}
   }else if(game.scene==Scene::Result&&wideBottom.contains(x,y)){if(resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics)!=ResultPhase::Summary)resultSkipped=true;else game.next();draw();}
  }
+ if(saveOK&&game.scene!=Scene::Dive&&scrfw::fxDue(now))draw();   // 動く下地（題・港・店・嵐の確認）: CoreS3 約 12fps・丸い画面約 8fps で描き直す。触りの処理の後に置き、押された時の描き直しが先
  if(saveOK&&bubbleGesture){
   if(game.scene!=Scene::Dive||game.selectedFish<0){bubbleGesture=false;game.cancelBubble();}
   else{

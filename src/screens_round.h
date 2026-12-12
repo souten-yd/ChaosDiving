@@ -20,6 +20,7 @@ inline C3 un5(uint16_t v,bool sw){if(sw)v=swap16(v);int r=v>>11,gg=(v>>5)&63,b=v
 inline uint16_t pk5(C3 c,bool sw){uint16_t v=uint16_t((c.r>>3)<<11|(c.g>>2)<<5|(c.b>>3));return sw?swap16(v):v;}
 inline C3 mix3(C3 a,C3 b,int t){return {(a.r*(256-t)+b.r*t)>>8,(a.g*(256-t)+b.g*t)>>8,(a.b*(256-t)+b.b*t)>>8};}
 inline void bgR(Surface&g,const Ctx&c,int id,int ox,int oy,uint16_t fallback,int below=-1,int top=-1){
+ if(drawFxBg(g,c,id,true))return;   // 動く下地（scenefx。外への伸ばしも中で）
  const LayerView*L=c.bg?c.bg(id,c.user):nullptr;
  if(!(L&&L->w==320&&L->h==240&&!L->tiles)){fillRect(g,g.bounds(),fallback);return;}
  Src s;s.px=L->px;s.alpha=L->alpha;s.stride=L->w;s.key=L->key;s.opaque=true;blitRegion(g,s,0,0,320,240,ox,oy);

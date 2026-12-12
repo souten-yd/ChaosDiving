@@ -1,6 +1,7 @@
 // 潜水以外の新しい画面を PPM に書き出す host の道具（firmware と同じ src/screens_v3.h を使う）。目で確かめるためのもので、試験ではない。
 // 使い方: render_screens <pack の置き場> <出力の置き場> [round] [場面 ...]   場面: title harbor shop gear chart journal newfish（省略で全部）
 // round を付けると丸い画面（StopWatch 466x466・src/screens_round.h）。円の外は黒で書く。同じ場面の名前・同じ状態で描く。
+// 動く下地（scenefx）: fx を付けると題・港・店・嵐の確認（lastdive）・沖（fish_fx）の下地を動く下地で描く。minute=<日本時間の分 0..1439・無ければ画面の既定> wx=<0 晴れ 1 霧 2 風雨 3 嵐> seed=<n> t=<ms>
 // 出力は <場面>.ppm。見本との並べ比較は tools/compare_screens.py。
 #include <cstdlib>
 #include <cstring>
@@ -9,6 +10,7 @@
 using namespace engine;
 static bool roundMode=false;
 #define DRAW(fn,...) (roundMode?s3r::fn(s,C,##__VA_ARGS__):s3::fn(s,C,##__VA_ARGS__))
+static bool fxOn=false;static int fxMinute=-1,fxWx=0,fxSeed=1;static uint32_t fxT=0;
 static std::vector<Blob> blobs;
 static SpriteSet plates,uiSet;static LayerView layers[s3::BG_N];static bool layerOk[s3::BG_N];static std::string packDir;
 static const SpriteSet* loadSprites(SpriteSet&s,const char*n){std::string p=packDir+"/"+n;if(!exists(p))return nullptr;blobs.push_back(loadFile(p));return s.parse(blobs.back().data(),blobs.back().size())?&s:nullptr;}
@@ -26,13 +28,20 @@ int main(int argc,char**argv){
  packDir=argv[1];std::string out=argv[2];
  s3::Ctx C;C.pl=loadSprites(plates,"spr_scr.cds");static v3::View V;V.art.ui=loadSprites(uiSet,"spr_ui.cds");V.art.bind();C.nv=&V;C.bg=bgOf;
  if(!s3::ready(C)){fprintf(stderr,"spr_scr.cds が読めない／札が足りない\n");return 1;}
- std::vector<std::string> want;for(int i=3;i<argc;i++){if(!std::strcmp(argv[i],"round"))roundMode=true;else want.push_back(argv[i]);}
+ std::vector<std::string> want;for(int i=3;i<argc;i++){std::string a=argv[i];
+  if(a=="round")roundMode=true;else if(a=="fx")fxOn=true;else if(a.rfind("minute=",0)==0)fxMinute=atoi(a.c_str()+7);else if(a.rfind("wx=",0)==0)fxWx=atoi(a.c_str()+3);else if(a.rfind("seed=",0)==0)fxSeed=atoi(a.c_str()+5);else if(a.rfind("t=",0)==0)fxT=uint32_t(atoi(a.c_str()+2));else want.push_back(a);}
+ namespace sx=chaos::scenefx;static sx::State fxs[sx::S_COUNT];static s3::FxCtx fxc;static SpriteSet fxSet;
+ if(fxOn){blobs.reserve(64);auto p=packDir+"/scr_fx.cds";blobs.push_back(loadFile(p));if(!fxSet.parse(blobs.back().data(),blobs.back().size())){fprintf(stderr,"scr_fx.cds が読めない\n");return 1;}}
  const int SW=roundMode?466:320,SH=roundMode?466:240;
  if(want.empty())want={"title","harbor","shop","gear","chart","journal","newfish"};
  for(auto&n:want){
+  int fsc=-1;if(fxOn){fsc=n=="title"?sx::S_TITLE:n=="harbor"||n=="harbor_gain"?sx::S_HARBOR:n=="shop"||n=="shop_arm"||n=="shop_new"?sx::S_SHOP:n=="lastdive"?sx::S_STORM:n=="fish_fx"?sx::S_FISH:-1;
+   if(fsc>=0&&!fxs[fsc].ready()){const LayerView*L=bgOf(s3::fxBgOf(fsc),nullptr);if(!L||!sx::begin(fxs[fsc],fsc,*L,[](size_t k)->void*{return std::calloc(1,k);})){fprintf(stderr,"scenefx begin 失敗\n");return 1;}sx::bindSprites(fxs[fsc],&fxSet);}
+   fxc.st=fsc>=0?&fxs[fsc]:nullptr;fxc.env.minute=fxMinute;fxc.env.weather=uint8_t(fxWx);fxc.env.seed=uint32_t(fxSeed);fxc.tMs=fxT;C.fx=fsc>=0&&n!="fish_fx"?&fxc:nullptr;}
   chaos::Game gm;auto&p=gm.permanent;p.coins=1280;p.day=2;s3::UiState u;u.gearSel=1;s3::Ui2 u2;
   std::vector<uint16_t> buf(SW*SH,0);Surface s(buf.data(),SW,SH,false);
-  if(n=="title"){p.day=3;DRAW(drawTitle,gm);}
+  if(n=="fish_fx"){if(fsc<0){fprintf(stderr,"fish_fx は fx が要る\n");return 2;}sx::draw(s,fxs[fsc],fxc.env,fxc.tMs,roundMode);}
+  else if(n=="title"){p.day=3;DRAW(drawTitle,gm);}
   else if(n=="harbor"){p.stock[0]=6;DRAW(drawHarbor,gm,u);}
   else if(n=="shop"){p.research=true;p.excluded=2;p.signature=3;p.reputation=20;p.request=2;p.stock[0]=6;p.stock[1]=2;p.stock[3]=1;DRAW(drawShop,gm);}
   else if(n=="gear"){p.parts=7;p.gear={2,1,1,0};DRAW(drawGear,gm,u);}
