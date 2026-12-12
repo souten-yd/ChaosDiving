@@ -106,7 +106,8 @@ static void loadPalette(){
  for(int i=0;i<12;i++)pal[i]=uint16_t(b[2*i])|(uint16_t(b[2*i+1])<<8);
 }
 static SaveSlot readSlot(Preferences&p,const char* key){
- bool present=p.isKey(key);auto n=p.getBytesLength(key);JournalRecord buffer{};
+ // 大きな一時の物は static に置く（loop のスタック 8KB をあふれさせない。M5OS の ELF でも同じ）
+ bool present=p.isKey(key);auto n=p.getBytesLength(key);static JournalRecord buffer;buffer.fill(0);
  if(!present&&!n)return {};
  if(n==0||n>buffer.size()||p.getBytes(key,buffer.data(),n)!=n)return inspectSlot(true,nullptr,0);
  return inspectSlot(true,buffer.data(),n);
@@ -115,7 +116,7 @@ static bool load(){
  Preferences p;
  // Opening read-write creates an empty app namespace on first use, never erases it.
  if(!p.begin("chaosdiving",false)){loadBlocked=true;return false;}
- auto a=readSlot(p,"a"),b=readSlot(p,"b");p.end();
+ static SaveSlot a,b;a=readSlot(p,"a");b=readSlot(p,"b");p.end();
  auto chosen=chooseSlot(a,b);loadBlocked=chosen.state==LoadState::Blocked;
  if(loadBlocked){Serial.println("SAVE BLOCKED: no valid slot; preserving data");return false;}
  saveCursor=chosen.cursor;game=saveCursor.active<0?Game{}:Game(saveCursor.active?b.campaign:a.campaign);
@@ -124,11 +125,11 @@ static bool load(){
 }
 static bool save(){PerfScope timing(Save);
  if(loadBlocked)return false;
- auto r=encodeJournal(game.permanent,saveCursor.next());Campaign checkCampaign;uint32_t gen;
+ static JournalRecord r;r=encodeJournal(game.permanent,saveCursor.next());static Campaign checkCampaign;checkCampaign=Campaign{};uint32_t gen;
  if(!decodeStored(r.data(),r.size(),checkCampaign,gen)||gen!=saveCursor.next())return false;
  Preferences p;if(!p.begin("chaosdiving",false))return false;
  const char* key=saveCursor.destination()?"b":"a";
- bool ok=p.putBytes(key,r.data(),r.size())==r.size();JournalRecord check{};
+ bool ok=p.putBytes(key,r.data(),r.size())==r.size();static JournalRecord check;check.fill(0);
  ok=ok&&p.getBytes(key,check.data(),check.size())==check.size()&&check==r;
  p.end();if(ok)saveCursor.committed();return ok;
 }
@@ -684,8 +685,12 @@ static void scrKeys(uint32_t now){
   default:break;
  }
 }
+#ifndef M5OS_ELF_APP
+// セーブの読み替え（save.hpp の版ごとの decode）が深いので、loop のスタックを広げる（既定 8KB では足りない）
+SET_LOOP_TASK_STACK_SIZE(32*1024);
+#endif
 void setup(){
- launcher::begin("chaosdiving","0.8.6");
+ launcher::begin("chaosdiving","0.8.7");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
