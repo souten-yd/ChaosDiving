@@ -148,6 +148,11 @@ inline void fishLeftTag(Surface&g,const Ctx&c,const chaos::HitBox&b,uint64_t lef
  const Pal&P=pal();int y=b.y-20;box(g,b.x,y,b.x+b.w,y+18,left?P.G1:P.LT,P.K1);int wl=pw(c,"h_left");int wn=left?shortW(c,left):0;int w=wl+(left?4+wn:0);int x=b.x+(b.w-w)/2;
  T(g,c,"h_left",x,y+3);if(left)snumShort(g,c,left,x+wl+4,y+3,'g');else{T(g,c,"fs_empty",b.x+b.w/2,y+3,1);}
 }
+// 港の「釣り」の札の上（この海の残りの上）に出す、留守の間の釣果（ウキの群れ）。受け取るのは釣りの画面
+inline void awayTag(Surface&g,const Ctx&c,const chaos::HitBox&b,uint64_t fish){
+ const Pal&P=pal();if(!fish)return;int wl=pw(c,"h_away"),wn=shortW(c,fish),wk=pw(c,"fs_n");int w=wl+4+wn+2+wk+10;int x=std::min(b.x+b.w-w,300),y=b.y-40;
+ box(g,x,y,x+w,y+18,P.LT,P.K1,P.G1);int xx=x+5;T(g,c,"h_away",xx,y+3);xx+=wl+4;snumShort(g,c,fish,xx,y+3,'g');xx+=wn+2;T(g,c,"fs_n",xx,y+3);
+}
 // ---- 港
 inline void menuButton(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*label,const char*icon,bool hot,bool badge){
  const Pal&P=pal();box(g,b.x,b.y,b.x+b.w,b.y+b.h,hot?P.LT:P.CR,hot?P.NV:P.K1,hot?P.G1:-1);
@@ -170,7 +175,7 @@ inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&
  menuButton(g,c,hShop,"h_shop","ih_sushi",false,anyStock(gm));
  menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
  menuButton(g,c,hFish,"h_fish","ih_aji",false,false);
- fishLeftTag(g,c,hFish,gm.fishSeaLeft());if(u.gain<=0)matChipAt(g,c,4,26,gm.permanent.mats,0);   // 釣り F2: この海の残り（釣りの札の上）と素材（上の段の空き）
+ fishLeftTag(g,c,hFish,gm.fishSeaLeft());awayTag(g,c,hFish,gm.permanent.fishAwayFish);if(u.gain<=0)matChipAt(g,c,4,26,gm.permanent.mats,0);   // 釣り F2: この海の残り（釣りの札の上）と素材（上の段の空き）
  menuButton(g,c,hUki,"h_uki","ih_uki",false,gm.permanent.rewardReady);
  if(gm.permanent.mission.active){   // 派遣中: 見つけた部屋の数をウキの札の下へ
   auto r=chaos::simulate(gm.permanent.mission,gm.now);char b[16];snprintf(b,sizeof b,"%u/8",unsigned(r.rooms));snum(g,c,b,hUki.x+hUki.w/2,hUki.y+hUki.h-6,'g',1);

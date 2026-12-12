@@ -1,6 +1,8 @@
 // 釣りの芯（include/chaos/fishing2.hpp）の試験。
 // 目的: 決まった種で同じ結果になる・掛かる数に上限がある・コンボが数える・強化が効く・短い単位の表示・保存の移行（古い保存が読める）・F2 の口（外の補正・海の残り・宝箱・経験）が働く。
 //   F2: 海の残りが減って 0 で止まり海の入れ替えで戻る・釣り尽くしの報酬が 1 回・天気と夜で湧きが変わる・6 層の動き・宝箱の中身の割合・寄せ餌の効果・保存 V17（V16 からの移行）・釣り尽くしまでの投数の見積もり。
+//   F3: 星船の技術（枝 3）: 段ごとの効果・網でまとめて掛ける群れ（海の残りを超えない・1 回だけ売れる）・ウキの群れの放置の釣果（上限・端数の持ち越し・時計が無い時）・買うのに素材と部品が要る・保存 V18。
+//       釣り合い: 段ごとの 1 投の匹数と、海を釣り尽くすまでの時間（1 投 30 秒・1 日 1 時間・放置込み）。全段で 7 日以内に届き、途中の段では届かない。
 // 根拠: 画面・時計に頼らない純粋な決まりなので、host で 1 投ずつ再現できる。
 #include "chaos/save_journal.hpp"
 #include "chaos/scenefx.hpp"
@@ -140,7 +142,7 @@ int main(){
   uint32_t chestsSeen=0;for(uint64_t k=0;k<300&&chestsSeen<5;k++){Env en=makeEnv(0,WxClear,false,~uint64_t(0));en.chestPermille=1000;auto r=play(k,{6,0},3,Bonus{},en);if(r.chests){chestsSeen+=r.chests;uint32_t m=r.mats[0]+r.mats[1]+r.mats[2]+r.mats[3]+r.parts;CHECK(m>=r.chests,"every chest yields something");}}
   CHECK(chestsSeen>0,"chests are caught and counted in the result");}
  // ---- 寄せ餌（枝 3）
- {CHECK(Branches==3&&upgradeCost(2,0)==150&&upgradeCost(2,5)==2500000&&upgradeCost(2,6)==0,"bait costs");
+ {CHECK(Branches==4&&upgradeCost(2,0)==150&&upgradeCost(2,5)==2500000&&upgradeCost(2,6)==0,"bait costs");
   for(int l=1;l<=6;l++){Bait a=baitOf(l-1),b=baitOf(l);CHECK(b.spawn>=a.spawn&&b.school>=a.school&&b.rare>=a.rare&&b.chest>=a.chest&&b.layers>=a.layers,"bait only ever helps");}
   CHECK(baitOf(0).layers==3&&baitOf(2).layers==3&&baitOf(3).layers==5&&baitOf(6).layers==6,"layers open at bait 3 and 6");CHECK(baitOf(1).spawn>baitOf(0).spawn&&baitOf(2).school>baitOf(1).school&&baitOf(4).rare>baitOf(3).rare&&baitOf(5).chest>baitOf(4).chest,"bait steps 1/2/4/5");
   auto avg=[&](int bait,auto f){double t=0;for(uint64_t k=0;k<80;k++){Session s;s.start(k+40,{6,0,uint8_t(bait)},Bonus{},makeEnv(bait,WxClear,false,~uint64_t(0)));t+=f(s);}return t/80;};
@@ -151,15 +153,15 @@ int main(){
   {Session s;s.start(1,{6,0,2},Bonus{},makeEnv(2,0,false,~uint64_t(0)));for(int i=0;i<s.fishCount;i++)CHECK(s.fish[i].layer<3,"bait 2 keeps three layers");Session t;t.start(1,{6,0,3},Bonus{},makeEnv(3,0,false,~uint64_t(0)));int deep=0;for(int i=0;i<t.fishCount;i++)deep+=t.fish[i].layer>=3;CHECK(deep>0,"bait 3 opens new layers");}
   // 買う: お金・段・上限
   Game g;g.openFishing();g.permanent.fishGold=100;CHECK(!g.upgradeFish(2)&&g.permanent.fishBait==0,"cannot afford bait");g.permanent.fishGold=500;CHECK(g.upgradeFish(2)&&g.permanent.fishBait==1&&g.permanent.fishGold==350,"buy bait 1");
-  g.permanent.fishBait=6;g.permanent.fishGold=~uint64_t(0);CHECK(!g.upgradeFish(2)&&!g.upgradeFish(3),"bait maxes out and there is no fourth branch");
+  g.permanent.fishBait=6;g.permanent.fishGold=~uint64_t(0);CHECK(!g.upgradeFish(2)&&!g.upgradeFish(4),"bait maxes out and there is no fifth branch");
   g.permanent.fishBait=6;g.castLine();CHECK(g.fishEnv.layers==6&&g.fishEnv.chestPermille==baitOf(6).chest,"castLine builds the env from the bait");
   Game w;w.permanent.day=7;w.openFishing();w.castLine();CHECK(w.fishEnv.weather==WxStorm&&w.fishEnv.spawnPermille==2000,"day 7 is a storm in the env");
   Game nt;nt.now=chaos::ClockMin+((20*60-9*60)*60);nt.permanent.day=1;nt.openFishing();nt.castLine();CHECK(nt.fishEnv.night==(chaos::validClock(nt.now)&&nightOfMinute(int(((nt.now+9*3600)/60)%1440))),"night follows the device clock");
   Game dn;dn.now=0;dn.openFishing();dn.castLine();CHECK(!dn.fishEnv.night,"no valid clock means day");}
  // ---- 保存 V17: 往復・V16（古い保存）からの移行・不正な値は断る
  {Campaign c;c.coins=77;c.fishSeaEpoch=3;c.epoch=3;c.fishSeaTotal=1234567;c.fishSeaLeft=999999;c.fishBait=4;c.mats={1,22,333,4444};c.fishSeasCleared=2;c.fishTitles=1;c.fishSeaCleared=0;c.fishLine=5;
-  auto r=encode(c,700);Campaign d;uint32_t n=0;CHECK(r.size()==288&&decode(r,d,n)&&n==700&&d.fishSeaEpoch==3&&d.fishSeaTotal==1234567&&d.fishSeaLeft==999999&&d.fishBait==4&&d.mats==c.mats&&d.fishSeasCleared==2&&d.fishTitles==1&&d.fishSeaCleared==0&&d.fishLine==5&&d.coins==77,"V17 round trip");
-  Campaign z;z.fishSeaEpoch=3;z.fishSeaTotal=10;z.fishSeaLeft=0;z.fishSeaCleared=1;z.fishSeasCleared=1;z.fishTitles=1;auto rz=encode(z,1);CHECK(decode(rz,d,n)&&d.fishSeaCleared==1&&d.fishSeaLeft==0,"cleared sea round trip");
+  auto r=encodeV17(c,700);Campaign d;uint32_t n=0;CHECK(r.size()==288&&decode(r,d,n)&&n==700&&d.fishSeaEpoch==3&&d.fishSeaTotal==1234567&&d.fishSeaLeft==999999&&d.fishBait==4&&d.mats==c.mats&&d.fishSeasCleared==2&&d.fishTitles==1&&d.fishSeaCleared==0&&d.fishLine==5&&d.coins==77,"V17 round trip");
+  Campaign z;z.fishSeaEpoch=3;z.fishSeaTotal=10;z.fishSeaLeft=0;z.fishSeaCleared=1;z.fishSeasCleared=1;z.fishTitles=1;auto rz=encodeV17(z,1);CHECK(decode(rz,d,n)&&d.fishSeaCleared==1&&d.fishSeaLeft==0,"cleared sea round trip");
   auto old=encodeV16(c,699);Campaign e;CHECK(decode(old,e,n)&&n==699&&e.coins==77&&e.fishLine==5,"V16 reads");
   CHECK(e.fishSeaEpoch==0xffffffffu&&e.fishSeaTotal==0&&e.fishSeaLeft==0&&e.fishBait==0&&(e.mats[0]|e.mats[1]|e.mats[2]|e.mats[3])==0&&e.fishTitles==0&&e.fishSeasCleared==0,"V16: the sea is redrawn later, materials and bait start at 0");
   {Game g;g.permanent=e;g.permanent.epoch=3;g.openFishing();CHECK(g.permanent.fishSeaEpoch==3&&g.fishSeaLeft()==g.fishSeaTotal()&&g.fishSeaTotal()>400000,"a V16 save draws its sea on first use");}
@@ -214,9 +216,106 @@ int main(){
   auto bad=r;bad[206]=7;put(bad,232,checksum(bad.data(),232),4);CHECK(!decode(bad,d,n),"level out of range rejected");
   bad=r;put(bad,208,~uint64_t(0),8);put(bad,232,checksum(bad.data(),232),4);CHECK(!decode(bad,d,n),"gold above earned rejected");
   bad=r;bad[100]^=1;CHECK(!decode(bad,d,n),"checksum");
-  auto j=encodeJournal(c,501);CHECK(j.size()==296,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.fishGold==c.fishGold&&sl.generation==501,"journal V6（V17 の記録）");
+  auto j=encodeJournal(c,501);CHECK(j.size()==321,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.fishGold==c.fishGold&&sl.generation==501,"journal V7（V18 の記録）");
   JournalV2 j2{};put(j2,0,JournalMagicV2,4);std::copy(old.begin(),old.end(),j2.begin()+4);put(j2,210,checksum(j2.data(),210),4);auto s2=inspectSlot(true,j2.data(),j2.size());CHECK(s2.valid&&s2.campaign.fishLine==0&&s2.campaign.coins==77,"old journal (V2 envelope) reads");
   for(unsigned i=0;i<j.size();i+=7){auto x=j;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal corruption");}
   JournalV1 j1{};auto v12=encodeV12(c,498);put(j1,0,JournalMagicV1,4);std::copy(v12.begin(),v12.end(),j1.begin()+4);put(j1,203,checksum(j1.data(),203),4);CHECK(inspectSlot(true,j1.data(),j1.size()).valid,"older journal reads");}
+
+ // ================= F3: 星船の技術 =================
+ // ---- 段ごとの効果は積み上がる（前の段の効果は残る）・段 0 は F2 のまま
+ {Effects e0=effects({6,6,6,0});CHECK(e0.reach==0&&e0.sonar==0&&e0.bulkLayers==0&&e0.swarmMul==0&&e0.catchCap==20,"star 0 changes nothing");
+  for(int l=1;l<=6;l++){Effects a=effects({6,6,6,uint8_t(l-1)}),b=effects({6,6,6,uint8_t(l)});CHECK(b.reach>=a.reach&&b.sonar>=a.sonar&&b.bulkLayers>=a.bulkLayers&&b.swarmMul>=a.swarmMul&&b.catchCap>=a.catchCap,"stars only ever help");}
+  CHECK(effects({6,6,6,1}).reach>0&&effects({6,6,6,3}).sonar>0&&effects({6,6,6,4}).bulkLayers==1&&effects({6,6,6,5}).bulkLayers==3&&effects({6,6,6,6}).bulkLayers==6,"bubble net / sonar / 1 layer / 3 layers / all layers");
+  CHECK(effects({6,6,6,1}).catchCap>20&&effects({0,0,0,1}).catchCap==1+kStarCap[1]&&effects({6,6,6,6}).starLevel==6,"bubble net widens the catch");
+  for(int l=1;l<6;l++)CHECK(upgradeCost(3,l)>upgradeCost(3,l-1)&&kStarNeed[l].gold==upgradeCost(3,l),"star costs rise");CHECK(upgradeCost(3,6)==0,"no seventh star");
+  for(int l=0;l<6;l++){const auto&n=kStarNeed[l];CHECK(n.mats[0]+n.mats[1]+n.mats[2]+n.mats[3]>0||l==0||n.parts>0,"stars cost materials");}}
+ // ---- 泡の網: 引き上げの間だけ掛かる範囲が広がる
+ {Session s;s.start(5,{6,6,6,1},Bonus{},makeEnv(6,0,false,~uint64_t(0)));SeaFish f;f.x=s.hx+s.fx.hookRadius+16+8;f.y=s.hy;s.phase=Phase::Drop;CHECK(!s.touches(f),"outside the hook in the drop");s.phase=Phase::Reel;CHECK(s.touches(f),"inside the bubble net in the reel");
+  Session t;t.start(5,{6,6,6,0},Bonus{},makeEnv(6,0,false,~uint64_t(0)));t.phase=Phase::Reel;CHECK(!t.touches(f),"no net without the star");}
+ // ---- ソナーの寄せ: 引き上げの間に針の近くの魚が針へ寄る（遠い魚と回路エイは寄らない）
+ {Session s;s.start(8,{6,6,6,3},Bonus{},makeEnv(6,0,false,~uint64_t(0)));s.phase=Phase::Reel;s.hx=160;s.hy=200;int a=-1,b=-1;for(int i=0;i<s.fishCount;i++)if(s.fish[i].motion==int(Motion::School)){if(a<0)a=i;else if(b<0)b=i;}CHECK(a>=0&&b>=0,"two school fish");
+  SeaFish&A=s.fish[a];SeaFish&B=s.fish[b];A.x=60;A.y=210;A.vx=0;A.period=0;B.x=60;B.y=700;B.vx=0;B.period=0;int bx=B.x;s.sonarPull();CHECK(A.x==60+s.fx.sonar&&B.x==bx,"near fish drift to the hook, far ones stay");
+  Session u;u.start(8,{6,6,6,0},Bonus{},makeEnv(6,0,false,~uint64_t(0)));u.phase=Phase::Reel;u.hx=160;u.hy=200;int x0=u.fish[0].x;u.animate();CHECK(u.fish[0].motion!=int(Motion::School)||std::abs(u.fish[0].x-x0)<=3,"no sonar without the star");}
+ // ---- まとめて掛ける: 引き上げの始まりに層ごとの魚が群れになる。海の残りを超えない・1 回だけ売れる・画面の魚は MaxFish まで
+ {for(int st=4;st<=6;st++){uint64_t fishTotal=0,coinsTotal=0;int swept=0;
+   for(uint64_t k=0;k<12;k++){Env en=makeEnv(6,WxClear,false,~uint64_t(0));Session s;s.start(k+100,{6,6,6,uint8_t(st)},Bonus{},en);CHECK(s.fishCount<=MaxFish,"on-screen fish capped");int t=0;
+    while(s.phase!=Phase::Done&&t<4000){int d=s.phase==Phase::Drop?bot(s,true):s.phase==Phase::Reel?bot(s,false):0;bool wasPaid=s.swarmPaid;uint64_t before=s.coins;s.step(d);if(s.phase==Phase::Splash&&s.tick%3==0)s.tap();if(wasPaid&&s.swarmPaid)CHECK(s.coins>=before,"coins never go down");++t;}
+    CHECK(s.phase==Phase::Done&&s.swarmN>0&&s.swarmPaid&&s.swarmSwept>0,"the net sweeps a swarm and it sells");
+    const Result&r=s.result;CHECK(r.swarm==s.swarmN&&r.fish==uint64_t(s.fishHooked)+s.swarmN&&r.any(),"result counts the swarm");
+    uint64_t perFish=s.swarmCoins;CHECK(perFish==s.swarmValue*s.fx.sellPermille/1000&&s.coins>=s.swarmCoins,"the swarm sold once at the market price");
+    int hookedLeft=0;for(int i=0;i<s.fishCount;i++)hookedLeft+=s.fish[i].hooked;CHECK(hookedLeft>=s.swarmSwept,"swept fish leave the water");
+    CHECK(s.sweepHi>s.sweepLo&&s.sweepLo%LayerH==0&&s.sweepHi%LayerH==0,"a band of layers goes numb");
+    fishTotal+=r.fish;coinsTotal+=r.coins;swept+=s.swarmSwept;}
+   std::printf("  star %d: %.0f fish/cast (swept %.1f on-screen fish each)\n",st,fishTotal/12.0,swept/12.0);CHECK(fishTotal/12>=(st==4?50:st==5?500:20000),"swarm size by star");}
+  // 数: 牽引光は全層・重力の井戸は針の層の上下 3 層・電磁の網は針の層だけ
+  for(int st=4;st<=6;st++){Session s;s.start(21,{6,6,6,uint8_t(st)},Bonus{},makeEnv(6,0,false,~uint64_t(0)));s.hx=160;s.hy=int(LayerH*2+40);s.phase=Phase::Drop;s.step(0);s.hy=LayerH*2+40;s.phase=Phase::Reel;s.fireBulk();
+   bool in=false,outside=false;for(int i=0;i<s.fishCount;i++)if(s.fish[i].hooked&&!s.fish[i].chest){if(st==4)CHECK(s.fish[i].layer==2,"net layer");if(st==5)CHECK(s.fish[i].layer>=1&&s.fish[i].layer<=3,"well layers");in=true;}else if(!s.fish[i].hooked)outside=true;
+   CHECK(in,"swept something");if(st<6)CHECK(outside,"other layers stay full");else CHECK(!outside,"the tractor beam takes every layer");}
+  // 海の残りが少ないと群れも減る。0 なら何も掛からない
+  {Env en=makeEnv(6,WxClear,false,300);Session s;s.start(31,{6,6,6,6},Bonus{},en);int t=0;while(s.phase!=Phase::Done&&t<4000){s.step(s.phase==Phase::Drop?bot(s,true):bot(s,false));if(s.phase==Phase::Splash&&s.tick%3==0)s.tap();++t;}
+   CHECK(s.result.fish<=300&&s.result.fish>=200,"the swarm stops at what the sea has left");}
+  {Env en=makeEnv(6,WxClear,false,0);Session s;s.start(31,{6,6,6,6},Bonus{},en);int t=0;while(s.phase!=Phase::Done&&t<4000){s.step(0);++t;}CHECK(s.result.fish==0&&s.swarmN==0&&!s.result.any(),"an empty sea gives no swarm");}
+  // 掛かっていない（魚がいない）投でも群れだけで結果になる・同じ種で同じ結果
+  {auto a=play(7,{6,6,6,6},3,Bonus{},makeEnv(6,0,false,~uint64_t(0))),b=play(7,{6,6,6,6},3,Bonus{},makeEnv(6,0,false,~uint64_t(0)));CHECK(a.fish==b.fish&&a.coins==b.coins&&a.swarm==b.swarm,"swarm is deterministic");}}
+ // ---- ウキの群れの放置の釣果
+ {CHECK(awayCatch(0,100000,1000,1000).fish==0&&awayCatch(1,100000,1000,1000).fish==0,"no floats below star 2");
+  auto a=awayCatch(2,1000,~uint64_t(0),1000);CHECK(a.periods==1000/FloatPeriodSec&&a.fish==a.periods*kFloatFish[2]&&a.usedSec==a.periods*FloatPeriodSec&&!a.capped&&a.coins==a.fish*kFloatValue,"away catch by periods");
+  auto c=awayCatch(2,AwayCapSec*3,~uint64_t(0),1000);CHECK(c.capped&&c.periods==AwayCapSec/FloatPeriodSec,"the away time is capped at 8 hours");
+  auto d=awayCatch(6,AwayCapSec,50,1000);CHECK(d.fish==50,"away catch never exceeds the sea left");
+  CHECK(awayCatch(4,1000,~uint64_t(0),5000).coins==awayCatch(4,1000,~uint64_t(0),1000).coins*5,"away coins follow the market");
+  const uint64_t t0=chaos::ClockMin+86400*10;
+  {Game g;g.now=t0;g.permanent.fishStar=2;g.permanent.fishSeenAt=t0-3600-30;g.openFishing();CHECK(g.awayPending()&&g.permanent.fishAwayFish==30*kFloatFish[2]&&g.permanent.fishSeenAt==t0-30,"one hour away: 30 periods and the leftover 30 s carries over");
+   uint32_t left=g.fishSeaLeft();CHECK(left==g.fishSeaTotal()-g.permanent.fishAwayFish,"the sea shrinks when the floats fish");
+   uint64_t gold=g.permanent.fishGold;CHECK(g.collectAway()&&g.permanent.fishGold==gold+g.lastAwayCoins&&g.lastAwayFish==30*kFloatFish[2]&&!g.awayPending()&&g.permanent.fishCaught==g.lastAwayFish&&!g.collectAway(),"collect once");
+   g.permanent.fishAwayFish=5;g.openFishTree();CHECK(!g.collectAway(),"cannot collect from the tree");}
+  {Game g;g.now=t0;g.permanent.fishStar=3;g.permanent.fishSeenAt=t0-3*86400;g.openFishing();CHECK(g.permanent.fishAwayFish==uint32_t(AwayCapSec/FloatPeriodSec*kFloatFish[3])&&g.permanent.fishSeenAt==t0,"three days away counts only 8 hours");}
+  {Game g;g.now=t0;g.permanent.fishStar=2;g.permanent.fishSeenAt=t0+500;g.openFishing();CHECK(!g.awayPending()&&g.permanent.fishSeenAt==t0,"a clock that went back never pays");}
+  {Game g;g.now=t0;g.permanent.fishStar=2;g.permanent.fishSeenAt=0;g.openFishing();CHECK(!g.awayPending()&&g.permanent.fishSeenAt==t0,"first sight only starts the clock");}
+  {Game g;g.now=0;g.permanent.fishStar=2;g.openFishing();CHECK(!g.awayPending(),"without a clock, opening the pier pays nothing");g.next();
+   g.fishAwayAccrue(true);CHECK(g.permanent.fishAwayFish==uint32_t(DiveAwaySec/FloatPeriodSec*kFloatFish[2]),"without a clock, one dive return pays 15 minutes");}
+  {Game g;g.now=t0;g.permanent.fishStar=0;g.permanent.fishSeenAt=t0-9999;g.openFishing();CHECK(!g.awayPending()&&g.permanent.fishSeenAt==t0,"no floats, no catch (the clock just follows)");}
+  // 釣り尽くした海は報酬が 1 回だけ。ウキが釣り尽くしてもよい
+  {Game g;g.now=t0;g.permanent.fishStar=6;g.ensureSea();g.permanent.fishSeaLeft=1000;g.permanent.fishSeenAt=t0-AwayCapSec;g.openFishing();CHECK(g.permanent.fishSeaLeft==0&&g.permanent.fishSeaCleared==1&&g.permanent.fishSeasCleared==1&&g.lastFishCleared&&g.permanent.fishAwayFish==1000,"floats can empty the sea once");
+   g.permanent.fishSeenAt=t0-3600;g.fishAwayAccrue(false);CHECK(g.permanent.fishSeasCleared==1&&g.permanent.fishAwayFish==1000,"an empty sea pays nothing more and rewards once");}
+  // 潜水から戻る（finish）でも数える: 時計があれば差・海が替わる前の海から引く
+  {Game g;g.now=t0;g.permanent.fishStar=2;g.permanent.fishSeenAt=t0-1200;g.ensureSea();g.start();g.finish(false);CHECK(g.permanent.fishAwayFish==10*kFloatFish[2],"returning from a dive counts the time away");}}
+ // ---- 星船の技術を買う: お金に加えて素材と部品
+ {Game g;g.openFishing();auto&p=g.permanent;p.fishGold=1000000;CHECK(!g.fishCanBuy(3)&&!g.upgradeFish(3),"star 1 needs materials too");
+  p.mats={2,1,0,0};p.fishGold=19999;CHECK(!g.fishCanBuy(3),"star 1 needs the gold");p.fishGold=25000;CHECK(g.fishCanBuy(3)&&g.upgradeFish(3)&&p.fishStar==1&&p.fishGold==5000&&p.mats[0]==0&&p.mats[1]==0,"star 1 spends gold and materials");
+  p.fishGold=1000000;p.mats={0,3,0,1};p.parts=5;CHECK(!g.upgradeFish(3)&&p.fishStar==1,"star 2 needs gel");p.mats[3]=2;p.parts=0;CHECK(!g.fishCanBuy(3),"star 2 needs a part");p.parts=3;g.now=chaos::ClockMin+86400;CHECK(g.upgradeFish(3)&&p.fishStar==2&&p.parts==2&&p.mats[1]==0&&p.mats[3]==0&&p.fishSeenAt==g.now,"star 2 spends a part and the floats start counting now");
+  p.fishStar=6;p.fishGold=~uint64_t(0);p.mats={999,999,999,999};p.parts=999;CHECK(!g.upgradeFish(3),"star 6 is the last");
+  g.castLine();CHECK(!g.upgradeFish(3),"no buying mid-cast");}
+ {Game g;g.permanent.fishStar=5;CHECK(g.fishLevelOf(3)==5&&g.fishLevels().star==5&&g.fishEffects().bulkLayers==3,"game feeds the star level to the effects");}
+ // ---- 釣り合い: 段ごとの 1 投の匹数と、海を釣り尽くすまでの時間（全段そろえた時: 糸 6・市場 6・寄せ餌 6。1 投 30 秒・1 日 1 時間 = 120 投・放置は 1 日 1 回受け取り 8 時間ぶん）
+ {const struct{const char*name;double total;}seas[3]={{"smallest",764400},{"median",1200000},{"largest",1782000}};
+  double perCast[7],coinsCast[7];std::printf("  balance (line 6 / market 6 / bait 6, clear weather, bot): fish per cast and coins per cast\n");
+  for(int st=0;st<=6;st++){double fish=0,coins=0;const int N=40;for(uint64_t k=0;k<uint64_t(N);k++){auto r=play(k+500,{6,6,6,uint8_t(st)},3,Bonus{},makeEnv(6,WxClear,false,~uint64_t(0)));fish+=r.fish;coins+=double(r.coins);}perCast[st]=fish/N;coinsCast[st]=coins/N;
+   std::printf("    star %d: %9.0f fish/cast  %14.0f coins/cast\n",st,perCast[st],coinsCast[st]);}
+  CHECK(perCast[4]>=perCast[3]*5&&perCast[5]>=perCast[4]*5&&perCast[6]>=perCast[5]*30,"each net stage is a big step");CHECK(perCast[5]>=800&&perCast[6]>=30000,"gravity well ~1000 per cast, the tractor beam tens of thousands");
+  std::printf("  days to empty a sea (1 h/day = 120 casts, floats claimed once a day, cap 8 h):\n");
+  bool reach[7][3];
+  for(int st=0;st<=6;st++){std::printf("    star %d:",st);
+   for(int z=0;z<3;z++){double left=seas[z].total,activeMin=0;int day=0;double idle=(st>=2?double(AwayCapSec/FloatPeriodSec)*kFloatFish[st]:0);bool done=false;
+    for(day=1;day<=7&&!done;day++){for(int c=0;c<120;c++){left-=perCast[st];activeMin+=0.5;if(left<=0){done=true;break;}}if(done)break;left-=idle;if(left<=0){done=true;break;}}
+    reach[st][z]=done;if(done)std::printf("  %s: day %d (%.0f min of play)",seas[z].name,std::min(day,7),activeMin);else std::printf("  %s: not in 7 days (%.0f%% left)",seas[z].name,100*left/seas[z].total);}
+   std::printf("\n");}
+  CHECK(reach[6][0]&&reach[6][1]&&reach[6][2],"with every stage the sea is emptied in 7 days at 1 hour a day");
+  for(int st=0;st<=4;st++)CHECK(!reach[st][0]&&!reach[st][1]&&!reach[st][2],"stages up to the electromagnetic net cannot empty any sea in 7 days");
+  CHECK(!reach[5][1]&&!reach[5][2],"the gravity well alone cannot empty a median or large sea in 7 days");
+  // 買う順の見積もり（段 n+1 のお金を前の段の 1 投の売上で貯める投数）
+  std::printf("  casts at stage n to pay for stage n+1 (gold only, bot income):\n");for(int st=0;st<6;st++)std::printf("    star %d -> %d: %.0f gold / %.0f per cast = %.0f casts\n",st,st+1,double(kStarNeed[st].gold),coinsCast[st],kStarNeed[st].gold/std::max(1.0,coinsCast[st]));}
+ // ---- 保存 V18: 往復・V17 からの移行・不正な値は断る
+ {Campaign c;c.coins=88;c.fishLine=3;c.fishBait=2;c.mats={5,6,7,8};c.fishStar=4;c.fishSeenAt=chaos::ClockMin+777;c.fishAwayFish=123456;c.fishAwayCoins=9876543210ULL;
+  auto r=encode(c,900);Campaign d;uint32_t n=0;CHECK(r.size()==313&&decode(r,d,n)&&n==900&&d.fishStar==4&&d.fishSeenAt==c.fishSeenAt&&d.fishAwayFish==123456&&d.fishAwayCoins==9876543210ULL&&d.mats==c.mats&&d.coins==88&&d.fishBait==2,"V18 round trip");
+  auto v17=encodeV17(c,899);Campaign e;CHECK(decode(v17,e,n)&&n==899&&e.coins==88&&e.fishBait==2&&e.fishStar==0&&e.fishSeenAt==0&&e.fishAwayFish==0&&e.fishAwayCoins==0,"V17 reads: star 0, no clock, no catch");
+  auto bad=r;bad[288]=7;put(bad,309,checksum(bad.data(),309),4);CHECK(!decode(bad,d,n),"V18: star out of range rejected");
+  bad=r;bad[288]=1;put(bad,309,checksum(bad.data(),309),4);CHECK(!decode(bad,d,n),"V18: a waiting catch without the floats rejected");
+  bad=r;put(bad,289,5,8);put(bad,309,checksum(bad.data(),309),4);CHECK(!decode(bad,d,n),"V18: a time that is not a real clock rejected");
+  bad=r;bad[300]^=1;CHECK(!decode(bad,d,n),"V18: checksum");
+  Campaign z;z.fishStar=1;auto rz=encode(z,1);CHECK(decode(rz,d,n)&&d.fishStar==1&&d.fishSeenAt==0,"star 1 without a clock round trip");
+  auto jn=encodeJournal(c,902);auto sn=inspectSlot(true,jn.data(),jn.size());CHECK(jn.size()==321&&sn.valid&&sn.campaign.fishStar==4&&sn.campaign.fishAwayFish==123456&&sn.generation==902,"journal V7 keeps the F3 fields");
+  JournalV6 j6{};put(j6,0,JournalMagicV6,4);std::copy(v17.begin(),v17.end(),j6.begin()+4);put(j6,292,checksum(j6.data(),292),4);auto s6=inspectSlot(true,j6.data(),j6.size());CHECK(s6.valid&&s6.campaign.coins==88&&s6.campaign.fishStar==0&&s6.generation==899,"journal V6（V17 の記録）が読める");
+  for(unsigned i=0;i<jn.size();i+=7){auto x=jn;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal V7 corruption");}
+  CHECK(decodeStored(r.data(),r.size(),e,n)&&e.fishStar==4&&decodeStored(v17.data(),v17.size(),e,n)&&e.fishStar==0,"bare V18 and V17 records are read");}
  std::puts("fishing2 ok");return 0;
 }

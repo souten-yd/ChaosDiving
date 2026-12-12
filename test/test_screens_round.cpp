@@ -28,6 +28,7 @@ static void layout(){
  {const HitBox h[]={kBack,kFootR,lTab(0),lTab(1),lTab(2),rRow(0),rRow(1)};screen("研究室",h);}
  {const HitBox h[]={kBack,dHull,dSend,dOpt(0),dOpt(1),dOpt(2),dOpt(3)};screen("ウキ",h);}
  {const HitBox h[]={fBack,fTree,fCast};screen("釣り（投げる前・結果）",h);}
+ {const HitBox h[]={fBack,fTree,fCast,fAway};screen("釣り（留守の釣果）",h);}
  {const HitBox h[]={fBack,fPrev,fNext,fBuy};screen("釣り（強化の木）",h);}
  {const HitBox h[]={stGo,stNo};screen("嵐の確認",h);}
  {const HitBox h[]={gdPrev,gdSkip,gdNext};screen("案内",h);}
@@ -101,7 +102,15 @@ static void rendered(){
   g2.fishTree=true;g2.permanent.fishLine=0;g2.permanent.fishMarket=0;   // 強化の木: 買える・最大では買えない
   for(int br=0;br<3;br++){g2.fishBranch=uint8_t(br);Surface s3_=surf(px);s3r::drawFishing(s3_,C,g2,u2);frame(fBuy,px,P.LT);frame(fBack,px,P.CR);frame(fPrev,px,P.CR);frame(fNext,px,P.CR);}
   g2.permanent.fishLine=6;g2.fishBranch=0;Surface s4=surf(px);s3r::drawFishing(s4,C,g2,u2);frame(fBuy,px,P.CR);
-  g2.permanent.fishLine=0;g2.permanent.fishGold=10;Surface s5=surf(px);s3r::drawFishing(s5,C,g2,u2);frame(fBuy,px,P.CR);}   // お金が足りない
+  g2.permanent.fishLine=0;g2.permanent.fishGold=10;Surface s5=surf(px);s3r::drawFishing(s5,C,g2,u2);frame(fBuy,px,P.CR);
+  // 釣り F3: 星船の技術の木は素材が足りないと買えない（赤）・足りると買える。留守の釣果の札は受け取る箱が出る。網の群れは全コマ描ける
+  g2.fishBranch=3;g2.permanent.fishStar=0;g2.permanent.fishGold=100000;g2.permanent.mats={0,0,0,0};{Surface sa=surf(px);s3r::drawFishing(sa,C,g2,u2);frame(fBuy,px,P.CR);}
+  g2.permanent.mats={2,1,0,0};{Surface sb=surf(px);s3r::drawFishing(sb,C,g2,u2);frame(fBuy,px,P.LT);}
+  g2.fishTree=false;g2.permanent.fishStar=3;g2.permanent.fishAwayFish=13440;g2.permanent.fishAwayCoins=2150400;g2.fs=chaos::fish2::Session{};{Surface sc=surf(px);s3r::drawFishing(sc,C,g2,u2);frame(fAway,px,P.LT);}
+  g2.permanent.fishAwayFish=0;g2.permanent.fishAwayCoins=0;g2.permanent.fishStar=6;g2.permanent.fishLine=6;g2.permanent.fishBait=6;g2.permanent.fishGold=0;g2.castLine();
+  for(int t=0;t<3000&&!g2.fishIdle();t++){g2.fishTick(t%40<20?-1:1);g2.fishTap();if(t%2==0){u2.frame=unsigned(t/2);Surface sx=surf(px);s3r::drawFishing(sx,C,g2,u2);}}   // 網の帯・群れの塊・数が増える・結果の札
+  assert(g2.fishIdle()&&g2.lastFish.swarm>0);{Surface sd=surf(px);s3r::drawFishing(sd,C,g2,u2);}}
+
  {chaos::Game g2;auto&p=g2.permanent;p.specialtyStock={3,0};p.specialtyEnabled=1;Surface s=surf(px);s3r::drawSpecialty(s,C,g2);
   for(int i=0;i<2;i++)frame(spRow(i),px,P.CR);frame(spTog(0),px,P.C1);frame(spTog(1),px,P.H3);frame(spSell(0),px,P.LT);frame(spSell(1),px,P.CR);frame(kFootR,px,P.CR);
   Surface s1=surf(px);s3r::drawForecast(s1,C,g2);frame({85,210,296,52},px,P.LT);frame(kFootR,px,P.CR);}

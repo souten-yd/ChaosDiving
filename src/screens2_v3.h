@@ -19,7 +19,7 @@ struct Ui2{
 };
 enum{PH_SALES=0,PH_STORM=1,PH_RESCUE=2,PH_SUMMARY=3,PH_DISC=4};
 inline bool ready2(const Ctx&c){
- static const char* const need[]={"gl_title","gl7","rs_l5_2","lb_e5","dr_send","dr_mod3","bm11","fs_cast","fs_tree","fs_again","fu_4","ft_buy","mn5","me5","ln5","le5","sp_sell","fc_total","rp_storm","rr_total","st_no","gd_t6","gd_l6_3","gd_play","sf_save","t_skip","b_confirm","i_uki2","i_pier","i_buoy"};
+ static const char* const need[]={"gl_title","gl7","rs_l5_2","lb_e5","dr_send","dr_mod3","bm11","fs_cast","fs_tree","fs_again","fu_4","ft_buy","mn5","me5","ln5","le5","sn5","se5","fs_got","fx_beam","h_away","fs_need","sp_sell","fc_total","rp_storm","rr_total","st_no","gd_t6","gd_l6_3","gd_play","sf_save","t_skip","b_confirm","i_uki2","i_pier","i_buoy"};
  if(!ready(c))return false;for(auto n:need)if(c.pl->find(n)<0)return false;return true;
 }
 // ---- 共通の部品

@@ -4039,6 +4039,17 @@
      ]
     },
     {
+     "name": "fs_away",
+     "frames": [
+      "scr/fs_away.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "fs_bundle",
      "frames": [
       "scr/fs_bundle.png"
@@ -4160,6 +4171,17 @@
      ]
     },
     {
+     "name": "fs_got",
+     "frames": [
+      "scr/fs_got.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "fs_h0",
      "frames": [
       "scr/fs_h0.png"
@@ -4240,6 +4262,17 @@
      "name": "fs_n",
      "frames": [
       "scr/fs_n.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "fs_need",
+     "frames": [
+      "scr/fs_need.png"
      ],
      "ms": 1000,
      "origin": [
@@ -4369,6 +4402,17 @@
      ]
     },
     {
+     "name": "ft_s",
+     "frames": [
+      "scr/ft_s.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "fu_1",
      "frames": [
       "scr/fu_1.png"
@@ -4449,6 +4493,39 @@
      "name": "fw_storm",
      "frames": [
       "scr/fw_storm.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "fx_beam",
+     "frames": [
+      "scr/fx_beam.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "fx_net",
+     "frames": [
+      "scr/fx_net.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "fx_well",
+     "frames": [
+      "scr/fx_well.png"
      ],
      "ms": 1000,
      "origin": [
@@ -5516,6 +5593,17 @@
      "name": "gn8h",
      "frames": [
       "scr/gn8h.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "h_away",
+     "frames": [
+      "scr/h_away.png"
      ],
      "ms": 1000,
      "origin": [
@@ -8362,6 +8450,72 @@
      ]
     },
     {
+     "name": "se0",
+     "frames": [
+      "scr/se0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "se1",
+     "frames": [
+      "scr/se1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "se2",
+     "frames": [
+      "scr/se2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "se3",
+     "frames": [
+      "scr/se3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "se4",
+     "frames": [
+      "scr/se4.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "se5",
+     "frames": [
+      "scr/se5.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "sf_a0",
      "frames": [
       "scr/sf_a0.png"
@@ -8626,6 +8780,17 @@
      ]
     },
     {
+     "name": "sn0",
+     "frames": [
+      "scr/sn0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "sn00",
      "frames": [
       "scr/sn00.png"
@@ -8728,6 +8893,17 @@
      "name": "sn09",
      "frames": [
       "scr/sn09.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sn1",
+     "frames": [
+      "scr/sn1.png"
      ],
      "ms": 1000,
      "origin": [
@@ -8846,6 +9022,17 @@
      ]
     },
     {
+     "name": "sn2",
+     "frames": [
+      "scr/sn2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "sn20",
      "frames": [
       "scr/sn20.png"
@@ -8948,6 +9135,17 @@
      "name": "sn29",
      "frames": [
       "scr/sn29.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sn3",
+     "frames": [
+      "scr/sn3.png"
      ],
      "ms": 1000,
      "origin": [
@@ -9066,6 +9264,17 @@
      ]
     },
     {
+     "name": "sn4",
+     "frames": [
+      "scr/sn4.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "sn40",
      "frames": [
       "scr/sn40.png"
@@ -9168,6 +9377,17 @@
      "name": "sn49",
      "frames": [
       "scr/sn49.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sn5",
+     "frames": [
+      "scr/sn5.png"
      ],
      "ms": 1000,
      "origin": [

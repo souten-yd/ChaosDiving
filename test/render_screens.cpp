@@ -45,6 +45,7 @@ int main(int argc,char**argv){
   if(n=="fish_fx"){if(fsc<0){fprintf(stderr,"fish_fx は fx が要る\n");return 2;}sx::draw(s,fxs[fsc],fxc.env,fxc.tMs,roundMode);}
   else if(n=="title"){p.day=3;DRAW(drawTitle,gm);}
   else if(n=="harbor"){p.stock[0]=6;DRAW(drawHarbor,gm,u);}
+  else if(n=="harbor_f3"){p.stock[0]=6;p.mats={12,3,207,1840};gm.ensureSea();p.fishSeaLeft=p.fishSeaTotal*37/100;p.fishStar=3;p.fishAwayFish=13440;DRAW(drawHarbor,gm,u);}   // 釣り F3: 港の「留守の釣果」の札
   else if(n=="harbor_f2"){p.stock[0]=6;p.mats={12,3,207,1840};gm.ensureSea();p.fishSeaLeft=p.fishSeaTotal*37/100;DRAW(drawHarbor,gm,u);}   // 釣り F2: 港の「釣り」の札の残りと素材
   else if(n=="shop"){p.research=true;p.excluded=2;p.signature=3;p.reputation=20;p.request=2;p.stock[0]=6;p.stock[1]=2;p.stock[3]=1;DRAW(drawShop,gm);}
   else if(n=="gear"){p.parts=7;p.coins=240;p.rig={1,2,1,0,1,1,1,0,0};u.gearPage=0;u.gearSel=0;DRAW(drawGear,gm,u);}   // 装備 1 ページ目（空気筒・呼吸器・ライト・泡の力・泡の距離）
@@ -105,6 +106,20 @@ int main(int argc,char**argv){
       auto stop=[&](const chaos::fish2::Session&q){if(q.phase==Phase::Splash)for(int i=0;i<q.hookedCount;i++)if(q.hooked[i].chest&&q.hooked[i].state==2&&int(q.phaseTick)-q.hooked[i].at<=3)return found=true;return false;};
       run(stop);if(found)break;gm.fs.phase=Phase::Ready;}}}
    else if(n=="fishing_cleared"){p.fishBait=3;gm.ensureSea();p.fishSeaLeft=1;p.fishLine=4;for(int at=0;at<50&&!gm.lastFishCleared;at++){gm.fs=chaos::fish2::Session{};run([](const chaos::fish2::Session&q){return q.phase==Phase::Done;});}}
+   // 釣り F3: 星船の技術。fishing_star<段>[_<場面>]: 網が掛かった瞬間(reel)・水面で弾ける(burst)・数が増える(surge)・結果(done)
+   else if(n.rfind("fishing_star",0)==0&&n.size()>=13&&n[12]>='4'&&n[12]<='6'){int st=n[12]-'0';p.fishStar=uint8_t(st);p.fishBait=6;p.fishLine=6;p.fishMarket=6;gm.ensureSea();
+    std::string w=n.size()>13?n.substr(14):"reel";
+    if(w=="reel")run([](const chaos::fish2::Session&q){return q.phase==Phase::Reel&&q.swarmN>0&&int(q.tick)-int(q.sweepAt)>=5;});
+    else if(w=="rise")run([](const chaos::fish2::Session&q){return q.phase==Phase::Reel&&q.swarmN>0&&q.hy<=200;});
+    else if(w=="burst")run([](const chaos::fish2::Session&q){return q.phase==Phase::Splash&&q.swarmN>0&&int(q.phaseTick)>=chaos::fish2::Session::SwarmAt+5;});
+    else if(w=="surge")run([](const chaos::fish2::Session&q){return q.phase==Phase::Splash&&q.swarmN>0&&int(q.phaseTick)>=chaos::fish2::Session::SwarmAt+16;});
+    else run([](const chaos::fish2::Session&q){return q.phase==Phase::Done;});}
+   else if(n=="fishing_away"){p.fishStar=3;p.fishAwayFish=13440;p.fishAwayCoins=2150400;p.mats={12,3,207,1840};gm.ensureSea();p.fishSeaLeft=p.fishSeaTotal*61/100;}
+   else if(n=="fishing_away_big"){p.fishStar=6;p.fishAwayFish=360000000;p.fishAwayCoins=123456789012ULL;gm.ensureSea();p.fishSeaLeft=0;}
+   else if(n=="fishing_tree_star"){gm.fishTree=true;gm.fishBranch=3;p.fishStar=2;p.fishGold=450000;p.mats={5,3,1,4};p.parts=3;}
+   else if(n=="fishing_tree_star_poor"){gm.fishTree=true;gm.fishBranch=3;p.fishStar=4;p.fishGold=900000;p.mats={5,3,1,4};p.parts=3;}
+   else if(n=="fishing_tree_star_max"){gm.fishTree=true;gm.fishBranch=3;p.fishStar=6;p.fishGold=123456789ULL;}
+   else if(n=="fishing_tree_star0"){gm.fishTree=true;gm.fishBranch=3;p.fishStar=0;p.fishGold=25000;p.mats={2,1,0,0};}
    else if(n=="fishing_tree_bait"){gm.fishTree=true;gm.fishBranch=2;p.fishBait=2;p.fishGold=9000;}
    else if(n=="fishing_tree_bait_max"){gm.fishTree=true;gm.fishBranch=2;p.fishBait=6;p.fishGold=123456789ULL;}
    else if(n=="fishing_tree"){gm.fishTree=true;gm.fishBranch=0;p.fishLine=2;p.fishGold=3500;}

@@ -52,7 +52,7 @@ constexpr HitBox dOpt(int i){return {79+(i%2)*157,92+(i/2)*58,151,54};}
 constexpr HitBox dSend{165,264,136,52},dHull=kFootR;
 constexpr int droneOpt(int x,int y){for(int i=0;i<4;i++)if(dOpt(i).contains(x,y))return i;return -1;}
 // ---- 釣り（F1）。名前と意味は CoreS3 の表と同じ。強化の木の ◀▶ は左右の端（jPrev・jNext。ボタン B・A でも切り替わる）
-constexpr HitBox fBack{138,378,92,48},fTree{236,378,92,48},fCast{143,316,180,56},fPrev=jPrev,fNext=jNext,fBuy{143,316,180,52},fField{0,0,kSize,kSize};
+constexpr HitBox fBack{138,378,92,48},fTree{236,378,92,48},fCast{143,316,180,56},fPrev=jPrev,fNext=jNext,fBuy{143,316,180,52},fAway{143,244,180,48},fField{0,0,kSize,kSize};
 // ---- 店の名物: 2 行・店で出す（入／切）・売る
 constexpr HitBox spRow(int i){return {85,96+i*102,296,96};}
 constexpr HitBox spTog(int i){return {169,138+i*102,112,48};}

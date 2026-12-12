@@ -75,6 +75,13 @@ plate('fs_title', '称号 釣り尽くした海', 11, 'C2'); plate('fs_chest', '
 plate('fw_storm', '嵐の日: 深い魚が 浅く 湧く', 10, 'WA'); plate('fw_haze', '霧の日: 珍しい魚が 出やすい', 10, 'C2'); plate('fw_rain', '風雨の日: 群れが 速い', 10, 'C2'); plate('fw_night', '夜: 光る魚が 泳ぐ', 10, 'C2')
 for _i, _t in enumerate(['星船合金', 'データ結晶', '冷却材', '生体ゲル']): plate(f'mt{_i}', _t, 10, 'WH')
 plate('h_left', '残り', 10, 'GY')
+# 釣り F3: 星船の技術（枝 4）・留守の間の釣果（ウキの群れ）・網の演出。決まりは include/chaos/fishing2.hpp（kStarNeed・awayCatch）
+plate('ft_s', '星船の技術', 13, 'CR')
+FSTAR = [('泡の網', '引き上げの網が 広がる'), ('ウキの群れ', '留守の間も ウキが 釣る'), ('ソナーの寄せ', '魚が 針へ 寄ってくる'),
+         ('電磁の網', '1 層の魚を まとめて 掛ける'), ('重力の井戸', '3 層の魚を まとめて 浮かせる'), ('星船の牽引光', '全層の魚を 光で 引き上げる')]
+for _i, (_n, _e) in enumerate(FSTAR): plate(f'sn{_i}', _n, 12, 'WH'); plate(f'se{_i}', _e, 10, 'GY')
+plate('fs_need', '必要', 10, 'GY'); plate('fs_away', '留守の間に ウキが 釣った!', 13, 'LT'); plate('fs_got', '受け取る', 13, 'LT'); plate('h_away', '留守の釣果', 10, 'GY')
+plate('fx_net', '電磁の網!', 14, 'LT'); plate('fx_well', '重力の井戸!', 14, 'LT'); plate('fx_beam', '星船の牽引光!', 14, 'LT')
 for _i, (_n, _e) in enumerate(FMARKET): plate(f'mn{_i}', _n, 12, 'WH'); plate(f'me{_i}', _e, 10, 'GY')
 # ---- 店の名物・売上の見込み
 plate('sp_title', '名 物', 16, 'CR'); plate('sp_sub', 'とっておきの 皿', 12, 'LT'); plate('sp_n0', 'マグロ握り', 12, 'WH'); plate('sp_n1', 'イカ姿づくり', 12, 'WH')

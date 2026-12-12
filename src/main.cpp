@@ -635,14 +635,15 @@ static bool scrTouch(int x,int y,uint32_t now){
   case Scene::Fishing:{   // 釣り（F1）。落とす・引き上げの間は触りが寄せる向き（tick が読む）。水面ではタップで弾く。下の 3 つは投げていないときだけ
    if(game.fishTree){
     if(fBack.contains(x,y)){game.closeFishTree();draw();}
-    else if(fPrev.contains(x,y)||fNext.contains(x,y)){game.fishBranch=uint8_t((game.fishBranch+(fPrev.contains(x,y)?chaos::fish2::Branches-1:1))%chaos::fish2::Branches);draw();}   // 3 本の枝（糸と針・市場・寄せ餌）を回す
+    else if(fPrev.contains(x,y)||fNext.contains(x,y)){game.fishBranch=uint8_t((game.fishBranch+(fPrev.contains(x,y)?chaos::fish2::Branches-1:1))%chaos::fish2::Branches);draw();}   // 4 本の枝（糸と針・市場・寄せ餌・星船の技術）を回す
     else if(fBuy.contains(x,y)){if(game.upgradeFish(game.fishBranch)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();}
     return true;}
    if(game.fishIdle()){
     if(game.fs.phase==chaos::fish2::Phase::Done&&now-fishDoneAt<600)return true;   // 弾いた最後のタップがそのままボタンに当たらないように
     if(fBack.contains(x,y)){game.next();draw();}
     else if(fTree.contains(x,y)){game.openFishTree();draw();}
-    else if(fCast.contains(x,y)){if(game.castLine()){lastFishTick=now;fishDraw=0;draw();}}
+    else if(fAway.contains(x,y)&&game.awayPending()){if(game.collectAway()){saveOK=save();if(saveOK)cue(Cue::Reward,now);}draw();}   // 留守の間の釣果（ウキの群れ）を受け取る
+    else if(fCast.contains(x,y)){bool got=game.awayPending()&&game.collectAway();if(game.castLine()){lastFishTick=now;fishDraw=0;draw();}else if(got){saveOK=save();draw();}}   // 投げると、留守の釣果も受け取る
     return true;}
    if(game.fs.phase==chaos::fish2::Phase::Splash&&game.fishTap())draw();
    return true;}
