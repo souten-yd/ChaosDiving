@@ -23,7 +23,7 @@ inline int rigParts(int k,int level){
  return k==R_AUTO?autoP[level]:base[level];
 }
 // 外からの補正。lv[k] は装備 k の段への足し算（小数も可。将来のスキル・スーツの改良がここへ入る）。airAdd は空気の足し算
-struct Bonus{std::array<float,R_COUNT> lv{};float airAdd=0,beaconAdd=0;};   // beaconAdd: 空気の灯標 1 つで吸える空気の足し算（スキル「空気だまり」）
+struct Bonus{std::array<float,R_COUNT> lv{};float airAdd=0,beaconAdd=0,areaAdd=0;};   // areaAdd: まとめ捕りの範囲の倍率への足し算（スキルツリー「1 発で捕まえる数」）   // beaconAdd: 空気の灯標 1 つで吸える空気の足し算（スキル「空気だまり」）
 // バイオームの仕掛けへの備え（スーツの改良。0=備え無し・1=仕掛けを完全に消す。submarine.hpp の suitProt が作る。biomes.hpp の biomeFx が引く）
 struct Prot{float rad=0,cool=0,ice=0,mag=0,grav=0,time=0,trench=0;};   // 放射の盾・冷却材の被膜（熱水）・氷のグリップ・磁石の遮り・重力の錨・時の錨・海溝の推進
 // 潜水の数値（基準は装備の段 0）。表の値は dive3.hpp の Tune T が持つ基準に掛ける
@@ -52,7 +52,7 @@ inline Effects effects(const RigLevels&g,const Bonus&b={}){
  e.airMax=180+30*L(R_TANK)+b.airAdd;
  e.drainMul=std::max(.45f,1-.08f*L(R_REG));
  e.lightR=80+22*L(R_LIGHT);e.lightPow=.18f+.07f*L(R_LIGHT);
- e.chargeMul=std::max(.6f,1-.07f*L(R_POWER));e.areaMul=1+.08f*L(R_POWER);e.assist=.2f+.025f*L(R_POWER);e.hitR=.75f*L(R_POWER);
+ e.chargeMul=std::max(.6f,1-.07f*L(R_POWER));e.areaMul=1+.08f*L(R_POWER)+b.areaAdd;e.assist=.2f+.025f*L(R_POWER);e.hitR=.75f*L(R_POWER);
  e.reachMul=1+.09f*L(R_REACH);e.shotMul=1+.07f*L(R_REACH);e.rangeMul=1+.09f*L(R_REACH);
  e.costMul=std::max(.5f,1-.1f*L(R_THRIFT));
  e.swimMul=1+.05f*L(R_FIN);

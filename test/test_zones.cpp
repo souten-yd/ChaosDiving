@@ -72,7 +72,7 @@ int main(){
   bad=r;bad[254]=3;chaos::put(bad,255,chaos::checksum(bad.data(),255),4);CHECK(!chaos::decode(bad,d,n),"灯していない区の出発点は拒否");
   bad=r;chaos::put(bad,251,0xFFF,2);chaos::put(bad,255,chaos::checksum(bad.data(),255),4);CHECK(!chaos::decode(bad,d,n),"訪れていない区の星は拒否");
   bad=r;chaos::put(bad,249,0x001,2);chaos::put(bad,255,chaos::checksum(bad.data(),255),4);CHECK(!chaos::decode(bad,d,n),"訪れていない区の灯標は拒否");
-  auto j=chaos::encodeJournal(c,902);auto s=chaos::inspectSlot(true,j.data(),j.size());CHECK(j.size()==457&&s.valid&&s.campaign.seaLamps==1&&s.campaign.seaVisited==c.seaVisited,"journal V8（V18 の記録も海の記録を保つ）");
+  auto j=chaos::encodeJournal(c,902);auto s=chaos::inspectSlot(true,j.data(),j.size());CHECK(j.size()==563&&s.valid&&s.campaign.seaLamps==1&&s.campaign.seaVisited==c.seaVisited,"journal V8（V18 の記録も海の記録を保つ）");
   chaos::JournalV4 j4{};chaos::put(j4,0,chaos::JournalMagicV4,4);std::copy(v15.begin(),v15.end(),j4.begin()+4);chaos::put(j4,253,chaos::checksum(j4.data(),253),4);
   auto s4=chaos::inspectSlot(true,j4.data(),j4.size());CHECK(s4.valid&&s4.campaign.coins==77&&s4.campaign.seaVisited==0&&s4.generation==555,"旧い journal V4（V15 の中身）を海は未踏で読む");}
  std::puts("zones ok");return 0;

@@ -161,14 +161,14 @@ inline void awayTag(Surface&g,const Ctx&c,const chaos::HitBox&b,uint64_t fish){
  const Pal&P=pal();if(!fish)return;int wl=pw(c,"h_away"),wn=shortW(c,fish),wk=pw(c,"fs_n");int w=wl+4+wn+2+wk+10;int x=std::min(b.x+b.w-w,300),y=b.y-40;
  box(g,x,y,x+w,y+18,P.LT,P.K1,P.G1);int xx=x+5;T(g,c,"h_away",xx,y+3);xx+=wl+4;snumShort(g,c,fish,xx,y+3,'g');xx+=wn+2;T(g,c,"fs_n",xx,y+3);
 }
-// 段と星の記憶の札（港の上）。左から 段の数・「段」・星の記憶（ひし形と数）。下の縁に次の段までの経験のゲージ（2 画素）
-inline void levelChip(Surface&g,const Ctx&c,const chaos::HitBox&b,const chaos::Game&gm){
- const Pal&P=pal();const auto pr=chaos::sk::progressOf(gm.permanent.xp);box(g,b.x,b.y,b.x+b.w,b.y+18,P.G1,P.K1);
- char lv[8],mm[12];snprintf(lv,sizeof lv,"%d",pr.level);const auto ms=chaos::shortNum(gm.permanent.memories);snprintf(mm,sizeof mm,"%s",ms.text);
- const int wl=numW(lv),wd=pw(c,"h_dan"),wm=numW(mm)+(ms.unit?pw(c,"fu_1")+1:0),tot=wl+2+wd+(gm.permanent.memories?8+9+wm:0);int x=b.x+(b.w-tot)/2;
- snum(g,c,lv,x,b.y+3,'g');x+=wl+2;T(g,c,"h_dan",x,b.y+3);x+=wd;
+// スキルツリーの入口の札（港の上）。「スキル」と、星の記憶（ひし形と数）があればその数。買えるマスがあれば縁が光る
+inline void treeChip(Surface&g,const Ctx&c,const chaos::HitBox&b,const chaos::Game&gm){
+ const Pal&P=pal();bool any=false;for(int i=1;i<chaos::sk::NodeCount&&!any;i++)any=gm.canBuyNode(i);
+ box(g,b.x,b.y,b.x+b.w,b.y+18,any?P.LT:P.G1,P.K1);
+ char mm[12];const auto ms=chaos::shortNum(gm.permanent.memories);snprintf(mm,sizeof mm,"%s",ms.text);
+ const int wd=pw(c,"h_tree"),wm=numW(mm)+(ms.unit?pw(c,"fu_1")+1:0),tot=wd+(gm.permanent.memories?8+9+wm:0);int x=b.x+(b.w-tot)/2;
+ T(g,c,"h_tree",x,b.y+3);x+=wd;
  if(gm.permanent.memories){x+=8;v3::diamond(g,x+3,b.y+9,4,P.C2);x+=9;snum(g,c,mm,x,b.y+3,'w');if(ms.unit){char n[8];snprintf(n,sizeof n,"fu_%d",ms.unit);T(g,c,n,x+numW(mm)+1,b.y+3);}}
- const int gw=b.w-4;v3::rect(g,b.x+2,b.y+15,gw,2,P.K0);v3::rect(g,b.x+2,b.y+15,int(gw*chaos::sk::ratioIn(gm.permanent.xp)),2,P.C1);
 }
 // ---- 港
 inline void menuButton(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*label,const char*icon,bool hot,bool badge){
@@ -199,7 +199,7 @@ inline void dunChip(Surface&g,const Ctx&c,const chaos::Game&gm,int x,int y){
 }
 inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_HARBOR,P.K1);harborSub(g,gm,62,174);
- coinChip(g,c,hCoins,gm.permanent.coins,u.pulseMs);levelChip(g,c,hSkill,gm);chipHit(g,c,hExit,"h_exit",P.CR);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,114,13,5,tideColor(gm));
+ coinChip(g,c,hCoins,gm.permanent.coins,u.pulseMs);treeChip(g,c,hSkill,gm);chipHit(g,c,hExit,"h_exit",P.CR);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,114,13,5,tideColor(gm));
  chipHit(g,c,hGear,"h_gear",P.CR);chipHit(g,c,hBook,"h_book",P.CR);
  {const char*sn=!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2";chipHit(g,c,hSound,sn,P.CR);}
  if(u.gain>0){box(g,hGain.x,hGain.y,hGain.x+hGain.w,hGain.y+18,P.G1,P.K1);snumBig(g,c,"+Y",u.gain,hGain.x+hGain.w/2,hGain.y+3,'g',1);}
@@ -285,44 +285,16 @@ inline const char* wsButton(int page,const chaos::WsRow&r){
 inline bool wsCan(const chaos::WsRow&r){using chaos::WsState;return r.st==WsState::Ready||r.st==WsState::Own;}   // 押して働く
 // 工房の頁送り（◀ n/6 ▶。触りは図鑑と同じ jPrev・jNext）
 inline void gearPager(Surface&g,const Ctx&c,int page){
- char b[24];snprintf(b,sizeof b,"%d/%d",page+1,chaos::WsPages);int wl=pw(c,"j_prev"),wr=pw(c,"j_next"),wn=numW(b);int x=160-(wl+6+wn+6+wr)/2;
+ char b[24];snprintf(b,sizeof b,"%d/%d",page-chaos::WsFirst+1,chaos::WsPages-chaos::WsFirst);int wl=pw(c,"j_prev"),wr=pw(c,"j_next"),wn=numW(b);int x=160-(wl+6+wn+6+wr)/2;
  T(g,c,"j_prev",x,214);snum(g,c,b,x+wl+6,214,'g');T(g,c,"j_next",x+wl+6+wn+6,214);
 }
 // ---- 工房・装備（潜水の装備 9 種を 2 ページに。順は rig.hpp の rigAt。選んだ行の「強くする」で上げる）。3 ページ目から先は drawWorkshopSub
 inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u);
-inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
- using namespace chaos::scr;const Pal&P=pal();
- if(u.gearPage>=2){drawWorkshopSub(g,c,gm,u);return;}
- drawBg(g,c,BG_GEAR,hex(0x141A36));
- header(g);T(g,c,"g_title",8,4);chipHit(g,c,gLab,"g_lab",P.CR);
- {char b[12];snprintf(b,sizeof b,"%u",unsigned(gm.permanent.parts));int wp=pw(c,"g_parts"),wn=numW(b);int x=312-(wp+4+wn);T(g,c,"g_parts",x,4);snum(g,c,b,x+wp+4,4,'w');}
- put(g,c,"i_diver",62,70);box(g,8,102,118,156,P.CR,P.K1);
- {const auto fx=gm.diveEffects();char b[12];int x;   // いまの装備での潜水の数（空気・ライトの半径・かごの枠）
-  x=14;x+=T(g,c,"g_air",x,105)+4;snprintf(b,sizeof b,"%d",int(fx.airMax+.5f));snum(g,c,b,x,105,'w');
-  x=14;x+=T(g,c,"g_lr",x,121)+4;snprintf(b,sizeof b,"%d",int(fx.lightR+.5f));snum(g,c,b,x,121,'w');
-  x=14;x+=T(g,c,"g_cap",x,137)+4;snprintf(b,sizeof b,"%d",fx.cap+2);x+=snum(g,c,b,x,137,'w')+4;T(g,c,"g_slot",x,137);}
- const int page=u.gearPage;
- for(int slot=0;slot<5;slot++){
-  const int k=dive3::rigAt(page,slot);if(k<0)continue;
-  int y=26+slot*35;bool hot=k==u.gearSel;int lv=gm.permanent.rig[size_t(k)],mx=dive3::rigMax(k);char nm[16];
-  box(g,126,y,314,y+31,hot?P.LT:P.CR,hot?P.NV:P.K1);
-  snprintf(nm,sizeof nm,hot?"gn%dh":"gn%d",k);T(g,c,nm,132,y+1);
-  for(int j=0;j<mx;j++){v3::rect(g,200+j*12,y+5,9,7,j<lv?P.C1:P.H1);outline(g,200+j*12,y+5,9,7,P.K0);}
-  snprintf(nm,sizeof nm,"ge%d",k);T(g,c,nm,132,y+16);
-  if(lv>=mx)T(g,c,"g_mx",308,y+3,2);
-  else{const uint64_t cc=gm.rigCoinsNow(k,lv);const int pp=dive3::rigParts(k,lv);
-   snumBig(g,c,"Y",cc,278,y+3,gm.permanent.coins>=cc?'g':'r',2);v3::diamond(g,286,y+10,4,P.C2);snumI(g,c,"",pp,308,y+3,gm.permanent.parts>=pp?'w':'r',2,false);}
- }
- {int sel=std::clamp(u.gearSel,0,dive3::R_COUNT-1);int lv=gm.permanent.rig[size_t(sel)];bool maxed=lv>=dive3::rigMax(sel);
-  bool can=!maxed&&gm.permanent.coins>=gm.rigCoinsNow(sel,lv)&&gm.permanent.parts>=dive3::rigParts(sel,lv);
-  box(g,gUp.x,gUp.y,gUp.x+gUp.w,gUp.y+gUp.h,can?P.LT:P.CR,can?P.NV:P.K1,can?P.G1:-1);
-  T(g,c,maxed?"g_mx2":can?"g_up":"g_short",63,170,1);}
- footer(g,c);gearPager(g,c,page);
-}
+inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){drawWorkshopSub(g,c,gm,u);}   // 工房は 艇体・艇の部品・スーツ・衣装 だけ（装備 9 部品はスキルツリーへ）
 // ---- 工房・潜水艇（艇体・艇の部品）・スーツ・衣装。1 頁 6 行まで（gRow6）。選んだ行の下に「要る物」の札・左に絵と数・「つくる／のる／強くする／着る」
 inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scr;using namespace chaos;const Pal&P=pal();drawBg(g,c,BG_GEAR,hex(0x141A36));
- const int page=u.gearPage,n=wsRowCount(page),sel=std::clamp(u.gearSel,0,n-1);
+ const int page=std::max(u.gearPage,chaos::WsFirst),n=wsRowCount(page),sel=std::clamp(u.gearSel,0,n-1);
  header(g);T(g,c,wsTitlePlate(page),8,4);chipHit(g,c,gLab,"g_lab",P.CR);
  {char b[12];snprintf(b,sizeof b,"%u",unsigned(gm.permanent.parts));int wp=pw(c,"g_parts"),wn=numW(b);int x=312-(wp+4+wn);T(g,c,"g_parts",x,4);snum(g,c,b,x+wp+4,4,'w');}
  const WsRow rs=wsRow(gm,page,sel);char nm[16],ef[16];

@@ -64,9 +64,8 @@ constexpr HitBox spSell(int i){return {289,138+i*102,86,48};}
 // ---- 嵐の確認: 潜る・やめる
 constexpr HitBox stGo{89,236,140,56},stNo{237,236,140,56};
 // ---- スキル（名前と意味は CoreS3 の表と同じ）。行は 48px・振り直しは上（残りの点も出す）・強くするは右下（kFootR）
-constexpr HitBox skRow(int i){return {85,90+i*48,296,48};}
-constexpr HitBox skUp=kFootR,skRespec{150,40,166,48};
-constexpr int skillRow(int x,int y){for(int i=0;i<6;i++)if(skRow(i).contains(x,y))return i;return -1;}
+// ---- スキルツリー: 地図（ドラッグ・マスをタップ）・選んだマスの札・覚える。もどる=kBack・全体=kFootR
+constexpr HitBox tBack=kBack,tAll=kFootR,tCoins{133,34,200,26},tMap{50,98,366,168},tCard{48,270,370,100},tBuy{292,296,112,58};
 // ---- 遊び方の案内・保存失敗（名前は CoreS3 の表と同じ）
 constexpr HitBox gdPrev{79,310,96,52},gdSkip{185,310,96,52},gdNext{291,310,96,52};
 constexpr HitBox sfRetry{89,270,140,56},sfExit{237,270,140,56},sfSave{89,270,288,56};

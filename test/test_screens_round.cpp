@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cstdio>
 #include "engine_common.hpp"
+#include "tree_util.hpp"
 #include "../src/screens_round.h"
 using namespace chaos;using namespace chaos::scrr;using engine::SpriteSet;using engine::LayerView;using engine::Surface;
 static bool overlap(const HitBox&a,const HitBox&b){return a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;}
@@ -20,7 +21,7 @@ static void layout(){
  {const HitBox h[]={kBack,sSpec,sCard(0),sCard(1),sCard(2),sOpen};screen("店",h);}
  {const HitBox h[]={kBack,kFootR,spTog(0),spSell(0),spTog(1),spSell(1)};screen("名物",h);}
  {const HitBox h[]={kBack,kFootR};screen("見込み",h);}
- {const HitBox h[]={kBack,gLab,gRow(0),gRow(1),gRow(2),gRow(3),gRow(4),jPrev,jNext,gUp};screen("工房",h);}
+ {const HitBox h[]={kBack,gLab,jPrev,jNext,gUp};screen("工房",h);}
  {const HitBox h[]={kBack,gLab,jPrev,jNext,gUp};screen("工房の艇・スーツ",h);
   // 6 行の一覧は丸い画面に 6 つ縦に並べるので 48px には届かない（39px・幅 296）。根拠: 行は選ぶだけで、実行は 48px 以上の gUp で行う。円の内側・重なりなしは守る
   for(int i=0;i<6;i++){const HitBox r=gRow6(i);assert(r.h>=39&&r.w>=200&&inSafe(r));for(auto&o:h)assert(!overlap(r,o));for(int j=i+1;j<6;j++)assert(!overlap(r,gRow6(j)));}}
@@ -72,8 +73,7 @@ static void rendered(){
   for(int x=0;x<466;x++)assert(at(px,x,0)!=0&&at(px,x,465)!=0);}   // 下地は外へ伸びる（黒い帯が残らない）。上下の端は空の濃淡・暗い寄せ（53bef4f）で x ごとに違うので、一様さではなく「黒でない」を見る
  {gm.permanent.signature=1;Surface s=surf(px);s3r::drawShop(s,C,gm);for(int i=0;i<3;i++)frame(sCard(i),px,i==1?P.LT:P.CR);frame(sOpen,px,P.LT);frame(sSpec,px,P.CR);frame(kBack,px,P.CR);
   auto g2=gm;g2.permanent.research=true;Surface s2=surf(px);s3r::drawShop(s2,C,g2,1);frame(sCard(1),px,P.WA);}   // 「外す?」の確認中は赤い枠（CoreS3 と同じ 2 段）
- {Surface s=surf(px);s3r::drawGear(s,C,gm,u);for(int i=0;i<5;i++)frame(gRow(i),px,i==1?P.LT:P.CR);frame(gUp,px,P.CR);frame(gLab,px,P.CR);
-  gm.permanent.coins=1000;gm.permanent.parts=9;Surface s2=surf(px);s3r::drawGear(s2,C,gm,u);frame(gUp,px,P.LT);}
+
  {s3::UiState uc;gm.permanent.seaVisited=0xFFF;gm.permanent.seaLamps=7;uc.chartIdx=5;Surface s=surf(px);s3r::drawChart(s,C,gm,uc);frame(cGo,px,P.LT);frame(jPrev,px,P.CR);frame(jNext,px,P.CR);
   {uc.chartIdx=4;Surface s2=surf(px);s3r::drawChart(s2,C,gm,uc);frame(cGo,px,P.H2);}
   std::vector<uint16_t> a,b;uc.chartIdx=0;{Surface x=surf(a);s3r::drawChart(x,C,gm,uc);}uc.chartIdx=7;{Surface y=surf(b);s3r::drawChart(y,C,gm,uc);}assert(a!=b);}
@@ -96,21 +96,22 @@ static void rendered(){
   u2.droneUpgrade=true;for(unsigned t=0;t<5;t++){u2.droneTab=t;Surface s2=surf(px);s3r::drawDrone(s2,C,g2,u2);frame(dSend,px,P.CR);frame(dHull,px,P.CR);}
   p.rewardReady=true;p.pending.rooms=8;Surface s3_=surf(px);s3r::drawDrone(s3_,C,g2,u2);frame(dSend,px,P.LT);
   p.rewardReady=false;p.mission.active=true;p.mission.duration=1;p.mission.region=3;Surface s4=surf(px);s3r::drawDrone(s4,C,g2,u2);}
- {chaos::Game g2;g2.scene=chaos::Scene::Fishing;s3::Ui2 u2;g2.permanent.fishGold=500;   // 釣り: 投げる前は強化を買えると強化が光る（500 ≥ 60）
+ {chaos::Game g2;g2.scene=chaos::Scene::Fishing;s3::Ui2 u2;g2.permanent.coins=500;   // 釣り: 投げる前は強化を買えると強化が光る（500 ≥ 60）
   Surface s=surf(px);s3r::drawFishing(s,C,g2,u2);frame(fBack,px,P.CR);frame(fTree,px,P.LT);frame(fCast,px,P.LT);
-  g2.permanent.fishGold=0;Surface s0=surf(px);s3r::drawFishing(s0,C,g2,u2);frame(fTree,px,P.CR);
-  g2.permanent.fishGold=500;g2.permanent.fishLine=6;g2.permanent.fishMarket=6;g2.castLine();   // 投げた後は全コマが描ける（水の中・引き上げ・水面・弾けた輪）
+  g2.permanent.coins=0;Surface s0=surf(px);s3r::drawFishing(s0,C,g2,u2);frame(fTree,px,P.CR);
+  g2.permanent.coins=500;tt::setFishLv(g2,6,6,-1,-1);g2.castLine();   // 投げた後は全コマが描ける（水の中・引き上げ・水面・弾けた輪）
   for(int t=0;t<3000&&!g2.fishIdle();t++){g2.fishTick(t%40<20?-1:1);g2.fishTap();if(t%8==0){u2.frame=unsigned(t/8);Surface sx=surf(px);s3r::drawFishing(sx,C,g2,u2);}}
   assert(g2.fishIdle());Surface s2=surf(px);s3r::drawFishing(s2,C,g2,u2);frame(fCast,px,P.LT);frame({100,80,266,224},px,P.G1);   // 結果の札
-  g2.fishTree=true;g2.permanent.fishLine=0;g2.permanent.fishMarket=0;   // 強化の木: 買える・最大では買えない
-  for(int br=0;br<3;br++){g2.fishBranch=uint8_t(br);Surface s3_=surf(px);s3r::drawFishing(s3_,C,g2,u2);frame(fBuy,px,P.LT);frame(fBack,px,P.CR);frame(fPrev,px,P.CR);frame(fNext,px,P.CR);}
-  g2.permanent.fishLine=6;g2.fishBranch=0;Surface s4=surf(px);s3r::drawFishing(s4,C,g2,u2);frame(fBuy,px,P.CR);
-  g2.permanent.fishLine=0;g2.permanent.fishGold=10;Surface s5=surf(px);s3r::drawFishing(s5,C,g2,u2);frame(fBuy,px,P.CR);
-  // 釣り F3: 星船の技術の木は素材が足りないと買えない（赤）・足りると買える。留守の釣果の札は受け取る箱が出る。網の群れは全コマ描ける
-  g2.fishBranch=3;g2.permanent.fishStar=0;g2.permanent.fishGold=100000;g2.permanent.mats={0,0,0,0};{Surface sa=surf(px);s3r::drawFishing(sa,C,g2,u2);frame(fBuy,px,P.CR);}
-  g2.permanent.mats={2,1,0,0};{Surface sb=surf(px);s3r::drawFishing(sb,C,g2,u2);frame(fBuy,px,P.LT);}
-  g2.fishTree=false;g2.permanent.fishStar=3;g2.permanent.fishAwayFish=13440;g2.permanent.fishAwayCoins=2150400;g2.fs=chaos::fish2::Session{};{Surface sc=surf(px);s3r::drawFishing(sc,C,g2,u2);frame(fAway,px,P.LT);}
-  g2.permanent.fishAwayFish=0;g2.permanent.fishAwayCoins=0;g2.permanent.fishStar=6;g2.permanent.fishLine=6;g2.permanent.fishBait=6;g2.permanent.fishGold=0;g2.castLine();
+  // スキルツリー（釣りの「強化」から飛ぶ先）: 買えるマスの札と覚えるボタン・もどる・全体・地図の枠が当たり判定と合う。買えない・条件がまだ・極めた札も全コマ描ける
+  {using namespace chaos::scrr;g2.permanent.coins=100000;g2.scene=Scene::Skills;u2.treeSel=chaos::sk::N_HUBD;u2.treeX=0;u2.treeY=0;
+   {Surface st=surf(px);s3r::drawSkills(st,C,g2,u2);frame(tBuy,px,P.LT);frame(tBack,px,P.CR);frame(tAll,px,P.CR);frame(tMap,px,P.H2);frame(tCard,px,P.G1);}
+   g2.permanent.coins=0;{Surface st=surf(px);s3r::drawSkills(st,C,g2,u2);frame(tBuy,px,P.CR);}
+   u2.treeSel=chaos::sk::N_TANK;{Surface st=surf(px);s3r::drawSkills(st,C,g2,u2);}   // 親を買っていない（現れていない）マスを選んでも壊れない
+   g2.permanent.coins=~uint64_t(0);tt::own(g2,chaos::sk::N_M_CORE);u2.treeSel=chaos::sk::N_M_CORE;u2.treeAll=true;u2.treeBuyMs=300;g2.lastBuy=chaos::sk::N_M_CORE;{Surface st=surf(px);s3r::drawSkills(st,C,g2,u2);frame(tBuy,px,P.CR);}   // 全体の縮小・買った光・極めたマス
+   for(int i=0;i<chaos::sk::NodeCount;i++){u2.treeSel=i;u2.treeAll=i%2;u2.treeX=chaos::sk::def(i).x;u2.treeY=chaos::sk::def(i).y;Surface st=surf(px);s3r::drawSkills(st,C,g2,u2);}
+   g2.scene=Scene::Fishing;g2.permanent.mats={0,0,0,0};u2.treeAll=false;u2.treeBuyMs=-1;u2.treeSel=-1;}
+  tt::setFishLv(g2,-1,-1,-1,3);g2.permanent.fishAwayFish=13440;g2.permanent.fishAwayCoins=2150400;g2.fs=chaos::fish2::Session{};{Surface sc=surf(px);s3r::drawFishing(sc,C,g2,u2);frame(fAway,px,P.LT);}
+  g2.permanent.fishAwayFish=0;g2.permanent.fishAwayCoins=0;tt::setFishLv(g2,6,-1,6,6);g2.permanent.coins=0;g2.castLine();
   for(int t=0;t<3000&&!g2.fishIdle();t++){g2.fishTick(t%40<20?-1:1);g2.fishTap();if(t%2==0){u2.frame=unsigned(t/2);Surface sx=surf(px);s3r::drawFishing(sx,C,g2,u2);}}   // 網の帯・群れの塊・数が増える・結果の札
   assert(g2.fishIdle()&&g2.lastFish.swarm>0);{Surface sd=surf(px);s3r::drawFishing(sd,C,g2,u2);}}
 

@@ -171,7 +171,6 @@ inline constexpr ViewSpec VIEW_ROUND{466,466,203,400,60,40,416,119,300,50};
 struct SeaSpec{uint64_t seed=0;int home=0;uint16_t lit=0;uint8_t looted=0;uint8_t costume=255;uint8_t sub=0;};   // sub: 乗っている潜水艇の船体（0 小舟）。港以外・灯標以外の区で下ろされたときの出口に潜水艇の絵を描く   // looted: この海で取った宝箱（bit=dunId*2+Chest の tag。スペシャルダンジョンの宝は海に 1 回）
 class Game{
 public:
- float xpPct=0;   // 値 1 あたりに入る経験の %（段の必要量に対して）。0 なら出さない（dive_v3.h の enter が設定）
  State state=State::Dive;float time=0,real=0,freeze=0,shake=0,flash=0;
  float air=T.airMax,need=0;int warn=0;std::vector<Cargo> cargo;int pending=0,score=0,shardCount=0;
  int chain=0;float chainT=0;int bestChain=0,perfects=0,sneaks=0,bestMulti=0,shots=0,misses=0;
@@ -638,7 +637,6 @@ private:
   if(g.kind==Star)starMask|=uint16_t(1u<<std::min(11,std::max(0,g.zone)));
   basketBump=.28f;fillT=.3f;ev(g.kind==Star?"basket_star_leak":"basket_in",.8f,std::min(1.8f,1+.07f*float(chain-1)));
   Pop p{};p.label=L_NONE;p.sx=vs.coinX;p.sy=vs.coinY;p.t=0;p.max=.9f;p.hasNum=true;p.num=g.val;p.pre="+Y";p.col='g';p.screen=true;pops.push_back(p);
-  if(xpPct>0){const int q=int(std::lround(double(g.val)*xpPct));if(q>0){Pop x{};x.label=L_NONE;x.sx=vs.coinX;x.sy=vs.coinY+14;x.t=0;x.max=.9f;x.hasNum=true;x.num=q;x.pre="+";x.col='w';x.screen=true;pops.push_back(x);}}   // 飛んでくる「+経験」: 段の必要量に対する %（数の字に英字が無いため）
   if(used()>=cap)ev("jingle.catch",.6f);
  }
  // ---- 魚

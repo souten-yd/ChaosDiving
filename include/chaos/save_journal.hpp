@@ -1,4 +1,5 @@
 #pragma once
+#include <type_traits>
 #include "save.hpp"
 namespace chaos {
 // Non-prefix envelope: a torn prefix of a new record must not decode as an old format.
@@ -11,22 +12,30 @@ using JournalV6=std::array<uint8_t,296>;   // V6: 4 + RecordV17(288) + 4。星�
 using JournalV7=std::array<uint8_t,321>;   // V7: 4 + RecordV18(313) + 4。スキルの前＝経験 0・スキル 0・星の記憶 0 で読む
 using JournalV8=std::array<uint8_t,427>;   // V8: 4 + RecordV19(419) + 4。ダンジョンの前＝海は未踏・衣装なしで読む
 using JournalV9=std::array<uint8_t,444>;   // V9: 4 + RecordV20(436) + 4。潜水艇の前＝小舟・部品なし・スーツなしで読む
-using JournalRecord=std::array<uint8_t,457>;   // V10: 4 + Record(449) + 4。V3（244）は装備 rig の前＝旧い gear から換算して読む
-constexpr uint32_t JournalMagicV1=0x314a4443,JournalMagicV2=0x324a4443,JournalMagicV3=0x334a4443,JournalMagicV4=0x344a4443,JournalMagicV5=0x354a4443,JournalMagicV6=0x364a4443,JournalMagicV7=0x374a4443,JournalMagicV8=0x384a4443,JournalMagicV9=0x394a4443,JournalMagic=0x3a4a4443;
+using JournalV10=std::array<uint8_t,457>;   // V10: 4 + RecordV21(449) + 4。スキルツリーの前＝旧いスキル・工房・釣りの強化の段をツリーへ移して読む（migrateToTree）
+using JournalRecord=std::array<uint8_t,563>;   // V11: 4 + Record(555) + 4。スキルツリー（V22）。V3（244）は装備 rig の前＝旧い gear から換算して読む
+constexpr uint32_t JournalMagicV1=0x314a4443,JournalMagicV2=0x324a4443,JournalMagicV3=0x334a4443,JournalMagicV4=0x344a4443,JournalMagicV5=0x354a4443,JournalMagicV6=0x364a4443,JournalMagicV7=0x374a4443,JournalMagicV8=0x384a4443,JournalMagicV9=0x394a4443,JournalMagicV10=0x3a4a4443,JournalMagic=0x3b4a4443;
 inline JournalRecord encodeJournal(const Campaign&c,uint32_t generation){
  JournalRecord out{};put(out,0,JournalMagic,4);auto payload=encode(c,generation);
  std::copy(payload.begin(),payload.end(),out.begin()+4);
- put(out,453,checksum(out.data(),453),4);return out;
+ put(out,559,checksum(out.data(),559),4);return out;
 }
 template<class R> inline bool decodeBytes(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
- if(n!=R{}.size())return false;R r{};std::copy_n(bytes,n,r.begin());return decode(r,c,g);
+ if(n!=R{}.size())return false;R r{};std::copy_n(bytes,n,r.begin());if(!decode(r,c,g))return false;
+ if constexpr(!std::is_same<R,Record>::value)migrateToTree(c);   // V21 以前の保存は、読んだあとスキルツリーへ移す（旧い 9 部品・釣りの木・点→お金）
+ return true;
 }
 inline bool decodeStored(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
  if(!bytes)return false;
  if(n==JournalRecord{}.size()){
   JournalRecord r{};std::copy_n(bytes,n,r.begin());
-  if(get(r,0,4)!=JournalMagic||get(r,453,4)!=checksum(r.data(),453))return false;
+  if(get(r,0,4)!=JournalMagic||get(r,559,4)!=checksum(r.data(),559))return false;
   return decodeBytes<Record>(bytes+4,Record{}.size(),c,g);
+ }
+ if(n==JournalV10{}.size()){
+  JournalV10 r{};std::copy_n(bytes,n,r.begin());
+  if(get(r,0,4)!=JournalMagicV10||get(r,453,4)!=checksum(r.data(),453))return false;
+  return decodeBytes<RecordV21>(bytes+4,RecordV21{}.size(),c,g);
  }
  if(n==JournalV9{}.size()){
   JournalV9 r{};std::copy_n(bytes,n,r.begin());
@@ -74,7 +83,8 @@ inline bool decodeStored(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
   return decodeBytes<RecordV12>(bytes+4,RecordV12{}.size(),c,g);
  }
  switch(n){
- case 449:return decodeBytes<Record>(bytes,n,c,g);
+ case 555:return decodeBytes<Record>(bytes,n,c,g);
+ case 449:return decodeBytes<RecordV21>(bytes,n,c,g);
  case 436:return decodeBytes<RecordV20>(bytes,n,c,g);
  case 419:return decodeBytes<RecordV19>(bytes,n,c,g);
  case 313:return decodeBytes<RecordV18>(bytes,n,c,g);

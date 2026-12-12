@@ -212,19 +212,19 @@ inline bool decode(const RecordV18&r,Campaign&c,uint32_t&gen){
 // V19: スキル・経験・星の記憶（転生）・64bit のお金（WORLD_PLAN 6c）。
 // 313: coins（64bit。V3 の 4 バイトは 0xffffffff で頭打ちの写しとして残し、食い違えば壊れた記録）・321: xp（積み上げ経験）・329: seaEarned（この海の稼ぎ）・337: memories（星の記憶）・341: seasDone・345: respecs・349: skill[sk::SkillCount]（2 バイトずつ）・415: checksum。
 // 古い保存（V18 以前）は 経験 0・スキル 0・星の記憶 0・お金は 4 バイトの値のまま で読む。
-constexpr int SkillOff=349,RecordEnd=SkillOff+2*sk::SkillCount;
+constexpr int SkillOff=349,RecordEnd=SkillOff+2*sk::legacy::SkillCount;
 static_assert(RecordEnd+4==419,"V19 の大きさ（スキルを足したら Record の大きさと journal を直す）");
 inline RecordV19 encodeV19(const Campaign&c,uint32_t gen){
  RecordV19 r{};auto p=encodeV18(c,gen);std::copy(p.begin(),p.end(),r.begin());
  put(r,313,c.coins,8);put(r,321,c.xp,8);put(r,329,c.seaEarned,8);put(r,337,c.memories,4);put(r,341,c.seasDone,4);put(r,345,c.respecs,4);
- for(int i=0;i<sk::SkillCount;i++)put(r,SkillOff+2*i,c.skill[size_t(i)],2);put(r,RecordEnd,checksum(r.data(),RecordEnd),4);return r;
+ for(int i=0;i<sk::legacy::SkillCount;i++)put(r,SkillOff+2*i,c.skill[size_t(i)],2);put(r,RecordEnd,checksum(r.data(),RecordEnd),4);return r;
 }
 inline bool decode(const RecordV19&r,Campaign&c,uint32_t&gen){
  if(get(r,RecordEnd,4)!=checksum(r.data(),RecordEnd))return false;
  const uint64_t coins=get(r,313,8),xp=get(r,321,8),earned=get(r,329,8),memories=get(r,337,4),seas=get(r,341,4),respecs=get(r,345,4);
- if(get(r,20,4)!=std::min<uint64_t>(coins,0xffffffffu)||xp>sk::xpMax()||memories>sk::MemoryMax||(memories&&!seas))return false;
- sk::Levels lv{};for(int i=0;i<sk::SkillCount;i++)lv[size_t(i)]=uint16_t(get(r,SkillOff+2*i,2));
- if(!sk::validLevels(lv,uint32_t(memories),sk::levelOf(xp)))return false;
+ if(get(r,20,4)!=std::min<uint64_t>(coins,0xffffffffu)||xp>sk::legacy::xpMax()||memories>sk::MemoryMax||(memories&&!seas))return false;
+ sk::legacy::Levels lv{};for(int i=0;i<sk::legacy::SkillCount;i++)lv[size_t(i)]=uint16_t(get(r,SkillOff+2*i,2));
+ if(!sk::legacy::validLevels(lv,uint32_t(memories),sk::legacy::levelOf(xp)))return false;
  RecordV18 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
  next.coins=coins;next.xp=xp;next.seaEarned=earned;next.memories=uint32_t(memories);next.seasDone=uint32_t(seas);next.respecs=uint32_t(respecs);next.skill=lv;c=next;gen=n;return true;
 }
@@ -251,13 +251,13 @@ inline bool decode(const RecordV20&r,Campaign&c,uint32_t&gen){
 // 古い保存（V20 以前）は船体なし（小舟）・部品 0・スーツ 0 で読む（衣装の着ている番号は V20 から）。
 constexpr int SubOff=432,SubEnd=SubOff+13;
 static_assert(SubEnd+4==449,"V21 の大きさ（潜水艇の項目を足したら Record の大きさと journal を直す）");
-using Record=std::array<uint8_t,449>;
-inline Record encode(const Campaign&c,uint32_t gen){
- Record r{};auto p=encodeV20(c,gen);std::copy(p.begin(),p.begin()+DunEnd,r.begin());   // V20 の中身（検査の値は取り除く）
+using RecordV21=std::array<uint8_t,449>;
+inline RecordV21 encodeV21(const Campaign&c,uint32_t gen){
+ RecordV21 r{};auto p=encodeV20(c,gen);std::copy(p.begin(),p.begin()+DunEnd,r.begin());   // V20 の中身（検査の値は取り除く）
  r[SubOff]=c.subBuilt;r[SubOff+1]=c.subHull;for(int i=0;i<PartKinds;i++)r[SubOff+2+i]=c.subParts[size_t(i)];for(int i=0;i<SuitSlots;i++)r[SubOff+8+i]=c.suit[size_t(i)];
  put(r,SubEnd,checksum(r.data(),SubEnd),4);return r;
 }
-inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+inline bool decode(const RecordV21&r,Campaign&c,uint32_t&gen){
  if(get(r,SubEnd,4)!=checksum(r.data(),SubEnd))return false;
  const uint8_t built=r[SubOff],hull=r[SubOff+1];
  if((built&1u)||built>=(1u<<HullCount)||hull>=HullCount||(hull&&!((built>>hull)&1u)))return false;   // 小舟（0）は常にある。乗る船体は建造済み
@@ -270,5 +270,37 @@ inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
  next.subBuilt=built;next.subHull=hull;next.subParts=parts;next.suit=suit;
  if(next.seaStart!=0&&!validStart(next,next.seaStart))return false;   // 出発点は星灯標か、乗っている潜水艇が下ろせる区
  c=next;gen=n;return true;
+}
+// V22: スキルツリー（お金で買う 1 枚の地図・WORLD_PLAN 6c 改定・P4d）。445〜: マスの段（skilltree_data.hpp の並び・1 バイトずつ）・551: 検査。
+// 本体は V21 と同じ並びで、旧い経験・段・点・振り直し・5 本の木・工房の 9 部品・釣りの強化の段・釣りのお金は 0（釣りの枝の段だけ、ツリーから出した値を写す＝V18 の「留守の釣果はウキの群れがある時だけ」の検査を通すため。読む時は写しとツリーが合っているか確かめる）。
+// 古い保存（V21 以前）は読んだ後に migrateToTree が: 工房の 9 部品と釣りの 4 本の木の段を「同じ効果のマスを買った扱い」にし・使っていた点を相当のお金へ戻し・釣りのお金を所持金へ足し・経験と段を捨てる。
+constexpr int TreeOff=SubEnd,TreeEnd=TreeOff+sk::NodeCount;
+static_assert(TreeEnd+4==555,"V22 の大きさ（マスを足したら Record の大きさと journal を直す。足すのは後ろだけ）");
+using Record=std::array<uint8_t,TreeEnd+4>;
+// ---- 移行（V21 以前 → ツリー）。効果が同じマスだけを買った扱いにする（親の「分かれ道」は効果の無いマスなので、同じ値のまま）
+inline void migrateToTree(Campaign&c){
+ sk::Levels t{};sk::setRigLevels(t,c.rig);sk::setFishChains(t,c.fishLine,c.fishMarket,c.fishBait,c.fishStar);sk::grantAncestors(t);
+ const int oldLevel=sk::legacy::levelOf(c.xp);
+ c.coins=sk::addSat(c.coins,sk::addSat(c.fishGold,sk::legacy::refundCoins(sk::legacy::spent(c.skill),oldLevel)));
+ c.tree=t;c.xp=0;c.respecs=0;c.skill={};c.rig={};c.fishLine=c.fishMarket=c.fishBait=c.fishStar=0;c.fishGold=0;
+}
+inline Record encode(const Campaign&c,uint32_t gen){
+ Campaign t=c;t.xp=0;t.respecs=0;t.skill={};t.rig={};t.fishGold=0;
+ const auto fl=sk::computeFx(c.tree).fishLv;t.fishLine=fl.line;t.fishMarket=fl.market;t.fishBait=fl.bait;t.fishStar=fl.star;   // 写し（ツリーから出す）
+ if(t.fishEarned<t.fishGold)t.fishEarned=t.fishGold;
+ Record r{};auto p=encodeV21(t,gen);std::copy(p.begin(),p.begin()+SubEnd,r.begin());
+ for(int i=0;i<sk::NodeCount;i++)r[size_t(TreeOff+i)]=c.tree[size_t(i)];
+ put(r,TreeEnd,checksum(r.data(),TreeEnd),4);return r;
+}
+inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+ if(get(r,TreeEnd,4)!=checksum(r.data(),TreeEnd))return false;
+ RecordV21 p{};std::copy_n(r.begin(),SubEnd,p.begin());put(p,SubEnd,checksum(p.data(),SubEnd),4);   // V21 の検査の値を付け直して読む
+ Campaign next;uint32_t n;if(!decode(p,next,n))return false;
+ if(next.xp||next.respecs||next.fishGold||next.skill!=sk::legacy::Levels{}||next.rig!=dive3::RigLevels{})return false;   // 旧い項目は V22 では 0
+ sk::Levels t{};for(int i=0;i<sk::NodeCount;i++)t[size_t(i)]=r[size_t(TreeOff+i)];
+ if(!sk::validLevels(t,sk::Ctx{next.memories,next.biomesSeen,next.blueprints}))return false;
+ const auto fl=sk::computeFx(t).fishLv;
+ if(next.fishLine!=fl.line||next.fishMarket!=fl.market||next.fishBait!=fl.bait||next.fishStar!=fl.star)return false;
+ next.fishLine=next.fishMarket=next.fishBait=next.fishStar=0;next.tree=t;c=next;gen=n;return true;
 }
 }

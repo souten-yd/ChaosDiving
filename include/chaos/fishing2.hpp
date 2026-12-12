@@ -25,12 +25,12 @@ enum Event:uint8_t{EvCast=1,EvHook=2,EvPop=4,EvLand=8,EvDone=16,EvSweep=32};   /
 struct Levels{uint8_t line=0,market=0,bait=0,star=0;};
 constexpr int MaxLevel=6,Branches=4;   // 枝: 0 糸と針・1 市場・2 寄せ餌・3 星船の技術（F3）
 // 外から足される補正。0 のままなら何も変わらない（F1 の既定）。後でスキル（WORLD_PLAN 6b）がここへ足す
-struct Bonus{int radius=0,cap=0,depth=0,dropSpeed=0,reelSpeed=0,slip=0,comboStep=0,comboWindow=0;int sellPermille=0;int xpPermille=0;uint64_t yieldPermille=1000;int chestPermille=0,rarePermille=0;};
+struct Bonus{int radius=0,cap=0,depth=0,dropSpeed=0,reelSpeed=0,slip=0,comboStep=0,comboWindow=0;int sellPermille=0;int xpPermille=0;uint64_t yieldPermille=1000;int chestPermille=0,rarePermille=0;std::array<uint16_t,LayerCount> layer{};};   // layer: 層ごとの魚の値への足し算（‰・スキルツリー「魚の解禁」）
 // 天気（scenefx の W_CLEAR 0・W_FOG 1・W_RAIN 2・W_STORM 3 と同じ番号）。嵐=湧き ×2・深い層の魚が浅く上がる・霧=珍しい魚・風雨=群れが速い・夜=光る魚
 enum Wx2:uint8_t{WxClear=0,WxHaze=1,WxRain=2,WxStorm=3};
 // 海の側の事情。seaLeft=この海の残りの魚（0 で何も釣れない）・layers=開いている層（3〜6・寄せ餌）・schoolPermille=群れの大きさ・rarePermille=珍しい魚の出やすさ（足す分）
 struct Env{uint64_t seaLeft=~uint64_t(0);int spawnPermille=1000,chestPermille=0;uint8_t weather=WxClear;bool night=false;int layers=OpenLayers0,schoolPermille=1000,rarePermille=0;};
-struct Effects{int hookRadius,catchCap,depthCap,dropSpeed,reelSpeed,slip,comboStep,comboWindow,comboCap,kindsBonus;uint32_t sellPermille,xpPermille;uint64_t yieldPermille;int chestPermille=0,rarePermille=0;int reach=0,sonar=0,bulkLayers=0,swarmMul=0,starLevel=0;};   // F3: reach=引き上げ中の網の広がり・sonar=魚が針へ寄る 1 コマの画素・bulkLayers=まとめて掛ける層の数・swarmMul=画面の魚 1 匹が表す匹数
+struct Effects{int hookRadius,catchCap,depthCap,dropSpeed,reelSpeed,slip,comboStep,comboWindow,comboCap,kindsBonus;uint32_t sellPermille,xpPermille;uint64_t yieldPermille;int chestPermille=0,rarePermille=0;int reach=0,sonar=0,bulkLayers=0,swarmMul=0,starLevel=0;std::array<uint16_t,LayerCount> layerPermille{};};   // F3: reach=引き上げ中の網の広がり・sonar=魚が針へ寄る 1 コマの画素・bulkLayers=まとめて掛ける層の数・swarmMul=画面の魚 1 匹が表す匹数
 // 道具の段（0..6）ごとの値。枝「糸と針」と「市場」
 inline constexpr uint8_t kRadius[7]={6,9,9,9,9,11,13},kCap[7]={1,1,3,3,8,8,20},kDropSpd[7]={2,2,2,2,2,3,3},kReelSpd[7]={3,3,3,3,3,4,4},kSlip[7]={0,0,0,0,0,0,1};
 inline constexpr uint16_t kDepth[7]={330,330,330,520,520,520,740};
@@ -81,7 +81,7 @@ inline Effects effects(Levels l,const Bonus&b=Bonus{}){
  e.dropSpeed=std::clamp(kDropSpd[a]+b.dropSpeed,1,12);e.reelSpeed=std::clamp(kReelSpd[a]+b.reelSpeed,2,18);e.slip=kSlip[a]+b.slip;
  e.comboStep=kComboStep[m]+b.comboStep;e.comboWindow=kWindow[m]+b.comboWindow;e.comboCap=40;e.kindsBonus=kKinds[m];
  e.reach=kReach[st];e.sonar=kSonar[st];e.bulkLayers=kBulkLayers[st];e.swarmMul=kSwarmMul[st];e.starLevel=st;
- e.chestPermille=b.chestPermille;e.rarePermille=b.rarePermille;
+ e.chestPermille=b.chestPermille;e.rarePermille=b.rarePermille;e.layerPermille=b.layer;
  e.sellPermille=uint32_t(std::max<int>(100,int(kSell[m])+b.sellPermille));e.yieldPermille=b.yieldPermille;e.xpPermille=uint32_t(std::max(0,1000+b.xpPermille));
  return e;
 }
@@ -138,7 +138,7 @@ int layerCount[LayerCount]{};
  SeaFish* add(int layer,int motion,int species,int x,int y,int vx,int period=1,int phase=0,int valueLayer=-1,int layerCap=MaxFish){
   if(fishCount>=MaxFish||layerCount[layer]>=layerCap)return nullptr;if(valueLayer<0)valueLayer=layer;
   SeaFish f;f.x=int16_t(x);f.y=f.baseY=int16_t(y);f.home=int16_t(x);f.vx=int8_t(vx);f.species=uint8_t(species);f.kind=species_kind(species);f.layer=uint8_t(layer);f.motion=uint8_t(motion);f.period=uint8_t(period);f.phase=uint8_t(phase);
-  f.glow=motion==int(Motion::Glow);f.value=uint16_t(std::min<int>(65535,kLayerBase[valueLayer]*kKindMul[f.kind]/2*kMotionPct[motion]/100));++layerCount[layer];fish[fishCount]=f;return &fish[fishCount++];
+  f.glow=motion==int(Motion::Glow);f.value=uint16_t(std::min<int>(65535,int(int64_t(kLayerBase[valueLayer])*kKindMul[f.kind]/2*kMotionPct[motion]/100*(1000+fx.layerPermille[size_t(valueLayer)])/1000)));++layerCount[layer];fish[fishCount]=f;return &fish[fishCount++];
  }
  void spawn(){
   fishCount=0;fish={};for(int&c:layerCount)c=0;

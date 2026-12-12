@@ -80,7 +80,7 @@ inline void drawTitle(Surface&g,const Ctx&c,const chaos::Game&gm){
 // ---- 港（見本 stopwatch_01_harbor。工房・図鑑・音・出るは絵の左右の端）
 inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scrr;const Pal&P=pal();bgR(g,c,BG_HARBOR,73,120,P.K1,-1,hex(0x3E8FD0));s3::harborSub(g,gm,73+62,120+174);
- coinChip(g,c,hCoins,gm.permanent.coins,u.pulseMs);levelChip(g,c,{hSkill.x,hSkill.y,hSkill.w,18},gm);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,hTide.x+10,hTide.y+9,5,tideColor(gm));
+ coinChip(g,c,hCoins,gm.permanent.coins,u.pulseMs);treeChip(g,c,{hSkill.x,hSkill.y,hSkill.w,18},gm);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,hTide.x+10,hTide.y+9,5,tideColor(gm));
  if(u.gain>0){box(g,hGain.x,hGain.y,hGain.x+hGain.w,hGain.y+18,P.G1,P.K1);snumBig(g,c,"+Y",u.gain,hGain.x+hGain.w/2,hGain.y+3,'g',1);}
  btn(g,c,hGear,"h_gear");btn(g,c,hBook,"h_book");btn(g,c,hSound,!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2");btn(g,c,hExit,"h_exit");
  menuButton(g,c,hShop,"h_shop","ih_sushi",false,anyStock(gm));menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
@@ -109,10 +109,10 @@ inline void drawShop(Surface&g,const Ctx&c,const chaos::Game&gm,int arm=-1){
  backBtn(g,c);footBtn(g,c,"sh_spec");
 }
 // ---- 工房・装備（潜水の装備 9 種を 2 ページに。順は rig.hpp の rigAt）。3 ページ目から先（艇体・艇の部品・スーツ・衣装）は drawWorkshopSub
-inline void gearPagerR(Surface&g,const Ctx&c,int page){char b[16];snprintf(b,sizeof b,"%d/%d",page+1,chaos::WsPages);const Part p[]={pp("j_prev"),pg(6),pn(b,'g'),pg(6),pp("j_next")};rowC(g,c,340,p,331);}
+inline void gearPagerR(Surface&g,const Ctx&c,int page){char b[16];snprintf(b,sizeof b,"%d/%d",page-chaos::WsFirst+1,chaos::WsPages-chaos::WsFirst);const Part p[]={pp("j_prev"),pg(6),pn(b,'g'),pg(6),pp("j_next")};rowC(g,c,340,p,331);}
 inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scrr;using namespace chaos;const Pal&P=pal();softBg(g,F_GEAR);
- const int page=u.gearPage,n=wsRowCount(page),sel=std::clamp(u.gearSel,0,n-1);
+ const int page=std::max(u.gearPage,chaos::WsFirst),n=wsRowCount(page),sel=std::clamp(u.gearSel,0,n-1);
  T(g,c,wsTitlePlate(page),RC,22,1);
  const WsRow rs=wsRow(gm,page,sel);char nm[16],ef[16];
  // 上: 選んだ行の絵（左）と、要る物（右）
@@ -138,29 +138,7 @@ inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiS
  btn(g,c,gUp,wsButton(page,rs),wsCan(rs));gearPagerR(g,c,page);
  arrows(g,c);backBtn(g,c);footBtn(g,c,"g_lab");
 }
-inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
- using namespace chaos::scrr;const Pal&P=pal();
- if(u.gearPage>=2){s3r::drawWorkshopSub(g,c,gm,u);return;}
- softBg(g,F_GEAR);T(g,c,"g_title",RC,24,1);
- {char b[12];snprintf(b,sizeof b,"%u",unsigned(gm.permanent.parts));const Part p[]={pp("g_parts"),pg(4),pn(b)};rowC(g,c,44,p);}
- const int page=u.gearPage;
- for(int slot=0;slot<5;slot++){
-  const int k=dive3::rigAt(page,slot);if(k<0)continue;
-  auto b=gRow(slot);int x=b.x,y=b.y+7;bool hot=k==u.gearSel;int lv=gm.permanent.rig[size_t(k)],mx=dive3::rigMax(k);char nm[16];
-  boxHit(g,b,hot?P.LT:P.CR,hot?P.NV:P.K1);snprintf(nm,sizeof nm,hot?"gn%dh":"gn%d",k);T(g,c,nm,x+8,y+2);
-  for(int j=0;j<mx;j++){v3::rect(g,x+90+j*12,y+5,9,7,j<lv?P.C1:P.H1);outline(g,x+90+j*12,y+5,9,7,P.K0);}
-  snprintf(nm,sizeof nm,"ge%d",k);T(g,c,nm,x+8,y+18);
-  if(lv>=mx)T(g,c,"g_mx",x+288,y+10,2);
-  else{const uint64_t cc=gm.rigCoinsNow(k,lv);const int pt=dive3::rigParts(k,lv);
-   snumBig(g,c,"Y",cc,x+258,y+10,gm.permanent.coins>=cc?'g':'r',2);v3::diamond(g,x+266,y+17,4,P.C2);snumI(g,c,"",pt,x+288,y+10,gm.permanent.parts>=pt?'w':'r',2,false);}
- }
- {int sel=std::clamp(u.gearSel,0,dive3::R_COUNT-1);int lv=gm.permanent.rig[size_t(sel)];bool maxed=lv>=dive3::rigMax(sel);
-  bool can=!maxed&&gm.permanent.coins>=gm.rigCoinsNow(sel,lv)&&gm.permanent.parts>=dive3::rigParts(sel,lv);
-  btn(g,c,gUp,maxed?"g_mx2":can?"g_up":"g_short",can);}
- {const auto fx=gm.diveEffects();char a[8],l[8],k[8];snprintf(a,sizeof a,"%d",int(fx.airMax+.5f));snprintf(l,sizeof l,"%d",int(fx.lightR+.5f));snprintf(k,sizeof k,"%d",fx.cap+2);
-  const Part p[]={pp("g_air"),pg(4),pn(a),pg(12),pp("g_lr"),pg(4),pn(l),pg(12),pp("g_cap"),pg(4),pn(k),pg(4),pp("g_slot")};rowC(g,c,62,p);}
- gearPagerR(g,c,page);arrows(g,c);backBtn(g,c);footBtn(g,c,"g_lab");
-}
+inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){s3r::drawWorkshopSub(g,c,gm,u);}
 // ---- 海図（12 区の海。◀▶ で区を切り替え。訪れた区の縮図・灯した星灯標・見つけた星）
 inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u=UiState()){
  using namespace chaos::scrr;using namespace chaos;const Pal&P=pal();softBg(g,F_CHART);
@@ -439,10 +417,6 @@ inline void drawStormConfirm(Surface&g,const Ctx&c,const chaos::Game&gm){
 }
 // ---- スキル・経験の結果（丸い画面。行は 48px・残りの点と振り直しは上・強くするは右下）
 inline void drawSkills(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
- using namespace chaos::scrr;softBg(g,F_GEAR);sv::skillsBody(g,c,gm,u.skillPage,u.skillSel,true);
- arrows(g,c);bool can=false;const char*pl=sv::upPlate(gm,u.skillPage,u.skillSel,can);btn(g,c,skUp,pl,can);backBtn(g,c);
-}
-inline void drawXpResult(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
- const Pal&P=pal();softBg(g,F_NEWFISH);sv::xpBody(g,c,gm,u.xpMs,true);box(g,169,372,297,396,P.LT,P.K1);T(g,c,"t_harbor",RC,378,1);
+ softBg(g,F_GEAR);sv::treeBody(g,c,gm,u.treeX,u.treeY,u.treeAll,u.treeSel,u.treeMs,u.treeBuyMs,true);
 }
 }

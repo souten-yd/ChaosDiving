@@ -122,7 +122,7 @@ int main(){
   CHECK(gm.permanent.dunEntered==0&&gm.permanent.dunLooted==0&&gm.permanent.dunCleared==1&&gm.permanent.costumes==1&&gm.permanent.costumeWorn==0,"海のリセットで入った・取った宝箱は消え、踏破・衣装は残る");}
  // ⑦ 保存 V20 と V19 からの移行
  {chaos::Campaign c;c.epoch=5;c.dunEntered=1;c.dunLooted=3;c.dunCleared=1;c.costumes=1;c.costumeWorn=0;c.blueprints=1;c.suitParts=1;c.dunNotes=7;c.coins=12345;
-  auto r=chaos::encode(c,31);chaos::Campaign d;uint32_t n=0;CHECK(r.size()==449&&chaos::decode(r,d,n)&&n==31,"V20 を往復できる");
+  auto r=chaos::encode(c,31);chaos::Campaign d;uint32_t n=0;CHECK(r.size()==555&&chaos::decode(r,d,n)&&n==31,"V22 を往復できる");
   CHECK(d.dunEntered==1&&d.dunLooted==3&&d.dunCleared==1&&d.costumes==1&&d.costumeWorn==0&&d.blueprints==1&&d.suitParts==1&&d.dunNotes==7&&d.coins==12345&&d.epoch==5,"ダンジョンの項目が戻る");
   auto bad=r;bad[420]^=1;CHECK(!chaos::decode(bad,d,n),"壊れた記録は断る");
   {chaos::Campaign x=c;x.dunCleared=0;auto q=chaos::encode(x,1);CHECK(!chaos::decode(q,d,n),"踏破していないのに衣装がある記録は断る");}
@@ -133,7 +133,7 @@ int main(){
   chaos::Campaign f;uint32_t o=0;CHECK(chaos::decodeStored(r19.data(),r19.size(),f,o)&&o==40&&f.coins==777,"V19 の裸の記録を保存の読み出しが読む");
   chaos::JournalV8 j8{};chaos::put(j8,0,chaos::JournalMagicV8,4);std::copy(r19.begin(),r19.end(),j8.begin()+4);chaos::put(j8,423,chaos::checksum(j8.data(),423),4);
   chaos::Campaign g;uint32_t q=0;CHECK(chaos::decodeStored(j8.data(),j8.size(),g,q)&&q==40&&g.epoch==9,"V8 の journal（427）を読める");
-  auto j9=chaos::encodeJournal(c,77);CHECK(j9.size()==457&&chaos::decodeStored(j9.data(),j9.size(),g,q)&&q==77&&g.dunCleared==1&&g.dunNotes==7,"V9 の journal（444）を往復できる");
+  auto j9=chaos::encodeJournal(c,77);CHECK(j9.size()==563&&chaos::decodeStored(j9.data(),j9.size(),g,q)&&q==77&&g.dunCleared==1&&g.dunNotes==7,"V9 の journal（444）を往復できる");
   j9[100]^=1;CHECK(!chaos::decodeStored(j9.data(),j9.size(),g,q),"壊れた journal は断る");}
  std::printf("dungeon tests passed\n");return 0;
 }

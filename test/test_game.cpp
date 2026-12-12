@@ -136,7 +136,7 @@ int main(){
  }
  Game angler;angler.openFishing();assert(angler.scene==Scene::Fishing&&angler.fishIdle()&&angler.permanent.fishGold==0);
  for(int c=0;c<6;c++){assert(angler.castLine());for(int j=0;j<3000&&!angler.fishIdle();j++){angler.fishTick(j%40<20?-1:1);angler.fishTap();}assert(angler.fs.phase==fish2::Phase::Done&&angler.fs.settled);}
- assert(angler.permanent.fishGold==angler.permanent.fishEarned&&angler.permanent.fishCaught>0&&angler.permanent.speciesSeen!=0);
+ assert(angler.permanent.fishEarned>0&&angler.permanent.fishCaught>0&&angler.permanent.speciesSeen!=0);
  auto fishedSave=encode(angler.permanent,132);assert(decode(fishedSave,dc,n)&&dc.fishGold==angler.permanent.fishGold&&dc.fishCaught==angler.permanent.fishCaught&&dc.fishLine==0);
  Game resumedAngler(dc);resumedAngler.openFishing();assert(resumedAngler.permanent.fishGold==angler.permanent.fishGold);
  resumedAngler.next();resumedAngler.start();resumedAngler.goHome();resumedAngler.tick();assert(resumedAngler.permanent.fished==0);

@@ -14,13 +14,13 @@ struct Ui2{
  int goalPage=0,recordPage=0,techPage=0,techConfirm=-1;
  int droneMode=1,droneDuration=0,droneExcluded=3;uint32_t droneDest=0;bool droneUpgrade=false,droneConfirm=false;unsigned droneTab=0;
  unsigned frame=0;          // 釣り・ウキの揺れ（100 ms／1 秒ごとに進む）
- int skillPage=0,skillSel=0;uint32_t xpMs=0;/*経験の結果が出てからの時間*/
+ int treeX=0,treeY=0,treeSel=-1;bool treeAll=false;uint32_t treeMs=0;int treeBuyMs=-1;/*スキルツリー: 地図の中心（世界）・選び・全体・出てからの時間・買ってからの時間（-1=なし）*/
  int guidePage=0;bool saveBlocked=false;   // 遊び方の案内のページ・保存失敗が「読めない」か（false=保存できない）
  uint32_t resultMs=0;int phase=3;   // 結果の段。phase は chaos::ResultPhase の番号（0 売上・1 嵐・2 救助・3 まとめ・4 発見）
 };
 enum{PH_SALES=0,PH_STORM=1,PH_RESCUE=2,PH_SUMMARY=3,PH_DISC=4};
 inline bool ready2(const Ctx&c){
- static const char* const need[]={"gl_title","gl7","rs_l5_2","lb_e5","dr_send","dr_mod3","bm11","fs_cast","fs_tree","fs_again","fu_4","kn32","ke32","sk_t5","sk_up","xp_next","mm_new","h_dan","ft_buy","mn5","me5","ln5","le5","sn5","se5","fs_got","fx_beam","h_away","fs_need","sp_sell","fc_total","rp_storm","rr_total","st_no","gd_t6","gd_l6_3","gd_play","sf_save","t_skip","b_confirm","i_uki2","i_pier","i_buoy"};
+ static const char* const need[]={"gl_title","gl7","rs_l5_2","lb_e5","dr_send","dr_mod3","bm11","fs_cast","fs_tree","fs_again","fu_4","tn105","td95","trb7","sk_up","sk_hint","mm_new","ft_buy","mn5","me5","ln5","le5","sn5","se5","fs_got","fx_beam","h_away","fs_need","sp_sell","fc_total","rp_storm","rr_total","st_no","gd_t6","gd_l6_3","gd_play","sf_save","t_skip","b_confirm","i_uki2","i_pier","i_buoy"};
  if(!ready(c))return false;for(auto n:need)if(c.pl->find(n)<0)return false;return true;
 }
 // ---- 共通の部品
@@ -275,15 +275,10 @@ inline void drawStormConfirm(Surface&g,const Ctx&c,const chaos::Game&gm){
  memoryLine(g,c,gm,160,208);
 }
 }
-#include "skills_view.h"
+#include "skilltree_view.h"
 namespace s3 {
-// ---- スキル（頁 0〜5・選んだ行の「強くする」。決まりは skills.hpp・見せ方は skills_view.h）
+// ---- スキルツリー（地図・選んだマスの札・覚える。決まりは skilltree.hpp・見せ方は skilltree_view.h）
 inline void drawSkills(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
- using namespace chaos::scr;drawBg(g,c,BG_GEAR,hex(0x141A36));sv::skillsBody(g,c,gm,u.skillPage,u.skillSel,false);
- footer(g,c);pager(g,c,u.skillPage,chaos::sk::PageCount);bool can=false;const char*pl=sv::upPlate(gm,u.skillPage,u.skillSel,can);button(g,c,skUp,pl,can);
-}
-// ---- 経験の結果（潜水のあと・どこでも触れば港へ）。経験のゲージが何周も回り、段が連続で上がる
-inline void drawXpResult(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
- const Pal&P=pal();drawBg(g,c,BG_NEWFISH,P.P0);sv::xpBody(g,c,gm,u.xpMs,false);box(g,96,209,224,231,P.LT,P.K1);T(g,c,"t_harbor",160,213,1);
+ drawBg(g,c,BG_GEAR,hex(0x141A36));sv::treeBody(g,c,gm,u.treeX,u.treeY,u.treeAll,u.treeSel,u.treeMs,u.treeBuyMs,false);
 }
 }

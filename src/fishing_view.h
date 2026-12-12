@@ -252,41 +252,8 @@ inline void drawCard(Surface&g,const Ctx&c,const Lay&L,const chaos::Game&gm){
   ey+=L.cardExtra;
  }
 }
-// ---- 強化の木（4 本の枝: 糸と針・市場・寄せ餌・星船の技術。◀▶ で切り替える）
-inline bool canBuy(const chaos::Game&gm,int branch){return gm.fishCanBuy(branch);}
-// 星船の技術の次の段に要るもの（素材 4 種と部品）。足りないものは赤
-inline void needStrip(Surface&g,const Ctx&c,const Lay&L,const chaos::Game&gm,int lv){
- const Pal&P=pal();const auto&n=f2::kStarNeed[lv];const int x0=L.reqX,y=L.reqY,w=L.reqW;box(g,x0,y,x0+w,y+14,P.G1,P.K1);T(g,c,"fs_need",x0+6,y+2);
- int x=x0+w-4;
- for(int i=4;i>=0;i--){int need=i==4?int(n.parts):int(n.mats[size_t(i)]);if(!need)continue;int have=i==4?int(gm.permanent.parts):int(gm.permanent.mats[size_t(i)]);char b[8];snprintf(b,sizeof b,"%d",need);int cw=9+3+numW(b)+7;x-=cw;matIcon(g,i,x+4,y+7);snum(g,c,b,x+13,y+2,have>=need?'w':'r');}
-}
-inline void drawTree(Surface&g,const Ctx&c,const Lay&L,const chaos::Game&gm){
- const Pal&P=pal();int br=gm.fishBranch%f2::Branches;uint8_t lv=gm.fishLevelOf(br);
- static const char*const NM[4]={"ln","mn","bn","sn"};static const char*const EF[4]={"le","me","be","se"};static const char*const TT[4]={"ft_l","ft_m","ft_b","ft_s"};
- fillRect(g,g.bounds(),P.K0);
- if(L.round){for(int y=0;y<g.h;y++)for(int x=0;x<g.w;x++){int dx=x-233,dy=y-233;if(dx*dx+dy*dy>233*233)continue;if(((x/4+y/4)&1)==0&&y>40&&y<400)v3::px(g,x,y,P.K1);}}
- else for(int y=0;y<240;y+=4)v3::rect(g,0,y,320,1,P.K1);
- fbtn(g,c,L.prev,"j_prev",false);fbtn(g,c,L.next,"j_next",false);
- T(g,c,TT[br],L.vx+L.vw/2,L.titleY,1);
- for(int i=0;i<f2::Branches;i++){int dx=L.vx+L.vw/2+(i*2-(f2::Branches-1))*6;int dy=L.titleY+(L.round?26:19);v3::rect(g,dx-2,dy,5,4,i==br?P.LT:P.H3);}   // 何本目か
- if(L.round)goldChip(g,c,233,L.goldY,gm.permanent.fishGold);
- for(int i=0;i<f2::MaxLevel;i++){
-  int x=L.rowX,y=L.rowY0+i*L.rowPitch,w=L.rowW,h=L.rowH;bool own=i<lv,next=i==lv;
-  box(g,x,y,x+w,y+h,own?P.C1:next?P.LT:P.H2,own?P.K1:next?P.NV:P.K0,next?P.G1:-1);
-  unsigned ga=own||next?16:8;char nm[8];
-  char n[4];snprintf(n,sizeof n,"%d",i+1);snum(g,c,n,x+9,y+(h-11)/2,own?'w':next?'g':'w');
-  snprintf(nm,sizeof nm,"%s%d",NM[br],i);Frame f;
-  int ny=L.twoLine?y+2:y+(h-14)/2;
-  if(plateFrame(c,nm,f)){blitPlate(g,c,f,x+26,ny,false,ga);int ex=L.twoLine?x+26:x+26+f.w+8;int ey=L.twoLine?y+17:y+(h-12)/2+1;
-   snprintf(nm,sizeof nm,"%s%d",EF[br],i);Frame e;if(plateFrame(c,nm,e))blitPlate(g,c,e,ex,ey,false,ga);}
-  if(own)T(g,c,"ft_own",x+w-8,y+(h-14)/2,2);
-  else{uint64_t cost=f2::upgradeCost(br,i);snumShort(g,c,cost,x+w-8,y+(h-11)/2,next&&gm.permanent.fishGold>=cost?'g':'r',2);}
- }
- if(!L.round){goldChip(g,c,144,194+4,gm.permanent.fishGold);}
- if(br==3&&lv<f2::MaxLevel)needStrip(g,c,L,gm,lv);
- bool maxed=lv>=f2::MaxLevel,can=canBuy(gm,br);
- fbtn(g,c,L.buy,maxed?"g_mx2":can?"ft_buy":"g_short",can);fbtn(g,c,L.back,"sh_back",false);
-}
+// 釣りの枝（スキルツリー）で今すぐ買えるマスがあるか（「強化」ボタンの光）
+inline bool canBuyFishCell(const chaos::Game&gm){for(int i=1;i<chaos::sk::NodeCount;i++)if(chaos::sk::def(i).branch==chaos::sk::BR_FISH&&gm.canBuyNode(i))return true;return false;}
 // ---- 留守の間の釣果の札（ウキの群れ）。受け取る（fAway）か、そのまま投げる（投げると受け取る）
 inline void drawAway(Surface&g,const Ctx&c,const Lay&L,const chaos::Game&gm){
  const Pal&P=pal();const auto&p=gm.permanent;box(g,L.cardX,L.cardY,L.cardX+L.cardW,L.cardY+L.cardH,P.G1,P.K1,P.H1);
@@ -300,7 +267,6 @@ inline void drawAway(Surface&g,const Ctx&c,const Lay&L,const chaos::Game&gm){
 // ---- 入口
 inline void draw(Surface&g,const Ctx&c,const chaos::Game&gm,unsigned frame,const Lay&L){
  const Pal&P=pal();const auto&s=gm.fs;
- if(gm.fishTree){drawTree(g,c,L,gm);return;}
  int camY=-L.skyH;
  if(s.phase==f2::Phase::Drop||s.phase==f2::Phase::Reel)camY=std::clamp(s.hy-L.vh*40/100,-L.skyH,f2::MaxDepth-L.vh+30);
  drawScene(g,c,gm,frame,L,camY);
@@ -308,7 +274,7 @@ inline void draw(Surface&g,const Ctx&c,const chaos::Game&gm,unsigned frame,const
  if(idle){
   if(s.phase!=f2::Phase::Done){
    const int cx=L.vx+L.vw/2;const int tw=pw(c,"fs_pier");const int ty=L.round?L.vy+16:30;if(!gm.awayPending()){box(g,cx-tw/2-8,ty-4,cx+tw/2+8,ty+22,P.G1,P.K1);T(g,c,"fs_pier",cx,ty,1);}
-   if(!gm.awayPending())goldChip(g,c,L.round?233:160,L.round?L.hudY-26:4,gm.permanent.fishGold);
+   if(!gm.awayPending())goldChip(g,c,L.round?233:160,L.round?L.hudY-26:4,gm.permanent.coins);
    if(gm.awayPending())drawAway(g,c,L,gm);
    else{int y=L.round?ty+32:ty+30;y+=leftChip(g,c,cx,y,gm.fishSeaLeft())+4;   // この海の残り・天気の札・素材
     if(const char*wn=weatherNote(gm.fishWeather())){T(g,c,wn,cx,y,1);y+=14;}
@@ -316,7 +282,7 @@ inline void draw(Surface&g,const Ctx&c,const chaos::Game&gm,unsigned frame,const
     matChip(g,c,cx,y+2,gm.permanent.mats,0);}
    if(!gm.awayPending())T(g,c,"fs_h0",cx,L.round?L.vy+L.vh-110:150,1);
   }else drawCard(g,c,L,gm);
-  bool afford=canBuy(gm,0)||canBuy(gm,1)||canBuy(gm,2)||canBuy(gm,3);
+  bool afford=canBuyFishCell(gm);
   fbtn(g,c,L.back,"sh_back",false);fbtn(g,c,L.tree,"fs_tree",afford);fbtn(g,c,L.cast,s.phase==f2::Phase::Done?"fs_again":"fs_cast",true);
  }else{
   if(s.phase!=f2::Phase::Splash||s.hookedCount)hudChip(g,c,L,gm);

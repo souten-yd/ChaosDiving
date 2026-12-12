@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdio>
 #include "engine_common.hpp"
+#include "tree_util.hpp"
 #include "../src/screens2_v3.h"
 #include "chaos/guide.hpp"
 using namespace chaos;using namespace chaos::scr;using engine::SpriteSet;using engine::LayerView;using engine::Surface;
@@ -23,7 +24,6 @@ static void layout(){
  inside(sOpen,212,156,96,44);inside(sCoins,4,36,62,18);inside(sRep,252,36,64,18);
  assert(shopCard(58,100)==0&&shopCard(160,100)==1&&shopCard(262,100)==2&&shopCard(106,100)==-1&&shopCard(100,151)==-1);
  // 工房: panel((126, 30+i*34, 314, 30+i*34+30))・panel((8,160,118,196))
- for(int i=0;i<5;i++)inside(gRow(i),126,26+i*35,188,31);
  inside(gUp,8,160,110,36);for(int i=0;i<6;i++)inside(gRow6(i),126,26+i*28,188,27);
  assert(gearRow(200,40)==0&&gearRow(200,75)==1&&gearRow(200,110)==2&&gearRow(200,145)==3&&gearRow(200,180)==4&&gearRow(125,40)==-1);   // 5 行（35px 刻み・各 31px）
  // 海図: panel((208,152,302,200))
@@ -88,8 +88,6 @@ static void rendered(){
  // 皿を外す（店）: 「外す?」の確認中の皿の枠が WA（赤）になる。研究で 4 皿目が出る前は確認に入れない（chooseExcluded が許さない）ので枠は変わらない。目的: 古い英字の店にあった「皿を外す」操作を新しい店から行けるようにした退行の再発防止
  {auto g2=gm;g2.permanent.research=true;g2.permanent.signature=1;Surface s=surf(px);s3::drawShop(s,C,g2,1);frame(sCard(0),px,P.CR);frame(sCard(1),px,P.WA);frame(sCard(2),px,P.CR);
   Surface s2=surf(px);s3::drawShop(s2,C,gm,1);frame(sCard(1),px,P.LT);}   // gm は研究なし: arm を渡しても外す?にならない
- {Surface s=surf(px);s3::drawGear(s,C,gm,u);for(int i=0;i<5;i++)frame(gRow(i),px,i==1?P.LT:P.CR);frame(gUp,px,P.CR);frame(gLab,px,P.CR);}   // 買えない間の「強くする」は CR の枠
- {gm.permanent.coins=1000;gm.permanent.parts=9;Surface s=surf(px);s3::drawGear(s,C,gm,u);frame(gUp,px,P.LT);}
  {Surface s=surf(px);s3::drawChart(s,C,gm);frame(cGo,px,P.LT);}
  // 海図: 「信号」の枠（cScan）と前・次の区（jPrev・jNext）が当たり判定と同じ所にある。目的: 新しい海図で消えていた前後の切り替えと SCAN を戻した退行の再発防止
  {s3::UiState uc;gm.permanent.seaVisited=0xFFF;gm.permanent.seaLamps=7;uc.chartIdx=5;Surface s=surf(px);s3::drawChart(s,C,gm,uc);frame(cScan,px,P.CR);frame(cGo,px,P.LT);   // 灯した星灯標の区（5）は潜れる
@@ -116,21 +114,22 @@ static void rendered(){
   u2.droneUpgrade=true;for(unsigned t=0;t<5;t++){u2.droneTab=t;Surface s2=surf(px);s3::drawDrone(s2,C,g2,u2);frame(dSend,px,P.CR);frame(dHull,px,P.CR);}
   p.rewardReady=true;p.pending.rooms=8;Surface s3_=surf(px);s3::drawDrone(s3_,C,g2,u2);frame(dSend,px,P.LT);           // 帰ってきた: 受け取る
   p.rewardReady=false;p.mission.active=true;p.mission.duration=1;p.mission.region=3;Surface s4=surf(px);s3::drawDrone(s4,C,g2,u2);}
- {chaos::Game g2;g2.scene=chaos::Scene::Fishing;s3::Ui2 u2;g2.permanent.fishGold=500;   // 釣り: 投げる前は強化を買えると強化が光る（500 ≥ 60）
+ {chaos::Game g2;g2.scene=chaos::Scene::Fishing;s3::Ui2 u2;g2.permanent.coins=500;   // 釣り: 投げる前は強化を買えると強化が光る（500 ≥ 60）
   Surface s=surf(px);s3::drawFishing(s,C,g2,u2);frame(fBack,px,P.CR);frame(fTree,px,P.LT);frame(fCast,px,P.LT);
-  g2.permanent.fishGold=0;Surface s0=surf(px);s3::drawFishing(s0,C,g2,u2);frame(fTree,px,P.CR);
-  g2.permanent.fishGold=500;g2.permanent.fishLine=6;g2.permanent.fishMarket=6;g2.castLine();   // 投げた後は全コマが描ける（水の中・引き上げ・水面・弾けた輪）
+  g2.permanent.coins=0;Surface s0=surf(px);s3::drawFishing(s0,C,g2,u2);frame(fTree,px,P.CR);
+  g2.permanent.coins=500;tt::setFishLv(g2,6,6,-1,-1);g2.castLine();   // 投げた後は全コマが描ける（水の中・引き上げ・水面・弾けた輪）
   for(int t=0;t<3000&&!g2.fishIdle();t++){g2.fishTick(t%40<20?-1:1);g2.fishTap();if(t%8==0){u2.frame=unsigned(t/8);Surface sx=surf(px);s3::drawFishing(sx,C,g2,u2);}}
   assert(g2.fishIdle());Surface s2=surf(px);s3::drawFishing(s2,C,g2,u2);frame(fCast,px,P.LT);frame({36,8,248,176},px,P.G1);   // 結果の札
-  g2.fishTree=true;g2.permanent.fishLine=0;g2.permanent.fishMarket=0;   // 強化の木: 買える・最大では買えない
-  for(int br=0;br<3;br++){g2.fishBranch=uint8_t(br);Surface s3_=surf(px);s3::drawFishing(s3_,C,g2,u2);frame(fBuy,px,P.LT);frame(fBack,px,P.CR);frame(fPrev,px,P.CR);frame(fNext,px,P.CR);}
-  g2.permanent.fishLine=6;g2.fishBranch=0;Surface s4=surf(px);s3::drawFishing(s4,C,g2,u2);frame(fBuy,px,P.CR);
-  g2.permanent.fishLine=0;g2.permanent.fishGold=10;Surface s5=surf(px);s3::drawFishing(s5,C,g2,u2);frame(fBuy,px,P.CR);
-  // 釣り F3: 星船の技術の木は素材が足りないと買えない（赤）・足りると買える。留守の釣果の札は受け取る箱が出る。網の群れは全コマ描ける
-  g2.fishBranch=3;g2.permanent.fishStar=0;g2.permanent.fishGold=100000;g2.permanent.mats={0,0,0,0};{Surface sa=surf(px);s3::drawFishing(sa,C,g2,u2);frame(fBuy,px,P.CR);}
-  g2.permanent.mats={2,1,0,0};{Surface sb=surf(px);s3::drawFishing(sb,C,g2,u2);frame(fBuy,px,P.LT);}
-  g2.fishTree=false;g2.permanent.fishStar=3;g2.permanent.fishAwayFish=13440;g2.permanent.fishAwayCoins=2150400;g2.fs=chaos::fish2::Session{};{Surface sc=surf(px);s3::drawFishing(sc,C,g2,u2);frame(fAway,px,P.LT);}
-  g2.permanent.fishAwayFish=0;g2.permanent.fishAwayCoins=0;g2.permanent.fishStar=6;g2.permanent.fishLine=6;g2.permanent.fishBait=6;g2.permanent.fishGold=0;g2.castLine();
+  // スキルツリー（釣りの「強化」から飛ぶ先）: 買えるマスの札と覚えるボタン・もどる・全体・地図の枠が当たり判定と合う。買えない・条件がまだ・極めた札も全コマ描ける
+  {using namespace chaos::scr;g2.permanent.coins=100000;g2.scene=Scene::Skills;u2.treeSel=chaos::sk::N_HUBD;u2.treeX=0;u2.treeY=0;
+   {Surface st=surf(px);s3::drawSkills(st,C,g2,u2);frame(tBuy,px,P.LT);frame(tBack,px,P.CR);frame(tAll,px,P.CR);frame(tMap,px,P.H2);frame(tCard,px,P.G1);}
+   g2.permanent.coins=0;{Surface st=surf(px);s3::drawSkills(st,C,g2,u2);frame(tBuy,px,P.CR);}
+   u2.treeSel=chaos::sk::N_TANK;{Surface st=surf(px);s3::drawSkills(st,C,g2,u2);}   // 親を買っていない（現れていない）マスを選んでも壊れない
+   g2.permanent.coins=~uint64_t(0);tt::own(g2,chaos::sk::N_M_CORE);u2.treeSel=chaos::sk::N_M_CORE;u2.treeAll=true;u2.treeBuyMs=300;g2.lastBuy=chaos::sk::N_M_CORE;{Surface st=surf(px);s3::drawSkills(st,C,g2,u2);frame(tBuy,px,P.CR);}   // 全体の縮小・買った光・極めたマス
+   for(int i=0;i<chaos::sk::NodeCount;i++){u2.treeSel=i;u2.treeAll=i%2;u2.treeX=chaos::sk::def(i).x;u2.treeY=chaos::sk::def(i).y;Surface st=surf(px);s3::drawSkills(st,C,g2,u2);}
+   g2.scene=Scene::Fishing;g2.permanent.mats={0,0,0,0};u2.treeAll=false;u2.treeBuyMs=-1;u2.treeSel=-1;}
+  tt::setFishLv(g2,-1,-1,-1,3);g2.permanent.fishAwayFish=13440;g2.permanent.fishAwayCoins=2150400;g2.fs=chaos::fish2::Session{};{Surface sc=surf(px);s3::drawFishing(sc,C,g2,u2);frame(fAway,px,P.LT);}
+  g2.permanent.fishAwayFish=0;g2.permanent.fishAwayCoins=0;tt::setFishLv(g2,6,-1,6,6);g2.permanent.coins=0;g2.castLine();
   for(int t=0;t<3000&&!g2.fishIdle();t++){g2.fishTick(t%40<20?-1:1);g2.fishTap();if(t%2==0){u2.frame=unsigned(t/2);Surface sx=surf(px);s3::drawFishing(sx,C,g2,u2);}}   // 網の帯・群れの塊・数が増える・結果の札
   assert(g2.fishIdle()&&g2.lastFish.swarm>0);{Surface sd=surf(px);s3::drawFishing(sd,C,g2,u2);}}
 

@@ -1,10 +1,10 @@
 // 工房の新しい頁（P4b）の行の中身。CoreS3（src/screens_v3.h）と丸い画面（src/screens_round.h）と触り（src/main.cpp）が同じ表を見る。
-// 頁: 0・1=装備（rig.hpp の rigAt）／2=艇体（潜水艇）／3=艇の部品／4=スーツ／5=衣装。2〜5 は 1 頁 6 行まで（HitBox は gRow6）。
+// 頁: 2=艇体（潜水艇）／3=艇の部品／4=スーツ／5=衣装。2〜5 は 1 頁 6 行まで（HitBox は gRow6）。
 // 決まり（建てる・強くする・着る）は Game（game.hpp）の buildHull・rideHull・upgradePart・upgradeSuit・wear。ここは「いまどう見せるか・押したら何をするか」だけ。
 #pragma once
 #include "game.hpp"
 namespace chaos {
-constexpr int WsPages=6,WsRows6=6;
+constexpr int WsPages=6,WsRows6=6,WsFirst=2;   // 頁 0・1（装備 9 部品）はスキルツリーへ移った。工房の最初の頁は 2
 enum class WsState:uint8_t{None,Unknown,NoSlot,Ready,Short,Own,Ride,Maxed,Worn};   // 行の状態（Unknown=設計図・衣装がまだ手に入っていない＝「？」）
 struct WsRow{
  WsState st=WsState::None;int lv=0,mx=0;   // 段（部品・スーツ）
