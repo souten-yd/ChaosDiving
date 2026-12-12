@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """海底の全体図（PNG）。C++ の生成結果（test/dump_seabed）を、地形の tileset で描き、魚の置き場所などの印を重ねる。
 同時に Python 側の autotile（tools/terrain_autotile.py）が C++ の見た目の地図と一致することを確かめる（一致しなければ失敗）。
-使い方: python tools/render_seabed.py <dump_seabed の実行ファイル> <出力フォルダ> <種>...   （手描きの地図は hand_autotile.png・hand_painted.png も作る）"""
+使い方: python tools/render_seabed.py <dump_seabed の実行ファイル> <出力フォルダ> <種>...   （種は 5 か 5z7＝種 5 の海の区 7）   （手描きの地図は hand_autotile.png・hand_painted.png も作る）"""
 import json, pathlib, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -46,7 +46,7 @@ def main():
     def run(args): return [json.loads(l) for l in subprocess.run([exe] + args, check=True, capture_output=True, text=True).stdout.splitlines()]
     bad = 0
     for d in run(['hand']) + (run(seeds) if seeds else []):
-        py = ta.index_map(d['rows'], d['seed']); cpp = [d['tiles'][r * ta.COLS:(r + 1) * ta.COLS] for r in range(ta.ROWS)]
+        py = ta.index_map(d['rows'], d['seed'], d.get('layer', 0)); cpp = [d['tiles'][r * ta.COLS:(r + 1) * ta.COLS] for r in range(ta.ROWS)]
         if py != cpp: bad += 1; print('MISMATCH autotile python/C++:', d['name'])
         nm = 'hand_autotile' if d['name'] == 'hand' else 'seed_' + d['name']
         draw(d, bank_im).convert('RGB').save(out / (nm + '.png'))

@@ -6,7 +6,7 @@
 #include "../include/chaos/dive3.hpp"
 using namespace dive3;
 static void emit(const char*name,const Seabed&sb,int day){
- printf("{\"name\":\"%s\",\"seed\":%llu,\"exit\":%d,\"rows\":[",name,(unsigned long long)sb.seed,sb.exitCol);
+ printf("{\"name\":\"%s\",\"seed\":%llu,\"layer\":%d,\"exit\":%d,\"rows\":[",name,(unsigned long long)sb.seed,sb.layer,sb.exitCol);
  for(int r=0;r<ROWS;r++){printf("%s\"",r?",":"");for(int c=0;c<COLS;c++)putchar(sb.m[size_t(r)*COLS+size_t(c)]);putchar('"');}
  printf("],\"tiles\":[");for(int i=0;i<COLS*ROWS;i++)printf("%s%d",i?",":"",sb.tiles[size_t(i)]==0xFFFF?-1:int(sb.tiles[size_t(i)]));
  printf("],\"items\":[");bool f=true;
@@ -16,6 +16,7 @@ static void emit(const char*name,const Seabed&sb,int day){
 }
 int main(int argc,char**argv){
  if(argc>1&&!strcmp(argv[1],"hand")){emit("hand",handmade(),1);return 0;}
- for(int i=1;i<argc;i++){uint64_t sd=strtoull(argv[i],nullptr,10);Seabed sb=generateZone(sd,0);emit(argv[i],sb,1);}
+ for(int i=1;i<argc;i++){   // <種> か <種>z<区 0..11>（12 区の海のその区。層の帯の絵になる）
+  uint64_t sd=strtoull(argv[i],nullptr,10);const char*z=strchr(argv[i],'z');Seabed sb=z?generateSeaZone(sd,atoi(z+1)):generateZone(sd,0);emit(argv[i],sb,1);}
  return 0;
 }

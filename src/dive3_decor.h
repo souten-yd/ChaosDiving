@@ -1,0 +1,259 @@
+// 新しい潜水の「景色」: 床と天井の飾り・遠景の影（視差）・光の筋・漂う粒・遠くの群れ・暗がりの気配。
+// 決まり（当たり・魚・空気）には一切かかわらない見た目だけの層。置き場所は海底（seabed.hpp）と整数のハッシュから決まり、同じ海なら毎回同じ景色になる。
+// dive3_view.h の中から読み込む（px・rect・spr・Ref・col() を使う）。Arduino・M5 に依存しない（firmware と host の見本で同じコード）。
+// 計算量の考え方（ESP32-S3）: 半透明の重ねは粒（数十点）だけ。遠景は 4px 幅の柱の塗り（1 画面ぶん以下の書き込み）・光の筋と暗がりは Bayer の網目の書き込みだけ（画素を読まない）。
+#pragma once
+namespace v3 {
+// ---- 整数のハッシュ（見た目だけに使う）
+inline uint32_t sh2(uint32_t a,uint32_t b){uint32_t h=a*73856093u^b*19349663u;h^=h>>13;h*=0x5bd1e995u;h^=h>>15;return h;}
+inline int fdiv(int a,int b){int q=a/b;return (a%b!=0&&((a<0)!=(b<0)))?q-1:q;}
+inline int pmod(int a,int b){int m=a%b;return m<0?m+b:m;}
+inline float pmodf(float a,float b){float m=std::fmod(a,b);return m<0?m+b:m;}
+inline uint16_t C_P2(){return rgb565(0x8A,0x6B,0xE8);}   // 古代光の紫（ART の P2）
+// ---- 飾りの表。layers: 置く層のビット（1 浅場・2 中層・4 深場・8 星船の域）。place: 0 床・1 天井。glow: 暗がりでも光る（暗さの後に描く）。halo: 光のにじみの半径（0=無し）
+struct DecoDef{const char*name;uint8_t layers,place,glow,weight,halo;float fps;};
+static const DecoDef kDeco[]={
+ // 浅場: 珊瑚・磯巾着・貝・ヒトデ・海草・小石
+ {"d_coral_p",1,0,0,3,0,0},{"d_coral_o",1,0,0,3,0,0},{"d_coral_r",1,0,0,3,0,0},{"d_fan",3,0,0,2,0,0},{"d_mound",1,0,0,2,0,0},{"d_mound_y",1,0,0,2,0,0},
+ {"d_anemone",3,0,0,3,0,3.5f},{"d_shell",3,0,0,2,0,0},{"d_starfish",1,0,0,2,0,0},{"d_grass",3,0,0,5,0,3},{"d_pebble0",1,0,0,3,0,0},
+ // 中層: 昆布・海綿・魚の骨・樽・錨・壺・貝の群れ
+ {"d_kelp",2,0,0,5,0,3},{"d_kelp_s",3,0,0,4,0,3},{"d_sponge",2,0,0,2,0,0},{"d_fishbone",6,0,0,1,0,0},{"d_barrel",2,0,0,1,0,0},{"d_anchor",2,0,0,1,0,0},{"d_amphora",2,0,0,1,0,0},
+ {"d_mussel",6,0,0,3,0,0},{"d_pebble1",2,0,0,3,0,0},{"d_grass_b",6,0,0,3,0,3},
+ // 深場: 結晶・光る茸と苔・肋骨・熱水の噴き出し・管の虫
+ {"d_crystal_t",4,0,1,3,9,0},{"d_crystal_p",12,0,1,3,8,0},{"d_crystal_s",12,0,1,3,0,0},{"d_shroom",4,0,1,3,7,1.6f},{"d_moss_t",4,0,1,7,0,2},{"d_moss_p",12,0,1,5,0,2},
+ {"d_ribs",12,0,0,1,0,0},{"d_vent",4,0,0,2,0,5.5f},{"d_tubeworm",4,0,0,3,0,3.5f},{"d_pebble2",4,0,0,3,0,0},
+ // 星船の域: 外殻の破片・火花の出る管・光る六角・アンテナ
+ {"d_shard",8,0,0,4,0,0},{"d_conduit",8,0,1,2,0,7},{"d_hexnode",8,0,1,3,8,2.4f},{"d_antenna",8,0,0,2,0,1.4f},{"d_pebble3",8,0,0,3,0,0},
+ // 天井: つらら石・垂れる藻・光る苔の房・垂れた管
+ {"c_stal0",1,1,0,3,0,0},{"c_stal0s",1,1,0,3,0,0},{"c_stal1",2,1,0,3,0,0},{"c_stal1s",2,1,0,3,0,0},{"c_stal2",4,1,0,3,0,0},{"c_stal2s",4,1,0,3,0,0},
+ {"c_vine",3,1,0,3,0,3},{"c_vine_s",3,1,0,3,0,3},{"c_fringe_t",4,1,1,5,0,2.2f},{"c_fringe_p",12,1,1,4,0,2.2f},{"c_cable",8,1,0,4,0,1.2f},
+};
+constexpr int DECO_KINDS=int(sizeof(kDeco)/sizeof(kDeco[0]));
+constexpr uint8_t DECO_SEEP=255;   // 絵の無い飾り: 床から泡が立ちのぼる所
+struct DecoItem{float x,y;uint8_t kind,ph;bool flip;};
+enum Far:uint8_t{FAR_SHIP,FAR_WHALE,FAR_MANTA,FAR_STARSHIP,FAR_RUIN,FAR_COUNT};
+constexpr int FAR_RANGES=4,FAR_COLS=120;   // 遠景の山並み 4 本（開けた水の奥に 2 枚・洞の奥に 2 枚）・4px 幅の柱（丸い画面 466px まで）
+// 遠景の山並み: 世界の高さ Y（行）に根を持ち、視差 par でゆっくり動く。thick: 根より下の厚み
+struct FarRange{float row,par;int hmax,thick;};
+static const FarRange kFar[FAR_RANGES]={{13.f,.28f,120,64},{14.5f,.45f,150,44},{21.5f,.6f,100,50},{27.6f,.72f,110,90}};
+// 層ごとの遠景の色（地・上の縁）。0: 開けた水の一番奥（水の色に近い）・1: その手前（奥の水より 1 段暗い影）・2: 洞の奥の 2 本（奥がほぼ黒なので、少し明るい青のもや）。星船の域は紫
+struct FarCol{uint8_t body[3],rim[3];};
+static const FarCol kFarCol[3][4]={
+ {{{0x16,0x3A,0x70},{0x1E,0x50,0x8C}},{{0x13,0x30,0x62},{0x1A,0x44,0x7E}},{{0x10,0x24,0x4E},{0x16,0x32,0x66}},{{0x15,0x1D,0x50},{0x20,0x28,0x6C}}},
+ {{{0x10,0x26,0x50},{0x19,0x3C,0x72}},{{0x0E,0x1F,0x46},{0x15,0x32,0x62}},{{0x0B,0x18,0x38},{0x13,0x27,0x52}},{{0x10,0x13,0x3A},{0x1D,0x1D,0x5A}}},
+ {{{0x14,0x34,0x62},{0x1D,0x4C,0x84}},{{0x10,0x2A,0x54},{0x18,0x40,0x78}},{{0x0E,0x18,0x3E},{0x1B,0x2A,0x5C}},{{0x16,0x16,0x42},{0x2A,0x26,0x70}}}};
+inline const FarCol& farCol(int k,int L){return kFarCol[k>2?2:k][L];}
+struct Scenery{
+ Ref dk[DECO_KINDS],far[FAR_COUNT];bool ok=false;
+ std::vector<DecoItem> items;
+ // このコマの遠景（暗がりの色分けにも使う）。top[k][i]: 山並み k の i 本目の柱の上の端（画面の y）・bot[k]: 下の端・off[k]: 柱の並びの左のずれ
+ int16_t top[FAR_RANGES][FAR_COLS];int bot[FAR_RANGES],off[FAR_RANGES],minTop[FAR_RANGES],ncol=0,tintL=0;bool farOn=false;
+ void bind(const SpriteSet*s){
+  ok=s!=nullptr;for(int i=0;i<DECO_KINDS;i++)dk[i]=findIn(s,kDeco[i].name);
+  static const char*const fn[FAR_COUNT]={"far_ship","far_whale","far_manta","far_starship","far_ruin"};for(int i=0;i<FAR_COUNT;i++)far[i]=findIn(s,fn[i]);
+ }
+ // 1 区ぶんの飾りを決める。col0: その区の左端の絶対の列。床＝開いたマスの下が岩・天井＝開いたマスの上が岩
+ void build(const dive3::Seabed&z,int col0){
+  const int L=z.layer<0?0:z.layer>3?3:z.layer;const uint8_t bit=uint8_t(1u<<L);const uint32_t sd=uint32_t(z.seed)^uint32_t(z.seed>>32);
+  int wsum[2]={0,0};for(int i=0;i<DECO_KINDS;i++)if(kDeco[i].layers&bit)wsum[kDeco[i].place]+=kDeco[i].weight;
+  auto pick=[&](int place,uint32_t h)->int{if(!wsum[place])return -1;int t=int(h%uint32_t(wsum[place]));for(int i=0;i<DECO_KINDS;i++)if((kDeco[i].layers&bit)&&kDeco[i].place==place){t-=kDeco[i].weight;if(t<0)return i;}return -1;};
+  // 置き物（灯標・星灯標・星・出口）の近くには置かない
+  auto busy=[&](int c,int r){
+   for(auto&o:z.items)if((o.kind==dive3::ObjKind::Beacon||o.kind==dive3::ObjKind::Lamp||o.kind==dive3::ObjKind::Star)&&std::abs(int(o.c)-c)<=1&&std::abs(int(o.r)-r)<=1)return true;
+   if(c==z.gateC&&r==z.gateR)return true;
+   return r<=2&&std::abs(c-z.exitCol)<=2;};
+  for(int r=1;r<dive3::ROWS-1;r++)for(int c=1;c<dive3::COLS-1;c++){
+   if(z.solid(c,r))continue;const uint32_t h=sh2(uint32_t(c)+sd,uint32_t(r)*31u+7u);const int ac=col0+c;
+   if(z.solid(c,r+1)&&!busy(c,r)){   // 床: 6 割に 1 つ、その 3 割にもう 1 つ。1 割強は泡の立つ所
+    if(h%100<62){int k=pick(0,h>>8);if(k>=0)items.push_back({float(ac*TILE+8+int((h>>16)%32)),float((r+1)*TILE),uint8_t(k),uint8_t(h>>24),bool((h>>5)&1)});
+     if((h>>3)%10<3){const uint32_t h2=sh2(h,91);int k2=pick(0,h2>>8);if(k2>=0&&k2!=k)items.push_back({float(ac*TILE+6+int((h2>>16)%36)),float((r+1)*TILE),uint8_t(k2),uint8_t(h2>>24),bool((h2>>5)&1)});}}
+    if((h>>11)%100<12)items.push_back({float(ac*TILE+10+int((h>>19)%28)),float((r+1)*TILE),DECO_SEEP,uint8_t(h>>13),false});
+   }
+   if(z.solid(c,r-1)&&r>1&&!busy(c,r)){   // 天井: 4 割
+    const uint32_t g=sh2(h,53);if(g%100<42){int k=pick(1,g>>8);if(k>=0)items.push_back({float(ac*TILE+8+int((g>>16)%32)),float(r*TILE),uint8_t(k),uint8_t(g>>24),bool((g>>5)&1)});}
+   }
+  }
+ }
+};
+// 画面の列（絶対の x）の層
+inline int layerAtX(const Game&G,float wx){if(!G.sea12)return G.sb.layer<0?0:G.sb.layer>3?3:G.sb.layer;return dive3::layerOfZone(int(std::floor(wx/WW)));}
+// ---- 飾りを描く。glowPass=false: 暗さの前（光らない物）・true: 暗さの後（光る物と、そのにじみ）
+inline void drawDeco(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy,bool glowPass){
+ if(!S.ok)return;const Col&C=col();
+ for(auto&d:S.items){
+  if(d.x<cx-40||d.x>cx+g.w+40||d.y<cy-60||d.y>cy+g.h+200)continue;
+  const int sx=int(d.x)-cx,sy=int(d.y)-cy;
+  if(d.kind==DECO_SEEP){   // 泡の列: 床から 150px ほど立ちのぼって消える（岩に入ったら描かない）
+   if(glowPass)continue;
+   for(int j=0;j<4;j++){const float up=pmodf(tm*(22.f+d.ph%9)+j*41.f+d.ph,160.f);const int by=sy-6-int(up),bx=sx+int(std::lround(std::sin(up*.09f+d.ph)*3.f));
+    if(by<-2||by>=g.h+2||solid(int(std::floor((bx+cx)/float(TILE))),int(std::floor((by+cy)/float(TILE)))))continue;
+    const unsigned a=A16(.75f*(1.f-up/160.f));if(!a)continue;
+    if(j&1){px(g,bx,by,C.w,a);}else{px(g,bx,by,C.s,a);px(g,bx+1,by,C.s,a);px(g,bx,by+1,C.t,a);px(g,bx+1,by-1,C.w,a);}}
+   continue;}
+  const DecoDef&D=kDeco[d.kind];if(bool(D.glow)!=glowPass||sy<-50||sy>g.h+50)continue;
+  const unsigned fr=D.fps>0?unsigned(tm*D.fps+d.ph):0u;
+  if(glowPass&&D.halo)glow(g,sx,sy-(D.place?-6:10),D.halo+int((d.ph+unsigned(tm*2))&1),d.kind&1?C.s:rgb565(0x8A,0x6B,0xE8),.07f);
+  spr(g,S.dk[d.kind],fr,float(sx),float(sy),d.flip);
+ }
+}
+// ---- 遠景の山並みの高さ（px）。col: 4px 幅の柱の番号・k: 山並み・L: 層（深場と星船の域は塔が多く高い）
+inline int farHeight(int k,int col,int L){
+ const uint32_t uc=uint32_t(col+(1<<20));const uint32_t a=uc>>4,f=uc&15u;
+ const int h0=int(sh2(a,uint32_t(k*7+1))%64u),h1=int(sh2(a+1,uint32_t(k*7+1))%64u);
+ int h=(h0*int(16-f)+h1*int(f))>>4;                       // なだらかな丘（64px ごとの山を直線でつなぐ）
+ h+=int(sh2(uc>>2,uint32_t(k*7+2))%4u)*4;                 // 16px 幅の段
+ const uint32_t t=sh2(uc>>(L>=2?1:2),uint32_t(k*7+3+L));  // 岩の柱・塔（深場と星船の域は細く高い）
+ if(t%(L>=2?6u:9u)==0)h+=12+int((t>>8)%uint32_t(L>=2?56:34));
+ return ((h*kFar[k].hmax/150)&~3)+8;
+}
+// 遠景を描く（奥の海の 1 枚絵の上・地形の下）。山並み→沈んだ船や星船の影→中層の昆布の森→星船の域の窓の光
+inline void drawFar(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy){
+ S.farOn=false;S.ncol=std::min(FAR_COLS,g.w/4+2);S.tintL=layerAtX(G,float(cx+g.w/2));const int camY=cy+g.h/2;
+ int base[FAR_RANGES],fx0[FAR_RANGES],maxTop[FAR_RANGES];bool on[FAR_RANGES];uint8_t lay[FAR_RANGES][FAR_COLS];
+ // 1) 山並みごとに柱の上の端を決める（暗がりの色分けもこれを使う）
+ for(int k=0;k<FAR_RANGES;k++){
+  const FarRange&R=kFar[k];base[k]=g.h/2+int((R.row*TILE-camY)*R.par);fx0[k]=int(std::floor(cx*R.par));
+  S.bot[k]=base[k]+R.thick;S.off[k]=pmod(fx0[k],4);S.minTop[k]=S.bot[k];maxTop[k]=-32768;const int col0=fdiv(fx0[k],4);
+  on[k]=!(base[k]-R.hmax-70>=g.h||S.bot[k]+20<=0);
+  if(!on[k]){for(int i=0;i<S.ncol;i++)S.top[k][i]=int16_t(S.bot[k]);continue;}
+  S.farOn=true;
+  for(int i=0;i<S.ncol;i++){const int L=layerAtX(G,float(cx+i*4-S.off[k]));lay[k][i]=uint8_t(L);const int top=base[k]-farHeight(k,col0+i,L);
+   S.top[k][i]=int16_t(top);if(top<S.minTop[k])S.minTop[k]=top;if(top>maxTop[k])maxTop[k]=top;}
+ }
+ // 2) 奥から描く。手前の山並みに隠れる所は塗らない（重ね塗りを減らす）
+ for(int k=0;k<FAR_RANGES;k++){
+  if(!on[k])continue;const int col0=fdiv(fx0[k],4);
+  // 沈んだ船・遠い塔・星船の影（520px ごとの枠に 6 割。山並みの上に立つ。柱より先に描いて根元を隠す）
+  if(S.ok&&k>0)for(int s=fdiv(fx0[k]-140,520);s<=fdiv(fx0[k]+g.w+140,520);s++){
+   const uint32_t h=sh2(uint32_t(s+4096),uint32_t(k*13+5));if(h%10>=6)continue;
+   const int fxw=s*520+70+int((h>>8)%380u),sx=fxw-fx0[k],L=layerAtX(G,float(cx+sx));
+   const int kind=L==3?FAR_STARSHIP:L==2?FAR_RUIN:(k==1||L==1)?FAR_SHIP:-1;if(kind<0||(kind==FAR_SHIP&&(h>>4)%3==0))continue;
+   spr(g,S.far[kind],0u,float(sx),float(base[k]-farHeight(k,fdiv(fxw,4),L)+10),bool((h>>3)&1));}
+  for(int i=0;i<S.ncol;i++){
+   const int sx=i*4-S.off[k],cn=col0+i,L=lay[k][i],top=S.top[k][i];
+   const FarCol&fc=farCol(k,L);
+   int bot=S.bot[k];   // 手前の山並み（下の端がこの山並みより下まである物）の柱の上の端まで。柱のずれの分、隣の柱も見て低い方に合わせる
+   for(int k2=k+1;k2<FAR_RANGES;k2++)if(on[k2]&&S.bot[k2]>=S.bot[k]){const int j=(sx+S.off[k2])>>2;
+    const int j0=std::max(0,j-1),j1=std::min(S.ncol-1,j+1);if(j<0||j>=S.ncol)continue;
+    const int t=std::max(int(S.top[k2][j0]),std::max(int(S.top[k2][std::min(j,S.ncol-1)]),int(S.top[k2][j1])));if(t<bot)bot=t;}
+   const uint32_t hh=sh2(uint32_t(cn+(1<<20)),uint32_t(k*7+5));
+   if(top<g.h&&bot>0&&bot>top){   // 上の縁 2px（明）→ 肩 6〜15px（中間）→ 地。地には 16px 幅の棚の線を所々に入れる（大きな平らな面にしない）
+    const uint16_t rim=rgb565(fc.rim[0],fc.rim[1],fc.rim[2]),body=rgb565(fc.body[0],fc.body[1],fc.body[2]),mid=rgb565((fc.rim[0]+fc.body[0])/2,(fc.rim[1]+fc.body[1])/2,(fc.rim[2]+fc.body[2])/2);
+    const int sh=6+int((sh2(uint32_t((cn>>1)+(1<<20)),uint32_t(k*7+9))>>4)%10u),m1=std::min(bot,top+2+sh);
+    fillRect(g,{sx,top,4,std::min(2,bot-top)},rim);if(m1>top+2)fillRect(g,{sx,top+2,4,m1-top-2},mid);if(bot>m1)fillRect(g,{sx,m1,4,bot-m1},body);
+    const uint32_t lg=sh2(uint32_t((cn>>2)+(1<<20)),uint32_t(k*7+11));
+    for(int q=0;q<2;q++)if(((lg>>(q*3))&3)!=0){const int ly=top+16+int((lg>>(8+q*8))%56u)+q*9;if(ly<bot-1){fillRect(g,{sx,ly,4,1},mid);fillRect(g,{sx,ly+1,4,1},rgb565(fc.body[0]*3/4,fc.body[1]*3/4,fc.body[2]*3/4));}}
+   }
+   if(L==1&&k>0&&hh%5==0){   // 中層: 昆布の森の影（2px 幅の茎が 4 節でゆれる）
+    const int len=22+int((hh>>8)%44u);const uint16_t kc=rgb565(0x10,0x3A,0x4C);
+    for(int q=0;q<4;q++){const int sw=int(std::lround(std::sin(tm*.9f+float(cn)*.7f+q*.8f)*float(q)));fillRect(g,{sx+1+sw,top-(q+1)*len/4,2,len/4+1},kc);
+     if(q&1)fillRect(g,{sx+1+sw+((hh>>(q+3))&1?2:-2),top-(q+1)*len/4+3,2,2},kc);}}
+   if(L==3&&hh%7==0&&top+8<S.bot[k]){   // 星船の域: 遠くに光る回路と窓（ゆっくり明滅）
+    const int ly=top+6+int((hh>>8)%uint32_t(std::max(4,std::min(60,S.bot[k]-top-8))));
+    const bool lon=((int(tm*.7f)+int(hh>>16))&3)!=0;px(g,sx+1,ly,(hh>>4)&1?C_P2():col().t,lon?16u:6u);px(g,sx+2,ly,(hh>>4)&1?C_P2():col().t,lon?12u:4u);
+    if((hh>>5)%3==0)for(int q=1;q<7;q++)px(g,sx+2+q,ly+((hh>>6)&1?q/2:0),col().t,5u);}
+  }
+  // 下の端: 20px を Bayer で薄く（奥の海へ溶かす）。手前の山並みに全部隠れるときは省く
+  bool hidden=false;for(int k2=k+1;k2<FAR_RANGES;k2++)if(on[k2]&&maxTop[k2]<=S.bot[k]&&S.bot[k2]>=S.bot[k]+20)hidden=true;
+  if(!hidden){const FarCol&fc=farCol(k,S.tintL);const uint16_t body=rgb565(fc.body[0],fc.body[1],fc.body[2]);const uint16_t v=g.swapped?swap16(body):body;
+   for(int y=std::max(0,S.bot[k]);y<std::min(g.h,S.bot[k]+20);y++){const int lvl=16-(y-S.bot[k])*16/20;const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);for(int x=0;x<g.w;x++)if(b[x&3]<lvl)row[x]=v;}}
+ }
+}
+// 暗さの後: 星船の域の遠い光だけをもう一度うすく置く（暗がりの中に遠い回路が光る）
+inline void drawFarLights(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int cy){
+ if(!S.farOn)return;
+ for(int k=0;k<FAR_RANGES;k++){const int col0=fdiv(int(std::floor(cx*kFar[k].par)),4);
+  for(int i=0;i<S.ncol;i++){const int top=S.top[k][i];if(top>=S.bot[k]-8||top>=g.h)continue;
+   const int sx=i*4-S.off[k];if(layerAtX(G,float(cx+sx))!=3)continue;
+   const uint32_t hh=sh2(uint32_t(col0+i+(1<<20)),uint32_t(k*7+5));if(hh%7)continue;
+   const int ly=top+6+int((hh>>8)%uint32_t(std::max(4,std::min(60,S.bot[k]-top-8))));
+   if(((int(tm*.7f)+int(hh>>16))&3)==0)continue;
+   px(g,sx+1,ly,(hh>>4)&1?C_P2():col().t,9u);px(g,sx+2,ly,(hh>>4)&1?C_P2():col().t,5u);}}
+}
+// ---- 光の筋（水面から差す。0.45 の傾き・ゆっくり揺れる・深さとともに消える）。Bayer の網目で明るい色を置くだけ
+inline void drawShafts(Surface&g,const Game&G,float tm,int cx,int cy){
+ const float DEPTH=12.f*TILE;if(cy>=int(DEPTH))return;
+ const float dim=1.f-std::min(1.f,G.darkNow()/10.f);if(dim<=.05f)return;
+ const uint16_t c0=rgb565(0x81,0xF5,0xDB),c1=rgb565(0x38,0xC9,0xCB),c2=rgb565(0x2C,0x97,0xBC);
+ const uint16_t v0=g.swapped?swap16(c0):c0,v1=g.swapped?swap16(c1):c1,v2=g.swapped?swap16(c2):c2;
+ const float par=.8f;const int fx0=int(std::floor(cx*par));
+ for(int s=fdiv(fx0-260,110);s<=fdiv(fx0+g.w+40,110);s++){
+  const uint32_t h=sh2(uint32_t(s+8192),77u);if(h%4==0)continue;
+  const float sway=std::sin(tm*.35f+float(s)*1.9f)*9.f,pulse=.75f+.25f*std::sin(tm*.6f+float(s)*2.7f);
+  const int w=12+int((h>>8)%16u),x0=s*110+int((h>>12)%60u)-fx0+int(std::lround(sway));
+  for(int y=std::max(0,-cy);y<g.h;y++){
+   const float wy=float(y+cy);if(wy>=DEPTH)break;
+   const float t=wy/DEPTH;const int lvl=int((1.f-t)*std::sqrt(1.f-t)*9.f*pulse*dim);if(lvl<=0)break;
+   const int xa=x0+int(wy*.45f*par);const uint16_t v=t<.18f?v0:t<.5f?v1:v2;
+   const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);
+   for(int x=std::max(0,xa);x<std::min(g.w,xa+w);x++){const int e=std::min(x-xa,xa+w-1-x);if(b[x&3]<(e<3?lvl*(e+1)/4:lvl))row[x]=v;}
+  }
+ }
+}
+// ---- 漂う粒（マリンスノー）。奥と手前の 2 段の視差で、ゆっくり沈みながら流れる
+inline void drawSnow(Surface&g,const Game&G,float tm,int cx,int cy){
+ const Col&C=col();const uint16_t farc=rgb565(0x4C,0x8C,0xC0);const int n=g.w>400?96:60;
+ for(int i=0;i<n;i++){
+  const bool nearP=i%3==0;const float par=nearP?1.f:.6f;
+  const float x=pmodf(float(i*97)+std::sin(tm*.4f+i)*6.f-cx*par,float(g.w)),y=pmodf(float(i*61)+tm*(nearP?9.f:5.f)+float(i%5)*tm-cy*par,float(g.h));
+  if(nearP){px(g,int(x),int(y),C.w,A16(.42f));if(i%6==0){px(g,int(x)+1,int(y),C.w,A16(.25f));px(g,int(x),int(y)+1,C.w,A16(.2f));}}else px(g,int(x),int(y),farc,A16(.5f));
+ }
+}
+// ---- 遠くの群れの影・大きな影（鯨・エイ）。開けた水の奥をゆっくり横切る（視差 0.4）
+inline void drawFarLife(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy){
+ const float par=.4f;const int camY=cy+g.h/2,L=layerAtX(G,float(cx+g.w/2));if(L>=3)return;
+ static const uint8_t kc[3][3]={{0x18,0x52,0x88},{0x10,0x32,0x64},{0x1A,0x36,0x68}};
+ for(int s=L>=2?2:0;s<3;s++){
+  const int sy=g.h/2+int(((4.5f+s*3.7f)*TILE-camY)*par);if(sy<-40||sy>g.h+40)continue;
+  const float span=float(g.w+300),dir=(s&1)?-1.f:1.f;const float x=pmodf(float(s*211)+tm*(8.f+s*3.f)*dir-cx*par,span)-150.f;
+  const uint16_t c=rgb565(kc[s][0],kc[s][1],kc[s][2]);const int n=10+s*3,d=int(dir);
+  for(int i=0;i<n;i++){const int fx=int(x)+d*((i*17)%46)-(i%3)*7,fy=sy+((i*7)%6-3)*5+int(std::lround(std::sin(tm*1.4f+i*1.3f)*1.6f));
+   fillRect(g,{fx,fy,5,2},c);fillRect(g,{fx+1,fy-1,3,1},c);fillRect(g,{d>0?fx-2:fx+5,fy-1+int(int(tm*5+i)&1),2,3},c);}
+ }
+ if(!S.ok)return;
+ {const float period=64.f,t=pmodf(tm+11.f,period);const int kind=L==0?FAR_WHALE:FAR_MANTA;   // 大きな影: 64 秒に 1 度、40 秒かけて横切る
+  if(t<40.f){const int sy=g.h/2+int((8.f*TILE-camY)*.3f)+int(std::lround(std::sin(tm*.5f)*5.f));
+   if(sy>-30&&sy<g.h+30)spr(g,S.far[kind],unsigned(tm*(kind==FAR_WHALE?2.f:2.6f)),g.w+60.f-t/40.f*(g.w+140.f),float(sy),false);}}
+}
+// ---- 開けた水を漂うクラゲ（背景の生き物。捕れない）。180px の升に 1 匹（半分）・視差 0.75・傘が 2 コマで開閉する。glowPass: 深場と星船の域は暗さの後にうすく光る
+inline void drawJelly(Surface&g,const Game&G,float tm,int cx,int cy,bool glowPass){
+ const float par=.75f;const int G0=180,fx0=int(std::floor(cx*par)),fy0=int(std::floor(cy*par));
+ const int L=layerAtX(G,float(cx+g.w/2));if((L>=2)!=glowPass)return;
+ for(int gy=fdiv(fy0-20,G0);gy<=fdiv(fy0+g.h+20,G0);gy++)for(int gx=fdiv(fx0-20,G0);gx<=fdiv(fx0+g.w+20,G0);gx++){
+  const uint32_t h=sh2(uint32_t(gx+50000),uint32_t(gy+700));if(h&1)continue;
+  const float ph=float(h>>20)*.01f,bob=std::sin(tm*.8f+ph);
+  const int x=gx*G0+20+int((h>>8)%140u)-fx0+int(std::lround(std::sin(tm*.21f+ph)*8.f)),y=gy*G0+20+int((h>>14)%140u)-fy0-int(std::lround(bob*6.f));
+  const float wy=float(gy*G0+20+int((h>>14)%140u))/par;   // おおよその世界の深さ（開けた水の中だけに出す）
+  if(wy<2.5f*TILE||wy>float(dive3::SEA_OFF+1)*TILE)continue;
+  const bool open=bob>0;const bool vio=(h>>5)&1;const int big=(h>>6)%3==0?2:0;   // 3 匹に 1 匹は大きい
+  const uint16_t c1=glowPass?(vio?C_P2():col().t):(vio?rgb565(0x7C,0x8A,0xDC):rgb565(0x6C,0xBC,0xE0)),c2=glowPass?rgb565(0x4A,0x34,0x9A):rgb565(0x36,0x70,0xAC);
+  const unsigned a=glowPass?10u:13u;const int w0=(open?9:7)+big*2,w1=w0+2;
+  rect(g,x-w0/2+2,y-2,w0-4,1,c1,a);rect(g,x-w0/2+1,y-1,w0-2,1,c1,a);rect(g,x-w0/2,y,w0,1,c1,a);rect(g,x-w1/2,y+1,w1,2+big/2,c1,a);rect(g,x-w1/2,y+3+big/2,w1,1,c2,a);rect(g,x-w0/2+2,y-1,2,1,col().w,a/2);
+  for(int q=0;q<3+big/2;q++){const int tx=x-w0/2+1+q*(w0-2)/(2+big/2)+(open?(q-1):0);for(int j=0;j<((q&1)?7+big:5+big);j++)px(g,tx+(((j+int(tm*3+q))>>1)&1),y+4+big/2+j,j<3?c1:c2,a);}
+ }
+}
+// ---- 暗がりの気配（暗さの後）: 世界に根を持つ光る粒（夜光の虫）と、遠くで瞬く目。暗い所だけ・岩の中には出ない
+inline void drawDarkLife(Surface&g,const Game&G,float tm,int cx,int cy){
+ const Col&C=col();const float dk=G.darkNow();
+ const int G0=96;   // 96px の升に 1 つ（4 割）
+ for(int gy=fdiv(cy,G0);gy<=fdiv(cy+g.h,G0);gy++)for(int gx=fdiv(cx,G0);gx<=fdiv(cx+g.w,G0);gx++){
+  const uint32_t h=sh2(uint32_t(gx+70000),uint32_t(gy+300));if(h%10>=4)continue;
+  const float wx=float(gx*G0)+float((h>>8)%96u)+std::sin(tm*.5f+float(h&63))*7.f,wy=float(gy*G0)+float((h>>16)%96u)+std::cos(tm*.37f+float(h&31))*5.f;
+  if(dive3::ambient16(wy,dk)>7||solid(int(std::floor(wx/TILE)),int(std::floor(wy/TILE))))continue;
+  const float pul=.5f+.5f*std::sin(tm*(1.1f+float((h>>4)&7)*.2f)+float(h>>20));if(pul<.25f)continue;
+  const int sx=int(wx)-cx,sy=int(wy)-cy;const uint16_t c=(h>>3)&1?C_P2():C.t;
+  px(g,sx,sy,c,A16(.75f*pul));if(pul>.8f){px(g,sx+1,sy,c,5u);px(g,sx,sy-1,c,5u);}
+ }
+ // 目: 320px の升に 1 組。9 秒の周期のうち 2.4 秒だけ開く（途中で 1 度まばたき）。潜水士のライトの届く所では出ない
+ const int E0=320;
+ for(int gy=fdiv(cy,E0);gy<=fdiv(cy+g.h,E0);gy++)for(int gx=fdiv(cx,E0);gx<=fdiv(cx+g.w,E0);gx++){
+  const uint32_t h=sh2(uint32_t(gx+90000),uint32_t(gy+900)+uint32_t(tm/9.f));
+  const float ph=pmodf(tm,9.f);if(ph>2.4f||(ph>1.1f&&ph<1.25f)||h%3==0)continue;
+  const float wx=float(gx*E0)+40.f+float((h>>8)%240u),wy=float(gy*E0)+40.f+float((h>>16)%240u);
+  if(dive3::ambient16(wy,dk)>4||solid(int(std::floor(wx/TILE)),int(std::floor(wy/TILE)))||solid(int(std::floor((wx+6)/TILE)),int(std::floor(wy/TILE))))continue;
+  if(hyp(wx-G.d.x,wy-G.d.y)<G.fx.lightR*1.6f)continue;
+  const int sx=int(wx)-cx,sy=int(wy)-cy;const unsigned a=ph<.3f?A16(ph/.3f*.8f):ph>2.1f?A16((2.4f-ph)/.3f*.8f):A16(.8f);
+  px(g,sx,sy,C.g,a);px(g,sx+1,sy,C.g,a);px(g,sx+5,sy,C.g,a);px(g,sx+6,sy,C.g,a);
+ }
+}
+}

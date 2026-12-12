@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """新しい潜水（v3 試作）の素材を assets/v2 へ取り込む。正本は design/docs/redesign/v3/proto/assets（試作の絵）。
   - terrain.png（40x13 マス・48px。手描きの地形）→ 手描きの 1 枚絵を切った素材 assets/painted/terrain_painted_{tiles.png,map.json}（透明のマスは -1）。
-    パックへ入る tileset（bg/terrain_tiles.png・terrain_map.json）は、これを元に tools/terrain_autotile.py が作る（海底は本体が生成して autotile するため）
+    パックへ入る tileset（bg/terrain_tiles.png・terrain_map.json）は tools/terrain_autotile.py と terrain_art.py が層ごとに描く（海底は本体が生成して autotile するため。手描きの絵は見比べ用）
   - bg_sea.png → bg/bg_sea.png（そのまま）
   - 文字の札 l_*.png → ui/l_*.png（そのまま）／数字の帯 num_{w,g,r,big}.png → ui/n_{w,g,r,big}_NN.png（1 字 1 コマ）
 使い方: python tools/make_v3_assets.py [試作の assets のパス]   （PIL が要る）。出力は git に入れる（pack.json の入力）。"""
