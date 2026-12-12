@@ -20,10 +20,10 @@ constexpr HitBox kBack{0,206,96,34};
 constexpr HitBox sCard(int i){return {12+i*102,62,92,88};}
 constexpr HitBox sOpen{212,156,96,44},sSpec{208,36,40,18},sCoins{4,36,62,18},sRep{252,36,64,18},sRequest{12,156,194,44};
 constexpr int shopCard(int x,int y){for(int i=0;i<3;i++)if(sCard(i).contains(x,y))return i;return -1;}
-// ---- 工房: 4 行・強くする・研究
-constexpr HitBox gRow(int i){return {126,30+i*34,188,30};}
-constexpr HitBox gUp{8,160,110,36},gLab{180,3,44,18};
-constexpr int gearRow(int x,int y){for(int i=0;i<4;i++)if(gRow(i).contains(x,y))return i;return -1;}
+// ---- 工房: 5 行（2 ページ・rig.hpp の rigAt）・強くする・ページ・研究
+constexpr HitBox gRow(int i){return {126,26+i*35,188,31};}
+constexpr HitBox gUp{8,160,110,36},gLab{180,3,44,18},gPage{104,206,128,34};
+constexpr int gearRow(int x,int y){for(int i=0;i<5;i++)if(gRow(i).contains(x,y))return i;return -1;}
 // ---- 海図: ここから潜る
 constexpr HitBox cGo{208,152,94,48},cScan{196,3,58,18};   // 前・次の区は図鑑と同じ jPrev・jNext（下の帯）
 // ---- 図鑑: 8 枚・ページ送り・目標・海図・記録・遊び方

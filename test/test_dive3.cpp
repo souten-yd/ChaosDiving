@@ -8,6 +8,7 @@
 #include <set>
 #include <string>
 #include "chaos/dive3.hpp"
+#include "chaos/darkness.hpp"
 using namespace dive3;
 static const float DT=1.f/60;
 struct Opt{float noise=0,react=0;bool careful=false,multi=false,drag=false;};
@@ -49,13 +50,38 @@ static Run play(int seed,Opt opt,const ViewSpec&vw=VIEW_CORE,Wx wx=Wx::Clear){
    else{float x0=rnd?140:80,y0=rnd?320:170;G.down(x0,y0);hold={tgt,0,want==1?.05f:T.lvAt[want]+.08f,x0,y0,true};G.move(x0+(tgt->x-d.x)/4,y0+(tgt->y-d.y)/4);}
    continue;
   }
-  Pt wp=P(R[std::min(ri,NR-1)][0],R[std::min(ri,NR-1)][1]);if(hyp(wp.x-d.x,wp.y-d.y)<30){ri++;continue;}
+  const float wr=R[std::min(ri,NR-1)][1];Pt wp=P(R[std::min(ri,NR-1)][0],wr>=3?wr+SEA_OFF:wr);   // 手描きの地図は、開けた水の分だけ下げてある（seabed.hpp の handmade）if(hyp(wp.x-d.x,wp.y-d.y)<30){ri++;continue;}
   if(!d.hasTgt||hyp(d.tgt.x-wp.x,d.tgt.y-wp.y)>20){Pt s=scr(wp.x,wp.y);
    if(usable(s.x,s.y)){G.down(s.x,s.y);if(G.ptr.on&&G.ptr.kind==PtrKind::Lock)wrongF();G.up(s.x,s.y);}else G.goTo(wp.x,wp.y);}
  }
  Result r=G.result();std::string cs;for(auto&c:G.cargo)cs+="aits"[c.kind];
  return {G.time,float(r.score),G.stats.firstCatch,float(G.stats.catches.size())/(G.time/60),G.shots?1-float(G.misses)/G.shots:0.f,G.shots,G.misses,r.bestChain,r.bestMulti,r.rescued?1:0,wrong,cs,G.state};
 }
+// ---- 生成した海（開けた水＋海底）での潜水のボット。魚へ最短で寄って泡で捕り、かごが一杯・空気が帰還ラインの手前・目標に着いたら浮上する。
+// mode 0: 水の中（浅場）だけで捕る往復／mode 1: 海底の奥の星の窪みまで行き、途中の魚を捕って帰る。目的: 基準のボンベ（装備なし）の量が「浅場の往復は余り、海底の奥まで行って帰るには工夫が要る」ことを数で見張る。
+struct SeaRun{float time=0,airEnd=0,airMax=0,minMargin=1e9f,bottomT=-1,starT=-1,starMargin=0,starBudget=0;int cargo=0,score=0,shots=0;bool surfaced=false,rescued=false,autoR=false;State state=State::Dive;Result res;};
+static SeaRun playSea(int seed,const RigLevels&rg,int mode,Wx wx=Wx::Clear){
+ const Seabed sb=generateZone(uint64_t(seed)*977,0);const Effects fx=effects(rg);Game G(uint32_t(seed),fx.cap+2,&sb,1,1,1,nullptr,wx,&fx);G.start();
+ SeaRun r;r.airMax=fx.airMax;bool reachedStar=false;const float waterY=float((SEA_OFF+3)*TILE);
+ for(int step=0;step<60*1200&&G.state!=State::Result&&G.state!=State::Surface;step++){
+  G.update(DT);G.events.clear();if(G.state!=State::Dive)continue;Diver&d=G.d;
+  r.minMargin=std::min(r.minMargin,G.air-G.need);if(r.bottomT<0&&d.y>(SEA_OFF+8)*TILE)r.bottomT=G.time;
+  if(G.returning)continue;
+  const int free_=G.cap-G.used();
+  if(mode==1&&!reachedStar&&hyp(d.x-sb.star.x,d.y-sb.star.y)<90){   // 星の窪みに着いた: ここで何秒とどまれる余裕があるか（空気の余裕 ÷ その深さでの減り）を記録して浮上
+   reachedStar=true;r.starT=G.time;r.starMargin=G.air-G.need;r.starBudget=r.starMargin/G.drainNow();G.toggleReturn();continue;}
+  if(G.air<G.need+8||(mode==0&&(free_<=0||G.time>200))){G.toggleReturn();continue;}
+  Fish*tgt=nullptr;float bd=1e9f;
+  for(auto&f:G.fish)if(G.catchable(f)&&SP[f.kind].slots<=free_&&f.kind!=Tako&&!(f.kind==Star&&f.ghost)&&(mode==1||f.y<waterY)){
+   float dd=hyp(f.x-d.x,f.y-d.y);if(mode==1&&dd>110)continue;if(dd<bd){bd=dd;tgt=&f;}}
+  if(tgt&&bd<T.reach[1]*fx.reachMul-30&&los(d.x,d.y,tgt->x,tgt->y,3)){if(d.cool<=0&&!d.aimOn)G.shootFree(tgt->x-d.x,tgt->y-d.y,std::max(1,SP[tgt->kind].size),false);continue;}
+  if(tgt){if(!d.hasTgt||hyp(d.tgt.x-tgt->x,d.tgt.y-tgt->y)>40)G.goTo(tgt->x,tgt->y);continue;}
+  if(mode==1){if(!d.hasTgt)G.goTo(sb.star.x-30,sb.star.y);}else if(!d.hasTgt)G.toggleReturn();
+ }
+ r.time=G.time;r.airEnd=G.air;r.cargo=int(G.cargo.size());r.score=G.score;r.shots=G.shots;r.state=G.state;r.res=G.result();r.surfaced=G.state==State::Surface||G.state==State::Result;r.rescued=G.rescued;r.autoR=G.autoReturned;
+ return r;
+}
+static int fx_cap(const Effects&f){return f.cap+2;}
 #define CHECK(c,m) do{if(!(c)){printf("NG: %s\n",m);fails++;}else printf("ok: %s\n",m);}while(0)
 int main(){
  int fails=0;
@@ -115,12 +141,12 @@ int main(){
   for(float&v:sum)v/=6;printf("%-30s %6.1f %6.0f %6.1f %8.1f %6.2f %5.1f %5.1f %5.1f %s\n",row.name,sum[0],sum[1],sum[2],sum[3],sum[4],sum[5],sum[6],sum[7],ex.cargo.c_str());
   if(row.o.multi&&sum[7]<2)multiIn=false;
   if(row.human){tmin=std::min(tmin,sum[0]);tmax=std::max(tmax,sum[0]);}
-  if(!(sum[3]>=4.5f&&sum[3]<=7.0f))rateIn=false;
-  if(!(sum[0]>=80&&sum[0]<=110)){printf("   (時間 %.1f が 80〜110 秒の外)\n",sum[0]);allIn=false;}
+  if(!(sum[3]>=3.0f&&sum[3]<=7.0f))rateIn=false;
+  if(!(sum[0]>=50&&sum[0]<=110)){printf("   (時間 %.1f が 50〜110 秒の外)\n",sum[0]);allIn=false;}
  }
- snprintf(m,sizeof m,"[%s] 全ての手で潜水が結果まで終わり、平均の 1 回が 80〜110 秒（試作 88〜99 秒）",nm);CHECK(allIn,m);
+ snprintf(m,sizeof m,"[%s] 全ての手で潜水が結果まで終わり、平均の 1 回が 50〜110 秒（縦に長くなった手描きの地図）",nm);CHECK(allIn,m);
  snprintf(m,sizeof m,"[%s] 最初の 1 匹まで 15 秒以内（全 24 回）",nm);CHECK(firstIn,m);
- snprintf(m,sizeof m,"[%s] 毎分の捕獲が 4.5〜7.0 匹（試作 5.1〜6.1）",nm);CHECK(rateIn,m);
+ snprintf(m,sizeof m,"[%s] 毎分の捕獲が 3.0〜7.0 匹（泳ぐ道が縦に長くなった分、試作 5.1〜6.1 より少ない）",nm);CHECK(rateIn,m);
  snprintf(m,sizeof m,"[%s] ためた大きい泡で群れをまとめ捕りできる（最大まとめが平均 2 匹以上）",nm);CHECK(multiIn,m);
  }
  // 8) 音の組み込み（新しい効果音・ジングル・音楽の切り替え）のきっかけ。名前は src/dive_v3.h の kSfx と assets/v2/snd の wav と同じ
@@ -131,26 +157,28 @@ int main(){
     Game G{1};G.start();G.events.clear();
     if(!std::strcmp(n,"dash")){for(int i=0;i<120;i++)G.update(DT);G.events.clear();G.dash(1,0);}
     else if(!std::strcmp(n,"charge_over")||!std::strcmp(n,"charge_step")){for(int i=0;i<120;i++)G.update(DT);G.events.clear();G.down(100,100);G.move(100,100);for(int i=0;i<150;i++)G.update(DT);}
-    else if(!std::strcmp(n,"basket_full")){for(int i=0;i<8;i++)G.cargo.push_back({Aji,30,false,false});G.cap=8;for(auto&f:G.fish)if(f.kind==Ika&&G.catchable(f)){Shot s{f.x,f.y,0,0,&f,3,true,false,0,1};G.shotsLive.push_back(s);break;}for(int i=0;i<30;i++)G.update(DT);}
+    else if(!std::strcmp(n,"basket_full")){G.cargo.push_back({Star,400,false,false});G.cap=1;for(auto&f:G.fish)if(f.kind==Ika&&G.catchable(f)){Shot s{f.x,f.y,0,0,&f,3,true,false,0,1};G.shotsLive.push_back(s);break;}for(int i=0;i<30;i++)G.update(DT);}
+    else if(!std::strcmp(n,"jingle.catch")){G.cap=1;for(auto&f:G.fish)if(f.kind==Aji&&G.catchable(f)){Shot s{f.x,f.y,0,0,&f,1,false,false,0,1};G.shotsLive.push_back(s);break;}for(int i=0;i<60;i++){G.update(DT);for(auto&e:G.events)if(e.t==Ev::Sfx)seenSfx.insert(e.n);G.events.clear();}}   // かごが 1 枠で、アジを 1 匹入れる＝一杯
+    else if(!std::strcmp(n,"squid_ink")){for(auto&f:G.fish)if(f.kind==Ika){G.d.x=f.x-70;G.d.y=f.y;G.d.path.clear();G.d.hasTgt=false;f.face=-1;break;}for(int i=0;i<200;i++){G.update(DT);for(auto&e:G.events)if(e.t==Ev::Sfx)seenSfx.insert(e.n);G.events.clear();}}   // イカの前（左向き）に立つ＝気づいて墨を噴く
     else if(!std::strcmp(n,"wall_bump")){for(int i=0;i<120;i++)G.update(DT);G.events.clear();G.d.bx=-300;G.d.by=0;G.d.x=60;G.d.y=2*TILE;for(int i=0;i<60;i++)G.update(DT);}
-    else if(!std::strcmp(n,"octopus_out")){for(int i=0;i<30;i++)G.update(DT);G.d.x=8.3f*TILE;G.d.y=8.0f*TILE;G.d.path.clear();G.d.hasTgt=false;for(int i=0;i<400;i++){G.d.x=8.3f*TILE;G.d.y=8.0f*TILE;G.update(DT);for(auto&e:G.events)if(e.t==Ev::Sfx)seenSfx.insert(e.n);G.events.clear();}}
+    else if(!std::strcmp(n,"octopus_out")){for(int i=0;i<30;i++)G.update(DT);G.d.x=8.3f*TILE;G.d.y=(8.0f+SEA_OFF)*TILE;G.d.path.clear();G.d.hasTgt=false;for(int i=0;i<400;i++){G.d.x=8.3f*TILE;G.d.y=(8.0f+SEA_OFF)*TILE;G.update(DT);for(auto&e:G.events)if(e.t==Ev::Sfx)seenSfx.insert(e.n);G.events.clear();}}
     for(auto&e:G.events)if(e.t==Ev::Sfx)seenSfx.insert(e.n);hit=seenSfx.count(n)>0;
    }
    snprintf(m,sizeof m,"新しい音のきっかけ「%s」が決まりから出る",n);CHECK(hit,m);
   }
   {Game G{1};for(int i=0;i<8;i++)G.cargo.push_back({Aji,30,false,false});G.score=240;G.events.clear();G.makeRoom(SP[Ika]);bool r=false;for(auto&e:G.events)if(e.t==Ev::Sfx&&!std::strcmp(e.n,"fish_release"))r=true;CHECK(r,"かごの入れ替えで逃がすと fish_release が出る");}
-  CHECK(bgmBand(100,100)==0&&bgmBand(1500,300)==1&&bgmBand(400,500)==2&&bgmBand(1500,500)==3,"音楽の帯: 浅瀬・岩礁・深み・星船");
+  CHECK(bgmBand(100,100)==0&&bgmBand(1500,300)==0&&bgmBand(1500,(SEA_OFF+6)*TILE)==1&&bgmBand(400,(SEA_OFF+10)*TILE)==2&&bgmBand(1500,(SEA_OFF+10)*TILE)==3,"音楽の帯: 浅瀬・岩礁・深み・星船");
   CHECK(std::strcmp(CHAIN_SFX[5],"chain_6")==0,"連鎖の音は 6 まで");}
 
  // 9) 天気と遊び（docs/redesign/v3/scenefx/SCENEFX.md 11 章）。海底は海のシードから作った物（手描きの地図は天気で変えない）
  {char m[220];
-  auto count=[&](const Game&G,int&aji,int&ika,int&tako,int&star,int&sch,int&drift,int&pool){aji=ika=tako=star=0;pool=0;for(auto&f:G.fish){if(f.kind==Aji)aji++;else if(f.kind==Ika)ika++;else if(f.kind==Tako)tako++;else star++;pool+=SP[f.kind].value;}sch=int(G.schools.size());drift=0;for(auto&sc:G.schools)if(sc.flow!=0)drift++;};
+  auto count=[&](const Game&G,int&aji,int&ika,int&tako,int&star,int&sch,int&drift,int&pool){aji=ika=tako=star=0;pool=0;for(auto&f:G.fish){if(f.kind==Aji)aji++;else if(f.kind==Ika)ika++;else if(f.kind==Tako)tako++;else star++;pool+=SP[f.kind].value;}sch=int(G.schools.size());drift=0;for(auto&sc:G.schools)if(sc.flow!=0&&sc.ay==3)drift++;};   // 流れに乗る群れのうち、風雨の流れの筋に乗る物（ay=3。回遊の群れは ay=10）
   const Wx W4[4]={Wx::Clear,Wx::Haze,Wx::Rain,Wx::Storm};const char*N4[4]={"晴れ","霧","風雨","嵐"};
   long sumPool[4]={},sumAji[4]={},sumIka[4]={},sumStar[4]={},sumSch[4]={};int curOk=0,driftOk=0,seeds=24;bool noStarLost=true;
   for(int seed=1;seed<=seeds;seed++){
    Seabed sb=generateZone(uint64_t(seed)*977,0);
    for(int w=0;w<4;w++){Game G(uint32_t(seed),8,&sb,3,1,1,nullptr,W4[w]);int a,i,t,st,sc,dr,pl;count(G,a,i,t,st,sc,dr,pl);sumPool[w]+=pl;sumAji[w]+=a;sumIka[w]+=i;sumStar[w]+=st;sumSch[w]+=sc;
-    if(w==2){if(G.sb.currents.size()==sb.currents.size()+1)curOk++;if(dr==1){driftOk++;const School*ds=nullptr;for(auto&q:G.schools)if(q.flow!=0)ds=&q;const Current&cu=G.sb.currents.back();
+    if(w==2){if(G.sb.currents.size()==sb.currents.size()+1)curOk++;if(dr==1){driftOk++;const School*ds=nullptr;for(auto&q:G.schools)if(q.flow!=0&&q.ay==3)ds=&q;const Current&cu=G.sb.currents.back();
       if(!(ds->cy>cu.y0&&ds->cy<cu.y1&&ds->x0>=cu.x0&&ds->x1<=cu.x1))noStarLost=false;}}
     if(w==0&&st!=1)noStarLost=false;
    }
@@ -167,10 +195,10 @@ int main(){
   CHECK(sumPool[2]>sumPool[0]&&sumStar[2]==seeds,"風雨は群れが 1 つ増えるだけ（星は 1）");
   // 嵐: 空気の減り ×1.15
   {Seabed sb=generateZone(5,0);Game A(1,8,&sb,3,1,1,nullptr,Wx::Clear),B(1,8,&sb,3,1,1,nullptr,Wx::Storm);A.start();B.start();for(int i=0;i<600;i++){A.d.y=30;B.d.y=30;A.update(DT);B.update(DT);}
-   float ra=T.airMax-A.air,rb=T.airMax-B.air;printf("   10 秒の空気の減り 晴れ %.2f 嵐 %.2f（比 %.3f）\n",ra,rb,rb/ra);CHECK(rb/ra>1.12f&&rb/ra<1.18f,"嵐は空気の減りが ×1.15");}
+   float ra=A.fx.airMax-A.air,rb=B.fx.airMax-B.air;printf("   10 秒の空気の減り 晴れ %.2f 嵐 %.2f（比 %.3f）\n",ra,rb,rb/ra);CHECK(rb/ra>1.12f&&rb/ra<1.18f,"嵐は空気の減りが ×1.15");}
   // 嵐: 浅場（上から 5 行）で波に流される（周期 3 秒・最大 ±18px/s）。深場では流されない
   {Seabed sb=generateZone(5,0);auto run=[&](Wx w,float y){Game G(1,8,&sb,3,1,1,nullptr,w);G.start();G.d.x=G.sb.start.x;G.d.y=y;float x0=G.d.x,mx=0,v=0;for(int i=0;i<360;i++){G.d.path.clear();G.d.hasTgt=false;G.update(DT);v=std::max(v,std::fabs(G.d.x-x0));mx=std::max(mx,std::fabs(G.d.vx+G.d.bx));}return v;};
-   float calm=run(Wx::Clear,60),storm=run(Wx::Storm,60),deep=run(Wx::Storm,8*TILE);printf("   波での横の流れ（6 秒間の最大の動き）晴れ %.1f 嵐の浅場 %.1f 嵐の深場 %.1f px\n",calm,storm,deep);
+   float calm=run(Wx::Clear,60),storm=run(Wx::Storm,60),deep=run(Wx::Storm,(8+SEA_OFF)*TILE);printf("   波での横の流れ（6 秒間の最大の動き）晴れ %.1f 嵐の浅場 %.1f 嵐の深場 %.1f px\n",calm,storm,deep);
    CHECK(storm>calm+8&&storm<60,"嵐の浅場は波に左右へ流される");CHECK(deep<=calm+0.5f,"嵐でも深場は流されない");}
   // 嵐: まとめ取りの加点（2 匹以上で +10%/匹・売値そのものは変えない）。単独の取りは晴れと同じ
   {auto val=[&](Wx w,int multi){Seabed sb=generateZone(5,0);Game G(1,8,&sb,3,1,1,nullptr,w);G.start();Fish*f=nullptr;for(auto&q:G.fish)if(q.kind==Ika){f=&q;break;}
@@ -181,7 +209,97 @@ int main(){
   {   CHECK(Game(1,8,nullptr,3,1,1,nullptr,Wx::Haze).sense()==0.75f&&Game(1).sense()==1.f,"霧の気づく距離は ×0.75");}
   // 嵐・霧・風雨でも、手描きの地図をボットが遊べる（空気 ×1.15・波があっても 1 回の潜水が終わる）
   {Opt H;H.noise=12;H.react=.45f;H.careful=true;float t=0,sc=0;int n=0,res=0;for(int sd=1;sd<=6;sd++){Run r=play(sd,H,VIEW_CORE,Wx::Storm);t+=r.time;sc+=r.score;n++;res+=r.state==State::Result;}
-   printf("   嵐（手描きの地図・人の手）平均 時間 %.1f 売値 %.0f\n",t/n,sc/n);snprintf(m,sizeof m,"嵐でも潜水が結果まで終わり、平均 70〜115 秒");CHECK(res==n&&t/n>=70&&t/n<=115,m);}
+   printf("   嵐（手描きの地図・人の手）平均 時間 %.1f 売値 %.0f\n",t/n,sc/n);snprintf(m,sizeof m,"嵐でも潜水が結果まで終わり、平均 50〜115 秒");CHECK(res==n&&t/n>=50&&t/n<=115,m);}
+ }
+
+ // 10) 新しい潜水の作り（深い海・多い空気）。生成した海を、貪欲なボットが遊ぶ
+ {char m[220];
+  RigLevels base{};
+  printf("   基準のボンベ %.0f（装備なし）・減り %.2f/秒 → 何もしないで %.0f 秒\n",effects(base).airMax,T.drain,effects(base).airMax/T.drain);
+  for(int mode=0;mode<2;mode++){
+   float tAvg=0,airAvg=0,budAvg=0,starT=0;int resc=0,n=0,cg=0,sn=0;
+   for(int sd=1;sd<=8;sd++){SeaRun r=playSea(sd,base,mode);n++;tAvg+=r.time;airAvg+=r.airEnd;resc+=r.rescued;cg+=r.cargo;if(r.starT>0){sn++;budAvg+=r.starBudget;starT+=r.starT;}}
+   printf("   ボット %s（装備なし・8 つの海）: 平均 %.0f 秒・終わりの空気 %.0f/%.0f・かご %.1f・救助 %d",mode?"海底の奥の星まで往復":"水の中だけ（かごが一杯まで）",tAvg/n,airAvg/n,effects(base).airMax,float(cg)/n,resc);
+   if(mode)printf("・星の窪みへ %d/%d が着き %.0f 秒・そこで帰りの分を残してとどまれるのは %.0f 秒",sn,n,sn?starT/sn:0.f,sn?budAvg/sn:0.f);printf("\n");
+   if(mode==0){snprintf(m,sizeof m,"水の中だけの往復は空気が余る（終わりの空気が 7 割以上・救助なし）");CHECK(airAvg/n>effects(base).airMax*.7f&&resc==0,m);}
+   else{snprintf(m,sizeof m,"星の窪みまで全員が着き、帰りの分を残してとどまれるのは 50〜150 秒（海底の奥の探索には工夫が要る）");CHECK(sn==n&&budAvg/n>50&&budAvg/n<150&&resc==0,m);}
+  }
+ }
+
+ // 11) 装備の効果（rig.hpp の effects 1 か所で決まる。装備の段 + 外からの補正）
+ {char m[220];RigLevels z{};auto lv=[&](int k,int v){RigLevels r{};r[size_t(k)]=uint8_t(v);return effects(r);};
+  const Effects e0=effects(z);
+  CHECK(e0.airMax==180&&e0.drainMul==1&&e0.lightR==64&&e0.costMul==1&&e0.reachMul==1&&e0.chargeMul==1&&e0.swimMul==1&&e0.cap==6&&e0.autoLevel==0,"装備なしは基準の値（空気 180・ライト半径 64・かご 6・自動帰還なし）");
+  CHECK(lv(R_TANK,4).airMax==300&&lv(R_TANK,2).airMax==240,"空気筒: 段ごとに +30（0〜4 で 180→300）");
+  CHECK(lv(R_REG,4).drainMul<lv(R_REG,2).drainMul&&lv(R_REG,2).drainMul<1&&std::fabs(lv(R_REG,4).drainMul-.68f)<1e-4f,"呼吸器: 段ごとに減りが 8% 減る（4 段で ×0.68）");
+  CHECK(lv(R_LIGHT,4).lightR==144&&lv(R_LIGHT,1).lightR==84&&lv(R_LIGHT,4).lightPow==1.f&&lv(R_LIGHT,0).lightPow<lv(R_LIGHT,2).lightPow,"ライト: 半径 64→144・明るさ .62→1");
+  CHECK(lv(R_POWER,4).chargeMul<1&&lv(R_POWER,4).areaMul>1&&lv(R_POWER,4).assist>e0.assist&&lv(R_POWER,4).hitR>0,"泡の力: ため時間が短い・まとめ捕りの範囲・狙いの補助・当たりが広い");
+  CHECK(lv(R_REACH,4).reachMul>1.3f&&lv(R_REACH,4).shotMul>1.2f&&lv(R_REACH,4).rangeMul>1.3f,"泡の距離: 届く距離・飛ぶ速さ・自動で狙う距離が伸びる");
+  CHECK(std::fabs(lv(R_THRIFT,4).costMul-.6f)<1e-4f&&lv(R_THRIFT,1).costMul==.9f,"泡の節約: 1 発の消費が段ごとに 10% 減る");
+  CHECK(lv(R_FIN,3).swimMul==1.15f&&lv(R_BASKET,3).cap==12&&lv(R_AUTO,3).autoLevel==3&&lv(R_AUTO,9).autoLevel==3,"推進 +15%・かご 6→12・自動帰還は 3 段まで");
+  {Bonus b;b.lv[R_TANK]=2;b.airAdd=10;CHECK(effects(z,b).airMax==effects(lv(R_TANK,2).airMax>0?[&]{RigLevels r{};r[R_TANK]=2;return r;}():z).airMax+10,"外からの補正（将来のスキル・スーツ）は段に足される（空気筒 +2 段と空気 +10）");}
+  { // 上限を超えた段は丸められる
+   RigLevels r{};r[R_FIN]=200;CHECK(effects(r).swimMul==1.15f,"保存の壊れた段は上限で止める");}
+  // 決まりの中で効く
+  {RigLevels r{};r[R_TANK]=3;Effects f=effects(r);Game G(1,8,nullptr,1,1,1,nullptr,Wx::Clear,&f);CHECK(G.air==270&&G.fx.airMax==270,"空気筒 3 段で潜ると空気は 270");}
+  {auto drop=[&](int reg){RigLevels r{};r[R_REG]=uint8_t(reg);Effects f=effects(r);Seabed sb=generateZone(5,0);Game G(1,8,&sb,1,1,1,nullptr,Wx::Clear,&f);G.start();for(int i=0;i<600;i++){G.d.y=30;G.update(DT);}return f.airMax-G.air;};
+   float a=drop(0),b=drop(4);printf("   10 秒の空気の減り 呼吸器 0 段 %.2f・4 段 %.2f（比 %.3f）\n",a,b,b/a);CHECK(std::fabs(b/a-.68f)<.01f,"呼吸器 4 段は浅場の減りが ×0.68");}
+  {auto cost=[&](int th,int lvl){RigLevels r{};r[R_THRIFT]=uint8_t(th);Effects f=effects(r);Game G(1,8,nullptr,1,1,1,nullptr,Wx::Clear,&f);G.start();float a0=G.air;G.shootFree(1,0,lvl,false);return a0-G.air;};
+   CHECK(std::fabs(cost(0,1)-1.5f)<1e-4f&&std::fabs(cost(4,1)-.9f)<1e-4f&&std::fabs(cost(4,3)-4.2f)<1e-4f,"泡の節約: 小 1.5→0.9・大 7→4.2 の空気");}
+  {auto life=[&](int rc){RigLevels r{};r[R_REACH]=uint8_t(rc);Effects f=effects(r);Game G(1,8,nullptr,1,1,1,nullptr,Wx::Clear,&f);G.start();G.shootFree(1,0,2,false);const Shot&s=G.shotsLive.back();return std::pair<float,float>{hyp(s.vx,s.vy)*s.life,hyp(s.vx,s.vy)};};
+   auto a=life(0),b=life(4);printf("   泡 中の届く距離 %.0f→%.0f px・速さ %.0f→%.0f px/s\n",a.first,b.first,a.second,b.second);
+   CHECK(std::fabs(a.first-T.reach[2])<1&&std::fabs(b.first-T.reach[2]*effects([&]{RigLevels r{};r[R_REACH]=4;return r;}()).reachMul)<1&&b.second>a.second,"泡の距離 4 段: 届く距離 190→258 px・速さも上がる");}
+  {auto lvl=[&](int pw,float t){RigLevels r{};r[R_POWER]=uint8_t(pw);Effects f=effects(r);Game G(1,8,nullptr,1,1,1,nullptr,Wx::Clear,&f);return G.levelFor(t);};
+   CHECK(lvl(0,.35f)==1&&lvl(4,.35f)==2&&lvl(0,.5f)==2&&lvl(4,.7f)==3&&lvl(0,.7f)==2,"泡の力 4 段: 0.35 秒で中・0.7 秒で大（基準は 0.45 秒・0.95 秒）");}
+  {auto rch=[&](int fin){RigLevels r{};r[R_FIN]=uint8_t(fin);Effects f=effects(r);Seabed sb=generateZone(5,0);Game G(1,8,&sb,1,1,1,nullptr,Wx::Clear,&f);G.start();G.d.x=G.sb.start.x;G.d.y=G.sb.start.y;G.setTarget(G.d.x+2000,G.d.y);for(int i=0;i<180;i++)G.update(DT);return G.d.x-G.sb.start.x;};
+   float a=rch(0),b=rch(3);printf("   3 秒で泳ぐ距離 推進 0 段 %.0f・3 段 %.0f px\n",a,b);CHECK(b>a*1.1f,"推進 3 段は泳ぐのが速い");}
+  // ライトと暗さ（darkness.hpp）
+  {bool mono=true;int prev=16;for(float y=0;y<float(ROWS*TILE);y+=8){int a=ambient16(y);if(a>prev)mono=false;prev=a;}
+   CHECK(mono&&ambient16(100)==16&&ambient16(float((SEA_OFF-4)*TILE))>=10&&ambient16(float((SEA_OFF+4)*TILE))<=8&&ambient16(float((SEA_OFF+7)*TILE))<=6&&ambient16(float((SEA_OFF+11)*TILE))<=3&&ambient16(float((ROWS-1)*TILE))<=2,"深さで暗くなる（浅場 16→中層 約 12→岩礁 約 5→深場 3→最下部 2。上から下へ増えない）");
+   LightTable t;t.build(100,1);LightTable w;w.build(100,.6f);
+   CHECK(t.at(0)==256&&t.at(50*50)>t.at(90*90)&&t.at(101*101)==0&&w.at(0)<t.at(0),"ライトは中心が一番明るく半径の外は 0。明るさが弱いと中心も暗い");
+   int amb=ambient16(float((SEA_OFF+11)*TILE));
+   CHECK(darkLevel(amb,256)==0&&darkLevel(amb,0)==16-amb&&darkLevel(16,0)==0,"暗さの段: ライトの中心は暗さ 0・外は周りの明るさだけ・浅場は暗さなし");
+   RigLevels r0{},r4{};r4[R_LIGHT]=4;LightTable a0,a4;a0.build(effects(r0).lightR,effects(r0).lightPow);a4.build(effects(r4).lightR,effects(r4).lightPow);
+   const int d2=100*100;CHECK(darkLevel(amb,a4.at(d2))<darkLevel(amb,a0.at(d2)),"深場で、距離 100px の暗さはライト 4 段のほうが明るい（ライトが要る）");}
+ }
+ // 12) 帰還ライン（need）: 出口までの道のり・泳ぐ速さ・かごの重さ・減り（呼吸器・深さ）から。ラインを切ると知らせ・矢印
+ {char m[220];
+  auto probe=[&](float y,int cargoN,const RigLevels&rg){   // y<0: 星の窪み（海底の奥）に置く
+   Effects f=effects(rg);Seabed sb=generateZone(5,0);Game G(1,fx_cap(f),&sb,1,1,1,nullptr,Wx::Clear,&f);G.start();
+   for(int i=0;i<cargoN;i++)G.cargo.push_back({Aji,30,false,false});G.d.x=y<0?G.sb.star.x:G.sb.start.x;G.d.y=y<0?G.sb.star.y:y;G.d.path.clear();G.d.hasTgt=false;G.update(DT);return std::tuple<float,float,float>{G.need,G.homeDist,G.drainNow()};};
+  RigLevels z{},fin{},reg{};fin[R_FIN]=3;reg[R_REG]=4;
+  auto nearP=probe(60,0,z),deepP=probe(-1,0,z),deepHeavy=probe(-1,8,z),deepFin=probe(-1,0,fin),deepReg=probe(-1,0,reg);
+  printf("   帰還ライン（空気）: 出口の近く %.1f（道のり %.0f px）・深場 %.1f（%.0f px）・深場でかご 8 匹 %.1f・推進 3 段 %.1f・呼吸器 4 段 %.1f\n",std::get<0>(nearP),std::get<1>(nearP),std::get<0>(deepP),std::get<1>(deepP),std::get<0>(deepHeavy),std::get<0>(deepFin),std::get<0>(deepReg));
+  CHECK(std::get<0>(deepP)>std::get<0>(nearP)*5&&std::get<1>(deepP)>std::get<1>(nearP)*5,"帰還ラインは出口までの距離に応じて動く（深いほど高い）");
+  CHECK(std::get<0>(deepHeavy)>std::get<0>(deepP)&&std::get<0>(deepFin)<std::get<0>(deepP)&&std::get<0>(deepReg)<std::get<0>(deepP),"かごが重いと高く・推進が速い・呼吸器で減りが少ないと低くなる");
+  {Effects f=effects(z);float expect=std::get<1>(deepP)/(T.swim*f.swimMul*T.returnSpeed)*std::get<2>(deepP)*1.08f+T.homeMargin;CHECK(std::fabs(expect-std::get<0>(deepP))<.05f,"帰還ラインの式: 道のり ÷（泳ぐ速さ×帰りの倍率）× 減り × 1.08 + 4");}
+  // 知らせ: ライン手前（warn 1）・ラインを切った（warn 2・warn_limit の音）。矢印の向きは出口へ下る向き
+  {Effects f=effects(z);Seabed sb=generateZone(5,0);Game G(1,fx_cap(f),&sb,1,1,1,nullptr,Wx::Clear,&f);G.start();G.d.x=G.sb.star.x;G.d.y=G.sb.star.y;G.d.path.clear();G.d.hasTgt=false;
+   G.update(DT);G.air=G.need+f.airMax*T.homePad*.5f;G.events.clear();G.update(DT);bool nearEv=false;for(auto&e:G.events)if(e.t==Ev::Sfx&&!std::strcmp(e.n,"warn_near"))nearEv=true;int w1=G.warn;
+   G.air=G.need-3;G.events.clear();G.update(DT);bool limEv=false;for(auto&e:G.events)if(e.t==Ev::Sfx&&!std::strcmp(e.n,"warn_limit"))limEv=true;int w2=G.warn;
+   const Field&F=exitField();int c=int(G.d.x/TILE),r=int(G.d.y/TILE);int nc=int(std::floor((G.d.x+G.homeDx*TILE)/TILE)),nr=int(std::floor((G.d.y+G.homeDy*TILE)/TILE));
+   float here=F.d[size_t(r*COLS+c)],next=(nc>=0&&nr>=0&&nc<COLS&&nr<ROWS)?F.d[size_t(nr*COLS+nc)]:-1;
+   CHECK(w1==1&&nearEv&&w2==2&&limEv,"ライン手前で warn_near（黄）・ラインを切ると warn_limit（赤）");
+   CHECK(next>=0&&next<here&&std::fabs(hyp(G.homeDx,G.homeDy)-1)<1e-3f,"矢印の向き（homeDx,homeDy）は出口へ近づく向きの単位ベクトル");}
+ }
+ // 13) 自動帰還システム: 空気 0 で働き、段ごとに持ち帰る割合が違う。海のリセット（Lost）にはせず、星 1・修理代の代償
+ {char m[220];
+  auto run=[&](int level,int n){RigLevels rg{};rg[R_AUTO]=uint8_t(level);Effects f=effects(rg);Seabed sb=generateZone(5,0);Game G(1,12,&sb,1,1,1,nullptr,Wx::Clear,&f);G.start();
+   for(int i=0;i<n;i++){G.cargo.push_back({i%2?Ika:Aji,i%2?90+i:30+i,false,false});G.score+=G.cargo.back().val;}
+   G.d.x=sb.start.x;G.d.y=(SEA_OFF+9)*TILE+24.f;G.d.path.clear();G.d.hasTgt=false;G.shardCount=3;G.update(DT);G.air=.05f;bool sawAuto=false,sawRescue=false;
+   for(int i=0;i<60*60&&G.state!=State::Result;i++){G.update(DT);G.events.clear();sawAuto|=G.state==State::Auto;sawRescue|=G.state==State::Rescue;}
+   return std::tuple<Result,bool,bool,float>{G.result(),sawAuto,sawRescue,G.air};};
+  int exp[4][2]={{0,0},{4,4},{6,2},{8,0}};   // 8 匹から持ち帰る数・手放す数（段 0 は救助）
+  for(int level=1;level<=3;level++){auto [R,a,rs,air]=run(level,8);
+   printf("   自動帰還 %d 段: 8 匹から %d 匹を持ち帰り %d 匹を手放した・修理代 %d・星 %d\n",level,R.autoKept,R.autoLost,R.repair,R.stars);
+   snprintf(m,sizeof m,"自動帰還 %d 段: 8 匹のうち %d 匹を持ち帰る（救助ではない・Lost の扱いにならない・星 1）",level,exp[level][0]);
+   CHECK(a&&!rs&&R.autoReturned&&!R.rescued&&R.autoKept==exp[level][0]&&R.autoLost==exp[level][1]&&R.stars==1&&int(R.n[0]+R.n[1]+R.n[2]+R.n[3])==exp[level][0],m);}
+  {auto [R,a,rs,air]=run(0,8);CHECK(!a&&rs&&R.rescued&&!R.autoReturned&&R.stars==0&&int(R.n[0]+R.n[1])<=1,"自動帰還なし（段 0）は今どおり救助（獲物は 1 匹だけ・星 0）");}
+  {auto [R,a,rs,air]=run(1,8);CHECK(R.autoKept==4&&R.n[1]==4,"持ち帰るのは値打ちの高い獲物から（イカ 4 匹が残る）");
+   const int sc=R.score;CHECK(R.repair==autoRepairFee(sc)&&R.repair>0&&sc-R.repair<sc&&autoRepairFee(100)==15&&autoRepairFee(0)==0,"修理代は売値の 15%（わざと使うほうが得にならない）");}
+  {CHECK(autoKeepCount(1,1)==1&&autoKeepCount(1,5)==3&&autoKeepCount(2,5)==4&&autoKeepCount(3,5)==5&&autoKeepCount(1,0)==0&&autoKeepCount(0,5)==0,"持ち帰る数の丸め: 半分は切り上げ（5 匹→3）・4 分の 3 は四捨五入（5 匹→4）");}
+  {RigLevels rg{};rg[R_AUTO]=3;Effects f=effects(rg);Game G(1,8,nullptr,1,1,1,nullptr,Wx::Clear,&f);G.start();for(int i=0;i<600;i++)G.update(DT);CHECK(G.state==State::Dive&&!G.autoReturned,"空気があるうちは自動帰還は働かない");}
  }
  printf(fails?"FAILED\n":"PASS dive3\n");return fails?1:0;
 }

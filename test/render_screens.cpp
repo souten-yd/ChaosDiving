@@ -33,7 +33,7 @@ int main(int argc,char**argv){
  namespace sx=chaos::scenefx;static sx::State fxs[sx::S_COUNT];static s3::FxCtx fxc;static SpriteSet fxSet;
  if(fxOn){blobs.reserve(64);auto p=packDir+"/scr_fx.cds";blobs.push_back(loadFile(p));if(!fxSet.parse(blobs.back().data(),blobs.back().size())){fprintf(stderr,"scr_fx.cds が読めない\n");return 1;}}
  const int SW=roundMode?466:320,SH=roundMode?466:240;
- if(want.empty())want={"title","harbor","shop","gear","chart","journal","newfish"};
+ if(want.empty())want={"title","harbor","shop","gear","gear2","chart","journal","newfish"};
  for(auto&n:want){
   int fsc=-1;if(fxOn){fsc=n=="title"?sx::S_TITLE:n=="harbor"||n=="harbor_gain"?sx::S_HARBOR:n=="shop"||n=="shop_arm"||n=="shop_new"?sx::S_SHOP:n=="lastdive"?sx::S_STORM:n=="fish_fx"?sx::S_FISH:-1;
    if(fsc>=0&&!fxs[fsc].ready()){const LayerView*L=bgOf(s3::fxBgOf(fsc),nullptr);if(!L||!sx::begin(fxs[fsc],fsc,*L,[](size_t k)->void*{return std::calloc(1,k);})){fprintf(stderr,"scenefx begin 失敗\n");return 1;}sx::bindSprites(fxs[fsc],&fxSet);}
@@ -44,7 +44,8 @@ int main(int argc,char**argv){
   else if(n=="title"){p.day=3;DRAW(drawTitle,gm);}
   else if(n=="harbor"){p.stock[0]=6;DRAW(drawHarbor,gm,u);}
   else if(n=="shop"){p.research=true;p.excluded=2;p.signature=3;p.reputation=20;p.request=2;p.stock[0]=6;p.stock[1]=2;p.stock[3]=1;DRAW(drawShop,gm);}
-  else if(n=="gear"){p.parts=7;p.gear={2,1,1,0};DRAW(drawGear,gm,u);}
+  else if(n=="gear"){p.parts=7;p.coins=240;p.rig={1,2,1,0,1,1,1,0,0};u.gearPage=0;u.gearSel=0;DRAW(drawGear,gm,u);}   // 装備 1 ページ目（空気筒・呼吸器・ライト・泡の力・泡の距離）
+  else if(n=="gear2"){p.parts=7;p.coins=240;p.rig={1,2,1,0,1,1,1,0,1};u.gearPage=1;u.gearSel=8;DRAW(drawGear,gm,u);}   // 2 ページ目（泡の節約・推進・かご・自動帰還）
   else if(n=="chart"){p.speciesSeen=0xF;DRAW(drawChart,gm);}
   else if(n.rfind("chart_",0)==0){   // chart_<区>[_scan]: 区ごとの図・今日の魚の信号
    p.speciesSeen=0xF;p.epochBest=12;p.beacon=6;p.records=1;u.chartIdx=unsigned(atoi(n.c_str()+6));u.chartScan=n.find("_scan")!=std::string::npos;DRAW(drawChart,gm,u);}
@@ -53,7 +54,7 @@ int main(int argc,char**argv){
   // 見本に無い状態（新しい遊び始め・最大・後ろのページ）。表示が崩れないかを目で見る
   else if(n=="shop_arm"){p.research=true;p.excluded=2;p.signature=1;p.reputation=20;p.request=2;p.stock[0]=6;p.stock[1]=2;p.stock[3]=1;DRAW(drawShop,gm,1);}
   else if(n=="shop_new"){p.coins=0;DRAW(drawShop,gm);}
-  else if(n=="gear_max"){p.parts=0;p.coins=30;p.gear={2,2,2,2};u.gearSel=3;DRAW(drawGear,gm,u);}
+  else if(n=="gear_max"){p.parts=0;p.coins=30;p.rig={4,4,4,4,4,4,3,3,3};u.gearPage=1;u.gearSel=8;DRAW(drawGear,gm,u);}
   else if(n=="journal_p7"){p.speciesSeen=(uint64_t(1)<<49)|(uint64_t(1)<<48)|1;u.jPage=6;DRAW(drawJournal,gm,u);}
   else if(n=="harbor_gain"){p.coins=123456;p.day=7;p.mission.active=false;u.gain=905;u.sound=0;DRAW(drawHarbor,gm,u);}
   else if(n=="newfish_aji"){DRAW(drawNewFish,0);}

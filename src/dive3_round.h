@@ -18,16 +18,17 @@ inline void arcBand(Surface&g,int a0,int a1,int r0,int r1,uint16_t c,unsigned a=
 inline Pt arcPt(float deg,float r){return {RC+std::sin(deg*kPi/180.f)*r,RC-std::cos(deg*kPi/180.f)*r};}
 // ---- 空気の弧: 左の弧（下の端 200 度 → 上の端 339 度）。下から空気が満ちる。帰りに要る分は下から金と青の目盛りの帯
 constexpr float kAirA0=200,kAirA1=339;
-inline void drawAirArc(Surface&g,const Game&G,float tm){
+inline void drawAirArc(Surface&g,View&V,const Game&G,float tm){
  const Col&C=col();int warn=G.warn;
  arcBand(g,int(kAirA0),int(kAirA1),221,228,rgb565(0x1a,0x2a,0x52),16);   // 空の溝
- float fa=clampf(G.air/T.airMax,0,1),fn=clampf(G.need/T.airMax,0,1),span=kAirA1-kAirA0;
+ float fa=clampf(G.air/G.fx.airMax,0,1),fn=clampf(G.need/G.fx.airMax,0,1),span=kAirA1-kAirA0;
  uint16_t fill=warn==2?C.r:C.t;
  arcBand(g,int(kAirA0),int(kAirA0+span*fa),221,228,fill);
  arcBand(g,int(kAirA0),int(kAirA0+span*fa),226,228,C.w,A16(.45f));   // 外側のつや
  // 帰りに要る分（下から）: 7 度ごとに金と青を交互に（警告の間は赤と金）
  {int n=int(span*fn/7.f+.999f);for(int i=0;i<n;i++){float s0=kAirA0+i*7,s1=std::min(kAirA0+span*fn,s0+7);
    uint16_t c=(i&1)?(warn?C.r:C.t):C.g;if(s0<kAirA0+span*fa||warn)arcBand(g,int(s0),int(s1),219,230,c);}}
+ {float la=kAirA0+span*fn;arcBand(g,int(la)-1,int(la)+1,213,237,C.i);arcBand(g,int(la),int(la)+1,215,235,warn==2?C.r:C.g);Pt lp=arcPt(la,205);lab(g,V,U_kanki,int(lp.x)-24,int(lp.y)-6);}   // 帰還ライン（距離・かご・装備で動く）と「帰還」の札
  for(int i=1;i<10;i++){float ang=kAirA0+span*i/10.f;Pt p=arcPt(ang,225);rect(g,int(p.x)-1,int(p.y)-1,3,3,C.i,A16(.55f));}   // 1 割ごとの刻み
 }
 // ---- かご: 右上の弧（26 度 → 91 度）に枠の数だけ四角。入った分は色つき（アジ＝青・イカとタコ＝桃・星もの＝白）
@@ -53,17 +54,17 @@ inline void drawBasketRound(Surface&g,View&V,const Game&G,float tm){
 // ---- 上の札（深さ・潮）・連鎖・逆流・浮上の札
 inline void drawHudRound(Surface&g,View&V,const Game&G,float tm){
  const Col&C=col();const Diver&d=G.d;int warn=G.warn;
- drawAirArc(g,G,tm);drawBasketRound(g,V,G,tm);
+ drawAirArc(g,V,G,tm);drawBasketRound(g,V,G,tm);
  lab(g,V,U_air,66,262);
  // 深さ・潮（見本: 中央の少し上に 2 枚並ぶ）
  panel(g,190,26,40,18,C.c);{char b[16];snprintf(b,sizeof b,"%dm",int(d.y/TILE*5+6));num(g,V,b,226,27,'w',2);}
- panel(g,234,26,52,18,C.c);lab(g,V,d.y>400?U_tide_haze:U_tide,260,27,1);
+ panel(g,234,26,52,18,C.c);lab(g,V,d.y>dive3::deepY()?U_tide_haze:U_tide,260,27,1);
  // 連鎖（右上）
  if(G.chain>=2){panel(g,300,90,76,18,C.g,.88f);int w=lab(g,V,U_rensa,304,92);numI(g,V,"x",G.chain,304+w+2,91,'g');rect(g,302,106,int(std::lround(72*clampf(G.chainT/T.chainWin,0,1))),2,C.g);}
  // 逆流
  if(G.inCurrent){lab(g,V,U_gyaku,RC,52,1);for(int i=0;i<3;i++){int dir=G.inCurrent->vx<0?-1:1,ax=RC+dir*(i*7+(int(tm*20)%7)-10);rect(g,ax,72,4,1,C.s);rect(g,ax,71,1,3,C.s);}}
  // あと N（帰りの目盛りの上の端の内側）
- if(warn&&(int(tm*4)%2)){float fn=clampf(G.need/T.airMax,0,1);Pt p=arcPt(kAirA0+(kAirA1-kAirA0)*fn,196);int w=lab(g,V,U_ato,int(p.x)-8,int(p.y)-6);numI(g,V,"",std::max(0,int(G.air-G.need+3)),int(p.x)-8+w+2,int(p.y)-7,'r');}
+ if(warn&&(int(tm*4)%2)){float fn=clampf(G.need/G.fx.airMax,0,1);Pt p=arcPt(kAirA0+(kAirA1-kAirA0)*fn,196);int w=lab(g,V,U_ato,int(p.x)-8,int(p.y)-6);numI(g,V,"",std::max(0,int(G.air-G.need+3)),int(p.x)-8+w+2,int(p.y)-7,'r');}
  // 浮上の札（下の中央・A/B のボタンでも同じ）。押し続けの進み具合の帯は札の下
  {const int B_X=204,B_Y=401,B_W=58,B_H=38;bool hot=warn>0,on=G.returning;
   panel(g,B_X,B_Y,B_W,B_H,hot?C.r:on?C.g:C.c,.92f);
@@ -79,7 +80,8 @@ inline void drawResultRound(Surface&g,View&V,const Game&G,float tm){
  const Col&C=col();Result R=G.result();float t=G.endT;const float K=1.35f;
  fillRect(g,g.bounds(),C.i);disc(g,RC,RC,176,rgb565(0x13,0x22,0x4a),A16(.55f));disc(g,RC,RC,110,rgb565(0x1a,0x2e,0x5e),A16(.35f));
  for(int r=228;r<=231;r++)circ(g,RC,RC,r,C.b,12,0);   // ふちの破線
- lab(g,V,R.rescued?U_rescue:U_result,RC,40,1,K);
+ lab(g,V,R.autoReturned?U_auto:R.rescued?U_rescue:U_result,RC,40,1,K);
+ if(R.autoReturned){lab(g,V,U_repair,150,66);numI(g,V,"Y",R.repair,196,65,'r');char b[16];snprintf(b,sizeof b,"%d/%d",R.autoKept,R.autoKept+R.autoLost);num(g,V,b,300,65,'g',2);}
  int rows=0;for(int k=0;k<4;k++)if(R.n[k])rows++;rows++;   // 魚の種類の行 + かけらの行
  int rowH=rows<=3?50:34,y0=rows<=3?77:76,i=0,shown=0;static const int kU[4]={U_aji,U_ika,U_tako,U_star};
  for(int k=0;k<4;k++)if(R.n[k]){int cy=y0+i*rowH+rowH/2;
@@ -104,8 +106,11 @@ inline void drawDiveRound(Surface&out,View&V,const Game&G){
  if(G.state==State::Rescue)spr(out,V.art.uki,unsigned(int(tm*8))%4,int(std::lround(d.x))-cx+26,int(std::lround(d.y))-cy-34+std::sin(tm*6)*2);
  if(G.state==State::Surface)rect(out,0,0,RW,RH,C.w,std::min(16u,A16(clampf(G.endT/1.5f,0,1)*.85f)));
  if(G.state==State::Dive)drawHudRound(out,V,G,tm);
- else{drawAirArc(out,G,tm);drawBasketRound(out,V,G,tm);}
+ else{drawAirArc(out,V,G,tm);drawBasketRound(out,V,G,tm);}
  if(G.state==State::Rescue){panel(out,RC-64,170,128,26,C.r);lab(out,V,U_rescue,RC,174,1);}
+ if(G.state==State::Auto){panel(out,RC-76,160,152,44,C.g);lab(out,V,U_auto,RC,167,1);char b[16];snprintf(b,sizeof b,"%d/%d",G.autoKept,G.autoKept+G.autoLost);num(out,V,b,RC,184,'g',1);
+  for(int i=0;i<5;i++)rect(out,int(std::lround(d.x))-cx-d.face*(30+i*7)-2,int(std::lround(d.y))-cy+int(std::lround(std::sin(tm*20+i)*3)),4,2,i&1?C.g:C.w,A16(.9f-i*.15f));}
+ drawHomeArrow(out,V,G,tm,RC,RC,170,170,true);
  if(G.state==State::Surface)lab(out,V,U_kikan,RC,200,1);
 }
 }

@@ -107,23 +107,27 @@ inline void drawShop(Surface&g,const Ctx&c,const chaos::Game&gm,int arm=-1){
  {int total=0;for(int i=0;i<d.n;i++)total+=gm.permanent.stock[d.k[i]];char b[12];snprintf(b,sizeof b,"%d",total);const Part p[]={pp("sh_stock"),pg(4),pn(b),pg(4),pp("sh_dish")};rowC(g,c,332,p);}
  backBtn(g,c);footBtn(g,c,"sh_spec");
 }
-// ---- 工房・装備
+// ---- 工房・装備（潜水の装備 9 種を 2 ページに。順は rig.hpp の rigAt）
 inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scrr;const Pal&P=pal();softBg(g,F_GEAR);T(g,c,"g_title",RC,24,1);
- {char b[12];snprintf(b,sizeof b,"%u",unsigned(gm.permanent.parts));const Part p[]={pp("g_parts"),pg(4),pn(b)};rowC(g,c,48,p);}
- for(int i=0;i<4;i++){
-  auto b=gRow(i);int x=b.x,y=b.y;bool hot=i==u.gearSel;int lv=gm.permanent.gear[i];char nm[16];
-  boxHit(g,b,hot?P.LT:P.CR,hot?P.NV:P.K1);snprintf(nm,sizeof nm,hot?"gn%dh":"gn%d",i);T(g,c,nm,x+8,y+5);
-  for(int j=0;j<2;j++){v3::rect(g,x+84+j*12,y+9,9,7,j<lv?P.C1:P.H1);outline(g,x+84+j*12,y+9,9,7,P.K0);}
-  snprintf(nm,sizeof nm,"ge%d",i);T(g,c,nm,x+8,y+27);
-  if(lv>=2)T(g,c,"g_mx",x+288,y+16,2);
-  else{int cc=chaos::Game::upgradeCost(lv),pt=chaos::Game::upgradeParts(lv);
-   snumI(g,c,"Y",cc,x+258,y+16,gm.permanent.coins>=uint32_t(cc)?'g':'r',2);v3::diamond(g,x+266,y+23,4,P.C2);snumI(g,c,"",pt,x+288,y+16,gm.permanent.parts>=pt?'w':'r',2,false);}
+ {char b[12];snprintf(b,sizeof b,"%u",unsigned(gm.permanent.parts));const Part p[]={pp("g_parts"),pg(4),pn(b)};rowC(g,c,44,p);}
+ const int page=u.gearPage;
+ boxHit(g,gPage,P.CR,P.K1);T(g,c,page?"g_pg1":"g_pg0",gPage.x+gPage.w/2,gPage.y+17,1);
+ for(int slot=0;slot<5;slot++){
+  const int k=dive3::rigAt(page,slot);if(k<0)continue;
+  auto b=gRow(slot);int x=b.x,y=b.y+7;bool hot=k==u.gearSel;int lv=gm.permanent.rig[size_t(k)],mx=dive3::rigMax(k);char nm[16];
+  boxHit(g,b,hot?P.LT:P.CR,hot?P.NV:P.K1);snprintf(nm,sizeof nm,hot?"gn%dh":"gn%d",k);T(g,c,nm,x+8,y+2);
+  for(int j=0;j<mx;j++){v3::rect(g,x+90+j*12,y+5,9,7,j<lv?P.C1:P.H1);outline(g,x+90+j*12,y+5,9,7,P.K0);}
+  snprintf(nm,sizeof nm,"ge%d",k);T(g,c,nm,x+8,y+18);
+  if(lv>=mx)T(g,c,"g_mx",x+288,y+10,2);
+  else{int cc=dive3::rigCoins(k,lv),pt=dive3::rigParts(k,lv);
+   snumI(g,c,"Y",cc,x+258,y+10,gm.permanent.coins>=uint32_t(cc)?'g':'r',2);v3::diamond(g,x+266,y+17,4,P.C2);snumI(g,c,"",pt,x+288,y+10,gm.permanent.parts>=pt?'w':'r',2,false);}
  }
- {int sel=std::clamp(u.gearSel,0,3);int lv=gm.permanent.gear[sel];bool maxed=lv>=2;
-  bool can=!maxed&&gm.permanent.coins>=uint32_t(chaos::Game::upgradeCost(lv))&&gm.permanent.parts>=chaos::Game::upgradeParts(lv);
+ {int sel=std::clamp(u.gearSel,0,dive3::R_COUNT-1);int lv=gm.permanent.rig[size_t(sel)];bool maxed=lv>=dive3::rigMax(sel);
+  bool can=!maxed&&gm.permanent.coins>=uint32_t(dive3::rigCoins(sel,lv))&&gm.permanent.parts>=dive3::rigParts(sel,lv);
   btn(g,c,gUp,maxed?"g_mx2":can?"g_up":"g_short",can);}
- {char b[8];snprintf(b,sizeof b,"%d",gm.capacity());const Part p[]={pp("g_air"),pg(14),pp("g_cap"),pg(4),pn(b),pg(4),pp("g_slot")};rowC(g,c,356,p);}
+ {const auto fx=gm.diveEffects();char a[8],l[8],k[8];snprintf(a,sizeof a,"%d",int(fx.airMax+.5f));snprintf(l,sizeof l,"%d",int(fx.lightR+.5f));snprintf(k,sizeof k,"%d",fx.cap+2);
+  const Part p[]={pp("g_air"),pg(4),pn(a),pg(12),pp("g_lr"),pg(4),pn(l),pg(12),pp("g_cap"),pg(4),pn(k),pg(4),pp("g_slot")};rowC(g,c,62,p);}
  backBtn(g,c);footBtn(g,c,"g_lab");
 }
 // ---- 海図（区ごとの地形。◀▶ で前後・右下で信号 ⇄ 地図）

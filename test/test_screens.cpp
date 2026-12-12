@@ -23,9 +23,9 @@ static void layout(){
  inside(sOpen,212,156,96,44);inside(sCoins,4,36,62,18);inside(sRep,252,36,64,18);
  assert(shopCard(58,100)==0&&shopCard(160,100)==1&&shopCard(262,100)==2&&shopCard(106,100)==-1&&shopCard(100,151)==-1);
  // 工房: panel((126, 30+i*34, 314, 30+i*34+30))・panel((8,160,118,196))
- for(int i=0;i<4;i++)inside(gRow(i),126,30+i*34,188,30);
- inside(gUp,8,160,110,36);
- assert(gearRow(200,45)==0&&gearRow(200,79)==1&&gearRow(200,113)==2&&gearRow(200,147)==3&&gearRow(200,61)==-1&&gearRow(125,45)==-1);
+ for(int i=0;i<5;i++)inside(gRow(i),126,26+i*35,188,31);
+ inside(gUp,8,160,110,36);inside(gPage,104,206,128,34);
+ assert(gearRow(200,40)==0&&gearRow(200,75)==1&&gearRow(200,110)==2&&gearRow(200,145)==3&&gearRow(200,180)==4&&gearRow(125,40)==-1);   // 5 行（35px 刻み・各 31px）
  // 海図: panel((208,152,302,200))
  inside(cGo,208,152,94,48);
  // 図鑑: panel((6+(i%4)*78, 30+(i//4)*62, +74, +58))
@@ -87,7 +87,7 @@ static void rendered(){
  // 皿を外す（店）: 「外す?」の確認中の皿の枠が WA（赤）になる。研究で 4 皿目が出る前は確認に入れない（chooseExcluded が許さない）ので枠は変わらない。目的: 古い英字の店にあった「皿を外す」操作を新しい店から行けるようにした退行の再発防止
  {auto g2=gm;g2.permanent.research=true;g2.permanent.signature=1;Surface s=surf(px);s3::drawShop(s,C,g2,1);frame(sCard(0),px,P.CR);frame(sCard(1),px,P.WA);frame(sCard(2),px,P.CR);
   Surface s2=surf(px);s3::drawShop(s2,C,gm,1);frame(sCard(1),px,P.LT);}   // gm は研究なし: arm を渡しても外す?にならない
- {Surface s=surf(px);s3::drawGear(s,C,gm,u);for(int i=0;i<4;i++)frame(gRow(i),px,i==1?P.LT:P.CR);frame(gUp,px,P.CR);frame(gLab,px,P.CR);}   // 買えない間の「強くする」は CR の枠
+ {Surface s=surf(px);s3::drawGear(s,C,gm,u);for(int i=0;i<5;i++)frame(gRow(i),px,i==1?P.LT:P.CR);frame(gPage,px,P.CR);frame(gUp,px,P.CR);frame(gLab,px,P.CR);}   // 買えない間の「強くする」は CR の枠
  {gm.permanent.coins=1000;gm.permanent.parts=9;Surface s=surf(px);s3::drawGear(s,C,gm,u);frame(gUp,px,P.LT);}
  {Surface s=surf(px);s3::drawChart(s,C,gm);frame(cGo,px,P.LT);}
  // 海図: 「信号」の枠（cScan）と前・次の区（jPrev・jNext）が当たり判定と同じ所にある。目的: 新しい海図で消えていた前後の切り替えと SCAN を戻した退行の再発防止

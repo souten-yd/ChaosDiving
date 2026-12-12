@@ -387,10 +387,10 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  if(game.scene==Scene::Workshop){
   snprintf(s,sizeof(s),"GEAR / %u P",game.permanent.parts);textAt(8,56,s,6,2);
   textAt(232,58,"NEXT >",7,1);
-  const char* names[]={"FINS","BUBBLE","BAG","SHELL"};
-  for(int j=0;j<2;j++){int k=gearPage*2+j,y=80+j*54;rect(8,y,304,50,0);auto l=game.permanent.gear[k];
+  const char* names[]={"TANK","REGULATOR","LIGHT","BUBBLE POWER","BUBBLE REACH","BUBBLE SAVER","FINS","BAG","AUTO RETURN"};   // 潜水の装備（rig.hpp の順）。札が取れないときの英字の画面
+  for(int j=0;j<2;j++){int k=gearPage*2+j,y=80+j*54;if(k>=dive3::R_COUNT)break;rect(8,y,304,50,0);auto l=game.permanent.rig[size_t(k)];
    snprintf(s,sizeof(s),"%s L%u",names[k],l);textAt(14,y+4,s,10,2);
-   if(l>=2)textAt(14,y+29,"MAX",6,1);else{snprintf(s,sizeof(s),"%dG + %uP",Game::upgradeCost(l),Game::upgradeParts(l));textAt(14,y+29,s,9,1);textAt(192,y+26,gearConfirm==k?"CONFIRM":"UPGRADE",6,1);}
+   if(l>=dive3::rigMax(k))textAt(14,y+29,"MAX",6,1);else{snprintf(s,sizeof(s),"%dG + %uP",dive3::rigCoins(k,l),dive3::rigParts(k,l));textAt(14,y+29,s,9,1);textAt(192,y+26,gearConfirm==k?"CONFIRM":"UPGRADE",6,1);}
   }
   button(8,194,148,"LAB");button(164,194,148,"BACK");return;
  }
@@ -540,7 +540,7 @@ static bool scrTouch(int x,int y,uint32_t now){
    auto h=harborAt(x,y);if(h==Harbor::None)return true;U.gain=0;
    switch(h){
     case Harbor::Exit:board::soundStop();launcher::back();return true;
-    case Harbor::Gear:gearPage=0;gearConfirm=-1;U.gearSel=0;game.openWorkshop();break;
+    case Harbor::Gear:gearPage=0;gearConfirm=-1;U.gearSel=0;U.gearPage=0;game.openWorkshop();break;
     case Harbor::Book:journalPage=0;U.jPage=0;U.jSel=-1;game.openJournal();break;
     case Harbor::Sound:toggleAudio(now);break;
     case Harbor::Shop:menuPage=0;U.shopArm=-1;game.openMenu();break;
@@ -574,8 +574,9 @@ static bool scrTouch(int x,int y,uint32_t now){
   case Scene::Workshop:{
    if(kBack.contains(x,y)){game.next();draw();return true;}
    if(gLab.contains(x,y)){techPage=0;techConfirm=-1;game.openLab();draw();return true;}
-   int r=gearRow(x,y);if(r>=0){U.gearSel=r;draw();return true;}
-   if(gUp.contains(x,y)){if(game.upgrade(U.gearSel)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();return true;}
+   if(gPage.contains(x,y)){U.gearPage^=1;U.gearSel=dive3::rigAt(U.gearPage,0);draw();return true;}
+   int r=gearRow(x,y);if(r>=0){int k=dive3::rigAt(U.gearPage,r);if(k>=0)U.gearSel=k;draw();return true;}
+   if(gUp.contains(x,y)){if(game.upgradeRig(U.gearSel)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();return true;}
    return true;}
   case Scene::Chart:{
    if(kBack.contains(x,y)){game.next();draw();return true;}
@@ -616,7 +617,7 @@ static bool scrTouch(int x,int y,uint32_t now){
    return true;}
   case Scene::Lab:{
    if(kBack.contains(x,y)){techConfirm=-1;game.next();draw();return true;}
-   if(kFootR.contains(x,y)){techConfirm=-1;gearPage=0;gearConfirm=-1;U.gearSel=0;game.openWorkshop();draw();return true;}
+   if(kFootR.contains(x,y)){techConfirm=-1;gearPage=0;gearConfirm=-1;U.gearSel=0;U.gearPage=0;game.openWorkshop();draw();return true;}
    int tab=labTab(x,y);if(tab>=0){techPage=tab;techConfirm=-1;draw();return true;}
    int row=rowAt(x,y);if(row>=0){int k=techPage*2+row;   // 1 回目で「決定する」・2 回目で研究
     if(game.canResearch(k)){if(techConfirm==k){if(game.unlockTech(k)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}techConfirm=-1;}else techConfirm=k;}
@@ -742,8 +743,8 @@ void loop(){
   }
   else if(game.scene==Scene::Workshop){
    if(splitButton(x,y)>=0){gearConfirm=-1;if(x<156){techPage=0;techConfirm=-1;game.openLab();}else if(x>=164)game.next();draw();}
-   else if(y>=54&&y<80&&x>=220){gearPage=(gearPage+1)%2;gearConfirm=-1;draw();}
-   else if(rowIndex(x,y)>=0){int k=gearPage*2+rowIndex(x,y);if(gearConfirm==k){if(game.upgrade(k)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}gearConfirm=-1;}else gearConfirm=k;draw();}
+   else if(y>=54&&y<80&&x>=220){gearPage=(gearPage+1)%5;gearConfirm=-1;draw();}
+   else if(rowIndex(x,y)>=0){int k=gearPage*2+rowIndex(x,y);if(k>=dive3::R_COUNT){draw();}else if(gearConfirm==k){if(game.upgradeRig(k)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}gearConfirm=-1;}else gearConfirm=k;draw();}
   }else if(game.scene==Scene::Lab){
    if(splitButton(x,y)>=0){techConfirm=-1;if(x<156){gearPage=0;gearConfirm=-1;game.openWorkshop();}else if(x>=164)game.next();draw();}
    else if(y>=54&&y<80&&x>=232){techPage=(techPage+1)%3;techConfirm=-1;draw();}

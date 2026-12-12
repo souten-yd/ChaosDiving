@@ -53,7 +53,7 @@ def main():
     if (ROOT / 'assets/painted/terrain_painted_tiles.png').exists():
         pm = json.load(open(ROOT / 'assets/painted/terrain_painted_map.json'))['map']; pt = Image.open(ROOT / 'assets/painted/terrain_painted_tiles.png').convert('RGBA')
         im = sea_bg()
-        for r in range(ta.ROWS):
+        for r in range(ta.ROWS_OLD):
             for c in range(ta.COLS):
                 i = pm[r][c]
                 if i >= 0: im.alpha_composite(pt.crop(((i % 24) * TILE, (i // 24) * TILE, (i % 24) * TILE + TILE, (i // 24) * TILE + TILE)), (c * TILE, r * TILE))

@@ -29,7 +29,7 @@ struct Ctx{
  const LayerView*(*bg)(int,void*)=nullptr;void* user=nullptr;   // 下地（Bg）を返す。無ければ nullptr
  const FxCtx* fx=nullptr;                // 動く下地（開いている画面の分だけ）。無ければ今までの下地
 };
-struct UiState{int gearSel=0,jPage=0,jSel=-1,sound=1,nfId=0,gain=0,shopArm=-1;uint32_t chartIdx=0;bool chartScan=false;bool soundOK=true;};
+struct UiState{int gearSel=0,gearPage=0,jPage=0,jSel=-1,sound=1,nfId=0,gain=0,shopArm=-1;uint32_t chartIdx=0;bool chartScan=false;bool soundOK=true;};
 inline bool ready(const Ctx&c){return c.pl&&c.pl->find("tl_main")>=0&&c.pl->find("h_shop")>=0&&c.pl->find("sb00")>=0&&c.pl->find("is_aji")>=0;}
 // ---- 札
 inline bool plateFrame(const Ctx&c,const char*n,Frame&f){
@@ -168,28 +168,33 @@ inline void drawShop(Surface&g,const Ctx&c,const chaos::Game&gm,int arm=-1){
  {int total=0;for(int i=0;i<d.n;i++)total+=gm.permanent.stock[d.k[i]];char b[12];snprintf(b,sizeof b,"%d",total);
   int ws=pw(c,"sh_stock"),wd=pw(c,"sh_dish"),wn=numW(b);int x=312-(ws+4+wn+4+wd);T(g,c,"sh_stock",x,214);snum(g,c,b,x+ws+4,214,'w');T(g,c,"sh_dish",x+ws+4+wn+4,214);}
 }
-// ---- 工房・装備
+// ---- 工房・装備（潜水の装備 9 種を 2 ページに。順は rig.hpp の rigAt。選んだ行の「強くする」で上げる）
 inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_GEAR,hex(0x141A36));
  header(g);T(g,c,"g_title",8,4);chipHit(g,c,gLab,"g_lab",P.CR);
  {char b[12];snprintf(b,sizeof b,"%u",unsigned(gm.permanent.parts));int wp=pw(c,"g_parts"),wn=numW(b);int x=312-(wp+4+wn);T(g,c,"g_parts",x,4);snum(g,c,b,x+wp+4,4,'w');}
- put(g,c,"i_diver",62,74);box(g,8,104,118,150,P.CR,P.K1);T(g,c,"g_air",14,108);
- {int x=14;x+=T(g,c,"g_cap",x,126)+4;char b[8];snprintf(b,sizeof b,"%d",gm.capacity());x+=snum(g,c,b,x,126,'w')+4;T(g,c,"g_slot",x,126);}
- for(int i=0;i<4;i++){
-  int y=30+i*34;bool hot=i==u.gearSel;int lv=gm.permanent.gear[i];char nm[16];
-  box(g,126,y,314,y+30,hot?P.LT:P.CR,hot?P.NV:P.K1);
-  snprintf(nm,sizeof nm,hot?"gn%dh":"gn%d",i);T(g,c,nm,132,y+1);
-  for(int j=0;j<2;j++){v3::rect(g,200+j*12,y+5,9,7,j<lv?P.C1:P.H1);outline(g,200+j*12,y+5,9,7,P.K0);}
-  snprintf(nm,sizeof nm,"ge%d",i);T(g,c,nm,132,y+15);
-  if(lv>=2)T(g,c,"g_mx",308,y+2,2);
-  else{int cc=chaos::Game::upgradeCost(lv),pp=chaos::Game::upgradeParts(lv);
-   snumI(g,c,"Y",cc,278,y+2,gm.permanent.coins>=uint32_t(cc)?'g':'r',2);v3::diamond(g,286,y+9,4,P.C2);snumI(g,c,"",pp,308,y+2,gm.permanent.parts>=pp?'w':'r',2,false);}
+ put(g,c,"i_diver",62,70);box(g,8,102,118,156,P.CR,P.K1);
+ {const auto fx=gm.diveEffects();char b[12];int x;   // いまの装備での潜水の数（空気・ライトの半径・かごの枠）
+  x=14;x+=T(g,c,"g_air",x,105)+4;snprintf(b,sizeof b,"%d",int(fx.airMax+.5f));snum(g,c,b,x,105,'w');
+  x=14;x+=T(g,c,"g_lr",x,121)+4;snprintf(b,sizeof b,"%d",int(fx.lightR+.5f));snum(g,c,b,x,121,'w');
+  x=14;x+=T(g,c,"g_cap",x,137)+4;snprintf(b,sizeof b,"%d",fx.cap+2);x+=snum(g,c,b,x,137,'w')+4;T(g,c,"g_slot",x,137);}
+ const int page=u.gearPage;
+ for(int slot=0;slot<5;slot++){
+  const int k=dive3::rigAt(page,slot);if(k<0)continue;
+  int y=26+slot*35;bool hot=k==u.gearSel;int lv=gm.permanent.rig[size_t(k)],mx=dive3::rigMax(k);char nm[16];
+  box(g,126,y,314,y+31,hot?P.LT:P.CR,hot?P.NV:P.K1);
+  snprintf(nm,sizeof nm,hot?"gn%dh":"gn%d",k);T(g,c,nm,132,y+1);
+  for(int j=0;j<mx;j++){v3::rect(g,200+j*12,y+5,9,7,j<lv?P.C1:P.H1);outline(g,200+j*12,y+5,9,7,P.K0);}
+  snprintf(nm,sizeof nm,"ge%d",k);T(g,c,nm,132,y+16);
+  if(lv>=mx)T(g,c,"g_mx",308,y+3,2);
+  else{int cc=dive3::rigCoins(k,lv),pp=dive3::rigParts(k,lv);
+   snumI(g,c,"Y",cc,278,y+3,gm.permanent.coins>=uint32_t(cc)?'g':'r',2);v3::diamond(g,286,y+10,4,P.C2);snumI(g,c,"",pp,308,y+3,gm.permanent.parts>=pp?'w':'r',2,false);}
  }
- {int sel=std::clamp(u.gearSel,0,3);int lv=gm.permanent.gear[sel];bool maxed=lv>=2;
-  bool can=!maxed&&gm.permanent.coins>=uint32_t(chaos::Game::upgradeCost(lv))&&gm.permanent.parts>=chaos::Game::upgradeParts(lv);
+ {int sel=std::clamp(u.gearSel,0,dive3::R_COUNT-1);int lv=gm.permanent.rig[size_t(sel)];bool maxed=lv>=dive3::rigMax(sel);
+  bool can=!maxed&&gm.permanent.coins>=uint32_t(dive3::rigCoins(sel,lv))&&gm.permanent.parts>=dive3::rigParts(sel,lv);
   box(g,gUp.x,gUp.y,gUp.x+gUp.w,gUp.y+gUp.h,can?P.LT:P.CR,can?P.NV:P.K1,can?P.G1:-1);
   T(g,c,maxed?"g_mx2":can?"g_up":"g_short",63,170,1);}
- footer(g,c);T(g,c,"g_note",312,214,2);
+ footer(g,c);box(g,gPage.x,gPage.y,gPage.x+gPage.w,gPage.y+gPage.h,P.CR,P.K1);T(g,c,page?"g_pg1":"g_pg0",gPage.x+gPage.w/2,214,1);
 }
 // ---- 海図（区ごとの地形。いまの区は chartIdx。◀▶ で前後・「信号」で今日の魚の信号。決まりは game.chartRegion・scan のまま）
 inline uint32_t chartClamp(const chaos::Game&gm,uint32_t i){return i>gm.permanent.epochBest?gm.permanent.epochBest:i;}

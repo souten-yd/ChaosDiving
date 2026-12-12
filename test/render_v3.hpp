@@ -4,6 +4,7 @@
 #include "../src/dive3_view.h"
 #include "../src/dive3_round.h"
 #include "engine_common.hpp"
+#include <map>
 inline int render_v3(const std::string&dir,const char*out,const std::string&scene,bool round=false){
  using namespace dive3;using namespace engine;static std::vector<Blob> blobs;
  v3::View V;static SpriteSet ui,dv,fh,pr,mn,fxs;static LayerView ter,sea;
@@ -12,32 +13,48 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
  V.art.ui=spr(ui,"spr_ui.cds");V.art.diver=spr(dv,"spr_diver.cds");V.art.fish=spr(fh,"spr_fish.cds");V.art.props=spr(pr,"spr_props.cds");V.art.main=spr(mn,"spr_main.cds");V.art.fx=spr(fxs,"spr_bub.cds");
  V.art.terrain=lay(ter,"terrain.cdl");V.art.sea=lay(sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();V.init();
  Seabed gen;const Seabed*sp=nullptr;if(scene.rfind("sea",0)==0){gen=generateZone(std::strtoull(scene.c_str()+3,nullptr,10),0);sp=&gen;}   // sea<海のシード>: 生成した海底（stop/sim などの場面の指定は swim と同じ）
- Game G(7,T.cap,sp);if(round)G.setView(VIEW_ROUND);G.start();const float DT=1.f/60;const int ox=(G.vs.w-320)/2,oy=(G.vs.h-240)/2;   // 画面の大きさが違うとき、画面の座標で渡す物はずらす
+ const float OY=float(SEA_OFF*TILE);   // 従来の 13 行の海（手描きの地図）の座標を、開けた水の分だけ下げる
+ std::map<std::string,float> kv;{std::string sc=scene;if(sc.rfind("dv,",0)==0){size_t i=3;while(i<sc.size()){size_t j=sc.find(',',i);if(j==std::string::npos)j=sc.size();std::string t=sc.substr(i,j-i);size_t e=t.find('=');if(e!=std::string::npos)kv[t.substr(0,e)]=std::strtof(t.c_str()+e+1,nullptr);i=j+1;}}}   // dv,seed=5,row=10,light=3,auto=2,line=1,...: 生成した海の好きな深さ・装備・帰還ラインの場面
+ bool dvScene=scene.rfind("dv,",0)==0;if(dvScene){gen=generateZone(uint64_t(kv.count("seed")?kv["seed"]:5),0);sp=&gen;}
+ Effects fxd;{RigLevels rg{};rg[R_LIGHT]=uint8_t(kv.count("light")?kv["light"]:0);rg[R_AUTO]=uint8_t(kv.count("auto")?kv["auto"]:0);rg[R_TANK]=uint8_t(kv.count("tank")?kv["tank"]:0);fxd=effects(rg);}
+ Game G(7,T.cap,sp,1,1,1,nullptr,Wx::Clear,&fxd);if(round)G.setView(VIEW_ROUND);G.start();const float DT=1.f/60;const int ox=(G.vs.w-320)/2,oy=(G.vs.h-240)/2;   // 画面の大きさが違うとき、画面の座標で渡す物はずらす
  auto sim=[&](float sec){for(float t=0;t<sec;t+=DT){G.update(DT);G.events.clear();}};
  auto toS=[&](float x,float y){return Pt{x-G.cam.x,y-G.cam.y};};
  auto stop=[&](){G.d.path.clear();G.d.hasTgt=false;};
  auto aji=[&](int n){int k=0;for(auto&f:G.fish)if(f.kind==Aji&&k++==n)return &f;return (Fish*)nullptr;};
  const std::string&N=scene;
- if(N=="swim"||sp){sim(1.5f);G.goTo(330,120);sim(.8f);}
+ if(N=="swim"||(sp&&!dvScene)){sim(1.5f);G.goTo(330,120);sim(.8f);}
  else if(N=="aimB"){sim(2.2f);G.goTo(420,150);G.down(200+ox,150+oy);G.move(230+ox,140+oy);sim(.6f);G.move(236+ox,138+oy);}
  else if(N=="charge"||N=="multi"||N=="fly"){sim(2.4f);Fish*f=aji(0);Pt s=toS(f->x,f->y);G.down(s.x,s.y);sim(.62f);if(N!="charge"){G.up(0,0);sim(N=="multi"?.42f:.78f);}}
- else if(N=="ika"){stop();G.d.x=9*48;G.d.y=3.5f*48;sim(.2f);G.goTo(11.2f*48,4.4f*48);sim(1.75f);}
- else if(N.rfind("ink",0)==0){stop();G.d.x=9*48;G.d.y=3.5f*48;sim(.2f);G.goTo(11.2f*48,4.4f*48);sim(1.75f+std::atof(N.c_str()+3)*.1f);}   // ink0..ink9: イカが気づいて噴射する前後を 0.1 秒刻みで
- else if(N.rfind("jet",0)==0){stop();G.d.x=9*48;G.d.y=3.5f*48;sim(.2f);G.goTo(11.2f*48,4.4f*48);   // jet0..jet9: イカが噴射した瞬間から 0.1 秒刻み
+ else if(N=="ika"){stop();G.d.x=9*48;G.d.y=3.5f*48+OY;sim(.2f);G.goTo(11.2f*48,4.4f*48+OY);sim(1.75f);}
+ else if(N.rfind("ink",0)==0){stop();G.d.x=9*48;G.d.y=3.5f*48+OY;sim(.2f);G.goTo(11.2f*48,4.4f*48+OY);sim(1.75f+std::atof(N.c_str()+3)*.1f);}   // ink0..ink9: イカが気づいて噴射する前後を 0.1 秒刻みで
+ else if(N.rfind("jet",0)==0){stop();G.d.x=9*48;G.d.y=3.5f*48+OY;sim(.2f);G.goTo(11.2f*48,4.4f*48+OY);   // jet0..jet9: イカが噴射した瞬間から 0.1 秒刻み
   for(int i=0;i<900;i++){sim(DT);bool j=false;for(auto&f:G.fish)if(f.kind==Ika&&f.state==FS::Jet)j=true;if(j)break;}sim(std::atof(N.c_str()+3)*.1f);}
- else if(N=="dash"){stop();G.d.x=14.5f*48;G.d.y=3.5f*48;sim(.2f);G.dash(1,.2f);sim(.12f);}
- else if(N=="lowair"){stop();G.d.x=30*48;G.d.y=9.5f*48;G.cargo.push_back({Ika,90,false,false});G.cargo.push_back({Aji,30,false,false});G.cargo.push_back({Tako,120,false,false});G.score=240;sim(.6f);G.air=G.need+5;G.goTo(32*48,9.6f*48);sim(.5f);}
- else if(N=="star"){stop();G.d.x=31.4f*48;G.d.y=9.6f*48;G.air=60;G.cargo.push_back({Ika,90,false,false});G.cargo.push_back({Aji,30,false,false});G.score=120;sim(.6f);Fish*f=nullptr;for(auto&x:G.fish)if(x.kind==Star)f=&x;Pt s=toS(f->x,f->y);G.down(s.x,s.y);sim(1.02f);G.up(0,0);sim(.42f);G.flash=0;}
- else if(N=="tako"){stop();G.d.x=6.9f*48;G.d.y=8.0f*48;sim(2.6f);}
- else if(N=="secret"){stop();G.d.x=4.4f*48;G.d.y=5.5f*48;G.goTo(1.6f*48,5.6f*48);sim(2.0f);}
- else if(N=="beacon"){stop();G.d.x=17.5f*48;G.d.y=3.6f*48;G.air=48;G.goTo(19.3f*48,4.2f*48);sim(1.3f);}
- else if(N=="current"){stop();G.d.x=26.4f*48;G.d.y=6.5f*48;G.cargo.push_back({Star,400,false,false});G.cargo.push_back({Ika,90,false,false});G.score=490;G.toggleReturn();sim(1.6f);}
+ else if(N=="dash"){stop();G.d.x=14.5f*48;G.d.y=3.5f*48+OY;sim(.2f);G.dash(1,.2f);sim(.12f);}
+ else if(N=="lowair"){stop();G.d.x=30*48;G.d.y=9.5f*48+OY;G.cargo.push_back({Ika,90,false,false});G.cargo.push_back({Aji,30,false,false});G.cargo.push_back({Tako,120,false,false});G.score=240;sim(.6f);G.air=G.need+5;G.goTo(32*48,9.6f*48+OY);sim(.5f);}
+ else if(N=="star"){stop();G.d.x=31.4f*48;G.d.y=9.6f*48+OY;G.air=60;G.cargo.push_back({Ika,90,false,false});G.cargo.push_back({Aji,30,false,false});G.score=120;sim(.6f);Fish*f=nullptr;for(auto&x:G.fish)if(x.kind==Star)f=&x;Pt s=toS(f->x,f->y);G.down(s.x,s.y);sim(1.02f);G.up(0,0);sim(.42f);G.flash=0;}
+ else if(N=="tako"){stop();G.d.x=6.9f*48;G.d.y=8.0f*48+OY;sim(2.6f);}
+ else if(N=="secret"){stop();G.d.x=4.4f*48;G.d.y=5.5f*48+OY;G.goTo(1.6f*48,5.6f*48+OY);sim(2.0f);}
+ else if(N=="beacon"){stop();G.d.x=17.5f*48;G.d.y=3.6f*48+OY;G.air=48;G.goTo(19.3f*48,4.2f*48+OY);sim(1.3f);}
+ else if(N=="current"){stop();G.d.x=26.4f*48;G.d.y=6.5f*48+OY;G.cargo.push_back({Star,400,false,false});G.cargo.push_back({Ika,90,false,false});G.score=490;G.toggleReturn();sim(1.6f);}
  else if(N=="result"){for(int v:{30,35,35})G.cargo.push_back({Aji,v,false,false});G.cargo.push_back({Ika,115,false,false});G.cargo.push_back({Star,600,false,false});G.score=815+90;G.shardCount=9;G.bestChain=4;G.time=96;G.state=State::Result;G.endT=9;}
  else if(N=="surface"){stop();G.d.x=exitP().x;G.d.y=60;G.returning=true;sim(1.0f);}
+
+ else if(dvScene){   // 生成した海の、row の深さ（行）の開けた所へ潜水士を置く。line=1: 帰還ラインの手前・line=2: ラインを切った（矢印）・cargo=かごの数・air=空気
+  stop();{int tr=int(kv.count("row")?kv["row"]:10),bc=-1,br=-1,bd=1<<30;const int tc=int(kv.count("col")?kv["col"]:20);
+   for(int r=1;r<ROWS-1;r++)for(int c=2;c<COLS-2;c++)if(!gen.solid(c,r)&&!gen.solid(c,r-1)&&!gen.solid(c,r+1)){int dd=std::abs(r-tr)*4+std::abs(c-tc);if(dd<bd){bd=dd;bc=c;br=r;}}
+   G.d.x=bc*48.f+24;G.d.y=br*48.f+24;}
+  for(int i=0;i<int(kv.count("cargo")?kv["cargo"]:0);i++){G.cargo.push_back({i%3==2?Ika:Aji,i%3==2?90:30,false,false});G.score+=i%3==2?90:30;}
+  sim(.3f);G.goTo(G.d.x+60,G.d.y);sim(.4f);
+  if(kv.count("air"))G.air=kv["air"]*G.fx.airMax/100.f;
+  if(kv.count("line")){sim(.02f);float pad=G.fx.airMax*T.homePad;G.air=kv["line"]==1?G.need+pad*.5f:G.need-6;sim(.1f);}
+  if(kv.count("zero")){sim(.02f);G.air=.01f;sim(kv["zero"]);}
+  if(kv.count("result")){for(int i=0;i<1200&&G.state!=State::Result;i++)sim(DT);sim(3.f);}
+ }
  else if(N=="fly"){}
  // 見本の場面（絵の確かめ用。決まりは動かさず、魚の状態と位置だけを直に置いて 1 コマ描く）
  else if(N=="zoo1"||N=="zoo2"||N=="zoo3"||N=="tag"||N=="tagover"||N=="tagfull"||N=="tagfill"||N=="tag12"){
-  stop();G.d.x=(N=="zoo3"?20.f:14.5f)*48;G.d.y=3.5f*48;sim(.05f);stop();
+  stop();G.d.x=(N=="zoo3"?20.f:14.5f)*48;G.d.y=3.5f*48+OY;sim(.05f);stop();
   const float cw=G.vs.w>400?1.f:0.f;   // 丸い画面は左右に少し広く置く
   Fish proto[4];for(auto&f:G.fish)proto[f.kind]=f;
   for(auto&f:G.fish)f.state=FS::Gone;   // 元の魚は退け、見本だけを置く
@@ -59,8 +76,8 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
   }
   if(N=="zoo3"){   // タコ（床の上: 隠れる・出る 3 段・驚く・引っこむ・包む）と、床の無い所の 1 匹（従来の絵）
    struct TK{float dx;FS st;float out,warn;};TK tk[]={{-120,FS::Hidden,0,0},{-72,FS::Out,.2f,0},{-24,FS::Out,.5f,0},{24,FS::Out,1,0},{72,FS::Out,1,.2f},{120,FS::Hidden,.3f,0},{168,FS::Wrap,1,0}};
-   for(auto&t:tk){Fish&f=put(Tako,t.dx,58,t.st,0,1,t.st==FS::Wrap?.1f:0);f.hy=4.72f*48;f.y=f.hy-4-t.out*14;f.out=t.out;f.warn=t.warn;f.hx=f.x;}
-   {Fish&f=put(Tako,-168,-60,FS::Out,0,1);f.out=1;f.hy=2.72f*48;f.y=f.hy-18;}   // 真下が空き＝穴を描かない
+   for(auto&t:tk){Fish&f=put(Tako,t.dx,58,t.st,0,1,t.st==FS::Wrap?.1f:0);f.hy=4.72f*48+OY;f.y=f.hy-4-t.out*14;f.out=t.out;f.warn=t.warn;f.hx=f.x;}
+   {Fish&f=put(Tako,-168,-60,FS::Out,0,1);f.out=1;f.hy=2.72f*48+OY;f.y=f.hy-18;}   // 真下が空き＝穴を描かない
   }
   if(N.rfind("tag",0)==0){
    G.cargo.push_back({Aji,30,false,false});G.cargo.push_back({Aji,30,false,false});G.cargo.push_back({Ika,90,false,false});G.score=150;

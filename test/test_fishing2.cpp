@@ -85,11 +85,26 @@ int main(){
  // ---- 保存の移行
  {Campaign c;c.fishLine=4;c.fishMarket=3;c.fishGold=1234567890123ULL;c.fishEarned=9999999999999ULL;c.fishCaught=424242;c.coins=77;
   auto r=encode(c,500);Campaign d;uint32_t n=0;CHECK(decode(r,d,n)&&n==500&&d.fishLine==4&&d.fishMarket==3&&d.fishGold==c.fishGold&&d.fishEarned==c.fishEarned&&d.fishCaught==424242&&d.coins==77,"V14 round trip");
-  auto old=encodeV13(c,499);CHECK(decode(old,d,n)&&n==499&&d.fishLine==0&&d.fishMarket==0&&d.fishGold==0&&d.coins==77,"V13 (old) save reads with level 0");
+  // V15: 潜水の装備 rig。古い保存（V14・journal V3）の gear[4] を rigFromLegacy で換算して読む
+ {Campaign c;c.coins=77;c.gear={2,2,1,2};c.rig=dive3::rigFromLegacy(c.gear);c.rig[dive3::R_TANK]=4;c.rig[dive3::R_AUTO]=2;
+  auto r=encode(c,600);Campaign d;uint32_t n=0;
+  CHECK(decode(r,d,n)&&n==600&&d.rig==c.rig&&d.rig[dive3::R_TANK]==4&&d.rig[dive3::R_AUTO]==2&&d.coins==77,"V15 round trip（装備の段）");
+  auto bad=r;bad[236+dive3::R_FIN]=dive3::rigMax(dive3::R_FIN)+1;put(bad,245,checksum(bad.data(),245),4);CHECK(!decode(bad,d,n),"V15: 上限を超えた装備の段は断る");
+  // 旧い V14（装備なし・gear だけ）: フィン 2→推進 2・泡発生器 2→泡の節約 2・かご 1→かご 1・耐圧殻 2→呼吸器 2。新しい段（空気筒・ライト・泡の力・距離・自動帰還）は 0
+  Campaign o;o.coins=55;o.gear={2,2,1,2};auto r14=encodeV14(o,599);Campaign e;
+  CHECK(decode(r14,e,n)&&n==599&&e.gear==o.gear&&e.coins==55,"V14 の保存が読める");
+  CHECK(e.rig[dive3::R_FIN]==2&&e.rig[dive3::R_THRIFT]==2&&e.rig[dive3::R_BASKET]==1&&e.rig[dive3::R_REG]==2&&e.rig[dive3::R_TANK]==0&&e.rig[dive3::R_LIGHT]==0&&e.rig[dive3::R_POWER]==0&&e.rig[dive3::R_REACH]==0&&e.rig[dive3::R_AUTO]==0,"V14 の旧い gear[4] は装備の段へ換算（新しい装備は 0）");
+  // 旧い journal V3（244 バイト・V14 の中身）を保存の読み出し口から読める
+  JournalV3 j3{};put(j3,0,JournalMagicV3,4);std::copy(r14.begin(),r14.end(),j3.begin()+4);put(j3,240,checksum(j3.data(),240),4);
+  auto sl=inspectSlot(true,j3.data(),j3.size());CHECK(sl.valid&&sl.campaign.coins==55&&sl.campaign.rig[dive3::R_FIN]==2&&sl.campaign.rig[dive3::R_REG]==2&&sl.generation==599,"journal V3 の旧い保存を装備へ換算して読む");
+  auto j4=encodeJournal(c,601);auto s4=inspectSlot(true,j4.data(),j4.size());CHECK(s4.valid&&s4.campaign.rig==c.rig&&s4.generation==601,"journal V4 は装備の段を保つ");
+  {auto m=dive3::rigFromLegacy({9,9,9,9});bool ok=true;for(int k=0;k<dive3::R_COUNT;k++)if(m[size_t(k)]>dive3::rigMax(k))ok=false;CHECK(ok,"壊れた旧い gear も新しい上限に収まる");}
+ }
+ auto old=encodeV13(c,499);CHECK(decode(old,d,n)&&n==499&&d.fishLine==0&&d.fishMarket==0&&d.fishGold==0&&d.coins==77,"V13 (old) save reads with level 0");
   auto bad=r;bad[206]=7;put(bad,232,checksum(bad.data(),232),4);CHECK(!decode(bad,d,n),"level out of range rejected");
   bad=r;put(bad,208,~uint64_t(0),8);put(bad,232,checksum(bad.data(),232),4);CHECK(!decode(bad,d,n),"gold above earned rejected");
   bad=r;bad[100]^=1;CHECK(!decode(bad,d,n),"checksum");
-  auto j=encodeJournal(c,501);CHECK(j.size()==244,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.fishGold==c.fishGold&&sl.generation==501,"journal V14");
+  auto j=encodeJournal(c,501);CHECK(j.size()==257,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.fishGold==c.fishGold&&sl.generation==501,"journal V15");
   JournalV2 j2{};put(j2,0,JournalMagicV2,4);std::copy(old.begin(),old.end(),j2.begin()+4);put(j2,210,checksum(j2.data(),210),4);auto s2=inspectSlot(true,j2.data(),j2.size());CHECK(s2.valid&&s2.campaign.fishLine==0&&s2.campaign.coins==77,"old journal (V2 envelope) reads");
   for(unsigned i=0;i<j.size();i+=7){auto x=j;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal corruption");}
   JournalV1 j1{};auto v12=encodeV12(c,498);put(j1,0,JournalMagicV1,4);std::copy(v12.begin(),v12.end(),j1.begin()+4);put(j1,203,checksum(j1.data(),203),4);CHECK(inspectSlot(true,j1.data(),j1.size()).valid,"older journal reads");}

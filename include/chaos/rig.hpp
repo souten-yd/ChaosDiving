@@ -1,0 +1,71 @@
+// 潜水の装備（工房のパーツ）と、その効果の計算。Arduino・M5 に依存しない（firmware・host の試験・見本で同じコード）。
+// 効果は effects() の 1 か所で決める: 「装備の段 + 外からの補正（Bonus＝将来のスキル・スーツの改良）」を合算して、潜水の数値の倍率・足し算にする。
+// 釣りの fish2::effects と同じ考え。決まり（dive3.hpp の Game）は、潜る時に 1 回 effects() を作って持つ。
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cstdint>
+namespace dive3 {
+// 装備の種類（保存の順。Campaign::rig の添え字）
+enum Rig:uint8_t{R_TANK=0,R_REG,R_LIGHT,R_POWER,R_REACH,R_THRIFT,R_FIN,R_BASKET,R_AUTO,R_COUNT};
+using RigLevels=std::array<uint8_t,R_COUNT>;
+// 段の上限: 空気筒・呼吸器・ライト・泡の力・泡の距離・泡の節約は 4 段、推進・かごは 3 段、自動帰還は 3 段（0 は無し）
+constexpr int rigMax(int k){return k==R_FIN||k==R_BASKET||k==R_AUTO?3:4;}
+// 次の段へ上げる値段（level=いまの段。上限なら 0）。お金と部品。自動帰還だけ高い
+inline int rigCoins(int k,int level){
+ if(k<0||k>=R_COUNT||level<0||level>=rigMax(k))return 0;
+ static const int base[4]={60,140,260,420},autoC[3]={240,480,800};
+ return k==R_AUTO?autoC[level]:base[level];
+}
+inline int rigParts(int k,int level){
+ if(k<0||k>=R_COUNT||level<0||level>=rigMax(k))return 0;
+ static const int base[4]={1,2,3,5},autoP[3]={2,4,7};
+ return k==R_AUTO?autoP[level]:base[level];
+}
+// 外からの補正。lv[k] は装備 k の段への足し算（小数も可。将来のスキル・スーツの改良がここへ入る）。airAdd は空気の足し算
+struct Bonus{std::array<float,R_COUNT> lv{};float airAdd=0;};
+// 潜水の数値（基準は装備の段 0）。表の値は dive3.hpp の Tune T が持つ基準に掛ける
+struct Effects{
+ float airMax=180;        // ボンベの容量（空気筒: 段 +30）
+ float drainMul=1;        // 時間あたりの減りの倍率（呼吸器: 段 -8%・下限 0.45）
+ float lightR=64,lightPow=.62f;   // ライトの照らす半径(px)と明るさ 0..1（ライト: 半径 +20・明るさ +0.095/段）
+ float chargeMul=1;       // ためる時間の倍率（泡の力: 段 -7%・下限 0.6）
+ float areaMul=1,assist=.2f,hitR=0;   // まとめ捕りの範囲の倍率・狙いの補助の角度(rad)・泡の当たりの半径の足し算（泡の力）
+ float reachMul=1,shotMul=1,rangeMul=1;   // 泡の届く距離・飛ぶ速さ・自動で狙う距離の倍率（泡の距離: 段 +9%・+7%・+9%）
+ float costMul=1;         // 泡 1 発の空気の消費の倍率（泡の節約: 段 -10%・下限 0.5）
+ float swimMul=1;         // 泳ぐ速さの倍率（推進: 段 +5%）
+ int cap=6;               // かごの枠（かご: 段 +2。潜水では +2 して使う＝dive_v3.h）
+ int autoLevel=0;         // 自動帰還の段（0 無し・1 半分・2 4 分の 3・3 全部を持ち帰る）
+};
+inline Effects effects(const RigLevels&g,const Bonus&b={}){
+ auto L=[&](int k){return float(std::min<int>(g[size_t(k)],rigMax(k)))+b.lv[size_t(k)];};
+ Effects e;
+ e.airMax=180+30*L(R_TANK)+b.airAdd;
+ e.drainMul=std::max(.45f,1-.08f*L(R_REG));
+ e.lightR=64+20*L(R_LIGHT);e.lightPow=std::min(1.f,.62f+.095f*L(R_LIGHT));
+ e.chargeMul=std::max(.6f,1-.07f*L(R_POWER));e.areaMul=1+.08f*L(R_POWER);e.assist=.2f+.025f*L(R_POWER);e.hitR=.75f*L(R_POWER);
+ e.reachMul=1+.09f*L(R_REACH);e.shotMul=1+.07f*L(R_REACH);e.rangeMul=1+.09f*L(R_REACH);
+ e.costMul=std::max(.5f,1-.1f*L(R_THRIFT));
+ e.swimMul=1+.05f*L(R_FIN);
+ e.cap=6+2*int(L(R_BASKET));
+ e.autoLevel=std::min<int>(g[R_AUTO],3);
+ return e;
+}
+// 工房の表示順（2 ページ: 1 ページ目は潜水・灯り＝空気筒・呼吸器・ライト・推進・自動帰還／2 ページ目は泡・かご＝泡の力・泡の距離・泡の節約・かご）。slot は 0..4。無ければ -1
+inline int rigAt(int page,int slot){
+ static const int P0[5]={R_TANK,R_REG,R_LIGHT,R_FIN,R_AUTO},P1[5]={R_POWER,R_REACH,R_THRIFT,R_BASKET,-1};
+ return slot<0||slot>4?-1:page==0?P0[slot]:P1[slot];
+}
+inline int rigPageOf(int k){return k==R_POWER||k==R_REACH||k==R_THRIFT||k==R_BASKET?1:0;}
+// 自動帰還で持ち帰る割合（段 1: 2 分の 1・段 2: 4 分の 3・段 3: 全部）。n 匹から持ち帰る数は四捨五入（半分は切り上げ）
+inline int autoKeepCount(int level,int n){
+ if(n<=0)return 0;
+ if(level>=3)return n;if(level==2)return std::min(n,(n*3+2)/4);if(level==1)return std::min(n,(n+1)/2);return 0;
+}
+// 自動帰還の修理代（その潜水の売値の 15%。わざと使うほうが得にならないための代償。星の評価も 1 に下がる）
+inline int autoRepairFee(int score){return score<=0?0:(score*15+99)/100;}
+// 旧い保存の gear[4]（0 フィン・1 泡発生器・2 かご・3 耐圧殻・各 0..2 段）から新しい段へ換算する: フィン→推進・泡発生器→泡の節約・かご→かご・耐圧殻→呼吸器
+inline RigLevels rigFromLegacy(const std::array<uint8_t,4>&gear){
+ RigLevels r{};r[R_FIN]=std::min<uint8_t>(gear[0],3);r[R_THRIFT]=std::min<uint8_t>(gear[1],4);r[R_BASKET]=std::min<uint8_t>(gear[2],3);r[R_REG]=std::min<uint8_t>(gear[3],4);return r;
+}
+}

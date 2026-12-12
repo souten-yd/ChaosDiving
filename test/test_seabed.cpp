@@ -30,7 +30,7 @@ int main(){
   bool openShallow=true;for(int r=1;r<=3;r++)for(int c=1;c<=9;c++)if(sb.solid(c,r))openShallow=false;if(!openShallow)BAD(4);
   // 星: 右下の奥（30 列より右・9 行より下）の窪み（隣の 8 マスのうち岩が 3 以上）。星船の帯
   {int sc=int(sb.star.x/TILE),sr=int(sb.star.y/TILE);int rock=0;for(int dr=-1;dr<=1;dr++)for(int dc=-1;dc<=1;dc++)if((dr||dc)&&sb.solid(sc+dc,sr+dr))rock++;
-   if(!(sc>=30&&sr>=9&&bgmBand(sb.star.x,sb.star.y)==3&&rock>=3&&openReach(sb,seen,sb.star.x/TILE,sb.star.y/TILE)))BAD(5);}
+   if(!(sc>=30&&sr>=9+SEA_OFF&&bgmBand(sb.star.x,sb.star.y)==3&&rock>=3&&openReach(sb,seen,sb.star.x/TILE,sb.star.y/TILE)))BAD(5);}
   // 灯標: 床の上（空きの下が岩）で届く
   for(int k=0;k<2;k++){int c=int(sb.beacon[k].x/TILE),r=int((sb.beacon[k].y-1)/TILE);if(!(!sb.solid(c,r)&&sb.solid(c,r+1)&&seen[size_t(r)*COLS+c]))BAD(6);}
   // 隠し場所: 行き止まりの奥（長方形の中が空きで届き、一番奥のマスは空きの隣が 1 つだけ）
@@ -41,7 +41,7 @@ int main(){
    if(!ok)BAD(7);}
   // 流れ: 長い横の通路（全部が空きの 1 行・長さ 14 マス以上）
   {bool ok=sb.currents.size()==2;for(auto&C:sb.currents){int r=int(C.y0/TILE),c0=int(C.x0/TILE),c1=int(C.x1/TILE)-1;if(c1-c0+1<14)ok=false;for(int c=c0;c<=c1;c++)if(sb.solid(c,r))ok=false;}
-   if(ok&&!(sb.currents[0].vx<0&&sb.currents[1].vx>0&&sb.currents[0].y0<9*TILE&&sb.currents[1].y0>=9*TILE))ok=false;if(!ok)BAD(8);}
+   if(ok&&!(sb.currents[0].vx<0&&sb.currents[1].vx>0&&sb.currents[0].y0<(9+SEA_OFF)*TILE&&sb.currents[1].y0>=(9+SEA_OFF)*TILE))ok=false;if(!ok)BAD(8);}
   // 置き物（日 1〜7）: 全部が空きで届く。イカは開けた所（3x3 のうち空き 7 以上）・タコは床の上・群れは開けた水・数は今の地図と同じくらい
   for(int day=1;day<=7;day+=3){
    auto sp=spawn(sb,defaultBiome(),day);int ns=0,ni=0,nt=0,nh=0;
@@ -51,7 +51,7 @@ int main(){
     if(o.kind==ObjKind::Tako){nt++;if(!sb.solid(int(o.c),int(o.r)+1))ok=false;}
     if(o.kind==ObjKind::Shard)nh++;
     if(!ok){BAD(9);break;}}
-   if(ns!=4||ni!=5||nt!=5||nh<46||nh>52)BAD(10);
+   if(ns!=12||ni!=10||nt!=5||nh<88||nh>96){printf("   seed %d day %d: school %d ika %d tako %d shard %d\n",i,day,ns,ni,nt,nh);BAD(10);}
   }
   // 見た目の地図: 岩は番号が表の範囲内・水は 0xFFFF
   for(int r=0;r<ROWS;r++)for(int c=0;c<COLS;c++){uint16_t t=sb.tiles[size_t(r)*COLS+c];if(sb.solid(c,r)?t>=BANK_TILES:t!=0xFFFF)BAD(11);}
@@ -59,7 +59,7 @@ int main(){
  const char* nm[]={"全部の空きが出口から届く","出発点・出口が空き","外の枠","帯が揃う","浅場は開けている","星が右下の奥の窪み","灯標が床の上で届く","隠し場所が行き止まりの奥","流れが長い横の通路","置き物が全部空きで届く・場所の性格","置き物の数","見た目の地図の番号"};
  for(int k=0;k<12;k++){char m[120];snprintf(m,sizeof m,"%d 種: %s",N,nm[k]);CHECK(bad[k]==0,m);if(bad[k])printf("    不合格 %d 件（例: 種 %d）\n",bad[k],firstBad[k]);}
  printf("  空きマス: 最小 %d・最大 %d・平均 %ld（全 %d。手描きの地図は %d）\n",minOpen,maxOpen,openSum/N,COLS*ROWS,handmade().openCount());
- CHECK(minOpen>=COLS*ROWS*25/100&&maxOpen<=COLS*ROWS*65/100,"開け具合が手描きの地図（約 45%）の近く（25〜65%）");
+ CHECK(minOpen>=COLS*ROWS*55/100&&maxOpen<=COLS*ROWS*80/100,"開け具合: 上の開けた水を含めて 55〜80%（海底だけでは約 45%）");
  // 同じ種で同じ地図・違う種で違う地図・区で違う
  {Seabed a=generateZone(12345,0),b=generateZone(12345,0),c=generateZone(12346,0),d=generateZone(12345,1);
   CHECK(a.m==b.m&&a.items.size()==b.items.size()&&a.tiles==b.tiles,"同じ種・同じ区は同じ地図（整数だけ）");
@@ -103,14 +103,14 @@ int main(){
   CHECK(ok&&cellsOk,"プレハブ（7x5・出入口 2）を押し込めた");
   CHECK(nr==s.openCount(),"押し込んだ後も全部の空きが出口から届く（出入口が繋がる）");
   CHECK(s.items.size()==ni+1&&s.items.back().kind==ObjKind::Entrance&&s.items.back().tag==7&&openReach(s,seen,s.items.back().c,s.items.back().r),"入口の置き物（Entrance）が一覧に加わり届く");
-  Seabed t=generateZone(777,0);CHECK(!stampPrefab(t,pf,0,6)&&!stampPrefab(t,pf,36,6)&&!stampPrefab(t,pf,5,10),"外の枠へ出る押し込みは断る");
+  Seabed t=generateZone(777,0);CHECK(!stampPrefab(t,pf,0,6)&&!stampPrefab(t,pf,36,6)&&!stampPrefab(t,pf,5,ROWS-3),"外の枠へ出る押し込みは断る");
   Seabed u=generateZone(777,0);Prefab bad2=pf;bad2.rows[0]="#####";CHECK(!stampPrefab(u,bad2,20,6),"形が合わないプレハブは断る");}
  // autotile の決まり: 47 通り・番号の範囲・素の岩は 6 変種
  {int n=0;for(int c=0;c<256;c++)if(clsTable()[size_t(c)]!=255)n++;CHECK(n==47&&clsTable()[0]==0,"autotile の型は 47 通り（素の岩が 0 番）");
   std::set<int> v;for(int c=0;c<COLS;c++)v.insert(autotileIndex(0,c,3,0)%BANK_SLOT);CHECK(v.size()==6&&*v.rbegin()<6,"素の岩は 6 変種（番号 0〜5）");
   CHECK(autotileIndex(255&~0,5,12,1)<BANK_TILES||true,"番号は範囲内");
-  CHECK(bandOfRow(7)==0&&bandOfRow(8)==1&&bandOfRow(9)==2&&BANK_TILES==294,"帯は 3 つ（〜7・8・9〜）・294 枚");}
+  CHECK(bandOfRow(7+SEA_OFF)==0&&bandOfRow(8+SEA_OFF)==1&&bandOfRow(9+SEA_OFF)==2&&bandOfRow(2)==0&&BANK_TILES==294,"帯は 3 つ（〜7・8・9〜）・294 枚");}
  // 手描きの地図は従来どおり（既定の Game）
- {Game G(1);CHECK(G.sb.hand&&G.d.x==3*TILE&&seabedNow().currents.size()==2&&bgmBand(100,100)==0&&bgmBand(1500,500)==3,"既定の Game は手描きの地図（従来の座標）");}
+ {Game G(1);CHECK(G.sb.hand&&G.d.x==3*TILE&&seabedNow().currents.size()==2&&bgmBand(100,100)==0&&bgmBand(1500,(SEA_OFF+10)*TILE)==3,"既定の Game は手描きの地図（従来の座標）");}
  printf(fails?"seabed NG %d\n":"seabed ok\n",fails);return fails?1:0;
 }

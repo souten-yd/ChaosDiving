@@ -20,7 +20,7 @@ static void layout(){
  {const HitBox h[]={kBack,sSpec,sCard(0),sCard(1),sCard(2),sOpen};screen("店",h);}
  {const HitBox h[]={kBack,kFootR,spTog(0),spSell(0),spTog(1),spSell(1)};screen("名物",h);}
  {const HitBox h[]={kBack,kFootR};screen("見込み",h);}
- {const HitBox h[]={kBack,gLab,gRow(0),gRow(1),gRow(2),gRow(3),gUp};screen("工房",h);}
+ {const HitBox h[]={kBack,gLab,gRow(0),gRow(1),gRow(2),gRow(3),gRow(4),gPage,gUp};screen("工房",h);}
  {const HitBox h[]={kBack,cScan,cGo,jPrev,jNext};screen("海図",h);}
  {const HitBox h[]={kBack,jGoal,jPrev,jNext,jMap,jRec,jHelp,jCard(0),jCard(1),jCard(2),jCard(3),jCard(4),jCard(5),jCard(6),jCard(7)};screen("図鑑",h);}
  {const HitBox h[]={kBack,jPrev,jNext,rBtn(0),rBtn(1)};screen("目標",h);}
@@ -38,7 +38,7 @@ static void layout(){
  assert(harborAt(107,338)==Harbor::Shop&&harborAt(191,362)==Harbor::Dive&&harborAt(275,362)==Harbor::Fish&&harborAt(359,338)==Harbor::Uki);
  assert(harborAt(49,209)==Harbor::Gear&&harborAt(49,261)==Harbor::Book&&harborAt(417,209)==Harbor::Sound&&harborAt(417,261)==Harbor::Exit&&harborAt(233,200)==Harbor::None&&harborAt(149,330)==Harbor::None);
  assert(shopCard(131,144)==0&&shopCard(233,144)==1&&shopCard(335,144)==2&&shopCard(180,144)==-1);
- assert(gearRow(233,100)==0&&gearRow(233,260)==3&&gearRow(233,137)==-1);
+ assert(gearRow(233,100)==0&&gearRow(233,300)==4&&gearRow(233,129)==-1&&gearRow(233,240)==3);
  assert(journalCard(80,95)==0&&journalCard(380,95)==3&&journalCard(80,160)==4&&journalCard(380,200)==7&&journalCard(152,95)==-1);
  assert(rowAt(233,150)==0&&rowAt(233,240)==1&&rowAt(233,197)==-1&&rowButton(330,150)==0&&rowButton(330,240)==1&&rowButton(100,150)==-1);
  assert(labTab(140,80)==0&&labTab(230,80)==1&&labTab(320,80)==2&&labTab(190,80)==-1);
@@ -68,7 +68,7 @@ static void rendered(){
   for(int x=0;x<466;x++)assert(at(px,x,0)!=0&&at(px,x,465)!=0);}   // 下地は外へ伸びる（黒い帯が残らない）。上下の端は空の濃淡・暗い寄せ（53bef4f）で x ごとに違うので、一様さではなく「黒でない」を見る
  {gm.permanent.signature=1;Surface s=surf(px);s3r::drawShop(s,C,gm);for(int i=0;i<3;i++)frame(sCard(i),px,i==1?P.LT:P.CR);frame(sOpen,px,P.LT);frame(sSpec,px,P.CR);frame(kBack,px,P.CR);
   auto g2=gm;g2.permanent.research=true;Surface s2=surf(px);s3r::drawShop(s2,C,g2,1);frame(sCard(1),px,P.WA);}   // 「外す?」の確認中は赤い枠（CoreS3 と同じ 2 段）
- {Surface s=surf(px);s3r::drawGear(s,C,gm,u);for(int i=0;i<4;i++)frame(gRow(i),px,i==1?P.LT:P.CR);frame(gUp,px,P.CR);frame(gLab,px,P.CR);
+ {Surface s=surf(px);s3r::drawGear(s,C,gm,u);for(int i=0;i<5;i++)frame(gRow(i),px,i==1?P.LT:P.CR);frame(gPage,px,P.CR);frame(gUp,px,P.CR);frame(gLab,px,P.CR);
   gm.permanent.coins=1000;gm.permanent.parts=9;Surface s2=surf(px);s3r::drawGear(s2,C,gm,u);frame(gUp,px,P.LT);}
  {s3::UiState uc;gm.permanent.epochBest=12;uc.chartIdx=5;Surface s=surf(px);s3r::drawChart(s,C,gm,uc);frame(cScan,px,P.CR);frame(cGo,px,P.LT);frame(jPrev,px,P.CR);frame(jNext,px,P.CR);
   uc.chartScan=true;Surface s2=surf(px);s3r::drawChart(s2,C,gm,uc);frame(cScan,px,P.LT);

@@ -102,13 +102,16 @@ plate('sh_back', '◀ 港', 12, 'WH'); plate('sh_hint', '皿をタップで 看�
 plate('sh_spec', '名物', 12, 'WH'); plate('sh_empty', 'なし', 12, 'GY')
 # 皿を外す（研究で 4 皿目が出てから）: 看板の皿をもう一度タップ → 外す? → もう一度タップで外す
 plate('sh_hint3', 'タップで看板・もう一度で外す', 11, 'GY'); plate('sh_off', '外す?', 11, 'WA'); plate('sh_hint2', 'もう一度タップで 皿を外す', 11, 'WA')
-# 工房
-GEAR = [('フィン', '泳ぐ空気が 1 減る'), ('泡発生器', '捕まえる空気が 3 減る'), ('かご', 'かごの枠 +2'), ('耐圧殻', '危ない所の空気 −1')]
+# 工房（潜水の装備 9 種。順は include/chaos/rig.hpp の Rig: 空気筒・呼吸器・ライト・泡の力・泡の距離・泡の節約・推進・かご・自動帰還）。名前は 28 文字まで・効果は行の幅に収まる 13 文字ほど
+GEAR = [('空気筒', 'ボンベが 大きくなる'), ('呼吸器', '空気の減りが 減る'), ('ライト', '照らす範囲と 明るさ'), ('泡の力', '大物・速い魚を 包む'), ('泡の距離', '泡の距離と 速さ'),
+        ('泡の節約', '泡 1 発の 消費が減る'), ('推進', '泳ぐ速さが 上がる'), ('かご', 'かごの枠 +2'), ('自動帰還', '空気 0 で 自動帰還')]
 plate('g_title', '工房・装備', 13, 'CR'); plate('g_parts', '部品', 12, 'C2')
 for i, (n, e) in enumerate(GEAR): plate(f'gn{i}', n, 12, 'WH'); plate(f'gn{i}h', n, 12, 'LT'); plate(f'ge{i}', e, 10, 'GY')
-plate('g_air', '空気 100（固定）', 11, 'C1'); plate('g_cap', 'かご', 11, 'WH'); plate('g_slot', '枠', 11, 'WH')
+plate('g_air', '空気', 11, 'C1'); plate('g_lr', 'ライト', 11, 'LT'); plate('g_cap', 'かご', 11, 'WH'); plate('g_slot', '枠', 11, 'WH'); plate('g_auto', '自動帰還', 11, 'C2')
+plate('g_aut0', 'なし', 11, 'GY'); plate('g_aut1', '半分', 11, 'WH'); plate('g_aut2', '4 分の 3', 11, 'WH'); plate('g_aut3', '全部', 11, 'LT')
+plate('g_pg0', '泡・かご ▶', 12, 'WH'); plate('g_pg1', '◀ 潜水・灯り', 12, 'WH')
 plate('g_up', '強くする', 13, 'LT'); plate('g_mx2', '最大です', 13, 'GY'); plate('g_mx', '最大', 11, 'GY'); plate('g_short', '足りない', 13, 'GY')
-plate('g_note', '長く潜れるようにはしない', 10, 'GY'); plate('g_lab', '研究', 12, 'WH')
+plate('g_lab', '研究', 12, 'WH')
 # 海図
 plate('c_title', '海図', 13, 'CR')
 plate('c_home', '泡やの沖', 11, 'LT'); plate('c_scan', '信号', 12, 'WH'); plate('c_map', '地図', 12, 'LT'); plate('c_lrec', '記録・遺物', 11, 'WH')
@@ -212,6 +215,19 @@ def icons():
     return out
 
 
+# ------------------------------------------------------------ 潜水の札（ui/l_*.png）。海の上に重ねるので、暗い縁を 1 画素つける
+DIVE_LABELS = {'l_auto': ('自動帰還', 12, 'WA'), 'l_kanki': ('帰還', 10, 'LT'), 'l_repair': ('修理代', 10, 'WH')}
+def dive_labels():
+    from PIL import ImageFilter
+    for name, (text, size, col) in DIVE_LABELS.items():
+        g = B.label(text, size, COL[col]); w, h = g.size
+        out = Image.new('RGBA', (w + 2, h + 2), (0, 0, 0, 0)); a = g.getchannel('A'); edge = Image.new('RGBA', out.size, M.K0 + (255,))
+        halo = Image.new('L', out.size, 0)
+        for dx in (0, 1, 2):
+            for dy in (0, 1, 2): halo.paste(a, (dx, dy), a) if False else halo.paste(255, (dx, dy), a)
+        out.paste(edge, (0, 0), halo); out.alpha_composite(g, (1, 1)); out.save(OUT / 'ui' / f'{name}.png', optimize=True)
+
+
 def main():
     import tempfile
     BG.mkdir(parents=True, exist_ok=True); SCR.mkdir(parents=True, exist_ok=True)
@@ -226,6 +242,7 @@ def main():
         meta[name] = {'text': text, 'size': size, 'color': col, 'w': g.width, 'h': g.height}
     for name, im in icons().items():
         im.convert('RGBA').save(SCR / f'{name}.png', optimize=True); meta[name] = {'icon': True, 'w': im.width, 'h': im.height}
+    dive_labels()
     (SCR / 'plates.json').write_text(json.dumps(meta, ensure_ascii=False, indent=0, sort_keys=True))
     print('backgrounds', len(bgs), 'plates', len(P), 'icons', sum(1 for v in meta.values() if v.get('icon')))
 

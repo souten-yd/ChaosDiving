@@ -28,10 +28,10 @@ constexpr Harbor harborAt(int x,int y){
 constexpr HitBox sCard(int i){return {85+i*102,100,92,88};}
 constexpr HitBox sOpen{165,250,136,52},sSpec=kFootR,sCoins{168,58,62,18},sRep{234,58,64,18},sRequest{85,196,296,46},sCoins1{202,58,62,18};
 constexpr int shopCard(int x,int y){for(int i=0;i<3;i++)if(sCard(i).contains(x,y))return i;return -1;}
-// ---- 工房: 4 行・強くする・研究（右下）
-constexpr HitBox gRow(int i){return {85,88+i*52,296,48};}
-constexpr HitBox gUp{143,300,180,48},gLab=kFootR;
-constexpr int gearRow(int x,int y){for(int i=0;i<4;i++)if(gRow(i).contains(x,y))return i;return -1;}
+// ---- 工房: 5 行（2 ページ・rig.hpp の rigAt）・強くする・ページ・研究（右下）
+constexpr HitBox gRow(int i){return {85,80+i*50,296,48};}
+constexpr HitBox gUp{85,330,190,48},gLab=kFootR,gPage{281,330,100,48};   // 押す場所は 48px 以上（行 5 本＋下に 強くする・ページ）
+constexpr int gearRow(int x,int y){for(int i=0;i<5;i++)if(gRow(i).contains(x,y))return i;return -1;}
 // ---- 海図: ここから潜る・信号／地図（右下）。前・次の区は jPrev・jNext
 constexpr HitBox cGo{285,234,102,56},cScan=kFootR;
 // ---- 図鑑: 8 枚・海図・記録・遊び方・目標（右下）

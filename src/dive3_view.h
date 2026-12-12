@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include "chaos/dive3.hpp"
+#include "chaos/darkness.hpp"
 #include "engine/gfx.hpp"
 #include "engine/layers.hpp"
 #include "engine/store.hpp"
@@ -78,9 +79,9 @@ inline bool spr(Surface&dst,const Ref&r,unsigned index,float x,float y,bool flip
 }
 // ---- 札・数字（spr_ui.cds）
 enum U:uint8_t{U_NONE=0,U_full,U_matome,U_small,U_miss,U_pittari,U_fuiuchi,U_hoshi,U_rensa,U_kakushi,U_air,U_deta,   // dive3::Lab と同じ並び
- U_tide,U_tide_haze,U_kago,U_fujo,U_modoru,U_ato,U_rescue,U_kikan,U_aji,U_ika,U_tako,U_star,U_shard,U_total,U_bestchain,U_time,U_result,U_gyaku,U_COUNT};
+ U_tide,U_tide_haze,U_kago,U_fujo,U_modoru,U_ato,U_rescue,U_kikan,U_aji,U_ika,U_tako,U_star,U_shard,U_total,U_bestchain,U_time,U_result,U_gyaku,U_auto,U_kanki,U_repair,U_COUNT};
 static const char* const kUiName[U_COUNT]={"","l_full","l_matome","l_small","l_miss","l_pittari","l_fuiuchi","l_hoshi","l_rensa","l_kakushi","l_air","l_deta",
- "l_tide","l_tide_haze","l_kago","l_fujo","l_modoru","l_ato","l_rescue","l_kikan","l_aji","l_ika","l_tako","l_star","l_shard","l_total","l_bestchain","l_time","l_result","l_gyaku"};
+ "l_tide","l_tide_haze","l_kago","l_fujo","l_modoru","l_ato","l_rescue","l_kikan","l_aji","l_ika","l_tako","l_star","l_shard","l_total","l_bestchain","l_time","l_result","l_gyaku","l_auto","l_kanki","l_repair"};
 struct Art{
  const SpriteSet *ui=nullptr,*diver=nullptr,*fish=nullptr,*props=nullptr,*main=nullptr,*fx=nullptr;const LayerView *terrain=nullptr,*sea=nullptr;
  Ref lab[U_COUNT],num[4],mv[6],fi[4],core,beaconOn,beaconOff,uki,sushi[4],again;
@@ -150,7 +151,7 @@ inline int num(Surface&g,View&V,const char*s,int x,int y,char colc='w',int align
 }
 inline int numI(Surface&g,View&V,const char*pre,int v,int x,int y,char colc='w',int align=0,bool big=false,float kk=1){char b[24];snprintf(b,sizeof b,"%s%d",pre?pre:"",v);return num(g,V,b,x,y,colc,align,big,kk);}
 // 札（左上が (x,y)）。align 1=中 2=右。素材が無いときは何も描かない（0 を返す）
-static const char* const kUiAscii[]={"","FULL","MATOME","SMALL","MISS","JUST","SNEAK","STAR!","CHAIN","SECRET","AIR","OUT!","CLEAR","HAZE","BAG","UP","BACK","AIR","RESCUE","SURFACE","AJI","IKA","TAKO","STAR","SHARD","TOTAL","BEST","TIME","RESULT","CURRENT"};
+static const char* const kUiAscii[]={"","FULL","MATOME","SMALL","MISS","JUST","SNEAK","STAR!","CHAIN","SECRET","AIR","OUT!","CLEAR","HAZE","BAG","UP","BACK","AIR","RESCUE","SURFACE","AJI","IKA","TAKO","STAR","SHARD","TOTAL","BEST","TIME","RESULT","CURRENT","AUTO RETURN","HOME","FEE"};
 inline int labRef(Surface&g,const Ref&r,int u,int x,int y,int align,float k){
  Frame f;
  if(!frameOf(r,0,f)){if(u<=0||u>=U_COUNT)return 0;int w=int(std::strlen(kUiAscii[u]))*6;text5(g,x-(align==1?w/2:align==2?w:0),y+2,kUiAscii[u],col().c);return w;}   // 札が取れないとき: 5x7 の英字
@@ -180,7 +181,7 @@ static const int kRingR[3]={14,21,31};
 // 真下に岩が無い位置（試作の配置で浮いているもの）は穴を描かず従来の絵へ戻る（takoOnFloor）
 inline bool takoOnFloor(const dive3::Fish&f){return solid(int(std::floor(f.hx/TILE)),int(std::floor(f.hy/TILE))+1);}
 inline void drawTakoHole(Surface&g,const Art&A,const dive3::Fish&f,int cx,int cy,float tm){
- const bool shallow=int(f.hy/TILE)<=8;   // terrain.png の岩の色（浅い所は灰青・深い所は紺）
+ const bool shallow=int(f.hy/TILE)<=8+dive3::SEA_OFF;   // terrain.png の岩の色（浅い所は灰青・深い所は紺）
  const uint16_t body=rgb565(0x23,0x2c,0x55),lip=shallow?rgb565(0x3b,0x4a,0x6b):rgb565(0x3a,0x47,0x7c),hi=shallow?rgb565(0x56,0x65,0x7e):rgb565(0x5c,0x6c,0xa6),dk=shallow?rgb565(0x0b,0x17,0x32):rgb565(0x14,0x1a,0x36),mouth=rgb565(0x05,0x0a,0x1a);
  const int hx=int(f.hx)-cx,fy=(int(f.hy/TILE)+1)*TILE-cy;   // 床の上面の画面の y
  // 岩の盛り上がり（上辺は不揃い）。口の両わきを床から 1〜4 画素せり出す
@@ -273,15 +274,15 @@ inline Pt handPos(const Diver&d,int frame,float x,float y){
  return {x+cs*lx-sn*ly,y+sn*lx+cs*ly};
 }
 // 今のための段（1..3）。魚へ狙いを付けた自動の泡は決まった段、引いて放つ・長押しは溜めた時間で決まる
-inline int chargeLevel(const Aim&a){return a.mode==AimMode::Auto?a.level:Game::levelFor(a.t);}
+inline int chargeLevel(const Game&G,const Aim&a){return a.mode==AimMode::Auto?a.level:G.levelFor(a.t);}
 inline void drawDiver(Surface&g,View&V,const Game&G,int cx,int cy,float tm){
 const Diver&d=G.d;Art&A=V.art;float x=d.x,y=d.y+std::round(std::sin(tm*2.2f)*1.5f);int mi;unsigned fi;
  float bl=hyp(d.bx,d.by);
  const bool charging=d.aimOn&&d.aim.t>=T.tapMs&&d.fireT<=0,artCharge=charging&&A.charge.ok()&&A.bubblesOk(),artDash=bl>70&&A.dash.ok();
  Ref body;int level=1;
- if(G.state==State::Surface||G.state==State::Rescue){mi=4;fi=unsigned(int(d.anim))%6;}
+ if(G.state==State::Surface||G.state==State::Rescue||G.state==State::Auto){mi=4;fi=unsigned(int(d.anim))%6;}
  else if(d.bumpT>0){mi=5;fi=unsigned(std::min(2,int((.3f-d.bumpT)*10)));}
- else if(artCharge){mi=2;level=chargeLevel(d.aim);fi=unsigned(level-1);body=A.charge;}   // ため: 段ごとの姿。手先に泡を付ける（下）
+ else if(artCharge){mi=2;level=chargeLevel(G,d.aim);fi=unsigned(level-1);body=A.charge;}   // ため: 段ごとの姿。手先に泡を付ける（下）
  else if(d.fireT>0||(d.aimOn&&d.aim.t>=T.tapMs)){mi=2;fi=d.fireT>0?unsigned(std::min(5,2+int((.32f-d.fireT)*12))):unsigned(std::min(2,int(d.aim.t*6)));}
  else if(artDash){mi=0;fi=unsigned(int(tm*12))%2;body=A.dash;}   // ひと蹴りダッシュ
  else if(d.speed>16||bl>30){mi=0;fi=unsigned(int(tm*(8+d.speed/14+bl/10)))%8;}
@@ -295,10 +296,10 @@ const Diver&d=G.d;Art&A=V.art;float x=d.x,y=d.y+std::round(std::sin(tm*2.2f)*1.5
   Pt h=handPos(d,int(fi),x-cx,y-cy);const Ref&bs=A.bShot[level-1];Frame bf;
   spr(g,bs,unsigned(tm*9),h.x,h.y);
   if(frameOf(bs,0,bf)){int r=bf.w/2+2;const Aim&a=d.aim;bool hold=a.mode==AimMode::Hold,just=false;
-   if(d.aim.free)just=a.t-T.lvAt[level]<=T.perfectWin&&level>=2;else if(hold&&a.f)just=level==SP[a.f->kind].size&&a.t-T.lvAt[level]<=T.perfectWin;
+   if(d.aim.free)just=a.t-G.lvAt(level)<=T.perfectWin&&level>=2;else if(hold&&a.f)just=level==SP[a.f->kind].size&&a.t-G.lvAt(level)<=T.perfectWin;
    int hx=int(std::lround(h.x)),hy=int(std::lround(h.y));
    if(just)circ(g,hx,hy,r,col().g);
-   if(a.t>T.overcharge-.45f&&(int(tm*20)%2))circ(g,hx,hy,r+2,col().r);}
+   if(a.t>G.ovr()-.45f&&(int(tm*20)%2))circ(g,hx,hy,r+2,col().r);}
  }
 }
 // ---- 世界
@@ -343,8 +344,46 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
  drawSurfaceLight(g,tm,cx,cy);
  for(int i=0;i<12;i++)rect(g,2*TILE+3+i*8+int(std::lround(std::sin(tm*2+i)*2))-cx,-3-(i%3)-cy,6,2,C.w);
 }
+// ---- 深さの暗さとライト（計算は include/chaos/darkness.hpp）。画素ごとに 0..16 の暗さを決め、Bayer の網目で暗い色へ置き換える（書き込みだけ・画素を読まない）。
+// 行ごとに周りの明るさ（深さ）を 1 回だけ引く。ライトの外・横の外の区間は暗さが一定なので、網目だけで埋める。丸い画面は円の外を飛ばす（circleR=半径）。
+// 浅い行（周りが明るい）は何もしない＝浅場は今まで通りの速さ
+inline void darkRun(uint16_t*row,int y,int xa,int xb,int lvl,uint16_t v){
+ if(lvl<=0||xb<=xa)return;
+ if(lvl>=16){for(int x=xa;x<xb;x++)row[x]=v;return;}
+ const uint8_t*b=dive3::kBayer4[y&3];
+ for(int x=xa;x<xb;x++)if(b[x&3]<lvl)row[x]=v;
+}
+inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circleR=0){
+ if(dive3::ambient16(float(cy+g.h-1))>=16)return;   // 画面の一番下まで明るい（浅場）
+ const Diver&d=G.d;dive3::LightTable lt;const float R=G.fx.lightR*(1.f+.015f*std::sin(tm*6.f));lt.build(R,G.fx.lightPow);
+ const int lx=int(std::lround(d.x))-cx+d.face*10,ly=int(std::lround(d.y))-cy-2,Ri=int(R),x0=lx-Ri,x1=lx+Ri+1;
+ for(int y=0;y<g.h;y++){
+  const float wy=float(y+cy);if(wy<0)continue;
+  const int amb=dive3::ambient16(wy);if(amb>=16)continue;
+  const dive3::Rgb dc=dive3::darkColor(wy);uint16_t v=rgb565(dc.r,dc.g,dc.b);if(g.swapped)v=swap16(v);
+  int xa=0,xb=g.w;if(circleR){int dy=y-circleR;int h2=circleR*circleR-dy*dy;if(h2<=0)continue;int hw=int(std::sqrt(float(h2)));xa=circleR-hw;xb=circleR+hw;}
+  uint16_t*row=g.row(y);const int dy=y-ly,full=16-amb;
+  if(dy*dy>=Ri*Ri||x1<=xa||x0>=xb){darkRun(row,y,xa,xb,full,v);continue;}
+  const int a0=std::max(xa,x0),a1=std::min(xb,x1);
+  darkRun(row,y,xa,a0,full,v);darkRun(row,y,a1,xb,full,v);
+  const uint8_t*b=dive3::kBayer4[y&3];const int dy2=dy*dy;
+  for(int x=a0;x<a1;x++){const int dx=x-lx;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&3])row[x]=v;}
+ }
+}
+// 帰還ライン（空気がラインを切った）のとき、出口の向きを画面の端に矢印で示す。cxs,cys=画面の中心・rx,ry=中心から置く位置までの幅・高さ（丸い画面は円）
+inline void arrowTri(Surface&g,float x,float y,float dx,float dy,int len,float hw,uint16_t c){
+ for(int i=0;i<=len;i++){float w=hw*(1.f-float(i)/len);for(float u=-w;u<=w;u+=1.f)rect(g,int(std::lround(x+dx*i-dy*u))-1,int(std::lround(y+dy*i+dx*u))-1,2,2,c);}
+}
+inline void drawHomeArrow(Surface&g,View&V,const Game&G,float tm,float cxs,float cys,float rx,float ry,bool round){
+ if(G.state!=State::Dive||G.warn<2)return;
+ float dx=G.homeDx,dy=G.homeDy,L=hyp(dx,dy);if(L<.01f)return;dx/=L;dy/=L;
+ float sc=round?rx:std::min(dx!=0?rx/std::fabs(dx):1e9f,dy!=0?ry/std::fabs(dy):1e9f);
+ float x=cxs+dx*sc,y=cys+dy*sc;const bool on=int(tm*6)%2==0;const Col&C=col();
+ arrowTri(g,x-dx*8,y-dy*8,dx,dy,18,11.f,C.i);arrowTri(g,x-dx*6,y-dy*6,dx,dy,14,8.f,on?C.w:C.r);arrowTri(g,x-dx*4,y-dy*4,dx,dy,10,5.f,C.r);
+ lab(g,V,U_kanki,int(x-dx*30)-10,int(y-dy*30)-6);
+}
 inline void drawKelp(Surface&g,View&V,float tm,int cx,int cy,bool gate){
- for(auto&k:V.kelp)if(k.gate==gate&&k.x>cx-10&&k.x<cx+g.w+10){bool deep=k.y>400;
+ for(auto&k:V.kelp)if(k.gate==gate&&k.x>cx-10&&k.x<cx+g.w+10){bool deep=k.y>dive3::deepY();
   for(int j=0;j<int(k.h);j+=2){int sw=int(std::lround(std::sin(tm*1.6f+k.ph+j*.14f)*(j/k.h)*4));
    uint16_t c1=j%6<3?(deep?rgb565(0x2b,0x5f,0x7a):rgb565(0x3f,0x9a,0x5a)):(deep?rgb565(0x41,0x3A,0x72):rgb565(0x23,0x6c,0x4a));
    rect(g,int(k.x)+sw-cx,int(k.y)-j-2-cy,2,2,c1);
@@ -379,41 +418,44 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  int shx=0,shy=0;if(G.shake>0){shx=int((V.frand()-.5f)*2*G.shake);shy=int((V.frand()-.5f)*2*G.shake);}
  int cx=int(std::lround(G.cam.x))+shx,cy=int(std::lround(G.cam.y))+shy;
  auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
- float deep=clampf((d.y-330)/130,0,1);
+ float deep=clampf((d.y-(dive3::SEA_OFF+7)*TILE)/130.f,0,1);
  // 奥の海は 1 枚。深さで下へずらす（半透明の重ねは使わない）
  {int sw_=A.sea?A.sea->w-g.w:80,sh_=A.sea?A.sea->h-g.h:320;int bx=-int(std::lround(clampf(G.cam.x/(WW-g.w),0,1)*sw_)),by=-int(std::lround(clampf(G.cam.y/(WH-g.h),0,1)*sh_));
   if(A.sea){Src s;s.px=A.sea->px;s.stride=A.sea->w;s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.bounds(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
  drawWorld(g,V,G,cx,cy);
  drawKelp(g,V,tm,cx,cy,false);
+ // 魚（星の魚は暗い所でも見えるよう、暗さの後で描く）→ 暗さ → 光る物（星灯標・星のかけら・星の魚）。暗さはライト（潜水士の周り）の外を暗くする
+ for(auto&f:G.fish)if(f.kind!=Star)drawFish(g,V,G,f,cx,cy,tm);
+ drawDarkness(g,G,cx,cy,tm,g.w>400?g.w/2:0);
  // 星灯標（空気だまり）
  for(auto&b:G.beacons){int bx=SX(b.x),by=SY(b.y);
   if(b.on){glow(g,bx,by-61,26+int(std::lround(std::sin(tm*3)*2)),C.s,.09f);spr(g,A.beaconOn,unsigned(int(tm*6))%4,bx,by-34);}
   else{if(!spr(g,A.beaconOff,0,bx,by-34))rect(g,bx-4,by-60,8,26,rgb565(0x60,0x70,0x80));if(int(tm*2)%2)circ(g,bx,by-61,12,C.w,3,tm*10,A16(.5f));}}
  // 星のかけら
  for(auto&s:G.shards)if(!s.got){int y=SY(s.y)+int(std::lround(std::sin(s.t*3)*2)),x=SX(s.x);diamond(g,x,y,3,C.s);px(g,x-1,y-1,C.w);if(int(s.t*2)%5==0)px(g,x+3,y-4,C.w);}
- for(auto&f:G.fish)drawFish(g,V,G,f,cx,cy,tm);
+ for(auto&f:G.fish)if(f.kind==Star)drawFish(g,V,G,f,cx,cy,tm);
  // 狙いの輪（必要な大きさ＝破線／今の泡＝実線）
  const bool artC=d.aimOn&&d.aim.t>=T.tapMs&&d.fireT<=0&&A.charge.ok()&&A.bubblesOk();
  if(d.aimOn&&d.aim.f&&!d.aim.free){
   const Aim&a=d.aim;const Fish&f=*a.f;int need=int(T.ringR[SP[f.kind].size]),fx=SX(f.x),fy=SY(f.y);
   circ(g,fx,fy,need+3,C.w,3,tm*14);
   if(a.t>=T.tapMs||a.mode==AimMode::Auto){
-   int lv=a.mode==AimMode::Auto?a.level:Game::levelFor(a.t);float tt=a.mode==AimMode::Auto?1.f:clampf((a.t-T.lvAt[lv])/((lv<3?T.lvAt[lv+1]:T.overcharge)-T.lvAt[lv]),0,1);int r=int(std::lround(T.ringR[lv]+3+tt*3));
-   bool perfect=a.mode==AimMode::Hold&&lv==SP[f.kind].size&&a.t-T.lvAt[lv]<=T.perfectWin;
+   int lv=a.mode==AimMode::Auto?a.level:G.levelFor(a.t);float tt=a.mode==AimMode::Auto?1.f:clampf((a.t-G.lvAt(lv))/((lv<3?G.lvAt(lv+1):G.ovr())-G.lvAt(lv)),0,1);int r=int(std::lround(T.ringR[lv]+3+tt*3));
+   bool perfect=a.mode==AimMode::Hold&&lv==SP[f.kind].size&&a.t-G.lvAt(lv)<=T.perfectWin;
    circ(g,fx,fy,r,perfect?C.w:lv<SP[f.kind].size?C.t:C.g);
    if(perfect){circ(g,fx,fy,r+1,C.g);static const int U4[4][2]={{1,0},{-1,0},{0,1},{0,-1}};for(auto&u:U4)rect(g,int(std::lround(fx+u[0]*(r+4)))-(u[0]?1:0),int(std::lround(fy+u[1]*(r+4)))-(u[1]?1:0),u[0]?3:1,u[1]?3:1,C.w);}
-   if(a.mode==AimMode::Hold&&lv>=2)circ(g,fx,fy,int(T.area[lv]),C.g,2,-tm*10,A16(.5f));   // まとめ捕りの範囲
+   if(a.mode==AimMode::Hold&&lv>=2)circ(g,fx,fy,int(T.area[lv]*G.fx.areaMul),C.g,2,-tm*10,A16(.5f));   // まとめ捕りの範囲
    if(!artC){int hx=SX(d.x+d.face*32),hy=SY(d.y-2);circ(g,hx,hy,2+lv*2+(int(tm*16)%2),C.s);px(g,hx,hy,C.w);}   // 手先の泡は絵（drawDiver）
-   if(a.t>T.overcharge-.45f&&(int(tm*20)%2))circ(g,fx,fy,r+2,C.r);
+   if(a.t>G.ovr()-.45f&&(int(tm*20)%2))circ(g,fx,fy,r+2,C.r);
   }
  }
  if(d.aimOn&&d.aim.free){
-  const Aim&a=d.aim;int lv=Game::levelFor(a.t);float L=hyp(a.dx,a.dy);if(L==0)L=1;float ux=a.dx/L,uy=a.dy/L;
-  int hx=SX(d.x+ux*24),hy=SY(d.y+uy*14-2);float R=T.reach[lv];bool just=a.t-T.lvAt[lv]<=T.perfectWin&&lv>=2;
+  const Aim&a=d.aim;int lv=G.levelFor(a.t);float L=hyp(a.dx,a.dy);if(L==0)L=1;float ux=a.dx/L,uy=a.dy/L;
+  int hx=SX(d.x+ux*24),hy=SY(d.y+uy*14-2);float R=T.reach[lv]*G.fx.reachMul;bool just=a.t-G.lvAt(lv)<=T.perfectWin&&lv>=2;
   for(float q=14+std::fmod(tm*40,8.f);q<R;q+=8){int ps=q>R-16?2:1;rect(g,int(std::lround(hx+ux*q)),int(std::lround(hy+uy*q)),ps,ps,just?C.w:C.g);}
   if(!artC){int r=3+lv*2+(int(tm*16)%2);int bx=int(std::lround(hx+ux*8)),by=int(std::lround(hy+uy*8));disc(g,bx,by,r,C.s,A16(.3f));circ(g,bx,by,r,just?C.w:C.s);if(just)circ(g,bx,by,r+2,C.g);
-   if(a.t>T.overcharge-.45f&&(int(tm*20)%2))circ(g,bx,by,r+3,C.r);}   // 手先の泡・ぴったり・ため過ぎは絵（drawDiver）
-  if(lv>=2)circ(g,SX(d.x+ux*R),SY(d.y+uy*R),int(T.area[lv]),C.g,2,-tm*10,A16(.55f));
+   if(a.t>G.ovr()-.45f&&(int(tm*20)%2))circ(g,bx,by,r+3,C.r);}   // 手先の泡・ぴったり・ため過ぎは絵（drawDiver）
+  if(lv>=2)circ(g,SX(d.x+ux*R),SY(d.y+uy*R),int(T.area[lv]*G.fx.areaMul),C.g,2,-tm*10,A16(.55f));
  }
  // 行き先の点線
  if(!d.path.empty()&&d.hasTgt&&G.state==State::Dive&&!d.aimOn){
@@ -449,10 +491,13 @@ inline void drawDive(Surface&g,View&V,const Game&G){
 const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  Pt c0=drawScene(g,V,G,true);int cx=int(c0.x),cy=int(c0.y);
  auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
- if(G.state==State::Dive||G.state==State::Surface||G.state==State::Rescue)drawHud(g,V,G,tm);
+ if(G.state==State::Dive||G.state==State::Surface||G.state==State::Rescue||G.state==State::Auto)drawHud(g,V,G,tm);
+ drawHomeArrow(g,V,G,tm,160,120,128,88,false);
  for(auto&p:G.pops)if(p.screen)drawPop(g,V,p,p.sx,p.sy);
  for(auto&r:G.ripples)circ(g,int(r.x),int(r.y),int(3+r.t*50),C.w,0,0,r.t>.18f?A16(.4f):16u);
  if(G.state==State::Rescue){spr(g,A.uki,unsigned(int(tm*8))%4,SX(d.x)+26,SY(d.y)-34+std::sin(tm*6)*2);panel(g,96,100,128,26,C.r);lab(g,V,U_rescue,160,104,1);}
+ if(G.state==State::Auto){panel(g,84,92,152,44,C.g);lab(g,V,U_auto,160,99,1);{char b[16];snprintf(b,sizeof b,"%d/%d",G.autoKept,G.autoKept+G.autoLost);num(g,V,b,160,116,'g',1);}   // 自動帰還: 持ち帰る数/かごの数
+  for(int i=0;i<5;i++)rect(g,SX(d.x)-d.face*(30+i*7)-2,SY(d.y)+int(std::lround(std::sin(tm*20+i)*3)),4,2,i&1?C.g:C.w,A16(.9f-i*.15f));}   // 推進器の炎
  if(G.state==State::Surface){rect(g,0,0,SW,SH,C.w,std::min(16u,A16(clampf(G.endT/1.5f,0,1)*.85f)));lab(g,V,U_kikan,160,104,1);}
  if(G.state==State::Result)drawResult(g,V,G,tm);
 }
@@ -460,15 +505,18 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
 inline void drawHud(Surface&g,View&V,const Game&G,float tm){
 const Col&C=col();const Diver&d=G.d;int warn=G.warn;
  panel(g,24,4,34,18,C.c);{char b[16];snprintf(b,sizeof b,"%dm",int(d.y/TILE*5+6));num(g,V,b,54,5,'w',2);}
- panel(g,62,4,50,18,C.c);lab(g,V,d.y>400?U_tide_haze:U_tide,87,5,1);
+ panel(g,62,4,50,18,C.c);lab(g,V,d.y>dive3::deepY()?U_tide_haze:U_tide,87,5,1);
  // 空気の帯（下から帰りの斜線）
  {const int X=5,Y=22,H=198,W=12;panel(g,X,Y,W+2,H+2,warn?C.r:C.c,.92f);
-  int ah=int(std::lround(H*clampf(G.air/T.airMax,0,1))),nh=std::min(H,int(std::lround(H*G.need/T.airMax)));
+  int ah=int(std::lround(H*clampf(G.air/G.fx.airMax,0,1))),nh=std::min(H,int(std::lround(H*G.need/G.fx.airMax)));
   rect(g,X+1,Y+1+H-ah,W,ah,warn==2?C.r:C.t);rect(g,X+1,Y+1+H-ah,W,1,C.w,A16(.55f));rect(g,X+2,Y+1+H-ah,2,std::min(ah,40),C.w,A16(.55f));
   {Rect clip=Rect::intersect({X+1,Y+1+H-nh,W,nh},g.bounds());Surface sub(g.px+size_t(clip.y)*g.stride+clip.x,clip.w,clip.h,g.swapped,g.stride);
    if(!clip.empty()){rect(sub,0,0,clip.w,clip.h,C.i,A16(.72f));
     for(int i=-W;i<nh+W;i+=5)for(int j=0;j<W;j++)rect(sub,j,(Y+H-i-j+(warn?(int(tm*6)%5):0))-clip.y,1,2,warn?C.r:C.g);}}
   for(int i=1;i<10;i++)rect(g,X+1,Y+1+int(std::lround(H*i/10.f)),3,1,C.i,A16(.5f));
+  {const int ly=Y+1+H-nh;const uint16_t lc=warn==2?C.r:C.g;   // 帰還ライン: 帰りに要る空気の高さ（距離・かご・装備で動く）。バーの外へはみ出す太い線と「帰還」の札
+   rect(g,X-3,ly-1,W+8,1,C.i);rect(g,X-3,ly,W+8,2,lc);rect(g,X-3,ly+2,W+8,1,C.i);rect(g,X-3,ly-3,3,7,lc);
+   lab(g,V,U_kanki,X+W+5,ly-6);}
   if(warn&&(int(tm*4)%2)){int yy=Y+H-nh-20;for(int i=0;i<9;i++)rect(g,22+8-i,yy+i,i*2+1,1,C.r);rect(g,30,yy+3,1,3,C.w);rect(g,30,yy+7,1,1,C.w);lab(g,V,U_ato,22,yy+10);numI(g,V,"",std::max(0,int(G.air-G.need+3)),48,yy+9,'r');}}
  // かご（枠の数だけ目盛り。入ると跳ねる）
  {int bump=G.basketBump>0?int(std::lround(std::sin(G.basketBump*30)*2)):0,bx=218,by=4+bump;const int tx=drawBasketTag(g,V,G,316,4,tm,bump);const bool art=tx>=0;if(art)bx=tx;
@@ -495,7 +543,8 @@ const Col&C=col();const Diver&d=G.d;int warn=G.warn;
 inline void drawResult(Surface&g,View&V,const Game&G,float tm){
 const Col&C=col();Result R=G.result();float t=G.endT;
  rect(g,0,0,SW,SH,C.i,A16(.86f));panel(g,14,8,292,224,C.c,.6f);rect(g,18,12,284,1,C.b);rect(g,18,227,284,1,C.b);
- lab(g,V,R.rescued?U_rescue:U_result,160,16,1);
+ lab(g,V,R.autoReturned?U_auto:R.rescued?U_rescue:U_result,160,16,1);
+ if(R.autoReturned){lab(g,V,U_repair,24,15);numI(g,V,"Y",R.repair,100,14,'r');char b[16];snprintf(b,sizeof b,"%d/%d",R.autoKept,R.autoKept+R.autoLost);num(g,V,b,282,14,'g',2);}   // 自動帰還: 修理代と、持ち帰った数/かごの数
  int y=44,i=0,shown=0;static const int kU[4]={U_aji,U_ika,U_tako,U_star};
  for(int k=0;k<4;k++)if(R.n[k]){
   if(t>.3f+i*.28f){spr(g,V.art.sushi[k],0,44,y+4);lab(g,V,kU[k],70,y-2);numI(g,V,"x",R.n[k],128,y-3);numI(g,V,"Y",R.val[k],290,y-3,'g',2);shown+=R.val[k];}

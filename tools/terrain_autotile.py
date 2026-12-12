@@ -9,12 +9,14 @@ import json, pathlib, collections
 import numpy as np
 from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-TILE = 48; COLS = 40; ROWS = 13
+TILE = 48; COLS = 40; ROWS_OLD = 13; SEA_OFF = 15; ROWS = ROWS_OLD + SEA_OFF   # 縦は水面から海底まで 28 行（上の 15 行は開けた水・下が従来の 13 行の海底）
 SLOT = 98; BANDS = 3; TILES = SLOT * BANDS
 HAND = ["##..####################################", "#.......####......########......########", "#..........#.........####.........######", "#.................................######",
         "###...####....###......######...########", "#......######################....#######", "#..#..........................#...######", "####......####..#####.....##......######",
         "######....######....###...#####..#######", "#######..########.....................##", "####.......####...######....###.......##", "####...........................##.....##",
         "########################################"]
+# 手描きの地図を、開けた水（SEA_OFF 行）の下へ置いたもの（C++ の handmade() と同じ。行 0〜2 はそのまま・行 3 以降を下げる）
+HAND_FULL = [HAND[r] if r < 3 else ('#' + '.' * (COLS - 2) + '#') if r < 3 + SEA_OFF else HAND[r - SEA_OFF] for r in range(ROWS)]
 def _table():
     a = [255] * 256; n = 0
     for code in range(256):
@@ -26,7 +28,8 @@ def _table():
         if ok: a[code] = n; n += 1
     return a
 CLS = _table()
-def band_of_row(r): return 0 if r <= 7 else 1 if r == 8 else 2
+def band_of_row_old(r): return 0 if r <= 7 else 1 if r == 8 else 2
+def band_of_row(r): return band_of_row_old(r - SEA_OFF)   # 海底（下の 13 行）の行で見る。C++ の bandOfRow と同じ
 def tile_index(code, c, r, seed):
     h = ((c * 73856093) ^ (r * 19349663) ^ ((seed & 0xFFFFFFFF) * 2654435761 & 0xFFFFFFFF)) & 0xFFFFFFFF
     h ^= h >> 13; h = (h * 0x5bd1e995) & 0xFFFFFFFF; h ^= h >> 15
@@ -34,7 +37,7 @@ def tile_index(code, c, r, seed):
     slot = h % 6 if o == 0 else 6 + (o - 1) * 2 + ((h >> 7) & 1)
     return band_of_row(r) * SLOT + slot
 def cell_code(rows, c, r):
-    def solid(c, r): return c < 0 or r < 0 or c >= COLS or r >= ROWS or rows[r][c] == '#'
+    def solid(c, r): return c < 0 or r < 0 or c >= COLS or r >= len(rows) or rows[r][c] == '#'
     code = 0
     if not solid(c, r - 1): code |= 1
     if not solid(c + 1, r): code |= 2
@@ -47,7 +50,7 @@ def cell_code(rows, c, r):
     return code
 def index_map(rows, seed=0):
     out = []
-    for r in range(ROWS):
+    for r in range(len(rows)):
         line = []
         for c in range(COLS):
             line.append(tile_index(cell_code(rows, c, r), c, r, seed) if rows[r][c] == '#' else -1)
@@ -59,10 +62,10 @@ def _load_painted():
     pm = json.load(open(ROOT / 'assets/painted/terrain_painted_map.json'))['map']
     def T(i): return np.array(ts.crop(((i % 24) * TILE, (i // 24) * TILE, (i % 24) * TILE + TILE, (i // 24) * TILE + TILE)))
     donors = collections.defaultdict(list)   # (band, code) -> [array]
-    for r in range(ROWS):
+    for r in range(ROWS_OLD):
         for c in range(COLS):
             if HAND[r][c] != '#' or pm[r][c] < 0: continue
-            donors[(band_of_row(r), cell_code(HAND, c, r))].append(T(pm[r][c]))
+            donors[(band_of_row_old(r), cell_code(HAND, c, r))].append(T(pm[r][c]))
     return donors
 def build_bank():
     donors = _load_painted()
@@ -118,7 +121,7 @@ _bank = None
 def render(rows, seed=0, bg=(30, 64, 112, 255)):
     global _bank
     if _bank is None: _bank = build_bank()
-    im = Image.new('RGBA', (COLS * TILE, ROWS * TILE), bg)
+    im = Image.new('RGBA', (COLS * TILE, len(rows) * TILE), bg)
     for r, line in enumerate(index_map(rows, seed)):
         for c, i in enumerate(line):
             if i >= 0: im.alpha_composite(Image.fromarray(_bank[i], 'RGBA'), (c * TILE, r * TILE))
@@ -126,5 +129,5 @@ def render(rows, seed=0, bg=(30, 64, 112, 255)):
 if __name__ == '__main__':
     bank = build_bank()
     write_tileset(ROOT / 'assets/v2/bg/terrain_tiles.png', bank)
-    (ROOT / 'assets/v2/bg/terrain_map.json').write_text(json.dumps({'tile': TILE, 'cols': COLS, 'rows': ROWS, 'tiles': TILES, 'map': index_map(HAND, 0)}))
+    (ROOT / 'assets/v2/bg/terrain_map.json').write_text(json.dumps({'tile': TILE, 'cols': COLS, 'rows': ROWS, 'tiles': TILES, 'map': index_map(HAND_FULL, 0)}))
     print('terrain autotile bank', TILES, 'tiles')

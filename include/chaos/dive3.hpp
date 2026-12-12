@@ -1,7 +1,7 @@
 // 新しい潜水（泡で包む遊び）の決まり。ブラウザの試作 design/docs/redesign/v3/proto/index.html の createGame() の移植。
 // 数値は T の表（試作と同じ）。Arduino・M5 に依存せず、firmware と host の試験・描画で同じコードが動く。
 // 操作は B だけ: タップ＝そこへ自動で泳ぐ（魚をタップ＝狙って泡）／引いて離す＝その向きへ泡／長押し＝ため／2 回タップ＝ひと蹴りダッシュ。
-// 世界は 40x13 マス（1 マス 48px）。潜水士は画面の中央に固定で、世界が動く。画面は 320x240 の座標で入力を受ける。
+// 世界は 40x28 マス（1 マス 48px。上の 15 行＋3 行は開けた水・下が海底。seabed.hpp）。潜水士は画面の中央に固定で、世界が動く。画面は 320x240 の座標で入力を受ける。
 #pragma once
 #include <algorithm>
 #include <array>
@@ -11,6 +11,7 @@
 #include <functional>
 #include <vector>
 #include "seabed.hpp"
+#include "rig.hpp"
 namespace dive3 {
 constexpr int SW=320,SH=240;
 constexpr float WW=COLS*TILE,WH=ROWS*TILE;
@@ -28,7 +29,7 @@ struct Tune{
  float range=118,shot=330,cost[4]={0,1.5f,4,7},reach[4]={0,170,190,210},cool[4]={0,0.24f,0.38f,0.5f},assist=0.2f;
  float btnHold=0.3f,holdB=0.25f,dragB=10,area[4]={0,0,30,44},ringR[4]={0,11,18,27};
  float tapMs=0.18f,lvAt[4]={0,0,0.45f,0.95f},perfectWin=0.32f,overcharge=1.75f,autoCharge[4]={0,0,0.2f,0.45f};
- float airMax=100,drain=0.7f,starDrain=1.35f,beaconAir=25;int cap=8;float cargoSlow=0.025f;
+ float airMax=180,drain=0.7f,starDrain=1.35f,beaconAir=40,homePad=0.05f,homeMargin=4,depthDrain=0.8f;int cap=8;float cargoSlow=0.025f;   // airMax は装備なしのボンベ（rig.hpp の effects が空気筒で増やす）。homePad: 帰還ラインの手前の知らせ（容量の割合）
  float chainWin=3.5f,hitstop[4]={0,0.05f,0.075f,0.13f},wrapT=0.26f,flyT=0.34f,returnSpeed=1.25f;
 };
 inline const Tune T{};
@@ -38,8 +39,9 @@ inline const Spec SP[4]={{1,1,30,10},{2,2,90,12},{2,2,120,13},{3,3,400,16}};
 inline Pt exitP(){return seabedNow().exit;}
 // 連鎖の数（1..6。6 以上は 6）に応じた音の名前
 inline const char* const CHAIN_SFX[6]={"chain_1","chain_2","chain_3","chain_4","chain_5","chain_6"};
-// 音楽の帯（海図の色分けと同じ: 浅瀬 = 上 5 行・岩礁 = 5〜8 行・深み = 9 行より下・星船 = 9 行より下の右（海図の霧の領域）。0..3）
-inline int bgmBand(float x,float y){int r=int(std::floor(y/TILE)),c=int(std::floor(x/TILE));return r<5?0:r<9?1:c>20?3:2;}
+// 音楽の帯（海図の色分けと同じ: 浅瀬 = 開けた水と海底の上 5 行・岩礁 = 次の 4 行・深み = それより下・星船 = 深みの右（海図の霧の領域）。0..3）
+inline constexpr float deepY(){return float((SEA_OFF+8)*TILE);}   // 深場（海底の下の方）の始まりの y。絵の色分け・音楽に使う
+inline int bgmBand(float x,float y){int r=int(std::floor(y/TILE))-SEA_OFF,c=int(std::floor(x/TILE));return r<5?0:r<9?1:c>20?3:2;}   // 行は海底（下の 13 行）の行で見る。開けた水は浅瀬
 struct Rng{
  uint32_t a;explicit Rng(uint32_t s=1):a(s){}
  float operator()(){a+=0x6D2B79F5u;uint32_t t=(a^(a>>15))*(1u|a);t=(t+((t^(t>>7))*(61u|t)))^t;return float((t^(t>>14)))/4294967296.f;}
@@ -94,7 +96,7 @@ inline std::vector<Pt> findPath(float ax,float ay,float bx,float by){
  path.push_back({bx,by});return path;
 }
 // ---- 状態の型
-enum class State:uint8_t{Dive,Surface,Rescue,Result};
+enum class State:uint8_t{Dive,Surface,Rescue,Result,Auto};   // Auto: 空気が 0 になって自動帰還装置が働いている間（推進器で出口へ引き上げる）
 enum class FS:uint8_t{Swim,Idle,Windup,Jet,Tired,Out,Scare,Hidden,Wrap,Fly,Gone};
 struct School{float hx,hy,cx,cy,ax,ay,ph,scare;float flow=0,x0=0,x1=0;};   // flow: 流れに乗る群れ（風雨）の流れる速さ(px/s)・折り返す範囲 x0..x1
 struct Fish{
@@ -123,7 +125,7 @@ struct Diver{float x=0,y=0,vx=0,vy=0,bx=0,by=0;int face=1;float tilt=0;std::vect
  bool aimOn=false;Aim aim;float fireT=0,bumpT=0,dashCool=0,anim=0,still=0,cool=0,speed=0;
  bool queuedOn=false;float qdx=0,qdy=0;int qlevel=1;bool qperfect=false;};
 struct Stats{float firstCatch=-1;std::vector<float> catches;int taps=0,btnTaps=0;};
-struct Result{int n[4]{},val[4]{};int score=0,shards=0,bestChain=0;float time=0;int perfects=0,sneaks=0,bestMulti=0;bool rescued=false;int stars=0;};
+struct Result{int n[4]{},val[4]{};int score=0,shards=0,bestChain=0;float time=0;int perfects=0,sneaks=0,bestMulti=0;bool rescued=false;int stars=0;bool autoReturned=false;int autoKept=0,autoLost=0,repair=0;};   // autoReturned: 自動帰還で帰った（持ち帰った数・手放した数・修理代）
 constexpr float BTN_X=258,BTN_Y=182,BTN_W=58,BTN_H=54;   // 右下の浮上ボタン（画面座標）
 // 機種ごとの「決まりの画面」: 決まりが見る画面の大きさ・浮上ボタン・かご（魚が飛ぶ先）・売値の印の位置。
 // 決まりの数字（速さ・距離・泡）は画面の画素で測る世界の座標なので、機種によらず同じ。変わるのは、カメラが見せる世界の広さと、画面の上の物の置き場所だけ。
@@ -137,6 +139,8 @@ public:
  float air=T.airMax,need=0;int warn=0;std::vector<Cargo> cargo;int pending=0,score=0,shardCount=0;
  int chain=0;float chainT=0;int bestChain=0,perfects=0,sneaks=0,bestMulti=0,shots=0,misses=0;
  bool returning=false,secretFound=false,rescued=false;int cap=T.cap;
+ Effects fx;   // 装備の効果（潜る時に決める。rig.hpp）
+ bool autoReturned=false;int autoKept=0,autoLost=0,repair=0;float homeDx=0,homeDy=1,homeDist=0;   // 自動帰還の結果・出口へ向かう向きと道のり(px)
  std::vector<Released> released;std::vector<Event> events;std::vector<Part> parts;std::vector<Pop> pops;std::vector<Shot> shotsLive;std::vector<Ripple> ripples;
  ViewSpec vs=VIEW_CORE;   // 見せる画面（setView で変える）
  struct Key{bool on=false,used=false;float t0=0;};Key ka,kb;   // 実機のボタン A・B（StopWatch）
@@ -152,8 +156,8 @@ public:
  // 天気の効き（数字はここに集める）。嵐: 群れの大きさ ×1.6・群れ +1・イカ +2・星 +1（spawn）／空気の減り ×1.15／浅場（上から 5 行）で波に ±18px/s・周期 3 秒／まとめ取り（2 匹以上）の加点 +10%/匹（最大 +40%）。
  // 霧: 星 +1（spawn）／魚が気づく距離 ×0.75（イカの見張り・群れの驚き）／110px より遠い魚は霞んで描く（見た目だけ）。風雨: 流れの筋 +1 と、それに乗る群れ +1
  static constexpr float StormGroup=1.6f,StormDrain=1.15f,StormWave=18.f,StormWavePeriod=3.f,FogSense=0.75f,FogHaze=110.f;static constexpr int StormShallowRows=5;
- explicit Game(uint32_t seed=1,int capacity=T.cap,const Seabed* seabed=nullptr,int dayNo=1,float count=1,float size=1,const BiomeParams* bp=nullptr,Wx weather=Wx::Clear):cap(capacity),rnd(seed),sb(seabed?*seabed:handmade()),day(dayNo){
-  if(bp)biome=*bp;useSeabed(sb);wx=weather;
+ explicit Game(uint32_t seed=1,int capacity=T.cap,const Seabed* seabed=nullptr,int dayNo=1,float count=1,float size=1,const BiomeParams* bp=nullptr,Wx weather=Wx::Clear,const Effects* eff=nullptr):cap(capacity),rnd(seed),sb(seabed?*seabed:handmade()),day(dayNo){
+  if(bp)biome=*bp;useSeabed(sb);wx=weather;if(eff)fx=*eff;air=fx.airMax;
   d.x=sb.exit.x;d.y=34;beacons[0]={sb.beacon[0].x,sb.beacon[0].y,false,0};beacons[1]={sb.beacon[1].x,sb.beacon[1].y,false,0};
   fish.reserve(64);populate(count,size);if(wx==Wx::Rain&&!sb.hand){Current cu;if(weatherCurrent(sb,day,cu))sb.currents.push_back(cu);}   // 風雨の流れの筋（spawn の群れはこの流れの上）
   camera();
@@ -250,11 +254,11 @@ public:
   if(p.kind==PtrKind::Btn)return;
   if(p.kind==PtrKind::Lock){
    if(d.aimOn&&d.aim.f==p.fish&&!d.aim.released){Aim&a=d.aim;a.released=true;
-    if(held<T.holdB){a.mode=AimMode::Auto;a.level=SP[a.f->kind].size;a.wait=T.autoCharge[a.level];}
-    else{a.mode=AimMode::Manual;a.level=levelFor(a.t);a.perfect=a.t-T.lvAt[a.level]<=T.perfectWin;}}
+    if(held<T.holdB){a.mode=AimMode::Auto;a.level=SP[a.f->kind].size;a.wait=T.autoCharge[a.level]*fx.chargeMul;}
+    else{a.mode=AimMode::Manual;a.level=levelFor(a.t);a.perfect=a.t-lvAt(a.level)<=T.perfectWin;}}
    return;
   }
-  if(p.kind==PtrKind::Charge){if(d.aimOn&&d.aim.free){Aim a=d.aim;d.aimOn=false;int lv=levelFor(a.t);shootFree(a.dx,a.dy,lv,a.t-T.lvAt[lv]<=T.perfectWin);}return;}
+  if(p.kind==PtrKind::Charge){if(d.aimOn&&d.aim.free){Aim a=d.aim;d.aimOn=false;int lv=levelFor(a.t);shootFree(a.dx,a.dy,lv,a.t-lvAt(lv)<=T.perfectWin);}return;}
   Pt wt=toWorld(sx,sy);   // タップ＝そこへ泳ぐ
   bool dbl=lastTapOn&&real-lastTapT<0.3f&&hyp(sx-lastTapSx,sy-lastTapSy)<34;
   d.aimOn=false;returning=false;setTarget(wt.x,wt.y);if(dbl)dash(wt.x-d.x,wt.y-d.y);
@@ -275,31 +279,33 @@ public:
    Pt h=heading();dash(h.x,h.y);   // 短く放した＝ダッシュ（空気 2・間隔 0.45 秒。足りないときは何も起きない）
   }else{
    if(!ka.on)return;Key k=ka;ka.on=false;if(state!=State::Dive)return;
-   if(k.used){if(d.aimOn&&d.aim.free){Aim a=d.aim;d.aimOn=false;int lv=levelFor(a.t);shootFree(a.dx,a.dy,lv,a.t-T.lvAt[lv]<=T.perfectWin);}}
+   if(k.used){if(d.aimOn&&d.aim.free){Aim a=d.aim;d.aimOn=false;int lv=levelFor(a.t);shootFree(a.dx,a.dy,lv,a.t-lvAt(lv)<=T.perfectWin);}}
    else{Pt h=heading();shootFree(h.x,h.y,1,false);}   // 短く放した＝小の泡
   }
  }
- static int levelFor(float t){return t>=T.lvAt[3]?3:t>=T.lvAt[2]?2:1;}
+ float lvAt(int lv)const{return T.lvAt[lv]*fx.chargeMul;}   // 段に届くまでのため時間（泡の力で短くなる）
+ float ovr()const{return T.overcharge*fx.chargeMul;}
+ int levelFor(float t)const{return t>=lvAt(3)?3:t>=lvAt(2)?2:1;}
  // 向きを付けて放つ泡。細い補助: 狙いの近く（±約 11 度）に魚がいればそちらへ寄せる
  void shootFree(float dx,float dy,int level,bool perfect){
   float L=hyp(dx,dy);if(L<2){dx=float(d.face);dy=0;L=1;}
   if(d.cool>0){d.queuedOn=true;d.qdx=dx;d.qdy=dy;d.qlevel=level;d.qperfect=perfect;return;}   // 先行入力（連射の間隔の中で押した分は次に出る）
-  float ux=dx/L,uy=dy/L,ba=T.assist;bool have=false;float bx=0,by=0;
-  for(auto&f:fish)if(catchable(f)){float fx=f.x-d.x,fy=f.y-d.y,fl=hyp(fx,fy);if(fl<12||fl>T.reach[level]+20)continue;float an=std::acos(clampf((fx*ux+fy*uy)/fl,-1,1));if(an<ba){ba=an;bx=fx/fl;by=fy/fl;have=true;}}
+  float ux=dx/L,uy=dy/L,ba=fx.assist;bool have=false;float bx=0,by=0;
+  for(auto&f:fish)if(catchable(f)){float ox=f.x-d.x,oy=f.y-d.y,fl=hyp(ox,oy);if(fl<12||fl>(T.reach[level]*fx.reachMul)+20)continue;float an=std::acos(clampf((ox*ux+oy*uy)/fl,-1,1));if(an<ba){ba=an;bx=ox/fl;by=oy/fl;have=true;}}
   if(have){ux=bx;uy=by;}
   d.face=ux>=0?1:-1;float hx=d.x+ux*24,hy=d.y+uy*14-2;
   d.fireT=.32f;d.bx-=ux*(30+level*14);d.by-=uy*(30+level*14);d.cool=T.cool[level];
-  air-=T.cost[level];shots++;
-  Shot s{hx,hy,ux*T.shot,uy*T.shot,nullptr,level,level>=2,perfect,0,T.reach[level]/T.shot};shotsLive.push_back(s);
+  air-=(T.cost[level]*fx.costMul);shots++;
+  Shot s{hx,hy,ux*(T.shot*fx.shotMul),uy*(T.shot*fx.shotMul),nullptr,level,level>=2,perfect,0,(T.reach[level]*fx.reachMul)/(T.shot*fx.shotMul)};shotsLive.push_back(s);
   ev("bubble_emit",.7f+level*.1f,1.3f-level*.13f);spawnBub(hx,hy,2+level*2,50);ring(hx,hy,3,9+level*4,.16f,'w');
  }
 private:
  void fire(Aim&a){
   Fish*f=a.f;float L=hyp(f->x-d.x,f->y-d.y);if(L==0)L=1;float hx=d.x+d.face*30,hy=d.y-2;
   d.face=f->x>=d.x?1:-1;d.fireT=.32f;d.bx-=(f->x-d.x)/L*46;d.by-=(f->y-d.y)/L*46;   // 反動
-  air-=T.cost[a.level];shots++;d.cool=T.cool[a.level];
+  air-=(T.cost[a.level]*fx.costMul);shots++;d.cool=T.cool[a.level];
   float L2=hyp(f->x-hx,f->y-hy);if(L2==0)L2=1;
-  Shot s{hx,hy,(f->x-hx)/L2*T.shot,(f->y-hy)/L2*T.shot,f,a.level,a.mode==AimMode::Manual,a.perfect,0,1.4f};shotsLive.push_back(s);
+  Shot s{hx,hy,(f->x-hx)/L2*(T.shot*fx.shotMul),(f->y-hy)/L2*(T.shot*fx.shotMul),f,a.level,a.mode==AimMode::Manual,a.perfect,0,1.4f};shotsLive.push_back(s);
   ev("bubble_emit",1,1.25f-a.level*.12f);spawnBub(hx,hy,3+a.level*2,50);ring(hx,hy,3,10+a.level*4,.18f,'w');
   d.aimOn=false;
  }
@@ -318,7 +324,7 @@ public:
 private:
  void resolve(Shot&s){
   int lv=s.level;std::vector<Fish*> hits;
-  if(s.manual&&lv>=2){for(auto&g:fish)if(catchable(g)&&hyp(g.x-s.x,g.y-s.y)<=T.area[lv]+SP[g.kind].r*.5f)hits.push_back(&g);}
+  if(s.manual&&lv>=2){for(auto&g:fish)if(catchable(g)&&hyp(g.x-s.x,g.y-s.y)<=(T.area[lv]*fx.areaMul)+SP[g.kind].r*.5f)hits.push_back(&g);}
   else if(s.hit&&catchable(*s.hit))hits.push_back(s.hit);
   if(s.hit&&catchable(*s.hit)&&std::find(hits.begin(),hits.end(),s.hit)==hits.end())hits.push_back(s.hit);
   std::stable_sort(hits.begin(),hits.end(),[&](Fish*a,Fish*b){return hyp(a->x-s.x,a->y-s.y)<hyp(b->x-s.x,b->y-s.y);});
@@ -330,7 +336,7 @@ private:
    pending+=sp.slots;g->state=FS::Wrap;g->st=-n*0.07f;g->lv=std::max(sp.size,1);g->perfect=s.perfect&&g==s.hit&&sp.size==lv;g->sneak=g==s.hit&&s.sneak;g->multi=0;g->vx=g->vy=0;n++;
   }
   if(n>=2){for(Fish*g:hits)if(g->state==FS::Wrap)g->multi=n;bestMulti=std::max(bestMulti,n);ev("multi_catch",.8f);PopOpt o=numOpt(n,"x",1.3f);o.big=true;pop(L_matome,s.x,s.y-34,o);}
-  if(n)ring(s.x,s.y,4,(s.manual?T.area[lv]:0)+14,.22f,'w');else popFx(s.x,s.y,lv-1,4,(s.manual?T.area[lv]:0)+14,.22f,'r');
+  if(n)ring(s.x,s.y,4,(s.manual?(T.area[lv]*fx.areaMul):0)+14,.22f,'w');else popFx(s.x,s.y,lv-1,4,(s.manual?(T.area[lv]*fx.areaMul):0)+14,.22f,'r');
   if(!n){   // 外れたら弾ける（連鎖は切らない。群れは散る）
    misses++;if(s.hit||s.dodged)ev("bubble_miss",.7f,1.2f);else ev("bubble_pop",.5f);spawnBub(s.x,s.y,5+lv*2,60);
    if(small)pop(L_small,s.x,s.y-16);else if(s.dodged)pop(L_miss,s.x,s.y-16);
@@ -430,10 +436,39 @@ private:
   for(auto&r:released)r.t+=dt;released.erase(std::remove_if(released.begin(),released.end(),[](const Released&r){return r.t>=.9f;}),released.end());
  }
 public:
+ // 時間あたりの空気の減り: 基準 × 呼吸器 ×（星を持っていれば・嵐なら）×深さ。深さは海底の上（開けた水の底）から最下部へ向けて最大 +80%（深く潜るほど減りが早い）
+ float depthDrain()const{const float top=float((SEA_OFF+3)*TILE),span=float((ROWS-1)*TILE)-top;return 1.f+T.depthDrain*clampf((d.y-top)/span,0,1);}
+ float drainNow()const{bool hasStar=false;for(auto&c:cargo)if(c.kind==Star)hasStar=true;return T.drain*fx.drainMul*depthDrain()*(hasStar?T.starDrain:1.f)*(wx==Wx::Storm?StormDrain:1.f);}
  float sense()const{return wx==Wx::Haze?FogSense:1.f;}   // 魚が気づく距離の倍率
 private:
  void camera(){cam.x=d.x-vs.w/2.f;cam.y=d.y-vs.h/2.f;}   // 潜水士は画面の中央。世界が動く
  void bump(){if(d.bumpT<=0){d.bumpT=.3f;shake=std::max(shake,2.5f);ev("wall_bump",.5f);spawnBub(d.x,d.y,5,50);}}
+public:
+private:
+ // 自動帰還: 空気が 0 になったら働く。かごの獲物のうち値打ちの高い順に段ごとの割合（rig.hpp）だけ持ち帰り、潜水士を推進器で出口まで引き上げる。海のリセット（Lost）にはしない
+ void beginAuto(){
+  state=State::Auto;endT=0;autoReturned=true;returning=true;d.aimOn=false;ptr.on=false;d.hasTgt=false;d.path.clear();d.repath=0;shotsLive.clear();pending=0;
+  std::stable_sort(cargo.begin(),cargo.end(),[](const Cargo&a,const Cargo&b){return a.val>b.val;});
+  const int n=int(cargo.size()),keep=autoKeepCount(fx.autoLevel,n);autoKept=keep;autoLost=n-keep;cargo.resize(size_t(keep));
+  int sum=0;for(auto&c:cargo)sum+=c.val;score=sum+shardCount*10+(secretFound?50:0);repair=autoRepairFee(score);
+  ev("air_zero");ev("dash",.9f,.6f);ev("uki_rescue",.5f,1.4f);ev(Ev::Low,false);flash=.3f;shake=2;spawnBub(d.x,d.y,12,70);
+ }
+ void autoStep(float dt){
+  endT+=dt;d.anim+=dt*8;d.repath-=dt;
+  if(d.path.empty()||d.repath<=0){d.path=findPath(d.x,d.y,sb.exit.x,sb.exit.y);d.repath=.6f;}
+  while(d.path.size()>1&&los(d.x,d.y,d.path[1].x,d.path[1].y,9))d.path.erase(d.path.begin());
+  float tx=sb.exit.x,ty=sb.exit.y;if(!d.path.empty()){tx=d.path[0].x;ty=d.path[0].y;}
+  float dx=tx-d.x,dy=ty-d.y,L=hyp(dx,dy);const float V=165;
+  if(L<6&&d.path.size()>1)d.path.erase(d.path.begin());
+  float vx=L>0?dx/L*V:0,vy=L>0?dy/L*V:0;d.vx=vx;d.vy=vy;d.bx=d.by=0;
+  if(clearBox(d.x+vx*dt,d.y,9))d.x+=vx*dt;if(clearBox(d.x,d.y+vy*dt,9))d.y+=vy*dt;
+  if(std::fabs(vx)>14)d.face=vx>0?1:-1;d.tilt+=(clampf(std::atan2(vy,std::fabs(vx)+1),-.6f,.6f)-d.tilt)*std::min(1.f,dt*8);
+  // 推進器: 後ろへ泡と火花
+  if(rnd()<dt*40)spawnBub(d.x-d.face*26,d.y+4,1,24);
+  if(rnd()<dt*28)spawnSpark(d.x-d.face*24,d.y+3,1,rnd()<.5f?'g':'w',70);
+  if((d.y<30&&std::fabs(d.x-sb.exit.x)<44)||endT>25){state=State::Surface;endT=0;returning=false;ev("surface_break");spawnBub(d.x,d.y,14,60);}
+  updFx(dt);camera();
+ }
 public:
  // ---- 1 コマ
  void update(float dt){
@@ -451,12 +486,13 @@ public:
   if(d.aimOn&&d.aim.mode==AimMode::Hold){
    Aim&a=d.aim;a.t+=dt;int lv=levelFor(a.t);
    if(lv!=a.level){a.level=lv;ev("charge_step",.6f,.9f+lv*.25f);ring(d.x+d.face*30,d.y-2,4,12.f+lv*5,.2f,'g');}
-   if(a.t>T.overcharge){d.aimOn=false;air-=1;ptr.on=false;ev("charge_over",.7f);spawnBub(d.x+d.face*30,d.y,10,70);pop(L_miss,d.x,d.y-26);}
+   if(a.t>ovr()){d.aimOn=false;air-=1;ptr.on=false;ev("charge_over",.7f);spawnBub(d.x+d.face*30,d.y,10,70);pop(L_miss,d.x,d.y-26);}
   }
   shake=std::max(0.f,shake-dt*14);flash=std::max(0.f,flash-dt*1.6f);basketBump=std::max(0.f,basketBump-dt);fillT=std::max(0.f,fillT-dt);overT=std::max(0.f,overT-dt);
   for(auto&r:ripples)r.t+=dt;ripples.erase(std::remove_if(ripples.begin(),ripples.end(),[](const Ripple&r){return r.t>=.3f;}),ripples.end());
   if(freeze>0){freeze-=dt;return;}   // ヒットストップ
   time+=dt;
+  if(state==State::Auto){autoStep(dt);return;}
   if(state==State::Surface||state==State::Rescue){endT+=dt;d.y-=dt*(state==State::Surface?46.f:30.f);d.anim+=dt*8;
    if(endT>1.5f){state=State::Result;endT=0;ev("jingle.return",.8f);ev(Ev::Bgm,false);}updFx(dt);return;}
   // 潜水士
@@ -468,7 +504,7 @@ public:
    Fish*f=d.aim.f;
    if(!tappable(*f)){d.aimOn=false;}
    else{
-    float dist=hyp(f->x-d.x,f->y-d.y);bool inRange=dist<=T.range&&los(d.x,d.y,f->x,f->y,3);
+    float dist=hyp(f->x-d.x,f->y-d.y);bool inRange=dist<=(T.range*fx.rangeMul)&&los(d.x,d.y,f->x,f->y,3);
     if(inRange){
      wantStop=true;d.face=f->x>=d.x?1:-1;
      if(d.aim.released){if(d.aim.mode==AimMode::Auto&&d.aim.wait>0){d.aim.wait-=dt;d.aim.t+=dt;}else fire(d.aim);}
@@ -482,7 +518,7 @@ public:
    Pt wp=d.path[0];float dx=wp.x-d.x,dy=wp.y-d.y,L=hyp(dx,dy);bool last=d.path.size()==1;
    if(L<3&&last){d.path.clear();d.hasTgt=false;}
    else if(L<6&&!last)d.path.erase(d.path.begin());
-   else{float vmax=T.swim*(returning?T.returnSpeed:1.f)*(1-T.cargoSlow*used()),v=last?std::min(vmax,L*5+10):vmax;dvx=dx/L*v;dvy=dy/L*v;}
+   else{float vmax=T.swim*fx.swimMul*(returning?T.returnSpeed:1.f)*(1-T.cargoSlow*used()),v=last?std::min(vmax,L*5+10):vmax;dvx=dx/L*v;dvy=dy/L*v;}
   }
   float k=1-std::exp(-dt*T.accel);d.vx+=(dvx-d.vx)*k;d.vy+=(dvy-d.vy)*k;
   float bd=std::exp(-dt*T.dashDecay);d.bx*=bd;d.by*=bd;
@@ -497,8 +533,8 @@ public:
   if(sp>30&&rnd()<dt*(4+sp/14))spawnBub(d.x-d.face*26,d.y+4,1,14);
   // 泡の弾
   for(auto&s:shotsLive){
-   s.t+=dt;Fish*f=s.f;float br=3+s.level*2;
-   if(f&&!s.lost&&tappable(*f)){float L=hyp(f->x-s.x,f->y-s.y);if(L==0)L=1;float tx=(f->x-s.x)/L*T.shot,ty=(f->y-s.y)/L*T.shot,h=std::min(1.f,dt*14);s.vx+=(tx-s.vx)*h;s.vy+=(ty-s.vy)*h;}
+   s.t+=dt;Fish*f=s.f;float br=3+s.level*2+fx.hitR;
+   if(f&&!s.lost&&tappable(*f)){float L=hyp(f->x-s.x,f->y-s.y);if(L==0)L=1;float tx=(f->x-s.x)/L*(T.shot*fx.shotMul),ty=(f->y-s.y)/L*(T.shot*fx.shotMul),h=std::min(1.f,dt*14);s.vx+=(tx-s.vx)*h;s.vy+=(ty-s.vy)*h;}
    s.x+=s.vx*dt;s.y+=s.vy*dt;
    for(auto&g:fish){
     if(!tappable(g))continue;float dd=hyp(g.x-s.x,g.y-s.y);
@@ -519,16 +555,21 @@ public:
    if(dd<12){s.got=true;shardCount++;score+=10;shardStreak++;shardT=1.3f;ev("shard_pick",.5f,std::min(2.f,.9f+shardStreak*.12f));spawnSpark(s.x,s.y,5,'s',60);}
   }
   for(auto&b:beacons){b.t+=dt;
-   if(!b.on&&hyp(b.x-d.x,b.y-30-d.y)<34){b.on=true;b.t=0;air=std::min(T.airMax,air+T.beaconAir);ev("beacon_ignite");ev("beacon_air",.8f);pop(L_air,b.x-10,b.y-70,numOpt(int(T.beaconAir),"+",1.4f));ring(b.x,b.y-50,6,60,.5f,'s');spawnSpark(b.x,b.y-50,16,'s',110);flash=.25f;}}
+   if(!b.on&&hyp(b.x-d.x,b.y-30-d.y)<34){b.on=true;b.t=0;air=std::min(fx.airMax,air+T.beaconAir);ev("beacon_ignite");ev("beacon_air",.8f);pop(L_air,b.x-10,b.y-70,numOpt(int(T.beaconAir),"+",1.4f));ring(b.x,b.y-50,6,60,.5f,'s');spawnSpark(b.x,b.y-50,16,'s',110);flash=.25f;}}
   if(!secretFound&&sb.hasSecret&&d.x>sb.secX0&&d.x<sb.secX1-6&&d.y>sb.secY0&&d.y<sb.secY1){secretFound=true;ev("secret_room",.6f);ev("jingle.discovery",.7f);PopOpt o;o.big=true;o.max=1.8f;pop(L_kakushi,d.x+30,d.y-34,o);score+=50;shake=2;}
   // 空気と帰り
-  bool hasStar=false;for(auto&c:cargo)if(c.kind==Star)hasStar=true;
-  float drain=T.drain*(hasStar?T.starDrain:1.f)*(wx==Wx::Storm?StormDrain:1.f);air-=drain*dt;
-  const Field&ef=exitField();float fd=ef.d[int(clampf(std::floor(d.y/TILE),0,ROWS-1))*COLS+int(clampf(std::floor(d.x/TILE),0,COLS-1))];
-  need=std::max(0.f,fd)/(T.swim*T.returnSpeed*(1-T.cargoSlow*used()))*drain+3;
-  int w=air<need?2:air<need+9?1:0;if(w>warn)ev(w==2?"warn_limit":"warn_near",.7f);if((w>0)!=(warn>0))ev(Ev::Low,w>0);warn=w;
+  const float drain=drainNow();air-=drain*dt;
+  // 帰還ライン: 出口までの道のり（exitField）を、泳ぐ速さ（推進）・かごの重さ・減り（呼吸器・星・嵐）から空気に換算した量。空気がこれを切ると、帰りの途中で尽きる
+  const Field&ef=exitField();const int hc=int(clampf(std::floor(d.x/TILE),0,COLS-1)),hr=int(clampf(std::floor(d.y/TILE),0,ROWS-1));float fd=ef.d[size_t(hr*COLS+hc)];
+  homeDist=std::max(0.f,fd);
+  need=homeDist/(T.swim*fx.swimMul*T.returnSpeed*(1-T.cargoSlow*used()))*drain*1.08f+T.homeMargin;
+  {static const int DC[8]={1,-1,0,0,1,1,-1,-1},DR[8]={0,0,1,-1,1,-1,1,-1};float bd=fd<0?1e9f:fd;int bk=-1;   // 出口へ下る向き（隣のマスで距離が一番小さい所）
+   for(int k=0;k<8;k++){int nc=hc+DC[k],nr=hr+DR[k];if(nc<0||nr<0||nc>=COLS||nr>=ROWS)continue;float v=ef.d[size_t(nr*COLS+nc)];if(v>=0&&v<bd){bd=v;bk=k;}}
+   float hx=bk>=0?float(DC[bk]):sb.exit.x-d.x,hy=bk>=0?float(DR[bk]):sb.exit.y-d.y,hl=hyp(hx,hy);if(hl>0){homeDx=hx/hl;homeDy=hy/hl;}}
+  int w=air<need?2:air<need+T.homePad*fx.airMax?1:0;if(w>warn)ev(w==2?"warn_limit":"warn_near",.7f);if((w>0)!=(warn>0))ev(Ev::Low,w>0);warn=w;
   chainT-=dt;if(chainT<=0)chain=0;
   if(d.y<30&&std::fabs(d.x-sb.exit.x)<44&&returning){state=State::Surface;endT=0;returning=false;ev("surface_break");ev(Ev::Low,false);spawnBub(d.x,d.y,14,60);}
+  else if(air<=0&&fx.autoLevel>0){air=0;beginAuto();}
   else if(air<=0){air=0;state=State::Rescue;endT=0;rescued=true;ev("air_zero");ev("uki_rescue",.8f);ev(Ev::Low,false);
    int bi=-1;for(size_t i=0;i<cargo.size();i++)if(bi<0||cargo[i].val>cargo[bi].val)bi=int(i);
    Cargo best{};bool has=bi>=0;if(has)best=cargo[bi];cargo.clear();if(has)cargo.push_back(best);score=(has?best.val:0)+shardCount*10;}
@@ -537,7 +578,9 @@ public:
  Result result()const{
   Result r;for(auto&c:cargo){r.n[c.kind]++;r.val[c.kind]+=c.val;}
   r.score=score;r.shards=shardCount;r.bestChain=bestChain;r.time=time;r.perfects=perfects;r.sneaks=sneaks;r.bestMulti=bestMulti;r.rescued=rescued;
-  r.stars=rescued?0:score>=900?3:score>=450?2:1;return r;
+  r.autoReturned=autoReturned;r.autoKept=autoKept;r.autoLost=autoLost;r.repair=repair;
+  r.stars=rescued?0:autoReturned?1:score>=900?3:score>=450?2:1;   // 自動帰還は星 1（代償）
+  return r;
  }
 };
 }

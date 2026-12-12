@@ -15,7 +15,8 @@ using RecordV10=std::array<uint8_t,175>;
 using RecordV11=std::array<uint8_t,192>;
 using RecordV12=std::array<uint8_t,199>;
 using RecordV13=std::array<uint8_t,206>;
-using Record=std::array<uint8_t,236>;
+using RecordV14=std::array<uint8_t,236>;
+using Record=std::array<uint8_t,249>;   // V15: 潜水の装備 rig（9 段）を足した
 template<class R> inline void put(R&r,int off,uint64_t v,int n){for(int i=0;i<n;i++)r[off+i]=uint8_t(v>>(8*i));}
 template<class R> inline uint64_t get(const R&r,int off,int n){uint64_t v=0;for(int i=0;i<n;i++)v|=uint64_t(r[off+i])<<(8*i);return v;}
 inline uint32_t checksum(const uint8_t*p,size_t n){uint32_t crc=0xffffffffu;while(n--){crc^=*p++;for(int i=0;i<8;i++)crc=(crc>>1)^(0xedb88320u & (0u-(crc&1u)));}return ~crc;}
@@ -32,7 +33,7 @@ template<class R> inline bool extended(const R&r,Campaign&next,uint32_t&n){
  for(int i=0;i<4;i++){next.stock[i]=get(r,33+i*2,2);if(next.stock[i]>999)return false;}next.excluded=r[41];next.discovered=r[42];next.research=r[43];return true;}
 inline bool decode(const RecordV2&r,Campaign&c,uint32_t&gen){Campaign next;uint32_t n;if(get(r,0,4)!=0x32445643||get(r,44,4)!=checksum(r.data(),44)||!extended(r,next,n))return false;next.worldVersion=1;next.epochBest=next.beacon;next.speciesSeen=next.discovered;next.signature=next.excluded==0?1:0;c=next;gen=n;return true;}
 inline bool decode(const RecordV3&r,Campaign&c,uint32_t&gen){Campaign next;uint32_t n;if(get(r,0,4)!=0x33445643||get(r,102,4)!=checksum(r.data(),102)||!extended(r,next,n)||r[44]<1||r[44]>4||r[55]>1||r[92]>1)return false;
- next.worldVersion=r[44];for(int i=0;i<4;i++){if(r[45+i]>2)return false;next.gear[i]=r[45+i];}next.parts=get(r,49,2);next.serial=get(r,51,4);if(next.parts>999)return false;
+ next.worldVersion=r[44];for(int i=0;i<4;i++){if(r[45+i]>2)return false;next.gear[i]=r[45+i];}next.rig=dive3::rigFromLegacy(next.gear);next.parts=get(r,49,2);next.serial=get(r,51,4);if(next.parts>999)return false;
  auto&m=next.mission;m.active=r[55];m.mode=r[56];m.duration=r[57];m.excluded=r[58];m.known=r[59];m.epoch=get(r,60,4);m.region=get(r,64,4);m.serial=get(r,68,4);m.elapsed=get(r,72,4);m.started=get(r,76,8);m.seed=get(r,84,8);
  if(m.mode>1||m.duration>2||m.excluded>3||m.known>7||m.elapsed>durations[m.duration])return false;
  if(m.active&&(!validClock(m.started)||m.epoch!=next.epoch||!hasBeacon(m.region)||m.region>next.beacon||m.serial!=next.serial||(!m.mode&&!m.known)||r[92]))return false;
@@ -142,13 +143,24 @@ inline bool decode(const RecordV13&r,Campaign&c,uint32_t&gen){
  c=next;gen=n;return true;
 }
 // V14: 釣りの強化の段（糸と針・市場）・釣りのお金・累計（釣りの大改修 F1）。古い保存は段 0・お金 0 で読む
-inline Record encode(const Campaign&c,uint32_t gen){
- Record r{};auto p=encodeV13(c,gen);std::copy(p.begin(),p.end(),r.begin());r[206]=c.fishLine;r[207]=c.fishMarket;put(r,208,c.fishGold,8);put(r,216,c.fishEarned,8);put(r,224,c.fishCaught,8);put(r,232,checksum(r.data(),232),4);return r;
+inline RecordV14 encodeV14(const Campaign&c,uint32_t gen){
+ RecordV14 r{};auto p=encodeV13(c,gen);std::copy(p.begin(),p.end(),r.begin());r[206]=c.fishLine;r[207]=c.fishMarket;put(r,208,c.fishGold,8);put(r,216,c.fishEarned,8);put(r,224,c.fishCaught,8);put(r,232,checksum(r.data(),232),4);return r;
 }
-inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+inline bool decode(const RecordV14&r,Campaign&c,uint32_t&gen){
  if(get(r,232,4)!=checksum(r.data(),232)||r[206]>6||r[207]>6)return false;
  RecordV13 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
  uint64_t gold=get(r,208,8),earned=get(r,216,8);if(gold>earned)return false;
  next.fishLine=r[206];next.fishMarket=r[207];next.fishGold=gold;next.fishEarned=earned;next.fishCaught=get(r,224,8);c=next;gen=n;return true;
+}
+// V15: 潜水の装備の段（rig・9 個 1 バイト）。古い保存（V14 以前）は旧い gear[4] から換算した段で読む（rigFromLegacy: フィン→推進・泡発生器→泡の節約・かご→かご・耐圧殻→呼吸器）
+inline Record encode(const Campaign&c,uint32_t gen){
+ Record r{};auto p=encodeV14(c,gen);std::copy(p.begin(),p.end(),r.begin());
+ for(int i=0;i<dive3::R_COUNT;i++)r[236+i]=c.rig[size_t(i)];put(r,245,checksum(r.data(),245),4);return r;
+}
+inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+ if(get(r,245,4)!=checksum(r.data(),245))return false;
+ for(int i=0;i<dive3::R_COUNT;i++)if(r[236+i]>dive3::rigMax(i))return false;
+ RecordV14 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
+ for(int i=0;i<dive3::R_COUNT;i++)next.rig[size_t(i)]=r[236+i];c=next;gen=n;return true;
 }
 }
