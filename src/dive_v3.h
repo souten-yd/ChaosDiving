@@ -20,11 +20,11 @@ static S D;
 inline bool wanted(){return v2::active()&&!D.roundFail;}   // 丸い画面の面が取れなかったときは、その潜水だけ従来の絵で遊ぶ
 inline bool active(){return D.on;}
 // 丸い画面: 面を 466x466（PSRAM）に取り直す。leave で従来の面（384x342）へ戻す
-inline bool roundBegin(){
+inline bool roundBegin(bool flip=false){   // flip: 潜水だけ（2 枚の面を交互に描く。港・タイトルの画面は canvas へ描くので Dbuf のまま）
  auto&C=v2::C;C.pres.settle();C.canvas.deleteSprite();C.canvas.setColorDepth(16);C.canvas.setPsram(true);
  if(!C.canvas.createSprite(v3::RW,v3::RH))return false;C.canvasInternal=false;
  C.pres.attach(C.canvas,v3::RW,v3::RH,(M5.Display.width()-v3::RW)/2,(M5.Display.height()-v3::RH)/2);
- if(!C.pres.setMode(edev::PresentMode::Dbuf))C.pres.setMode(edev::PresentMode::Full);   // Dbuf: 描き終えた面を転送用の写しへ移して DMA。次のコマを描く間に転送が進む（perf の present で実機の最良を確かめる）
+ C.pres.asyncSend=flip; if(!(flip&&C.pres.setMode(edev::PresentMode::Flip))&&!C.pres.setMode(edev::PresentMode::Dbuf))C.pres.setMode(edev::PresentMode::Full);   // Flip: 2 枚の面を交互に描いて送る（写しなし）。取れなければ Dbuf: 描き終えた面を転送用の写しへ移して DMA。次のコマを描く間に転送が進む（perf の present で実機の最良を確かめる）
  D.roundCv=true;return true;
 }
 inline void roundEnd(){
@@ -35,7 +35,7 @@ inline void enter(const chaos::Game&gm){
  auto&C=v2::C;C.pres.settle();leave();
  if(board::round){   // StopWatch: 素材は Wi-Fi で取る（数 MB・数秒）ので、取る前に読み込みの表示を出す。決まりは 346x346 の画面を見る
   M5.Display.fillScreen(0);M5.Display.setTextColor(0xFFFF,0);M5.Display.setTextDatum(middle_center);M5.Display.drawString("LOADING...",M5.Display.width()/2,M5.Display.height()/2);
-  if(!roundBegin()){roundEnd();D.roundFail=true;Serial.println("[dive3] round canvas failed -> v2");return;}
+  if(!roundBegin(true)){roundEnd();D.roundFail=true;Serial.println("[dive3] round canvas failed -> v2");return;}
  }
  if(!D.V)D.V=new v3::View();v3::Art&A=D.V->art;
  // 読む順: 無いと遊べない物（地形・潜水士・魚・UI・海の背景）を先に、空きの下限を下げて読む。飾り（spr_deco 1.6MB）などは後で、足りなければ無しで動く
@@ -165,8 +165,8 @@ inline bool frame(uint32_t now,chaos::Game&gm){
  uint32_t tq0=micros();{int n=std::max(1,int(std::ceil(dt*60.f)));for(int i=0;i<n;i++)D.g->update(dt/n);}uint32_t tq1=micros();syncDunTiles();
  playEvents(now);uint32_t tq2=micros();if(auto*pf=C.pres.perf){pf->stats[chaos::Simulation].add(tq1-tq0);pf->stats[chaos::Stream].add(tq2-tq1);}
  if(D.done){finishInto(gm);leave();return true;}
- {uint32_t ts=micros();if(!C.pres.overlaps()||C.bands>1)C.pres.settle();if(C.bands>1&&C.canvasInternal)C.store.pump(6);if(auto*pf=C.pres.perf)pf->stats[chaos::Compose].add(micros()-ts);}   // 帯の形はコマの始めに送り出しの区切りを閉じる（開いたまま SD を読むと、次の pushImageDMA が DMA でなく送り終わるまで待つ形になる・2026-12-12 実測）
- auto*buf=(uint16_t*)C.canvas.getBuffer();if(!buf)return false;
+ {uint32_t ts=micros();if(!C.pres.overlaps()||(C.bands>1&&!D.roundCv))C.pres.settle();if(C.bands>1&&C.canvasInternal)C.store.pump(6);if(auto*pf=C.pres.perf)pf->stats[chaos::Compose].add(micros()-ts);}   // 帯の形はコマの始めに送り出しの区切りを閉じる（開いたまま SD を読むと、次の pushImageDMA が DMA でなく送り終わるまで待つ形になる・2026-12-12 実測）
+ auto*buf=D.roundCv?C.pres.drawBuffer():(uint16_t*)C.canvas.getBuffer();if(!buf)return false;   // 丸い画面は Flip の送っていない方の面へ描く
  v2::audioUnlock();   // 描く・送る間は core 0 が音を混ぜる（dive_v2.h の音の錠）
  if(board::round){Surface out(buf,v3::RW,v3::RH,true);v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();v2::audioLock();return false;}
  if(C.bands>1&&C.canvasInternal&&C.dual&&startDrawWorker()){   // 2 つのコアで帯を描き分ける: 両方のコアが次の帯を早い者勝ちで取る（takeBand）。画面への命令は core 1 だけ

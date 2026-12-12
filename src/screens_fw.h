@@ -77,6 +77,7 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
  if(board::round&&!v3fw::D.roundCv){   // 丸い画面の面（466x466）。取れなければ新しい画面をやめる（以後は従来の画面・触りも従来）
   if(!v3fw::roundBegin()){v3fw::roundEnd();Z.ok=Z.ok2=false;Z.title=false;Serial.println("[screens] round canvas failed -> legacy");return false;}
   Z.onCanvas=false;}
+ if(C.pres.mode()==edev::PresentMode::Flip){C.pres.asyncSend=false;if(!C.pres.setMode(edev::PresentMode::Dbuf))C.pres.setMode(edev::PresentMode::Full);}   // 潜水の Flip が残っていたら戻す（この画面は canvas へ描く）
  auto*b=(uint16_t*)C.canvas.getBuffer();if(!b)return false;
  if(!Z.onCanvas){C.pres.invalidate();Z.onCanvas=true;}
  Z.ui.sound=sound;Z.ui.soundOK=speakerOK;fxPrepare(gm,id);

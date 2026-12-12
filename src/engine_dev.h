@@ -25,30 +25,44 @@ inline engine::Allocator psramAllocator(){
 //   Full: pushSprite 1 回 / Diff: 前フレームの写し（PSRAM）と比べ、変わった矩形だけ
 //   Dma : startWrite のまま発行して戻り、次の描画の前に waitDMA / Dbuf: 描画済みを PSRAM の転送用の写しへ memcpy して DMA（転送中に次を描ける）
 //   DbufDiff: Dbuf の差分版（ChaosHead の CoreS3 実測で最良）
-enum class PresentMode:uint8_t{Full,Diff,Dma,Dbuf,DbufDiff};
-inline const char* presentName(PresentMode m){return m==PresentMode::Diff?"diff":m==PresentMode::Dma?"dma":m==PresentMode::Dbuf?"dbuf":m==PresentMode::DbufDiff?"dbufdiff":"full";}
+//   Flip: 面を 2 枚持ち、描き終えた面をそのまま DMA で送って、次のコマはもう 1 枚へ描く（Dbuf の写しが要らない。drawBuffer() へ描く。StopWatch の 466x466 で写し 434KB が約 50ms・2026-12-13）
+enum class PresentMode:uint8_t{Full,Diff,Dma,Dbuf,DbufDiff,Flip};
+inline const char* presentName(PresentMode m){return m==PresentMode::Diff?"diff":m==PresentMode::Dma?"dma":m==PresentMode::Dbuf?"dbuf":m==PresentMode::DbufDiff?"dbufdiff":m==PresentMode::Flip?"flip":"full";}
+// Flip の送り出しを core 0 のタスクで行う（PSRAM の面は LovyanGFX が内蔵 RAM の小さな入れ物へ写しながら送り、呼んだコアが送り終わるまで待つ。
+// StopWatch の 466x466 で約 38ms。別のコアで送れば、その間に core 1 がもう 1 枚の面へ次のコマを描ける。2026-12-13）
+struct AsyncSend{TaskHandle_t task=nullptr;M5Canvas* src=nullptr;int x=0,y=0;volatile bool busy=false;};
+inline void asyncSendBody(void*arg){auto*a=static_cast<AsyncSend*>(arg);
+ for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);if(!a->busy)continue;
+  M5.Display.startWrite();a->src->pushSprite(a->x,a->y);M5.Display.endWrite();
+  __asm__ __volatile__("memw":::"memory");a->busy=false;}}
 class Presenter{
+ AsyncSend as_;
  M5Canvas* cv_=nullptr;M5Canvas shadowCanvas_{&M5.Display};uint8_t *prev_=nullptr,*shadow_=nullptr;int w_=0,h_=0,sx_=0,sy_=0;
- PresentMode mode_=PresentMode::Full;bool prevValid_=false,shadowValid_=false,dmaOpen_=false;
+ PresentMode mode_=PresentMode::Full;bool prevValid_=false,shadowValid_=false,dmaOpen_=false,flip_=false;
  public:
  engine::DiffOptions opts;chaos::Performance* perf=nullptr;
  void attach(M5Canvas&c,int w,int h,int sx,int sy){settle();release();cv_=&c;w_=w;h_=h;sx_=sx&~1;sy_=sy&~1;prevValid_=shadowValid_=false;}  // AMOLED は窓の始点が偶数でないと崩れることがあるので偶数へ
  PresentMode mode()const{return mode_;}
- bool overlaps()const{return mode_==PresentMode::Dbuf||mode_==PresentMode::DbufDiff;}
+ bool overlaps()const{return mode_==PresentMode::Dbuf||mode_==PresentMode::DbufDiff||mode_==PresentMode::Flip;}
+ // 次のコマを描く面。Flip のときは送っていない方の面（送っている面には書かない）。それ以外は canvas
+ uint16_t* drawBuffer()const{if(mode_==PresentMode::Flip&&flip_&&shadow_)return (uint16_t*)shadow_;return cv_?(uint16_t*)cv_->getBuffer():nullptr;}
  int screenX()const{return sx_;}
  int screenY()const{return sy_;}
  // 描画の前に呼ぶ（canvas へ書く前・SD に触る前）。DMA 転送中の canvas を壊さない
  bool sending()const{return dmaOpen_&&M5.Display.dmaBusy();}   // 送り出しの DMA がまだ動いている
- void settle(){if(dmaOpen_){M5.Display.waitDMA();M5.Display.endWrite();dmaOpen_=false;}}
+ void settle(){while(as_.busy)vTaskDelay(1);if(dmaOpen_){M5.Display.waitDMA();M5.Display.endWrite();dmaOpen_=false;}}   // 別のタスクの送り出しも終わるまで待つ
+ bool asyncSend=false;   // Flip の送り出しを core 0 のタスクで行う（StopWatch の丸い画面）
+ bool startAsync(){if(as_.task)return true;return xTaskCreatePinnedToCore(asyncSendBody,"cdsend",4096,&as_,4,&as_.task,0)==pdPASS;}
  void release(){if(prev_){heap_caps_free(prev_);prev_=nullptr;}if(shadow_){shadowCanvas_.deleteSprite();heap_caps_free(shadow_);shadow_=nullptr;}}
  bool setMode(PresentMode m){
   settle();size_t bytes=size_t(w_)*h_*2;
   if(m==PresentMode::Diff&&!prev_){prev_=(uint8_t*)heap_caps_malloc(bytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);if(!prev_)return false;}
   if(m!=PresentMode::Diff&&prev_){heap_caps_free(prev_);prev_=nullptr;}
-  bool wantShadow=m==PresentMode::Dbuf||m==PresentMode::DbufDiff;
+  bool wantShadow=m==PresentMode::Dbuf||m==PresentMode::DbufDiff||m==PresentMode::Flip;
   if(wantShadow&&!shadow_){shadow_=(uint8_t*)heap_caps_malloc(bytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);if(!shadow_)return false;shadowCanvas_.setColorDepth(16);shadowCanvas_.setBuffer(shadow_,w_,h_,16);}
   if(!wantShadow&&shadow_){shadowCanvas_.deleteSprite();heap_caps_free(shadow_);shadow_=nullptr;}
-  mode_=m;prevValid_=shadowValid_=false;return true;
+  if(m==PresentMode::Flip&&shadow_)std::memset(shadow_,0,bytes);   // 2 枚目の初めの中身（丸い画面の外の角は描かないことがある）
+  mode_=m;flip_=false;prevValid_=shadowValid_=false;return true;
  }
  void invalidate(){prevValid_=shadowValid_=false;}
  // 帯ごとの送り出し（2026-12-12）: 描く面の y0 から h 行を DMA で送って戻る。送っている間に、ほかの行（次の帯）を描いてよい。
@@ -75,6 +89,10 @@ class Presenter{
    case PresentMode::Full:fullPush(*cv_,false);break;
    case PresentMode::Dma:settle();fullPush(*cv_,true);break;
    case PresentMode::Dbuf:if(!shadow_){fullPush(*cv_,false);break;}settle();std::memcpy(shadow_,cur,bytes);fullPush(shadowCanvas_,true);break;
+   case PresentMode::Flip:if(!shadow_){fullPush(*cv_,false);break;}settle();
+    if(asyncSend&&startAsync()){as_.src=flip_?&shadowCanvas_:cv_;as_.x=sx_;as_.y=sy_;__asm__ __volatile__("memw":::"memory");as_.busy=true;xTaskNotifyGive(as_.task);if(perf){++perf->presentFull;perf->presentBytes+=bytes;}}
+    else fullPush(flip_?shadowCanvas_:*cv_,true);
+    flip_=!flip_;break;   // 描き終えた面を送り、次はもう 1 枚へ   // 描き終えた面を送り、次はもう 1 枚へ
    case PresentMode::Diff:{
     if(prev_&&prevValid_){int n=engine::diffRects(cur,(const uint16_t*)prev_,w_,h_,w_,rects,opts,&st);if(perf)perf->dirtyTiles+=st.dirtyTiles;
      if(n==0){if(perf)++perf->presentSkipped;break;}
