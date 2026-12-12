@@ -41,7 +41,6 @@ inline void enter(const chaos::Game&gm){
  A.ui=C.store.sprites("spr_ui.cds");A.diver=C.store.sprites("spr_diver.cds");A.fish=C.store.sprites("spr_fish.cds");A.props=C.store.sprites("spr_props.cds");A.main=C.store.sprites("spr_main.cds");A.fx=C.store.sprites("spr_bub.cds");A.deco=C.store.sprites("spr_deco.cds");
  A.terrain=C.store.layer("terrain.cdl");{dive3::DunPlan pl[3];const int np=dive3::dunAll(chaos::seaSeedOf(gm.permanent),pl);for(int k=0;k<dive3::DUN_BANDS;k++)A.dunT[k]=nullptr;for(int i=0;i<np;i++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",pl[i].id+1);A.dunT[pl[i].id]=C.store.layer(fn);}}   // ダンジョンの壁の絵は、この海に入口があるものだけ（メモリの予算。最大 3 つ＝計画の 2 つと、どの海にもある核への回廊 D8）
  A.sea=C.store.layer(board::round?"bg_sea_r.cdl":"bg_sea.cdl");A.bind();D.V->init();
- for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';strncat(p,".cda",sizeof p-strlen(p)-1);   /* 拡張子の "." は残す（前は sfx_jingle_return_cda を探して失敗していた） */D.ok[i]=C.store.clip(p,D.clip[i]);D.playedAt[i]=0;}
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);
  // 海底は海のシード（campaign.seed と epoch）から作る。同じ海（同じ epoch）の 7 日間は同じ海底で、7 日目の帰港か死で epoch が進むと変わる。魚の置き場所は日ごとに変わる。seed（時刻）は動きの乱数だけ
  // 海は 12 区が横につながる。出発の区は港（0）か、灯した星灯標（区 3・6・9）。潜水の中で区の出入りに合わせて、いまの区と隣の区だけを作る
@@ -49,6 +48,8 @@ inline void enter(const chaos::Game&gm){
  {const auto td=chaos::tide(gm.permanent);const dive3::Wx wx=gm.permanent.day==7?dive3::Wx::Storm:td==chaos::Tide::Clear?dive3::Wx::Clear:td==chaos::Tide::Haze?dive3::Wx::Haze:dive3::Wx::Rain;   // 天気（潮と日から。一枚絵と同じ決まり）
   const dive3::Effects fx=gm.diveEffects();   // 装備の効果（rig.hpp。外からの補正はここで足す）
   D.g=new dive3::Game(seed?seed:1,fx.cap+2,nullptr,int(gm.permanent.day),1.f,1.f,nullptr,wx,&fx,&sea);}if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
+ // 効果音は潜水の本体（Game）を作った後に読む（PSRAM が足りなければ読まずに鳴らさない。store の keepFreeSfx）
+ for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';strncat(p,".cda",sizeof p-strlen(p)-1);   /* 拡張子の "." は残す（前は sfx_jingle_return_cda を探して失敗していた） */D.ok[i]=C.store.clip(p,D.clip[i]);D.playedAt[i]=0;}
  D.last=millis();D.on=true;D.down=false;D.done=false;C.inDive=true;D.bgmOn=false;D.low=false;D.band=D.candBand=D.g->bandNow();D.candSince=D.last;
  if(auto*b=(uint16_t*)C.canvas.getBuffer()){int w=board::round?v3::RW:v2::cw,h=board::round?v3::RH:v2::ch;Surface s(b,w,h,true);fillRect(s,s.bounds(),0);}
  C.pres.invalidate();
@@ -60,6 +61,9 @@ inline void unload(){
  leave();if(D.V){delete D.V;D.V=nullptr;}   // Art ごと捨てる（次の enter が作り直す）
  v2::forgetLegacy();
  residency::releaseDive(v2::C.store);
+ // 潜水の効果音も手放す（画面の素材の PSRAM を空ける。ELF は PSRAM が約 1MB 少ない）。鳴っている物だけ残し、次の enter が読み直す
+ for(int i=0;i<kSfxN;i++){if(!D.ok[i])continue;char p[48];snprintf(p,sizeof p,"sfx_%s",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';strncat(p,".cda",sizeof p-strlen(p)-1);
+  const auto*bp=v2::C.store.blocksOf(p);if(bp&&v2::C.mixer.uses(bp))continue;v2::C.store.release(p);D.ok[i]=false;}
 }
 // 触り（画面の座標へ）。押した・動いた・離した を決まりへ渡す。押した同じループで波紋が出る
 inline void pollTouch(){

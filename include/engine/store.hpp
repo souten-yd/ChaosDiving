@@ -31,7 +31,10 @@ class Store{
  Entry e_[kMax];Reader* ext_=nullptr;MemReader* bi_=nullptr;Allocator al_;size_t budget_=0;
  Manifest extM_,biM_;uint8_t* extMData_=nullptr;uint32_t queued_[16]{};int queueN_=0;const char* queuePaths_[16]{};
  public:
- StoreStats stats;unsigned ringBlocks=32;bool verifyStream=false;bool externalManifest()const{return extM_.count()>0;}
+ StoreStats stats;unsigned ringBlocks=32;bool verifyStream=false;
+ // 効果音は、確保できる一番大きい塊がこれより少なくなるなら読まない（鳴らないだけ。潜水の Game・海底など要る物の分を残す）。freeFn が無ければ見ない
+ size_t (*freeFn)()=nullptr;size_t keepFreeSfx=0,keepFreeAll=0;   // keepFreeAll: どの素材も、これより空きを減らすなら読まない（絵は無ければ代わりの描き方）
+ bool externalManifest()const{return extM_.count()>0;}
  uint32_t packVersion()const{return extM_.count()?extM_.packVersion():biM_.packVersion();}
  // 外の読み出し口・本体の表・確保関数・使ってよい予算（バイト）
  void init(Reader*ext,MemReader*builtin,Allocator a,size_t budget){ext_=ext;bi_=builtin;al_=a;budget_=budget;}
@@ -118,12 +121,14 @@ class Store{
    uint8_t h[kAudioHeader];
    if(!ext_->read(e.path,0,h,sizeof h)||!ClipInfo::header(h,sizeof h,e.ci)||e.ci.dataOff+e.ci.dataBytes!=n)return false;
    size_t ring=size_t(ringBlocks)*e.ci.blockBytes+size_t(ringBlocks)*4;if(stats.used+ring>budget_){++stats.overBudget;return false;}
+   if(freeFn&&freeFn()<ring+keepFreeAll){++stats.overBudget;return false;}
    if(verifyStream&&!verifyWhole(e.path,n,m.crc))return false;
    e.ring=(uint8_t*)al_.alloc(size_t(ringBlocks)*e.ci.blockBytes);e.tags=(uint32_t*)al_.alloc(size_t(ringBlocks)*4);
    if(!e.ring||!e.tags){if(e.ring)al_.release(e.ring);if(e.tags)al_.release(e.tags);e.ring=nullptr;e.tags=nullptr;return false;}
    e.streamed=true;e.size=n;e.data=nullptr;e.acct=uint32_t(ring);stats.used+=ring;++stats.streams;return true;
   }
   if(stats.used+n>budget_){++stats.overBudget;return false;}
+  if(freeFn&&freeFn()<n+(e.kind==Kind::Sfx?keepFreeSfx:keepFreeAll)){++stats.overBudget;return false;}
   uint8_t*buf=(uint8_t*)al_.alloc(n);if(!buf)return false;
   if(!ext_->read(e.path,0,buf,n)){al_.release(buf);return false;}
   if(crc32(buf,n)!=m.crc){++stats.crcMismatch;al_.release(buf);return false;}

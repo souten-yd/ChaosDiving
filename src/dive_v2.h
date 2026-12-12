@@ -33,6 +33,7 @@ inline void init(chaos::Performance*perf){
  static_assert(sizeof(EngineFile)==sizeof(BuiltinFile),"layout");
  C.builtinMem=MemReader(reinterpret_cast<const BuiltinFile*>(kEngineFiles),kEngineFileCount);
  C.store.init(&C.reader,&C.builtinMem,edev::psramAllocator(),size_t(6)*1024*1024);C.store.begin();
+ C.store.freeFn=[]()->size_t{return heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);};C.store.keepFreeSfx=size_t(640)*1024;C.store.keepFreeAll=size_t(256)*1024;   // 効果音より潜水の本体を先に（12/13: ELF で PSRAM が尽き Game の new が bad_alloc）
  C.audioReady=C.out.begin();M5.Speaker.setChannelVolume(edev::AudioOut::kChannel,255);C.mixer.outRate=edev::AudioOut::kRate;
  for(int i=0;i<8;i++)C.sfxOk[i]=C.store.clip(kSfxNames[i],C.sfx[i]);
  if(C.canvas.getBuffer()){C.ready=true;C.pres.attach(C.canvas,cw,ch,board::ox()+cx0,board::oy()+cy0);}   // reserveCanvas で先に取った面を使う
