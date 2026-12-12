@@ -84,7 +84,26 @@ inline void blitFrameTint(Surface&dst,const Frame&f,uint16_t key,int x,int y,boo
  blitRegionTint(dst,s,0,0,f.w,f.h,x-ox,y-f.oy,flip,ga,tn);
 }
 // タイルの層（地形）を色替えで描く。drawLayer のタイルの枝と同じ並べ方（折り返しは地形では使わない）
-inline void drawLayerTint(Surface&dst,const LayerView&L,float camX,float camY,const dive3::Tint&tn){
+// 区の境目の色の混ぜ: 境目から EdgeBlend px のあいだ、隣の区の色替えと混ぜる（境目でちょうど半々＝両側が同じ色に合う。奥へ向かって 0 へ）。lx0 = このタイルの区の左端からの px
+constexpr int EdgeBlend=3*48;
+template<bool Sw> void blitTintEdgeT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,const dive3::Tint&tn,const dive3::Tint*tl,const dive3::Tint*tr,int lx0,int zoneW){
+ int cx0=std::max(0,-dx),cy0=std::max(0,-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.h-dy);
+ if(cx0>=cx1||cy0>=cy1)return;
+ for(int y=cy0;y<cy1;y++){
+  uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;const size_t nib0=size_t(sy+y)*src.stride;
+  for(int x=cx0;x<cx1;x++){
+   const uint8_t*q=sp+size_t(sx+x)*2;const uint16_t c0=uint16_t(q[0]|(q[1]<<8));unsigned a=16;
+   if(src.alpha){const size_t k=nib0+sx+x;unsigned v=src.alpha[k>>1];v=(k&1)?(v&15):(v>>4);a=v+(v>>3);if(!a)continue;}
+   else if(!src.opaque&&c0==src.key)continue;
+   uint16_t c=tn(c0);const int lx=lx0+sx+x;
+   const dive3::Tint*nt=nullptr;int dist=0;if(tl&&lx<EdgeBlend){nt=tl;dist=lx;}else if(tr&&zoneW-1-lx<EdgeBlend){nt=tr;dist=zoneW-1-lx;}
+   if(nt){const unsigned wq=unsigned((EdgeBlend-dist)*8/EdgeBlend);if(wq)c=blend565((*nt)(c0),c,wq);}   // wq 0..8（境目で 8＝半々）
+   if(a>=16)d[x]=detail::fromHw<Sw>(c);
+   else if(a){const uint16_t o=detail::fromHw<Sw>(d[x]);d[x]=detail::fromHw<Sw>(blend565(c,o,a));}
+  }
+ }
+}
+inline void drawLayerTint(Surface&dst,const LayerView&L,float camX,float camY,const dive3::Tint&tn,const dive3::Tint*tl=nullptr,const dive3::Tint*tr=nullptr,int zoneW=0){
  const Rect area=dst.bounds();if(area.empty())return;
  const int offX=int(camX*L.parX/256.f),offY=int(camY*L.parY/256.f)-L.offY;const int tw=L.w,th=L.h;
  Src s;s.px=L.px;s.alpha=L.alpha;s.key=L.key;s.opaque=L.mode==ModeOpaque;s.stride=L.w;
@@ -93,7 +112,9 @@ inline void drawLayerTint(Surface&dst,const LayerView&L,float camX,float camY,co
   const uint16_t t=L.tileAt(c,r);if(t==0xFFFF)continue;
   Src ts=s;ts.px=L.px+size_t(t)*tw*th*2;ts.alpha=L.alpha?L.alpha+size_t(t)*tw*th/2:nullptr;
   const int dx=c*tw-offX,dy=r*th-offY;const Rect t0=Rect::intersect({dx,dy,tw,th},area);if(t0.empty())continue;
-  blitRegionTint(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,tn);
+  if((tl||tr)&&(c*tw<EdgeBlend||(c+1)*tw>zoneW-EdgeBlend)){   // 境目のタイル: 隣の区の色と混ぜる
+   if(dst.swapped)blitTintEdgeT<true>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);else blitTintEdgeT<false>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);
+  }else blitRegionTint(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,tn);
  }
 }
 inline void blitXform(Surface&dst,const Frame&f,uint16_t key,int x,int y,bool flip,float rot,float sx,float sy,unsigned ga,const dive3::Tint*tn=nullptr){
@@ -160,6 +181,8 @@ struct Kelp{float x,y,h,ph;bool gate,deepL;};   // deepL: 深場・星船の域�
 struct View{
  Art art;Scenery sc;std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;
  uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;
+ uint16_t hullBg[192*40];
+ uint16_t skyTiles[2][dive3::COLS*dive3::ROWS];   // 潜水艇が下ろす海: 水面の行（行 0）を水として描くための見た目の地図の写し（持っている区ごと。決まりの地図は変えない）
  dive3::Tint bt[dive3::BIOMES],ft[12],costumeT;bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
  // 帰り道の見た目だけに使う乱数（決まりの rnd とは別。揺れの向き）
  float frand(){rs=rs*1664525u+1013904223u;return float(rs>>8)/16777216.f;}
@@ -379,6 +402,7 @@ inline void drawSurfaceLight(Surface&g,float tm,int cx,int cy,int wx0=2*TILE+3){
  }
 }
 // ---- 水の色（バイオームごと）。奥の海・遠景・光の筋の上へ、区ごとの色を Bayer の網目で重ねる（書き込みだけ・画素を読まない）。水面より上は塗らない
+constexpr int WashFade=240;   // 区の境目で水の色の網目が薄れる幅（px）
 inline void drawWash(Surface&g,const Game&G,int cx,int cy,int circleR=0){
  if(!G.sea12)return;
  const int z0=std::max(0,int(std::floor(float(cx)/WW))),z1=std::min(G.nz-1,int(std::floor(float(cx+g.w-1)/WW)));
@@ -389,7 +413,9 @@ inline void drawWash(Surface&g,const Game&G,int cx,int cy,int circleR=0){
   for(int y=std::max(0,-cy);y<g.h;y++){
    int ya=xa,yb=xb;if(circleR){const int dy=y-circleR,h2=circleR*circleR-dy*dy;if(h2<=0)continue;const int hw=int(std::sqrt(float(h2)));ya=std::max(xa,circleR-hw);yb=std::min(xb,circleR+hw);}
    uint16_t*row=g.row(y);const uint8_t*b=dive3::kBayer4[y&3];
-   for(int k=0;k<4;k++)if(b[k]<lvl)for(int x=ya+((k-ya)&3);x<yb;x+=4)row[x]=c;
+   for(int k=0;k<4;k++)for(int x=ya+((k-ya)&3);x<yb;x+=4){   // 区の境目は両側とも薄れて 0 へ（境目の縦の線を出さない。世界の端は薄れない）
+    float lv=float(lvl);if(G.sea12){const int lx=x+cx-int(float(z)*WW);const int dl=z>0?lx:1<<20,dr=z+1<G.nz?int(WW)-1-lx:1<<20,dd=std::min(dl,dr);if(dd<WashFade)lv=lv*float(dd)/float(WashFade);}
+    if(float(b[k])<lv)row[x]=c;}
   }
  }
 }
@@ -404,6 +430,44 @@ inline void drawBeam(Surface&g,const Game&G,float tm,int cx,int cy){
  (void)tm;
 }
 #include "hull_art.h"   // 潜水艇の絵（v3::drawHull）。rect・disc の後で読む
+// 潜水艇が下ろす海の水面の行（行 0）。決まりでは岩（区の天井）のままだが、見た目は水面の続き: 行 0 のタイルを消し、その下の岩の上端は「上が開いている」岩として描き直す。
+// 理由: 明るく照らされた岩の板が潜水艇の真下に並ぶと、浮かぶ船が岩に乗って見える。岩の天井を暗く描き直す案は、真下が開けた水の所に暗い板が出て、潜水士が見えない壁に当たるように見えるので採らない。
+inline void skyRow(const dive3::Seabed&z,uint16_t*out){
+ using namespace dive3;
+ for(int i=0;i<COLS*ROWS;i++)out[i]=z.tiles[size_t(i)];
+ for(int c=0;c<COLS;c++){out[c]=0xFFFF;   // 行 0 は水
+  if(!z.solid(c,0)||!z.solid(c,1))continue;
+  auto sol=[&](int cc,int rr){return rr==0&&cc>=0&&cc<COLS?false:z.solid(cc,rr);};
+  const int r=1;int code=0;if(!sol(c,r-1))code|=1;if(!sol(c+1,r))code|=2;if(!sol(c,r+1))code|=4;if(!sol(c-1,r))code|=8;
+  if(!(code&9)&&!sol(c-1,r-1))code|=16;if(!(code&3)&&!sol(c+1,r-1))code|=32;if(!(code&6)&&!sol(c+1,r+1))code|=64;if(!(code&12)&&!sol(c-1,r+1))code|=128;
+  out[size_t(r)*COLS+c]=autotileIndex(code,c,r,z.seed,z.layer);}
+}
+// 水面: 区を横断する波の線と、水面の少し下の明るい帯（空は暗い夜。波の線は船・出口の光の根元と同じ高さ）。潜水艇は水面に浮かぶ船体（港・工房の絵と同じ drawHull、2 倍）。
+// 船体ごとの喫水（絵の中で水面に来る y）。艇は少し上下に揺れ、始めの 1.2 秒は上からゆっくり降りてくる
+inline void drawSeaSurface(Surface&g,View&V,const Game&G,int cx,int cy){
+ const Col&C=col();const float tm=G.time;const int yw=-cy;if(yw<=-4||yw>=g.h+4)return;
+ const uint16_t wl=rgb565(0xBF,0xEE,0xE4),wb=rgb565(0x5C,0xB0,0xD8);
+ for(int x=0;x<g.w;x++){   // 帯（水面の下 6 px まで・薄れる）と波の線（途切れ途切れの白い 1 px）
+  const int ax=x+cx;const int wy=yw+int(std::lround(std::sin(ax*.09f+tm*1.6f)*1.f));
+  if(yw>=0)for(int k=1;k<=6;k++)px(g,x,yw+k,wb,unsigned(5-k/2>0?5-k/2:1));
+  const int ph=(ax/2+int(std::lround(std::sin(ax*.02f)*6)))%9;if(ph<6)px(g,x,wy,wl,ph<4?14u:8u);}
+ if(!G.homeExit.x&&!G.homeExit.y)return;
+ const float ex=G.homeExit.x;if(ex<cx-160||ex>cx+g.w+160)return;
+ static const int8_t draft[6]={5,4,2,4,9,2},topY[6]={-24,-18,-20,-9,-25,-14};(void)topY;
+ const int hull=std::min(5,std::max(0,int(G.sea.sub)));
+ const float t=std::min(1.f,G.time/1.2f),ease=1.f-(1.f-t)*(1.f-t);
+ const int by=int(std::lround(-float(draft[hull])*2+(1.f-ease)*-14.f+std::sin(tm*1.8f)*1.5f));
+ const int hx=int(ex)-cx,hy=by-cy;
+ // 喫水線より下の船体は水の色を重ねる。描く前の背景を取っておき、船体が描いた画素（背景と違う画素）だけを水の色へ寄せる
+ const int hw=96,hh=40,x0=std::max(0,hx-hw),x1=std::min(g.w,hx+hw),y0=std::max(0,yw),y1=std::min(g.h,yw+hh);
+ const bool snap=x1>x0&&y1>y0&&(x1-x0)*(y1-y0)<=int(sizeof V.hullBg/sizeof V.hullBg[0]);
+ if(snap)for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++)V.hullBg[(y-y0)*(x1-x0)+(x-x0)]=g.get(x,y);
+ drawHull(g,hull,hx,hy,2,false);
+ if(snap)for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++)if(g.get(x,y)!=V.hullBg[(y-y0)*(x1-x0)+(x-x0)])px(g,x,y,rgb565(0x10,0x4a,0x86),A16(.5f));
+ // 波が船体の前を横切る（喫水線の波を前へ描き直す）
+ for(int x=hx-80;x<hx+80;x++){const int ax=x+cx,wy=yw+int(std::lround(std::sin(ax*.09f+tm*1.6f)*1.f));px(g,x,wy,wl,9u);}
+ if(G.time<1.4f)for(int i=0;i<5;i++)rect(g,hx-6+i*3,yw+20+int(G.time*30)+i%3*4,2,2,C.w,A16(.5f));   // 降ろす泡
+}
 inline void drawWorld(Surface&g,View&V,const Game&G,int cx,int cy){
 const Col&C=col();const float tm=G.time;Art&A=V.art;
  // 出口の光と浮き縄（絵は光→縄→目印の順）。出口は G.homeExit（連なりの海では出口のある区だけ。画面の近くにあるときだけ描く）
@@ -412,11 +476,6 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
   if(V.shaftReady){Src sh;sh.px=reinterpret_cast<const uint8_t*>(V.shaft);sh.stride=88;sh.key=0xF81F;blitRegion(g,sh,0,0,88,150,int(ex)-44-cx,-cy);}
   for(int y=0;y<70;y+=6)rect(g,int(ex)+int(std::lround(std::sin(tm*1.5f+y*.08f)*2))-cx,y-cy,1,4,C.c);
   diamond(g,int(ex)+int(std::lround(std::sin(tm*1.5f+5.6f)*2))-cx,74-cy,4,C.g);
-  if(G.subDrop()){   // 潜水艇が下ろした区: 水面に潜水艇が浮かぶ（最初の 1.2 秒は少しずつ降りてくる軽い演出）。出口＝この潜水艇
-   const float t=std::min(1.f,G.time/1.2f);const int sy=int(std::lround(8.f+10.f*(1.f-(1.f-t)*(1.f-t))+std::sin(tm*1.8f)*1.5f));
-   drawHull(g,G.sea.sub,int(ex)-cx,sy-cy,1,false);
-   if(G.time<1.4f)for(int i=0;i<5;i++)rect(g,int(ex)-cx-6+i*3,sy-cy+18+int(G.time*30)+i%3*4,2,2,C.w,A16(.5f));   // 降ろす泡
-  }
  }
  // 逆流（帯の泡の粒）。持っている区の分（絶対の座標へずらす）
  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;const float zo=G.zoneX(*z);
@@ -431,13 +490,22 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
  if(A.terrain&&A.terrain->tiles&&A.terrain->tileCount>=dive3::BANK_TILES){
   for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;
    LayerView L=*A.terrain;L.map=reinterpret_cast<const uint8_t*>(z->tiles.data());const int zb=G.zoneBio(z->zone);
-   if(zb>=0&&V.tintReady&&!V.bt[zb].ident)drawLayerTint(g,L,float(cx)-G.zoneX(*z),float(cy),V.bt[zb]);else drawLayer(g,L,float(cx)-G.zoneX(*z),float(cy));}   // バイオームの色替え   // 見た目の地図は海底から本体で作った RAM の配列（tileset の絵はそのまま使う）
+   if(G.subDrop()){skyRow(*z,V.skyTiles[zk]);L.map=reinterpret_cast<const uint8_t*>(V.skyTiles[zk]);}   // 水面の行は岩でなく水（見た目だけ）
+   const dive3::Tint*tl=nullptr,*tr=nullptr;static const dive3::Tint idT=[]{dive3::Tint t;t.build(dive3::TintSpec{{0,1,2},{16,16,16},{0,0,0}});return t;}();
+   if(V.tintReady&&G.sea12){   // 隣の区の色替え（境目の数マスで混ぜる）
+    auto nbT=[&](int zz)->const dive3::Tint*{if(zz<0||zz>=G.nz)return nullptr;const int b=G.zoneBio(zz);return b>=0?&V.bt[b]:&idT;};
+    tl=nbT(z->zone-1);tr=nbT(z->zone+1);if((tl&&tl->ident)&&(tr&&tr->ident))tl=tr=nullptr;
+    if(tl&&tl->ident&&(zb<0||V.bt[zb].ident))tl=nullptr;if(tr&&tr->ident&&(zb<0||V.bt[zb].ident))tr=nullptr;}
+   if(zb>=0&&V.tintReady&&(!V.bt[zb].ident||tl||tr))drawLayerTint(g,L,float(cx)-G.zoneX(*z),float(cy),V.bt[zb],tl,tr,int(WW));
+   else if(V.tintReady&&(tl||tr))drawLayerTint(g,L,float(cx)-G.zoneX(*z),float(cy),idT,tl,tr,int(WW));
+   else drawLayer(g,L,float(cx)-G.zoneX(*z),float(cy));}   // バイオームの色替え   // 見た目の地図は海底から本体で作った RAM の配列（tileset の絵はそのまま使う）
  }else drawTerrainFallback(g,cx,cy);
  // 世界の外（出口の柱だけ光る）。連なりの海の左右の端は、区 1 の左と区 12 の右だけ
  uint16_t outc=rgb565(0x10,0x1e,0x3a);const float worldW=G.sea12?float(G.nz)*WW:WW;
  rect(g,0,0,g.w,-cy,outc);rect(g,0,int(WH)-cy,g.w,g.h,outc);rect(g,-cx-200,0,200,g.h,outc);rect(g,int(worldW)-cx,0,g.w,g.h,outc);
  if(exitNear&&G.dun<0)drawSurfaceLight(g,tm,cx,cy,G.sea12?int(ex)-TILE+3:2*TILE+3);
  for(int i=0;i<12;i++)rect(g,(G.sea12?int(ex)-TILE+3:2*TILE+3)+i*8+int(std::lround(std::sin(tm*2+i)*2))-cx,-3-(i%3)-cy,6,2,C.w);
+ if(G.subDrop())drawSeaSurface(g,V,G,cx,cy);   // 水面の波・浮かぶ潜水艇（光・出口の目印の上）
 }
 // ---- 深さの暗さとライト（計算は include/chaos/darkness.hpp）。画素ごとに 0..16 の暗さを決め、Bayer の網目で暗い色へ置き換える（書き込みだけ・画素を読まない）。
 // 行ごとに周りの明るさ（深さ）を 1 回だけ引く。ライトの外・横の外の区間は暗さが一定なので、網目だけで埋める。丸い画面は円の外を飛ばす（circleR=半径）。

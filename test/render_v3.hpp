@@ -77,7 +77,8 @@ ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("sub"))ssp.sub=uint8_t(k
    const int zi=int(kv.count("z")?kv["z"]:0);Seabed zz=generateSeaZone(ssp.seed,zi);int tr=int(kv["row"]),tc=int(kv.count("col")?kv["col"]:20),bc=-1,br=-1,bd=1<<30;
    for(int r=1;r<ROWS-1;r++)for(int c=3;c<COLS-3;c++)if(!zz.solid(c,r)&&!zz.solid(c+1,r)){int dd=std::abs(r-tr)*4+std::abs(c-tc);if(dd<bd){bd=dd;bc=c;br=r;}}
    G.d.x=zi*WW+bc*48.f+40;G.d.y=br*48.f+24;}
-  G.air=G.fx.airMax;sim(.1f);
+  if(kv.count("atexit")){G.d.x=G.homeExit.x+kv["atexit"]-1;G.d.y=34;G.time=0;stop();}   // atexit=1: 出口の真下（潜水艇が下ろした区の見本）。時間は 0 から数える
+  G.air=G.fx.airMax;if(!kv.count("atexit"))sim(.1f);
   if(kv.count("lamp")&&!G.lamps.empty()){const auto&L=G.lamps[0];G.d.x=L.x-kv["lamp"];G.d.y=L.y-40;stop();sim(.05f);G.goTo(L.x,L.y-34);}
   if(kv.count("swimx")){G.goTo(G.d.x+kv["swimx"],G.d.y);}
   sim(kv.count("sec")?kv["sec"]:.5f);
@@ -121,7 +122,7 @@ ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("sub"))ssp.sub=uint8_t(k
  }
  int W=SW,H=SH;std::vector<uint16_t> buf;
  if(kv.count("ov")&&znScene){   // ov=1: 区の全体（1920x1344）を明るく描く見本（地形の形・色・飾りの確かめ用）。灯りを広げ、カメラを区の左上へ
-  G.fx.lightR=6000;G.fx.lightPow=1;const int zi=int(kv.count("z")?kv["z"]:0);G.cam={float(zi)*WW,0};W=int(WW);H=int(WH);
+  G.fx.lightR=6000;G.fx.lightPow=1;const int zi=int(kv.count("z")?kv["z"]:0);G.cam={float(zi)*WW-(kv.count("ovx")?kv["ovx"]:0.f),0};W=int(WW);H=int(WH);   // ovx=px: 区の境目を見るためカメラを左へずらす（隣の区も描く）
   buf.assign(size_t(W)*H,0);Surface o(buf.data(),W,H,false);G.time=3.f;v3::drawScene(o,V,G,false);
   FILE*of=fopen(out,"wb");fprintf(of,"P6\n%d %d\n255\n",W,H);for(int i=0;i<W*H;i++){uint16_t v=buf[size_t(i)];uint8_t p3[3]={uint8_t((v>>11)<<3|(v>>13)),uint8_t(((v>>5)&63)<<2|((v>>9)&3)),uint8_t((v&31)<<3|((v>>2)&7))};fwrite(p3,1,3,of);}
   fclose(of);printf("wrote %s overview zone=%d\n",out,zi);return 0;}
