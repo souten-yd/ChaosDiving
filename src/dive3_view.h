@@ -293,7 +293,9 @@ struct Kelp{float x,y,h,ph;bool gate,deepL;};   // deepL: 深場・星船の域�
 struct View{
  Art art;Scenery sc;BandCtx bc0;   // bc0: 1 つの描き手で描くとき（drawDive・BandCtx を渡さない drawDiveBand）の作業場
  std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;
- uint8_t lite=0;   // 画質「軽」（StopWatch）: 1=光の筋を描かない・2=水の色を描かない
+ // 画質の項目で省く物（ビット。2026-12-13 利用者「プリセット 3 種と各項目を変えられるカスタム」）。どれも見た目だけで、遊びの決まり・見える物（魚・地形・暗さ・墨・泡の弾け）は変えない
+ enum Lite:uint8_t{LiteShafts=1,LiteWash=2,LiteFar=4,LiteDeco=8,LiteDrift=16};   // 光の筋・水の色・遠景（山並み・遠くの群れ・遠い光）・飾り（床と天井の飾り・海藻）・漂う粒（雪・深部の霞）
+ uint8_t lite=0;
  uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;int fcx=0,fcy=0;   // fcx・fcy: 1 コマの最初に決めるカメラ位置（揺れを含む。帯ごとに描いても同じ）
 
  dive3::Tint bt[dive3::BIOMES],ft[12],costumeT[8];bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
@@ -758,16 +760,16 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
   else if(A.sea){Src s=layerSrc(*A.sea);s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.full(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
  PM.m();   // 0 奥の海
  // 奥行き: 遠景の山並みと影（視差）→ 遠くの群れ → 水面からの光の筋。どれも地形の下
- if(G.dun<0){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);if(!(V.lite&1))drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない
+ if(G.dun<0){if(!(V.lite&View::LiteFar)){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);}if(!(V.lite&View::LiteShafts))drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない
  PM.m();   // 1 遠景
  drawJelly(g,G,tm,cx,cy,false);
- if(!(V.lite&2))drawWash(g,G,cx,cy,g.w>400?g.w/2:0);   // バイオームの水の色
+ if(!(V.lite&View::LiteWash))drawWash(g,G,cx,cy,g.w>400?g.w/2:0);   // バイオームの水の色
  PM.m();   // 2 水の色
  drawWorld(g,V,G,cx,cy);PM.m();   // 3 地形
   drawDunBack(g,V.art.dun,G,tm,cx,cy);
- drawDeco(g,V.sc,G,tm,cx,cy,false);   // 床と天井の飾り（光らない物）・床から立つ泡
- drawKelp(g,V,tm,cx,cy,false);
- drawSnow(g,G,tm,cx,cy);PM.m();   // 4 飾り・海藻
+ if(!(V.lite&View::LiteDeco)){drawDeco(g,V.sc,G,tm,cx,cy,false);   // 床と天井の飾り（光らない物）・床から立つ泡
+  drawKelp(g,V,tm,cx,cy,false);}
+ if(!(V.lite&View::LiteDrift))drawSnow(g,G,tm,cx,cy);PM.m();   // 4 飾り・海藻
  // 魚（星の魚は暗い所でも見えるよう、暗さの後で描く）→ 暗さ → 光る物（星灯標・星のかけら・星の魚）。暗さはライト（潜水士の周り）の外を暗くする
  for(auto&f:G.fish)if(f.kind!=Star)drawFish(g,V,G,f,cx,cy,tm);
  if(G.dun>=0)shipPoolsSave(g,V.sc,bc.ship,tm,cx,cy);else bc.ship.npool=0;   // 非常灯の周りの画素を、暗さの前に取っておく
@@ -776,7 +778,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  if(G.dun>=0){shipPoolsRestore(g,V.sc,bc.ship,tm);drawShipGlow(g,bc.ship,G,tm,cx,cy);}else drawGateRims(g,G,tm,cx,cy);   // 船内: 非常灯の明かりと奥の光／海: 入口の船体の縁光
  PM.m();   // 6 暗さ
  // 暗がりでも見える景色: 光る結晶・茸・苔・星船の光る六角、遠い回路の光、夜光の粒と遠くの目
- drawDunGlow(g,V.art.dun,G,tm,cx,cy);if(G.dun<0)drawFarLights(g,V.sc,G,tm,cx,cy);drawDeco(g,V.sc,G,tm,cx,cy,true);drawJelly(g,G,tm,cx,cy,true);drawDarkLife(g,G,tm,cx,cy);drawBeam(g,G,tm,cx,cy);
+ drawDunGlow(g,V.art.dun,G,tm,cx,cy);if(G.dun<0&&!(V.lite&View::LiteFar))drawFarLights(g,V.sc,G,tm,cx,cy);if(!(V.lite&View::LiteDeco))drawDeco(g,V.sc,G,tm,cx,cy,true);drawJelly(g,G,tm,cx,cy,true);drawDarkLife(g,G,tm,cx,cy);drawBeam(g,G,tm,cx,cy);
  PM.m();   // 7 光る物
  // 星灯標（空気だまり）
  for(auto&b:G.beacons){int bx=SX(b.x),by=SY(b.y);if(by-160>=g.y1||by+40<g.y0)continue;   // 帯の外（絵・光は by-34 を中心に ±80px 以内）
@@ -833,7 +835,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  }
  PM.m();   // 8 灯標・星の魚・仲間・狙い
  drawDiver(g,V,G,cx,cy,tm);PM.m();   // 9 潜水士
- drawKelp(g,V,tm,cx,cy,true);PM.m();   // 10 手前の海藻
+ if(!(V.lite&View::LiteDeco))drawKelp(g,V,tm,cx,cy,true);PM.m();   // 10 手前の海藻
  for(auto&s:G.shotsLive)drawBubbleShot(g,A,s,cx,cy,tm);
  // 粒
  for(auto&p:G.parts){float k=p.life/p.max;int x=SX(p.x),y=SY(p.y);
@@ -847,7 +849,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
      if(p.r>=5)spr(g,A.ink,unsigned(std::min(3,int(k*4))),x,y);else spr(g,A.ink,0u,x,y,false,0,1,1,std::max(1u,A16(.8f*(1-k))));}
     else disc(g,x,y,int(std::lround(p.r+std::round(k*4))),C.i,A16(.7f*(1-k)));break;}}
  // 星霞の粒（深部）
- if(deep>0)for(int i=0;i<40;i++){float xx=std::fmod(std::fmod(i*97+tm*(3+i%4),float(g.w))+g.w,float(g.w)),yy=std::fmod(std::fmod(i*61-tm*(5+i%3),float(g.h))+g.h,float(g.h));
+ if(deep>0&&!(V.lite&View::LiteDrift))for(int i=0;i<40;i++){float xx=std::fmod(std::fmod(i*97+tm*(3+i%4),float(g.w))+g.w,float(g.w)),yy=std::fmod(std::fmod(i*61-tm*(5+i%3),float(g.h))+g.h,float(g.h));
   int sz=1+(i%7==0);rect(g,int(xx),int(yy),sz,sz,i%3?rgb565(0x8B,0x70,0xBE):C.s,A16(.7f*deep));}
  for(auto&p:G.pops)if(!p.screen)drawPop(g,V,p,p.x-cx,p.y-cy);
  if(G.flash>0)rect(g,0,0,g.w,g.h,C.w,std::min(16u,A16(G.flash*.7f)));

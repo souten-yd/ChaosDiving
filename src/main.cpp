@@ -698,7 +698,8 @@ static void testCommand(const char*c){
  else if(!strncmp(c,"rspan",5)){if(c[5]==' ')v3fw::roundSpanUse=atoi(c+6)!=0;Serial.printf("T RSPAN use=%d\n",int(v3fw::roundSpanUse));}
  else if(!strncmp(c,"rdma",4)){if(c[4]==' ')v2::C.pres.sendDma(atoi(c+5)!=0);Serial.printf("T RDMA on=%d\n",int(v2::C.pres.sendDmaOn()));}   // 丸い画面の送りを内蔵 RAM の 2 つの入れ物で DMA（試し）
  else if(!strncmp(c,"gfxsend",7)){if(c[7]==' '){v3fw::gfxCompose=atoi(c+8)!=0;v3fw::applyGfx();}Serial.printf("T GFXSEND compose=%d on=%d\n",int(v3fw::gfxCompose),int(v3fw::HS.compose));}   // 中・軽の送り方の試し
- else if(!strncmp(c,"gfx",3)){if(c[3]==' '){const int g=atoi(c+4);if(g>=0&&g<=2){v3fw::gfxLevel=uint8_t(g);v3fw::applyGfx();if(c[5]=='s'){Preferences p;if(p.begin("chaosdiving",false)){p.putUChar("gfx",uint8_t(g));p.end();}}}}Serial.printf("T GFX level=%d half=%d lite=%d\n",int(v3fw::gfxLevel),int(v3fw::halfOn()),v3fw::D.V?int(v3fw::D.V->lite):-1);}   // 画質の試し: t gfx 0|1|2（潜水中も効く）・t gfx 1s（NVS にも残す）
+ else if(!strncmp(c,"gfxc",4)){if(c[4]==' '){v3fw::gfxCustom=uint8_t(strtoul(c+5,nullptr,16)&0x3F);v3fw::gfxLevel=3;v3fw::applyGfx();}Serial.printf("T GFXC level=%d custom=%02x\n",int(v3fw::gfxLevel),unsigned(v3fw::gfxCustom));}   // カスタムの項目の試し（16 進。20=半分・01 光の筋・02 水の色・04 遠景・08 飾り・10 漂う粒を省く）
+ else if(!strncmp(c,"gfx",3)){if(c[3]==' '){const int g=atoi(c+4);if(g>=0&&g<=3){v3fw::gfxLevel=uint8_t(g);v3fw::applyGfx();if(c[5]=='s'){Preferences p;if(p.begin("chaosdiving",false)){p.putUChar("gfx",uint8_t(g));p.putUChar("gfxc",v3fw::gfxCustom);p.end();}}}}Serial.printf("T GFX level=%d opts=%02x half=%d lite=%d\n",int(v3fw::gfxLevel),unsigned(v3fw::gfxOpts()),int(v3fw::halfOn()),v3fw::D.V?int(v3fw::D.V->lite):-1);}   // 画質の試し: t gfx 0|1|2|3（3=カスタム。潜水中も効く）・t gfx 1s（NVS にも残す）
  else if(!strncmp(c,"rsend",5)){auto&P=v2::C.pres;if(c[5]==' '){v3fw::roundSendSpan=atoi(c+6)!=0;P.settle();P.sendSpan=v3fw::roundSendSpan&&v3fw::D.roundCv?v3::roundSpan():nullptr;}else if(c[5]=='r')P.sendReset();Serial.printf("T RSEND use=%d send_avg_us=%lu n=%lu\n",int(v3fw::roundSendSpan),(unsigned long)(P.sendN()?P.sendUs()/P.sendN():0),(unsigned long)P.sendN());}
  else if(!strcmp(c,"state")){auto*g=v3fw::D.g;Serial.printf("T STATE scene=%d dive3=%d dun=%d day=%d\n",int(game.scene),int(v3fw::active()),g?g->dun:-9,int(game.permanent.day));}
  else if(!strcmp(c,"prof")){static const char*nm[12]={"sea","far","wash","terrain","deco","fish","dark","glow","objs","diver","kelp","parts"};auto&P=v3::d3prof;uint32_t n=P.n?P.n:1;uint64_t tot=0;for(int i=0;i<12;i++)tot+=P.us[i];
@@ -723,7 +724,7 @@ void setup(){
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
  v2::reserveCanvas();   // 素材の道（SD）が決まった直後・音や絵の読み込みより前に、描く面を内蔵 RAM へ
- loadPalette();loadArt();loadAudio();{Preferences p;if(p.begin("chaosdiving",true)){const uint8_t g=p.getUChar("gfx",1);p.end();v3fw::gfxLevel=g<=2?g:1;}}   // 画質（StopWatch。dive_v3.h）
+ loadPalette();loadArt();loadAudio();{Preferences p;if(p.begin("chaosdiving",true)){const uint8_t g=p.getUChar("gfx",1),gc=p.getUChar("gfxc",v3fw::GfxHalf);p.end();v3fw::gfxLevel=g<=3?g:1;v3fw::gfxCustom=uint8_t(gc&0x3F);}}   // 画質（StopWatch。dive_v3.h）
  v2::init(&performance);v2::startAudioTask();saveOK=restoreCampaign();scrfw::Z.title=saveOK&&scrfw::ready();draw();lastTick=millis();v2::audioUnlock();
 }
 void loop(){
