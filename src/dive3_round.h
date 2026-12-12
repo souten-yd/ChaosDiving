@@ -6,6 +6,10 @@
 #pragma once
 #include "dive3_view.h"
 #include <algorithm>
+#ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
+#endif
+#include <new>
 namespace v3 {
 constexpr int RW=466,RH=466,RC=233;   // 丸い画面の大きさ・中心
 constexpr float kPi=3.14159265f;
@@ -18,7 +22,8 @@ inline int roundAway(float v){int t=int(v);const float d=v-float(t);if(d>=.5f)++
 // 並びは (a0,a1,r0,r1) で決まり、空気が 1 度減ったときだけ作り直す。丸い画面（466x466 の全面）の描画は 1 つのコアだけが呼ぶ
 struct ArcPixCache{
  // 1 コマの弧は 25 本前後（溝・満ち・つや・目盛りの帯 最大 20・帰還ライン）で約 1.35 万画素。溢れると毎コマ作り直しになる（kEnt 24 のとき起きていた）
- static constexpr int kPool=24576,kEnt=48;uint32_t pool[kPool];int used=0;uint32_t tick=0,flushes=0,builds=0;
+ static constexpr int kPool=24576,kEnt=48;uint32_t*pool=nullptr;int used=0;   // 96KB。静的に置くと本体の版では内蔵 RAM（DRAM）に入って溢れるので、初めて使うときに PSRAM から取る
+uint32_t tick=0,flushes=0,builds=0;
  struct E{int a0=0,a1=0,r0=0,r1=0,off=0,n=0;uint32_t last=0;bool on=false;}e[kEnt];
 };
 inline ArcPixCache gArcPix;
@@ -33,6 +38,13 @@ inline int arcPixBuild(int a0,int a1,int r0,int r1){
  auto&P=gArcPix;
  const float step=0.7f/float(r1)*180.f/kPi;size_t raw=0;for(float ang=float(a0);ang<=float(a1);ang+=step)raw+=size_t(r1-r0+1);
  if(raw>size_t(ArcPixCache::kPool))return -1;
+ if(!P.pool){
+#ifdef ESP_PLATFORM
+  P.pool=(uint32_t*)heap_caps_malloc(sizeof(uint32_t)*ArcPixCache::kPool,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+#else
+  P.pool=new(std::nothrow) uint32_t[ArcPixCache::kPool];
+#endif
+  if(!P.pool)return -1;}   // 取れなければ並びを使わず 1 画素ずつ描く
  int slot=-1;for(int i=0;i<ArcPixCache::kEnt;i++)if(!P.e[i].on){slot=i;break;}
  if(slot<0||P.used+int(raw)>ArcPixCache::kPool){for(auto&x:P.e)x.on=false;P.used=0;slot=0;++P.flushes;}   // 溢れたら全部捨てて作り直す（flushes: 診断）
  uint32_t*q=P.pool+P.used;size_t m=0;
