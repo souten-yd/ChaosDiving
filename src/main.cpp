@@ -709,9 +709,10 @@ void setup(){
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
  v2::reserveCanvas();   // 素材の道（SD）が決まった直後・音や絵の読み込みより前に、描く面を内蔵 RAM へ
- loadPalette();loadArt();loadAudio();v2::init(&performance);saveOK=restoreCampaign();scrfw::Z.title=saveOK&&scrfw::ready();draw();lastTick=millis();
+ loadPalette();loadArt();loadAudio();v2::init(&performance);v2::startAudioTask();saveOK=restoreCampaign();scrfw::Z.title=saveOK&&scrfw::ready();draw();lastTick=millis();v2::audioUnlock();
 }
 void loop(){
+ v2::AudioGuard audioGuard;   // 音の錠（描く・送る間だけ外す。dive_v2.h）
  uint32_t loopStart=micros();M5.update();uint32_t now=millis();int x,y;
  game.observeClock(board::clock());
  if(saveOK&&game.scene!=Scene::Dive&&game.settle()){saveOK=save();draw();}
