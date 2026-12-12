@@ -6,11 +6,14 @@
 #include "../src/dive3_round.h"
 #include "engine_common.hpp"
 #include <map>
+#include <functional>
+// 場面を作り終えたあと、PPM を書く代わりに呼ぶ道具（帯の試験が、同じ場面を全画面と帯で描き比べる）。V・G・丸い画面か
+inline std::function<void(v3::View&,dive3::Game&,bool)> g_render_hook;
 inline int render_v3(const std::string&dir,const char*out,const std::string&scene,bool round=false){
- using namespace dive3;using namespace engine;static std::vector<Blob> blobs;
+ using namespace dive3;using namespace engine;static std::vector<Blob> blobs;static std::map<std::string,size_t> blobAt;   // 読んだ素材は 1 度だけ（場面ごとに読み直さない）
  v3::View V;static SpriteSet ui,dv,fh,pr,mn,fxs,dc;static LayerView ter,sea;
- auto spr=[&](SpriteSet&s,const char*n)->const SpriteSet*{std::string p=dir+"/"+n;if(!exists(p))return nullptr;blobs.push_back(loadFile(p));return s.parse(blobs.back().data(),blobs.back().size())?&s:nullptr;};
- auto lay=[&](LayerView&l,const char*n)->const LayerView*{std::string p=dir+"/"+n;if(!exists(p))return nullptr;blobs.push_back(loadFile(p));return l.parse(blobs.back().data(),blobs.back().size())?&l:nullptr;};
+ auto spr=[&](SpriteSet&s,const char*n)->const SpriteSet*{std::string p=dir+"/"+n;if(!exists(p))return nullptr;if(!blobAt.count(p)){blobs.push_back(loadFile(p));blobAt[p]=blobs.size()-1;}const Blob&b=blobs[blobAt[p]];return s.parse(b.data(),b.size())?&s:nullptr;};
+ auto lay=[&](LayerView&l,const char*n)->const LayerView*{std::string p=dir+"/"+n;if(!exists(p))return nullptr;if(!blobAt.count(p)){blobs.push_back(loadFile(p));blobAt[p]=blobs.size()-1;}const Blob&b=blobs[blobAt[p]];return l.parse(b.data(),b.size())?&l:nullptr;};
  V.art.ui=spr(ui,"spr_ui.cds");V.art.diver=spr(dv,"spr_diver.cds");V.art.fish=spr(fh,"spr_fish.cds");V.art.props=spr(pr,"spr_props.cds");V.art.main=spr(mn,"spr_main.cds");V.art.fx=spr(fxs,"spr_bub.cds");V.art.deco=spr(dc,"spr_deco.cds");
  V.art.terrain=lay(ter,"terrain.cdl");static LayerView dtl[dive3::DUN_BANDS];for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);V.art.dunT[k]=lay(dtl[k],fn);}V.art.sea=lay(sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();V.init();
  Seabed gen;const Seabed*sp=nullptr;if(scene.rfind("sea",0)==0){gen=generateZone(std::strtoull(scene.c_str()+3,nullptr,10),0);sp=&gen;}   // sea<海のシード>: 生成した海底（stop/sim などの場面の指定は swim と同じ）
@@ -141,6 +144,7 @@ ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("costume"))ssp.costume=u
   }
  }
  int W=SW,H=SH;std::vector<uint16_t> buf;
+ if(g_render_hook){g_render_hook(V,G,round);return 0;}
  if(kv.count("ov")&&znScene){   // ov=1: 区の全体（1920x1344）を明るく描く見本（地形の形・色・飾りの確かめ用）。灯りを広げ、カメラを区の左上へ
   G.fx.lightR=6000;G.fx.lightPow=1;const int zi=int(kv.count("z")?kv["z"]:0);G.cam={float(zi)*WW-(kv.count("ovx")?kv["ovx"]:0.f),0};W=int(WW);H=int(WH);   // ovx=px: 区の境目を見るためカメラを左へずらす（隣の区も描く）
   buf.assign(size_t(W)*H,0);Surface o(buf.data(),W,H,false);G.time=3.f;v3::drawScene(o,V,G,false);

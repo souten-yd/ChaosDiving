@@ -58,7 +58,7 @@ template<unsigned N> struct ParticlePool{
  }
  private:
  static void px(Surface&s,int x,int y,uint16_t c,unsigned a,bool add){
-  if(x<0||y<0||x>=s.w||y>=s.h)return;uint16_t o=s.get(x,y);s.put(x,y,add?add565(c,o,a):blend565(c,o,a));
+  if(x<0||y<s.y0||x>=s.w||y>=s.y1)return;uint16_t o=s.get(x,y);s.put(x,y,add?add565(c,o,a):blend565(c,o,a));
  }
  static void disc(Surface&s,int cx,int cy,int r,uint16_t c,unsigned a,bool add){
   for(int y=-r;y<=r;y++)for(int x=-r;x<=r;x++){int d=x*x+y*y;if(d>r*r)continue;

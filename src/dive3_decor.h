@@ -229,6 +229,9 @@ struct Scenery{
  ShipLight sl[SHIP_LIGHTS];int nsl=0;ShipHint hint[SHIP_HINTS];int nhint=0;ShipPool pool[SHIP_POOLS];int npool=0;std::vector<uint16_t> poolBuf;
  // このコマの遠景（暗がりの色分けにも使う）。top[k][i]: 山並み k の i 本目の柱の上の端（画面の y）・bot[k]: 下の端・off[k]: 柱の並びの左のずれ
  int16_t top[FAR_RANGES][FAR_COLS];int bot[FAR_RANGES],off[FAR_RANGES],minTop[FAR_RANGES],ncol=0,tintL=0;bool farOn=false;
+ // 帯ごとに描くとき、柱の高さなどの画面全体の計算は 1 コマに 1 回だけ（beginDiveFrame が farReady を倒す）。drawFar の途中の値
+ bool farReady=false;int farBase[FAR_RANGES],farFx0[FAR_RANGES],farMaxTop[FAR_RANGES];bool farOnK[FAR_RANGES];uint8_t farLay[FAR_RANGES][FAR_COLS];
+ int decoMargin=0;   // 飾りの絵・光のにじみが、置いた点（sy）から縦にはみ出す最大の画素数（帯の外の飾りを飛ばす判断に使う）
  void bind(const SpriteSet*s){
   ok=s!=nullptr;for(int i=0;i<DECO_KINDS;i++)dk[i]=findIn(s,kDeco[i].name);
   static const char*const fn[FAR_COUNT]={"far_ship","far_whale","far_manta","far_starship","far_ruin"};for(int i=0;i<FAR_COUNT;i++)far[i]=findIn(s,fn[i]);
@@ -238,6 +241,8 @@ struct Scenery{
   for(int i=0;i<DECO_KINDS;i++)poolCol[i]=0;poolCol[lamps3[5]<0?0:lamps3[5]]=rgb565(255,196,120);poolCol[lanterns3[5]<0?0:lanterns3[5]]=rgb565(140,185,255);poolCol[lampAlt5<0?0:lampAlt5]=rgb565(150,190,255);   // D6: 吊りランタンは暖色・結晶は青白
   poolCol[lamps3[6]<0?0:lamps3[6]]=rgb565(235,240,255);poolCol[lanterns3[6]<0?0:lanterns3[6]]=rgb565(255,110,70);poolCol[lamps3[7]<0?0:lamps3[7]]=rgb565(220,90,200);poolCol[lanterns3[7]<0?0:lanterns3[7]]=rgb565(90,230,230);   // D7: 蛍光灯は冷白・警告灯は赤橙／D8: 房は赤紫・神経節はシアン
   lampKind=lamps3[0];lanternKind=lanterns3[0];
+  decoMargin=0;for(int i=0;i<DECO_KINDS;i++){if(!dk[i].ok())continue;const unsigned n=countOf(dk[i]);for(unsigned q=0;q<n;q++){Frame f;if(frameOf(dk[i],q,f))decoMargin=std::max(decoMargin,std::max(int(f.oy),int(f.h)-int(f.oy)));}decoMargin=std::max(decoMargin,int(kDeco[i].halo)+16);}
+  decoMargin+=4;
  }
  // ダンジョンの部屋（遺棄船）の飾り。床と天井に部屋ごとの組み合わせ・天井の 5 マスごとに非常灯。仕掛け（扉・鍵・盤・端末・宝箱・出口・空気だまり）のマスには置かない
  void buildShip(const dive3::Seabed&z,int col0){
@@ -304,6 +309,8 @@ inline void drawDeco(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy,boo
  for(auto&d:S.items){
   if(d.x<cx-40||d.x>cx+g.w+40||d.y<cy-60||d.y>cy+g.h+200)continue;
   const int sx=int(d.x)-cx,sy=int(d.y)-cy;
+  if(d.kind==DECO_SEEP){if(sy-172>=g.y1||sy+4<g.y0)continue;}   // 帯の外（泡は置いた点から上へ 166px まで）
+  else if(sy-S.decoMargin>=g.y1||sy+S.decoMargin<g.y0)continue;   // 帯の外の飾りは描かない（絵・光のにじみの縦の幅は decoMargin）
   if(d.kind==DECO_SEEP){   // 泡の列: 床から 150px ほど立ちのぼって消える（岩に入ったら描かない）
    if(glowPass)continue;
    for(int j=0;j<4;j++){const float up=pmodf(tm*(22.f+d.ph%9)+j*41.f+d.ph,160.f);const int by=sy-6-int(up),bx=sx+int(std::lround(std::sin(up*.09f+d.ph)*3.f));
@@ -332,8 +339,9 @@ inline int farHeight(int k,int col,int L){
 }
 // 遠景を描く（奥の海の 1 枚絵の上・地形の下）。山並み→沈んだ船や星船の影→中層の昆布の森→星船の域の窓の光
 inline void drawFar(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy){
- S.farOn=false;S.ncol=std::min(FAR_COLS,g.w/4+2);S.tintL=layerAtX(G,float(cx+g.w/2));const int camY=cy+g.h/2;
- int base[FAR_RANGES],fx0[FAR_RANGES],maxTop[FAR_RANGES];bool on[FAR_RANGES];uint8_t lay[FAR_RANGES][FAR_COLS];
+ int (&base)[FAR_RANGES]=S.farBase;int (&fx0)[FAR_RANGES]=S.farFx0;int (&maxTop)[FAR_RANGES]=S.farMaxTop;bool (&on)[FAR_RANGES]=S.farOnK;uint8_t (&lay)[FAR_RANGES][FAR_COLS]=S.farLay;
+ if(!S.farReady){   // 画面全体の計算は 1 コマに 1 回（帯ごとに描くときは最初の帯だけ。結果は帯に関係しない）
+ S.farReady=true;S.farOn=false;S.ncol=std::min(FAR_COLS,g.w/4+2);S.tintL=layerAtX(G,float(cx+g.w/2));const int camY=cy+g.h/2;
  // 1) 山並みごとに柱の上の端を決める（暗がりの色分けもこれを使う）
  for(int k=0;k<FAR_RANGES;k++){
   const FarRange&R=kFar[k];base[k]=g.h/2+int((R.row*TILE-camY)*R.par);fx0[k]=int(std::floor(cx*R.par));
@@ -343,6 +351,7 @@ inline void drawFar(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy){
   S.farOn=true;
   for(int i=0;i<S.ncol;i++){const int L=layerAtX(G,float(cx+i*4-S.off[k]));lay[k][i]=uint8_t(L);const int top=base[k]-farHeight(k,col0+i,L);
    S.top[k][i]=int16_t(top);if(top<S.minTop[k])S.minTop[k]=top;if(top>maxTop[k])maxTop[k]=top;}
+ }
  }
  // 2) 奥から描く。手前の山並みに隠れる所は塗らない（重ね塗りを減らす）
  for(int k=0;k<FAR_RANGES;k++){
@@ -355,6 +364,7 @@ inline void drawFar(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy){
    spr(g,S.far[kind],0u,float(sx),float(base[k]-farHeight(k,fdiv(fxw,4),L)+10),bool((h>>3)&1));}
   for(int i=0;i<S.ncol;i++){
    const int sx=i*4-S.off[k],cn=col0+i,L=lay[k][i],top=S.top[k][i];
+   if(top-70>=g.y1||S.bot[k]+4<=g.y0)continue;   // この柱の描く行（上は昆布の影まで 65px・下は山並みの下の端）が帯の外
    const FarCol&fc=farCol(k,L);
    int bot=S.bot[k];   // 手前の山並み（下の端がこの山並みより下まである物）の柱の上の端まで。柱のずれの分、隣の柱も見て低い方に合わせる
    for(int k2=k+1;k2<FAR_RANGES;k2++)if(on[k2]&&S.bot[k2]>=S.bot[k]){const int j=(sx+S.off[k2])>>2;
@@ -380,7 +390,7 @@ inline void drawFar(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy){
   // 下の端: 20px を Bayer で薄く（奥の海へ溶かす）。手前の山並みに全部隠れるときは省く
   bool hidden=false;for(int k2=k+1;k2<FAR_RANGES;k2++)if(on[k2]&&maxTop[k2]<=S.bot[k]&&S.bot[k2]>=S.bot[k]+20)hidden=true;
   if(!hidden){const FarCol&fc=farCol(k,S.tintL);const uint16_t body=rgb565(fc.body[0],fc.body[1],fc.body[2]);const uint16_t v=g.swapped?swap16(body):body;
-   for(int y=std::max(0,S.bot[k]);y<std::min(g.h,S.bot[k]+20);y++){const int lvl=16-(y-S.bot[k])*16/20;const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);for(int x=0;x<g.w;x++)if(b[x&3]<lvl)row[x]=v;}}
+   for(int y=std::max(g.y0,S.bot[k]);y<std::min(g.y1,S.bot[k]+20);y++){const int lvl=16-(y-S.bot[k])*16/20;const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);for(int x=0;x<g.w;x++)if(b[x&3]<lvl)row[x]=v;}}
  }
 }
 // 暗さの後: 星船の域の遠い光だけをもう一度うすく置く（暗がりの中に遠い回路が光る）
@@ -405,7 +415,7 @@ inline void drawShafts(Surface&g,const Game&G,float tm,int cx,int cy){
   const uint32_t h=sh2(uint32_t(s+8192),77u);if(h%4==0)continue;
   const float sway=std::sin(tm*.35f+float(s)*1.9f)*9.f,pulse=.75f+.25f*std::sin(tm*.6f+float(s)*2.7f);
   const int w=12+int((h>>8)%16u),x0=s*110+int((h>>12)%60u)-fx0+int(std::lround(sway));
-  for(int y=std::max(0,-cy);y<g.h;y++){
+  for(int y=std::max(g.y0,-cy);y<g.y1;y++){
    const float wy=float(y+cy);if(wy>=DEPTH)break;
    const float t=wy/DEPTH;const int lvl=int((1.f-t)*std::sqrt(1.f-t)*9.f*pulse*dim);if(lvl<=0)break;
    const int xa=x0+int(wy*.45f*par);const uint16_t v=t<.18f?v0:t<.5f?v1:v2;
@@ -419,7 +429,8 @@ inline void drawSnow(Surface&g,const Game&G,float tm,int cx,int cy){
  const Col&C=col();const uint16_t farc=rgb565(0x4C,0x8C,0xC0);const int n=g.w>400?96:60;
  for(int i=0;i<n;i++){
   const bool nearP=i%3==0;const float par=nearP?1.f:.6f;
-  const float x=pmodf(float(i*97)+std::sin(tm*.4f+i)*6.f-cx*par,float(g.w)),y=pmodf(float(i*61)+tm*(nearP?9.f:5.f)+float(i%5)*tm-cy*par,float(g.h));
+  const float y=pmodf(float(i*61)+tm*(nearP?9.f:5.f)+float(i%5)*tm-cy*par,float(g.h));if(int(y)>=g.y1||int(y)+2<g.y0)continue;   // 帯の外の粒は飛ばす（粒は y..y+1 の 2 行まで）
+  const float x=pmodf(float(i*97)+std::sin(tm*.4f+i)*6.f-cx*par,float(g.w));
   if(nearP){px(g,int(x),int(y),C.w,A16(.42f));if(i%6==0){px(g,int(x)+1,int(y),C.w,A16(.25f));px(g,int(x),int(y)+1,C.w,A16(.2f));}}else px(g,int(x),int(y),farc,A16(.5f));
  }
 }
@@ -443,7 +454,8 @@ inline void drawFarLife(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy)
 inline void drawJelly(Surface&g,const Game&G,float tm,int cx,int cy,bool glowPass){
  const float par=.75f;const int G0=180,fx0=int(std::floor(cx*par)),fy0=int(std::floor(cy*par));
  const int L=layerAtX(G,float(cx+g.w/2));if((L>=2)!=glowPass)return;
- for(int gy=fdiv(fy0-20,G0);gy<=fdiv(fy0+g.h+20,G0);gy++)for(int gx=fdiv(fx0-20,G0);gx<=fdiv(fx0+g.w+20,G0);gx++){
+ const int gyLo=std::max(fdiv(fy0-20,G0),fdiv(fy0+g.y0-190,G0)),gyHi=std::min(fdiv(fy0+g.h+20,G0),fdiv(fy0+g.y1+4,G0));   // 帯に届く升だけ（クラゲは升の上端から約 20〜180px 下・絵は ±16px）
+ for(int gy=gyLo;gy<=gyHi;gy++)for(int gx=fdiv(fx0-20,G0);gx<=fdiv(fx0+g.w+20,G0);gx++){
   const uint32_t h=sh2(uint32_t(gx+50000),uint32_t(gy+700));if(h&1)continue;
   const float ph=float(h>>20)*.01f,bob=std::sin(tm*.8f+ph);
   const int x=gx*G0+20+int((h>>8)%140u)-fx0+int(std::lround(std::sin(tm*.21f+ph)*8.f)),y=gy*G0+20+int((h>>14)%140u)-fy0-int(std::lround(bob*6.f));
@@ -460,7 +472,7 @@ inline void drawJelly(Surface&g,const Game&G,float tm,int cx,int cy,bool glowPas
 inline void drawDarkLife(Surface&g,const Game&G,float tm,int cx,int cy){
  const Col&C=col();const float dk=G.darkNow();
  const int G0=96;   // 96px の升に 1 つ（4 割）
- for(int gy=fdiv(cy,G0);gy<=fdiv(cy+g.h,G0);gy++)for(int gx=fdiv(cx,G0);gx<=fdiv(cx+g.w,G0);gx++){
+ for(int gy=std::max(fdiv(cy,G0),fdiv(cy+g.y0-104,G0));gy<=std::min(fdiv(cy+g.h,G0),fdiv(cy+g.y1+8,G0));gy++)for(int gx=fdiv(cx,G0);gx<=fdiv(cx+g.w,G0);gx++){   // 帯に届く升だけ
   const uint32_t h=sh2(uint32_t(gx+70000),uint32_t(gy+300));if(h%10>=4)continue;
   const float wx=float(gx*G0)+float((h>>8)%96u)+std::sin(tm*.5f+float(h&63))*7.f,wy=float(gy*G0)+float((h>>16)%96u)+std::cos(tm*.37f+float(h&31))*5.f;
   if(dive3::ambient16(wy,dk)>7||solid(int(std::floor(wx/TILE)),int(std::floor(wy/TILE))))continue;
@@ -470,7 +482,7 @@ inline void drawDarkLife(Surface&g,const Game&G,float tm,int cx,int cy){
  }
  // 目: 320px の升に 1 組。9 秒の周期のうち 2.4 秒だけ開く（途中で 1 度まばたき）。潜水士のライトの届く所では出ない
  const int E0=320;
- for(int gy=fdiv(cy,E0);gy<=fdiv(cy+g.h,E0);gy++)for(int gx=fdiv(cx,E0);gx<=fdiv(cx+g.w,E0);gx++){
+ for(int gy=std::max(fdiv(cy,E0),fdiv(cy+g.y0-280,E0));gy<=std::min(fdiv(cy+g.h,E0),fdiv(cy+g.y1,E0));gy++)for(int gx=fdiv(cx,E0);gx<=fdiv(cx+g.w,E0);gx++){
   const uint32_t h=sh2(uint32_t(gx+90000),uint32_t(gy+900)+uint32_t(tm/9.f));
   const float ph=pmodf(tm,9.f);if(ph>2.4f||(ph>1.1f&&ph<1.25f)||h%3==0)continue;
   const float wx=float(gx*E0)+40.f+float((h>>8)%240u),wy=float(gy*E0)+40.f+float((h>>16)%240u);
@@ -482,7 +494,7 @@ inline void drawDarkLife(Surface&g,const Game&G,float tm,int cx,int cy){
  // 反響ソナーの兜（D2 の報酬）: 暗がりの魚が、ライトの外でもソナーの波紋として見える（2.2 秒の周期で広がる輪と中心の点）。魚 1 匹あたり輪 1 つ・画面の中だけ
  if(G.fx.echo&&dive3::ambient16(G.d.y,dk)<=7){
   for(auto&f:G.fish){const float dx=f.x-G.d.x,dy=f.y-G.d.y;if(dx*dx+dy*dy>380.f*380.f||solid(int(std::floor(f.x/TILE)),int(std::floor(f.y/TILE))))continue;
-   if(hyp(dx,dy)<G.fx.lightR*1.2f)continue;const int sx=int(f.x)-cx,sy=int(f.y)-cy;if(sx<-20||sx>g.w+20||sy<-20||sy>g.h+20)continue;
+   if(hyp(dx,dy)<G.fx.lightR*1.2f)continue;const int sx=int(f.x)-cx,sy=int(f.y)-cy;if(sx<-20||sx>g.w+20||sy<-20||sy>g.h+20||sy<g.y0-20||sy>g.y1+20)continue;
    const float ph=pmodf(tm*.45f+float(int(f.x)&7)*.13f,1.f);circ(g,sx,sy,2+int(ph*13.f),C.t,0,0,A16(.55f-.45f*ph));px(g,sx,sy,C.s,A16(.9f-.6f*ph));px(g,sx+1,sy,C.s,A16(.6f-.4f*ph));}
  }
 }

@@ -26,26 +26,41 @@ inline uint16_t add565(uint16_t src,uint16_t dst,unsigned a){ // 加算合成（
  unsigned r=(dst>>11)+(((src>>11)*a)>>4),g=((dst>>5)&63)+((((src>>5)&63)*a)>>4),b=(dst&31)+(((src&31)*a)>>4);
  return uint16_t((std::min(r,31u)<<11)|(std::min(g,63u)<<5)|std::min(b,31u));
 }
+// 帯（バンド）: 面は「画面全体の高さ h のうち、y0 <= y < y1 の行だけがメモリにある」ことがある。座標は画面全体のまま（y は 0..h-1）。
+// px は y0 の行の先頭を指す。全画面の面は y0=0・y1=h（今までと同じ）。帯を 2〜8 本に分けて描くと、1 本を DMA で送りながら次の帯を描ける。
+// 帯の外の行へ row() を呼ぶと、別のメモリを壊さないよう捨て場の 1 行を返し、bandStray を増やす（試験はこれが 0 なのを確かめる）
+inline uint16_t bandScratch[1024];
+inline uint32_t bandStray=0;
 struct Surface{
- uint16_t* px=nullptr;int w=0,h=0,stride=0;bool swapped=false;
+ uint16_t* px=nullptr;int w=0,h=0,stride=0;bool swapped=false;int y0=0,y1=0;   // h: 画面全体の高さ（配置の計算に使う）。帯は y0..y1（y1 は含まない）
  Surface()=default;
- Surface(uint16_t*p,int w_,int h_,bool sw=false,int stride_=0):px(p),w(w_),h(h_),stride(stride_?stride_:w_),swapped(sw){}
- uint16_t* row(int y){return px+size_t(y)*stride;}
- const uint16_t* row(int y)const{return px+size_t(y)*stride;}
+ Surface(uint16_t*p,int w_,int h_,bool sw=false,int stride_=0):px(p),w(w_),h(h_),stride(stride_?stride_:w_),swapped(sw),y0(0),y1(h_){}
+ uint16_t* row(int y){if(unsigned(y-y0)>=unsigned(y1-y0)){++bandStray;return bandScratch;}return px+size_t(y-y0)*stride;}
+ const uint16_t* row(int y)const{if(unsigned(y-y0)>=unsigned(y1-y0)){++bandStray;return bandScratch;}return px+size_t(y-y0)*stride;}
  uint16_t get(int x,int y)const{uint16_t v=row(y)[x];return swapped?swap16(v):v;}
- void put(int x,int y,uint16_t c){if(x>=0&&y>=0&&x<w&&y<h)row(y)[x]=swapped?swap16(c):c;}
- Rect bounds()const{return {0,0,w,h};}
+ void put(int x,int y,uint16_t c){if(x>=0&&y>=y0&&x<w&&y<y1)row(y)[x]=swapped?swap16(c):c;}
+ Rect bounds()const{return {0,y0,w,y1-y0};}   // 描ける範囲（帯の中）。はみ出しの切り取りはこれで行う
+ Rect full()const{return {0,0,w,h};}          // 画面全体（配置の基準。グラデーションなど、帯をまたいで同じ結果にする計算に使う）
+ // 帯 a..b（画面の y）だけの面。座標は同じまま（元の帯の外へは出ない）
+ Surface band(int a,int b)const{Surface s=*this;a=std::max(a,y0);b=std::min(b,y1);if(b<a)b=a;s.px=px+size_t(a-y0)*stride;s.y0=a;s.y1=b;return s;}
+ // 横の範囲 xa..xb だけの面（座標は xa が 0 になる。縦は同じ）
+ Surface cols(int xa,int xb)const{Surface s=*this;s.px=px+xa;s.w=xb-xa;return s;}
+ // 矩形 r（画面の座標。面の内側）の窓。座標は r の左上が (0,0) のまま（帯で切っても原点は動かない＝網目の位相などが全画面と同じ）。
+ // 帯の外の行は y0..y1 の外として扱う。帯と重ならないときは y1<=y0（描く行が無い）
+ Surface window(Rect r)const{Surface s;s.swapped=swapped;s.stride=stride;s.w=r.w;s.h=r.h;s.y0=std::max(0,y0-r.y);s.y1=std::min(r.h,y1-r.y);if(s.y1<s.y0)s.y1=s.y0;s.px=px+size_t(std::max(r.y,y0)-y0)*stride+r.x;return s;}
+ // 矩形 r（画面の座標）だけの面。座標は r の左上が (0,0)。帯の外は切る
+ Surface view(Rect r)const{r=Rect::intersect(r,bounds());Surface s;s.swapped=swapped;s.stride=stride;if(r.empty())return s;s.px=px+size_t(r.y-y0)*stride+r.x;s.w=r.w;s.h=r.h;s.y0=0;s.y1=r.h;return s;}
 };
 inline void fillRect(Surface&s,Rect r,uint16_t c){
  r=Rect::intersect(r,s.bounds());if(r.empty())return;uint16_t v=s.swapped?swap16(c):c;
  for(int y=r.y;y<r.y+r.h;y++){uint16_t*p=s.row(y)+r.x;for(int x=0;x<r.w;x++)p[x]=v;}
 }
 inline uint8_t lerp8(int a,int b,int i,int n){return uint8_t(a+(b-a)*i/(n?n:1));}
-// 縦のグラデーション（上 c0 → 下 c1）
+// 縦のグラデーション（上 c0 → 下 c1）。r は画面全体の中で決め、帯の外の行は計算しない（帯ごとに描いても全画面と同じ色になる）
 inline void vGradient(Surface&s,Rect r,uint16_t c0,uint16_t c1){
- r=Rect::intersect(r,s.bounds());if(r.empty())return;
+ r=Rect::intersect(r,s.full());if(r.empty())return;const Rect rc=Rect::intersect(r,s.bounds());if(rc.empty())return;
  int r0=c0>>11,g0=(c0>>5)&63,b0=c0&31,r1=c1>>11,g1=(c1>>5)&63,b1=c1&31;
- for(int y=0;y<r.h;y++){uint16_t c=uint16_t((lerp8(r0,r1,y,r.h-1)<<11)|(lerp8(g0,g1,y,r.h-1)<<5)|lerp8(b0,b1,y,r.h-1));fillRect(s,{r.x,r.y+y,r.w,1},c);}
+ for(int y=rc.y-r.y;y<rc.y-r.y+rc.h;y++){uint16_t c=uint16_t((lerp8(r0,r1,y,r.h-1)<<11)|(lerp8(g0,g1,y,r.h-1)<<5)|lerp8(b0,b1,y,r.h-1));fillRect(s,{r.x,r.y+y,r.w,1},c);}
 }
 // 元画像の一部（sx,sy,w,h）を (dx,dy) へ。key/alpha/不透明。flip は横反転。ga は全体の不透明度 0..16。
 struct Src{
@@ -55,7 +70,7 @@ namespace detail {
 template<bool Sw> inline uint16_t fromHw(uint16_t v){return Sw?swap16(v):v;}
 template<bool Sw> void blitT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,bool additive){
  // クリップ
- int cx0=std::max(0,-dx),cy0=std::max(0,-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.h-dy);
+ int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
  for(int y=cy0;y<cy1;y++){
   uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;

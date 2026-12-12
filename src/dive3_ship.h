@@ -45,8 +45,8 @@ inline void drawShipRoom(Surface&g,Scenery&S,int room,float tm,float ax,float ay
  const int winU0=U(7.f),winU1=U(36.f),winV0=V_(10.4f),winV1=V_(14.6f);
  if(room==3){
   const int wy0=winV0-oy-4,wy1=winV1-oy+6,wx0=std::max(0,winU0-ox),wx1=std::min(g.w,winU1-ox),y0=std::max(0,wy0),y1=std::min(g.h,wy1);
-  if(wx1>wx0&&y1>y0){
-   Surface w(g.row(y0)+wx0,wx1-wx0,y1-y0,g.swapped,g.stride);const int sx0=wx0,sy0=y0;   // 窓の帯だけの面
+  if(wx1>wx0&&y1>y0&&std::min(y1,g.y1)>std::max(y0,g.y0)){
+   Surface w=g.window({wx0,y0,wx1-wx0,y1-y0});const int sx0=wx0,sy0=y0;   // 窓の帯だけの面（帯で切っても原点はそのまま）
    const int bh=wy1-wy0;fillRect(w,{0,wy0-sy0,w.w,bh*2/5},rgb565(0x15,0x34,0x66));fillRect(w,{0,wy0-sy0+bh*2/5,w.w,bh-bh*2/5},rgb565(0x10,0x26,0x50));
    ditherRect(w,0,wy0-sy0+bh*2/5-6,w.w,6,rgb565(0x10,0x26,0x50),8);ditherRect(w,0,wy0-sy0+bh*3/4,w.w,bh,rgb565(0x0B,0x17,0x32),7);
    // 遠くの岩の影（視差 0.3）と、遠い星船の核の光（鼓動で明滅する。光の柱が上へ伸びる）
@@ -152,7 +152,7 @@ inline void drawShipRoom(Surface&g,Scenery&S,int room,float tm,float ax,float ay
    else{for(int q=0;q<9;q++){px(g,x+16+q,wy0+6+q,gl2);px(g,x+17+q,wy0+6+q,rgb565(0x1E,0x50,0x8C));}}   // 残った硝子の反射
    // 窓から差す光（左下へ傾く Bayer の帯。甲板の線まで）
    const int dk=deckY(u+40);
-   for(int y=wy1+11;y<std::min(g.h,dk);y++){if(y<0)continue;const int t=y-wy1,xs=x+14-t*2/5,lvl=std::max(0,int((3.f+1.2f*std::sin(tm*.5f+i))*(1.f-float(t)/float(std::max(1,dk-wy1)))+1.f));
+   for(int y=std::max(wy1+11,g.y0);y<std::min(g.y1,dk);y++){if(y<0)continue;const int t=y-wy1,xs=x+14-t*2/5,lvl=std::max(0,int((3.f+1.2f*std::sin(tm*.5f+i))*(1.f-float(t)/float(std::max(1,dk-wy1)))+1.f));
     const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);const uint16_t v=g.swapped?swap16(rgb565(0x23,0x50,0x86)):rgb565(0x23,0x50,0x86);
     for(int xx=std::max(0,xs);xx<std::min(g.w,xs+50);xx++)if(b[xx&3]<lvl)row[xx]=v;}
   }
@@ -184,7 +184,7 @@ inline void drawShipBack(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy
  S.nsl=0;S.nhint=0;gFreezerOff=G.dun==4&&(G.runs[4].doors&8)!=0;
  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z||z->layer<4)continue;
   const int x0=int(G.zoneX(*z))-cx,xa=std::max(0,x0),xb=std::min(g.w,x0+int(WW));if(xb<=xa)continue;
-  Surface sub(g.row(0)+xa,xb-xa,g.h,g.swapped,g.stride);
+  Surface sub=g.cols(xa,xb);
   const int dn=z->layer-4;const float ax=float(cx+g.w/2)-G.zoneX(*z),ay=float(cy+g.h/2);
   if(dn>=1)drawDunRoom(sub,S,dn,z->zone,tm,ax,ay,g.w,g.h,xa);else drawShipRoom(sub,S,z->zone,tm,ax,ay,g.w,g.h,xa);}
 }
@@ -218,7 +218,7 @@ inline void shipPoolsSave(Surface&g,Scenery&S,float tm,int cx,int cy){
   if(sx<-R||sx>=g.w+R||sy<-R||sy>=g.h+R)continue;if(S.npool>=SHIP_POOLS)break;
   if(S.poolBuf.size()<size_t(SHIP_POOLS)*D*D)S.poolBuf.assign(size_t(SHIP_POOLS)*D*D,0);
   uint16_t*b=S.poolBuf.data()+size_t(S.npool)*D*D;
-  for(int y=0;y<D;y++){const int yy=sy-R+y;if(yy<0||yy>=g.h)continue;const uint16_t*row=g.row(yy);const int xs=std::max(0,sx-R),xe=std::min(g.w,sx+R+1);
+  for(int y=0;y<D;y++){const int yy=sy-R+y;if(yy<g.y0||yy>=g.y1)continue;const uint16_t*row=g.row(yy);const int xs=std::max(0,sx-R),xe=std::min(g.w,sx+R+1);
    if(xe>xs)std::memcpy(b+size_t(y)*D+(xs-(sx-R)),row+xs,size_t(xe-xs)*2);}
   S.pool[S.npool++]={int16_t(sx),int16_t(sy),int16_t(R),S.poolCol[d.kind]};}
  (void)tm;
@@ -226,7 +226,7 @@ inline void shipPoolsSave(Surface&g,Scenery&S,float tm,int cx,int cy){
 inline void shipPoolsRestore(Surface&g,const Scenery&S,float tm){
  const float beat=coreBeat(tm);const int R=SHIP_POOL_R,D=R*2+1;const float k=.62f+.38f*beat;const int r2=R*R;
  for(int i=0;i<S.npool;i++){const ShipPool&P=S.pool[i];const uint16_t*b=S.poolBuf.data()+size_t(i)*D*D;
-  for(int y=0;y<D;y++){const int yy=P.y-R+y;if(yy<0||yy>=g.h)continue;uint16_t*row=g.row(yy);const uint8_t*bay=dive3::kBayer4[yy&3];const int dy=y-R;
+  for(int y=0;y<D;y++){const int yy=P.y-R+y;if(yy<g.y0||yy>=g.y1)continue;uint16_t*row=g.row(yy);const uint8_t*bay=dive3::kBayer4[yy&3];const int dy=y-R;
    const int hw=int(std::sqrt(float(r2-dy*dy)));const int xs=std::max(0,P.x-hw),xe=std::min(g.w,P.x+hw+1);
    for(int xx=xs;xx<xe;xx++){const int dx=xx-P.x,d2=dx*dx+dy*dy;const int lvl=int(float(r2-d2)*26.f*k/float(r2));if(bay[xx&3]<lvl)row[xx]=b[size_t(y)*D+size_t(xx-(P.x-R))];}}
   glow(g,P.x,P.y,int(16+10*beat),P.c?P.c:S.lampKind>=0&&S.poolWarm?col().w:col().r,.04f+.05f*beat);}

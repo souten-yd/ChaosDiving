@@ -27,7 +27,7 @@ inline uint16_t colOf(char c){const Col&k=col();switch(c){case 'g':return k.g;ca
 inline unsigned A16(float a){return unsigned(a*16.f+.5f);}
 // ---- ドットの図形（半透明 a は 0..16）
 inline void px(Surface&s,int x,int y,uint16_t c,unsigned a=16){
- if(unsigned(x)>=unsigned(s.w)||unsigned(y)>=unsigned(s.h))return;
+ if(unsigned(x)>=unsigned(s.w)||unsigned(y-s.y0)>=unsigned(s.y1-s.y0))return;
  if(a>=16)s.put(x,y,c);else if(a)s.put(x,y,blend565(c,s.get(x,y),a));
 }
 inline void rect(Surface&s,int x,int y,int w,int h,uint16_t c,unsigned a=16){
@@ -35,13 +35,13 @@ inline void rect(Surface&s,int x,int y,int w,int h,uint16_t c,unsigned a=16){
  Rect r=Rect::intersect({x,y,w,h},s.bounds());for(int j=r.y;j<r.y+r.h;j++)for(int i=r.x;i<r.x+r.w;i++)px(s,i,j,c,a);
 }
 inline void disc(Surface&s,int cx,int cy,int r,uint16_t c,unsigned a=16,bool add=false){
- for(int y=-r;y<=r;y++){int w=int(std::floor(std::sqrt(float(r*r-y*y))));
+ for(int y=std::max(-r,s.y0-cy);y<=std::min(r,s.y1-1-cy);y++){int w=int(std::floor(std::sqrt(float(r*r-y*y))));   // 帯の外の行は計算しない
   if(a>=16&&!add){fillRect(s,{cx-w,cy+y,w*2+1,1},c);continue;}
-  int yy=cy+y;if(yy<0||yy>=s.h)continue;
+  int yy=cy+y;
   for(int x=cx-w;x<=cx+w;x++){if(unsigned(x)>=unsigned(s.w))continue;uint16_t o=s.get(x,yy);s.put(x,yy,add?add565(c,o,a):blend565(c,o,a));}}
 }
 inline void glow(Surface&s,int cx,int cy,int r,uint16_t c,float a){unsigned a16=std::max(1u,A16(a));for(int i=4;i>=1;i--)disc(s,cx,cy,int(std::lround(r*i/4.f)),c,a16,true);}
-inline void diamond(Surface&s,int cx,int cy,int r,uint16_t c){for(int y=-r;y<=r;y++){int w=int(std::lround((r-std::abs(y))*.7f));fillRect(s,{cx-w,cy+y,w*2+1,1},c);}}
+inline void diamond(Surface&s,int cx,int cy,int r,uint16_t c){for(int y=std::max(-r,s.y0-cy);y<=std::min(r,s.y1-1-cy);y++){int w=int(std::lround((r-std::abs(y))*.7f));fillRect(s,{cx-w,cy+y,w*2+1,1},c);}}
 // 中点の円（1px・破線可）。dash=0 で実線。ph は破線の位相
 inline void circ(Surface&s,int cx,int cy,int r,uint16_t c,float dash=0,float ph=0,unsigned a=16){
  if(r<1){px(s,cx,cy,c,a);return;}
@@ -67,7 +67,7 @@ struct TintFast{uint16_t p[3][32];
  uint16_t operator()(uint16_t c)const{return uint16_t(p[0][c>>11]|p[1][(c>>6)&31]|p[2][c&31]);}
 };
 template<bool Sw> void blitTintT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn0){
- int cx0=std::max(0,-dx),cy0=std::max(0,-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.h-dy);
+ int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
  TintFast tn;tn.from(tn0);   // タイル 1 枚ごとに組む（192 回の手間。表は小さいので内蔵 RAM のスタックに置ける）
  if(!flip&&ga>=16&&!src.alpha&&src.opaque){
@@ -106,7 +106,7 @@ inline void blitFrameTint(Surface&dst,const Frame&f,uint16_t key,int x,int y,boo
 // 区の境目の色の混ぜ: 境目から EdgeBlend px のあいだ、隣の区の色替えと混ぜる（境目でちょうど半々＝両側が同じ色に合う。奥へ向かって 0 へ）。lx0 = このタイルの区の左端からの px
 constexpr int EdgeBlend=3*48;
 template<bool Sw> void blitTintEdgeT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,const dive3::Tint&tn,const dive3::Tint*tl,const dive3::Tint*tr,int lx0,int zoneW){
- int cx0=std::max(0,-dx),cy0=std::max(0,-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.h-dy);
+ int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
  for(int y=cy0;y<cy1;y++){
   uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;const size_t nib0=size_t(sy+y)*src.stride;
@@ -164,7 +164,7 @@ inline void blitXform(Surface&dst,const Frame&f,uint16_t key,int x,int y,bool fl
  float mnx=1e9f,mxx=-1e9f,mny=1e9f,mxy=-1e9f;
  for(int k=0;k<4;k++){const float lx=((k&1)?float(f.w-f.ox):float(-f.ox))*fx,ly=((k&2)?float(f.h-f.oy):float(-f.oy))*sy;
   const float wx=cs*lx-sn*ly,wy=sn*lx+cs*ly;mnx=std::min(mnx,wx);mxx=std::max(mxx,wx);mny=std::min(mny,wy);mxy=std::max(mxy,wy);}
- const int x0=std::max(0,int(std::floor(x+mnx))-1),x1=std::min(dst.w,int(std::ceil(x+mxx))+1),y0=std::max(0,int(std::floor(y+mny))-1),y1=std::min(dst.h,int(std::ceil(y+mxy))+1);
+ const int x0=std::max(0,int(std::floor(x+mnx))-1),x1=std::min(dst.w,int(std::ceil(x+mxx))+1),y0=std::max(dst.y0,int(std::floor(y+mny))-1),y1=std::min(dst.y1,int(std::ceil(y+mxy))+1);
  if(x0>=x1||y0>=y1)return;
  const float ifx=1.f/fx,isy=1.f/sy,ax=cs*ifx,ay=-sn*isy;   // X が 1 進むときの lx・ly の増え方
  for(int Y=y0;Y<y1;Y++){
@@ -197,6 +197,7 @@ struct Art{
  DunArt dun;Ref lab[U_COUNT],num[4],mv[6],fi[4],core,beaconOn,beaconOff,uki,sushi[4],again;
  // 描き上がったドット絵（外の素材。取れないものは従来の円・回転の描き方へ戻る）
  Ref bShot[3],bPop[3],bWrap[3],ink;                  // 泡の弾・弾ける・包む輪（小・中・大）／イカの墨
+ int fishMargin=200;                                 // 魚の絵・輪・光のにじみが置いた点から縦にはみ出す最大（bind で素材から決める。帯の外の魚を飛ばす判断に使う）
  Ref charge,dash;                                     // 潜水士のため（手先に泡）・ダッシュ
  Ref ajiSur,ikaSur,ikaTir,ikaJet,wrapF[4],starFade,takoHole;   // 魚の驚く・疲れる・噴射・包まれる（kind 順）・星ものの消えかけ・タコの穴と空の穴
  Ref tag[3][3],chip[4],slot,slotP,fill[3];            // かごの札（空・一杯・あふれる の 左・中・右）・チップ・空の枠・埋まる枠・埋まる光
@@ -221,13 +222,17 @@ struct Art{
   {const char*pt[3]={"a","m","b"};for(int st=0;st<3;st++)for(int k=0;k<3;k++){char n[16];snprintf(n,sizeof n,"bk_t%d_%s",st,pt[k]);tag[st][k]=findIn(ui,n);}}
   {const char*cn[4]={"bk_c_aji","bk_c_ika","bk_c_tako","bk_c_star"};for(int i=0;i<4;i++)chip[i]=findIn(ui,cn[i]);}
   slot=findIn(ui,"bk_slot");slotP=findIn(ui,"bk_slotp");{const char*fn2[3]={"bk_f6","bk_f14","bk_f22"};for(int i=0;i<3;i++)fill[i]=findIn(ui,fn2[i]);}
+  {int e=0;auto ext=[&](const Ref&r){const unsigned n=countOf(r);for(unsigned q=0;q<n;q++){Frame fr;if(frameOf(r,q,fr))e=std::max(e,std::max(std::max(int(fr.oy),int(fr.h)-int(fr.oy)),std::max(int(fr.ox),int(fr.w)-int(fr.ox))));}};
+   for(int i=0;i<4;i++){ext(fi[i]);ext(wrapF[i]);}for(int i=0;i<3;i++)ext(bWrap[i]);ext(core);ext(ajiSur);ext(ikaSur);ext(ikaTir);ext(ikaJet);ext(starFade);ext(takoHole);
+   fishMargin=int(float(e)*1.3f)+110;}   // 拡大は 1.22 倍まで・置いた点からのずれ（タコの穴の底 +48・包む輪 31・核の光の上 +37）の余裕
  }
 };
 // ---- 場面の描画の持ち物（素材から作る物・揺れの乱数）
 struct Kelp{float x,y,h,ph;bool gate,deepL;};   // deepL: 深場・星船の域の区（緑でなく青紫の藻にする）
 struct View{
  Art art;Scenery sc;std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;
- uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;
+ uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;int fcx=0,fcy=0;   // fcx・fcy: 1 コマの最初に決めるカメラ位置（揺れを含む。帯ごとに描いても同じ）
+
  dive3::Tint bt[dive3::BIOMES],ft[12],costumeT[8];bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
  // 帰り道の見た目だけに使う乱数（決まりの rnd とは別。揺れの向き）
  float frand(){rs=rs*1664525u+1013904223u;return float(rs>>8)/16777216.f;}
@@ -321,6 +326,9 @@ inline void drawTakoHole(Surface&g,const Art&A,const dive3::Fish&f,int cx,int cy
  spr(g,A.takoHole,idx,hx,fy-22);   // 絵は 56x76・原点は中心。口の底（絵の行 62）を床の少し下へ
 }
 inline void drawFish(Surface&g,View&V,const Game&G,const dive3::Fish&f,int cx,int cy,float tm){
+ if(f.state!=FS::Fly){   // 帯の外の魚は描かない（絵・輪・光のにじみは置いた点から fishMargin 以内。タコは穴の位置 hy も）
+  const int M=V.art.fishMargin,ay=int(std::lround(f.y))-cy,ah=int(std::lround(f.hy))-cy;
+  const bool outA=ay<g.y0-M||ay>g.y1+M,outH=f.kind!=Tako||ah<g.y0-M||ah>g.y1+M;if(outA&&outH)return;}
 const Spec&sp=SP[f.kind];unsigned fr=unsigned(int(f.anim))%4;const Col&C=col();Art&A=V.art;
  const dive3::Tint*ftn=G.sea12&&V.tintReady?&V.ft[dive3::fishTintIndex(f.sp)]:nullptr;   // 魚の種ごとの色違い（連なりの海だけ）
  const bool newTako=f.kind==Tako&&A.takoHole.ok()&&takoOnFloor(f);
@@ -348,7 +356,7 @@ const Spec&sp=SP[f.kind];unsigned fr=unsigned(int(f.anim))%4;const Col&C=col();A
   }
   if(f.state!=FS::Wrap){   // 穴の上だけ見せる（穴の線で切る）
    Rect cr=Rect::intersect({hx-30,hy-60,60,61},g.bounds());
-   if(!cr.empty()){Surface sub(g.px+size_t(cr.y)*g.stride+cr.x,cr.w,cr.h,g.swapped,g.stride);
+   if(!cr.empty()){Surface sub=g.view(cr);
     spr(sub,A.fi[Tako],fr,hx-cr.x,int(std::lround(f.hy+22-f.out*36-(f.warn>0?2:0)))-cy-cr.y,false,0,1,1,16,ftn);}
    return;
   }
@@ -441,7 +449,7 @@ inline void drawSurfaceLight(Surface&g,float tm,int cx,int cy,int wx0=2*TILE+3){
  const int X0=wx0-cx,W=2*TILE-6,H=130;
  float ray[2*TILE];for(int i=0;i<W;i++)ray[i]=.55f+.3f*std::sin(i*.8f+tm*.7f)+.15f*std::sin(i*.31f-tm*.45f);   // 光の筋（列ごとの強さ）
  const uint16_t lt=rgb565(0xbf,0xee,0xe4);
- for(int y=std::max(0,yw-H);y<yw;y++){
+ for(int y=std::max(g.y0,yw-H);y<std::min(yw,g.y1);y++){
   const float t=float(yw-y)/H,v=std::pow(1.f-t,1.8f);   // 水面 0 → 上 1。上へ向かって薄れる
   for(int i=0;i<W;i++){
    const int x=X0+i;if(unsigned(x)>=unsigned(g.w))continue;
@@ -459,7 +467,7 @@ inline void drawWash(Surface&g,const Game&G,int cx,int cy,int circleR=0){
   const int bi=G.zoneBio(z);if(bi<0)continue;const dive3::BiomeDef&B=dive3::biomeDefs()[size_t(bi)];if(!B.wash)continue;
   const int xa=std::max(0,int(float(z)*WW)-cx),xb=std::min(g.w,int(float(z+1)*WW)-cx);uint16_t c=rgb565(uint8_t((B.washRgb[0]*4+0x14*6)/10),uint8_t((B.washRgb[1]*4+0x38*6)/10),uint8_t((B.washRgb[2]*4+0x78*6)/10));if(g.swapped)c=swap16(c);   // 水は暗い青が土台。バイオームの色は 4 割まで
   const int lvl=(B.wash+3)/4;   // 16 段のうち 1〜2（およそ 6〜13%）。色は地形・飾り・粒で語らせる
-  for(int y=std::max(0,-cy);y<g.h;y++){
+  for(int y=std::max(g.y0,-cy);y<g.y1;y++){
    int ya=xa,yb=xb;if(circleR){const int dy=y-circleR,h2=circleR*circleR-dy*dy;if(h2<=0)continue;const int hw=int(std::sqrt(float(h2)));ya=std::max(xa,circleR-hw);yb=std::min(xb,circleR+hw);}
    uint16_t*row=g.row(y);const uint8_t*b=dive3::kBayer4[y&3];
    for(int k=0;k<4;k++)if(float(b[k])<float(lvl))for(int x=ya+((k-ya)&3);x<yb;x+=4){   // 軽量化: その列の Bayer の値が lvl 以上なら薄れても届かない（lv<=lvl）。全画素を回さない   // 区の境目は両側とも薄れて 0 へ（境目の縦の線を出さない。世界の端は薄れない）
@@ -472,7 +480,7 @@ inline void drawWash(Surface&g,const Game&G,int cx,int cy,int circleR=0){
 inline void drawBeam(Surface&g,const Game&G,float tm,int cx,int cy){
  if(!G.bfx.beam)return;const float bx=G.beamX()-float(cx);const int half=int(Game::BeamHalf);
  const uint16_t c0=G.sb.layer>=3?rgb565(0x9B,0xF0,0xFF):rgb565(0x81,0xF5,0xDB);const uint16_t v=g.swapped?swap16(c0):c0;
- for(int y=std::max(0,-cy+8);y<g.h;y++){const float wy=float(y+cy);if(wy>float((ROWS-1)*TILE))break;
+ for(int y=std::max(g.y0,-cy+8);y<g.y1;y++){const float wy=float(y+cy);if(wy>float((ROWS-1)*TILE))break;
   const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);const int tipw=half*(2+std::min(1.f,wy/float(8*TILE)))/3;   // 上は細く下は広い
   const int xa=std::max(0,int(bx)-tipw),xb=std::min(g.w,int(bx)+tipw);
   for(int x=xa;x<xb;x++){const int e=std::min(x-(int(bx)-tipw),int(bx)+tipw-1-x),lv=e<6?e/2+1:4;if(b[x&3]<lv)row[x]=v;}}
@@ -538,7 +546,7 @@ inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circl
  const Diver&d=G.d;dive3::LightTable lt;const float R=G.fx.lightR*G.bfx.light*(1.f+.015f*std::sin(tm*6.f));lt.build(R,G.fx.lightPow);
  const int lx=int(std::lround(d.x))-cx+d.face*10,ly=int(std::lround(d.y))-cy-2,Ri=int(R*1.5f*1.25f),x0=lx-Ri,x1=lx+Ri+1;   // 外の端は 1.5R（後ろ側は楕円で 1.25 倍）
  const int darkBio=G.sea12?G.zoneBio(int(std::floor(clampf(G.d.x/WW,0,float(G.nz)-.01f)))):-1;const bool farTint=S&&S->farOn&&g.w<=FAR_COLS*4;uint16_t vcol[FAR_COLS];const int ncs=(g.w+3)/4;   // vcol: 4px 幅の列ごとの暗い色（遠景の影の所は少し明るい）
- for(int y=0;y<g.h;y++){
+ for(int y=g.y0;y<g.y1;y++){
   const float wy=float(y+cy);if(wy<0)continue;
   const int amb=dive3::ambient16(wy,dk);if(amb>=16)continue;
   dive3::Rgb dc=dive3::darkColor(wy);if(darkBio>=0){const int8_t*da=dive3::biomeDefs()[size_t(darkBio)].darkAdd;const float t=std::min(1.f,std::max(0.f,(wy/float(TILE)-5.f)/float(dive3::SEA_OFF+4)));   // バイオームの暗がりの色（深いほど強く）
@@ -583,7 +591,8 @@ inline void drawHomeArrow(Surface&g,View&V,const Game&G,float tm,float cxs,float
  lab(g,V,U_kanki,int(x-dx*30)-10,int(y-dy*30)-6);
 }
 inline void drawKelp(Surface&g,View&V,float tm,int cx,int cy,bool gate){
- for(auto&k:V.kelp)if(k.gate==gate&&k.x>cx-10&&k.x<cx+g.w+10){bool deep=k.deepL||k.y>dive3::deepY();
+
+ for(auto&k:V.kelp)if(k.gate==gate&&k.x>cx-10&&k.x<cx+g.w+10&&int(k.y)-cy-int(k.h)-4<g.y1&&int(k.y)-cy>=g.y0-4){bool deep=k.deepL||k.y>dive3::deepY();
   for(int j=0;j<int(k.h);j+=2){int sw=int(std::lround(std::sin(tm*1.6f+k.ph+j*.14f)*(j/k.h)*4));
    uint16_t c1=j%6<3?(deep?rgb565(0x2b,0x5f,0x7a):rgb565(0x3f,0x9a,0x5a)):(deep?rgb565(0x41,0x3A,0x72):rgb565(0x23,0x6c,0x4a));
    rect(g,int(k.x)+sw-cx,int(k.y)-j-2-cy,2,2,c1);
@@ -648,18 +657,26 @@ void drawResult(Surface&g,View&V,const Game&G,float tm);
 inline uint32_t (*d3clock)()=nullptr;
 struct D3Prof{uint64_t us[12]{};uint32_t n=0;};inline D3Prof d3prof;
 struct D3Mark{uint32_t t=0;int i=0;void m(){if(!d3clock)return;uint32_t now=d3clock();if(i>0)d3prof.us[i-1]+=now-t;t=now;++i;}};
-inline Pt drawScene(Surface&g,View&V,const Game&G,bool border){
- D3Mark PM;PM.m();
+// ---- 帯ごとの描画（CoreS3: 画面を横長の帯に分け、1 本を DMA で送りながら次の帯を描く）
+// 1 コマに 1 回だけ進める状態（揺れの乱数 V.frand・世界の束ね・海藻の作り直し）は beginDiveFrame に分けてある。
+// 使い方: beginDiveFrame(V,G) を 1 コマに 1 回呼び、そのあと帯を 1 本ずつ drawDiveBand（帯は順不同でよい。1 本ずつ全部描くと drawDive と 1 画素も違わない）
+inline void beginDiveFrame(View&V,const Game&G){
  G.bindWorld();if(V.kelpFor!=&G.sb||V.kelpSerial!=G.zoneSerial){V.init();V.kelpFor=&G.sb;V.kelpSerial=G.zoneSerial;}   // 海底・持っている区が変わったら、海底から決まる飾り（海藻）を作り直す
-const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  int shx=0,shy=0;if(G.shake>0){shx=int((V.frand()-.5f)*2*G.shake);shy=int((V.frand()-.5f)*2*G.shake);}
- int cx=int(std::lround(G.cam.x))+shx,cy=int(std::lround(G.cam.y))+shy;
+ V.fcx=int(std::lround(G.cam.x))+shx;V.fcy=int(std::lround(G.cam.y))+shy;
+ V.sc.farReady=false;   // 遠景の画面全体の計算は 1 コマに 1 回
+}
+// 世界から赤い縁まで。面 g の帯（g.y0..g.y1）だけを描く。beginDiveFrame の後に呼ぶ
+inline Pt drawSceneBand(Surface&g,View&V,const Game&G,bool border){
+ D3Mark PM;PM.m();
+const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
+ const int cx=V.fcx,cy=V.fcy;
  auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
  float deep=clampf((d.y-(dive3::SEA_OFF+7)*TILE)/130.f,0,1);
  // 奥の海は 1 枚。深さで下へずらす（半透明の重ねは使わない）
  {int sw_=A.sea?A.sea->w-g.w:80,sh_=A.sea?A.sea->h-g.h:320;const float wwAll=G.sea12?float(G.nz)*WW:WW;int bx=-int(std::lround(clampf(G.cam.x/(wwAll-g.w),0,1)*sw_)),by=-int(std::lround(clampf(G.cam.y/(WH-g.h),0,1)*sh_));
-  if(G.dun>=0){vGradient(g,g.bounds(),rgb565(0x0c,0x10,0x1e),rgb565(0x05,0x07,0x10));drawShipBack(g,V.sc,G,tm,cx,cy);}   // 船内: 海の背景でなく、船体の奥の壁（視差つき。素材が無くても壁と肋材は出る）
-  else if(A.sea){Src s;s.px=A.sea->px;s.stride=A.sea->w;s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.bounds(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
+  if(G.dun>=0){vGradient(g,g.full(),rgb565(0x0c,0x10,0x1e),rgb565(0x05,0x07,0x10));drawShipBack(g,V.sc,G,tm,cx,cy);}   // 船内: 海の背景でなく、船体の奥の壁（視差つき。素材が無くても壁と肋材は出る）
+  else if(A.sea){Src s;s.px=A.sea->px;s.stride=A.sea->w;s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.full(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
  PM.m();   // 0 奥の海
  // 奥行き: 遠景の山並みと影（視差）→ 遠くの群れ → 水面からの光の筋。どれも地形の下
  if(G.dun<0){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない
@@ -683,18 +700,18 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  drawDunGlow(g,V.art.dun,G,tm,cx,cy);if(G.dun<0)drawFarLights(g,V.sc,G,tm,cx,cy);drawDeco(g,V.sc,G,tm,cx,cy,true);drawJelly(g,G,tm,cx,cy,true);drawDarkLife(g,G,tm,cx,cy);drawBeam(g,G,tm,cx,cy);
  PM.m();   // 7 光る物
  // 星灯標（空気だまり）
- for(auto&b:G.beacons){int bx=SX(b.x),by=SY(b.y);
+ for(auto&b:G.beacons){int bx=SX(b.x),by=SY(b.y);if(by-160>=g.y1||by+40<g.y0)continue;   // 帯の外（絵・光は by-34 を中心に ±80px 以内）
   if(b.on){glow(g,bx,by-61,26+int(std::lround(std::sin(tm*3)*2)),C.s,.09f);spr(g,A.beaconOn,unsigned(int(tm*6))%4,bx,by-34);}
   else{if(!spr(g,A.beaconOff,0,bx,by-34))rect(g,bx-4,by-60,8,26,rgb565(0x60,0x70,0x80));if(int(tm*2)%2)circ(g,bx,by-61,12,C.w,3,tm*10,A16(.5f));}}
  // 星灯標（区 3・6・9。灯すと海に記録される）: 空気の灯標の絵に、金の光と浮かぶ星を足す。暗がりでも見えるよう暗さの後で描く
- for(auto&l:G.lamps){int bx=SX(l.x),by=SY(l.y);if(bx<-60||bx>g.w+60)continue;
+ for(auto&l:G.lamps){int bx=SX(l.x),by=SY(l.y);if(bx<-60||bx>g.w+60||by-200>=g.y1||by+40<g.y0)continue;   // 帯の外（星・光は by-98 を中心に ±50px 以内）
   const float pulse=std::sin(tm*3+l.x);
   if(l.on){glow(g,bx,by-61,40+int(std::lround(pulse*3)),C.g,.11f);spr(g,A.beaconOn,unsigned(int(tm*6))%4,bx,by-34);}
   else{if(!spr(g,A.beaconOff,0,bx,by-34))rect(g,bx-4,by-60,8,26,rgb565(0x60,0x70,0x80));if(int(tm*2)%2)circ(g,bx,by-61,14,C.g,3,tm*10,A16(.6f));}
   const int sy=by-98+int(std::lround(std::sin(tm*2+l.x)*3));diamond(g,bx,sy,l.on?7:5,l.on?C.g:rgb565(0x8a,0x7a,0x4a));if(l.on)diamond(g,bx,sy,3,C.w);
   rect(g,bx-12,by-3,25,3,l.on?C.g:rgb565(0x8a,0x7a,0x4a));}   // 台座の金の帯
  // 星のかけら
- for(auto&s:G.shards)if(!s.got){int y=SY(s.y)+int(std::lround(std::sin(s.t*3)*2)),x=SX(s.x);diamond(g,x,y,3,C.s);px(g,x-1,y-1,C.w);if(int(s.t*2)%5==0)px(g,x+3,y-4,C.w);}
+ for(auto&s:G.shards)if(!s.got){int y=SY(s.y)+int(std::lround(std::sin(s.t*3)*2)),x=SX(s.x);if(y-10>=g.y1||y+6<g.y0)continue;diamond(g,x,y,3,C.s);px(g,x-1,y-1,C.w);if(int(s.t*2)%5==0)px(g,x+3,y-4,C.w);}
  for(auto&f:G.fish)if(f.kind==Star)drawFish(g,V,G,f,cx,cy,tm);
  drawAllies(g,V,G,cx,cy,tm);   // 仲間の艇・爆雷・群れの塊
  // 狙いの輪（必要な大きさ＝破線／今の泡＝実線）
@@ -757,12 +774,14 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  if(G.flash>0)rect(g,0,0,g.w,g.h,C.w,std::min(16u,A16(G.flash*.7f)));
  if(border&&G.warn&&G.state==State::Dive){float a2=(G.warn==2?.28f:.14f)*(.6f+.4f*std::sin(tm*(G.warn==2?10:5)));unsigned a=A16(a2);
   rect(g,0,0,SW,3,C.r,a);rect(g,0,SH-3,SW,3,C.r,a);rect(g,0,0,3,SH,C.r,a);rect(g,SW-3,0,3,SH,C.r,a);}
- PM.m();if(d3clock)++d3prof.n;   // 11 粒・霞
+ PM.m();if(d3clock&&g.y0==0)++d3prof.n;   // 11 粒・霞（コマ数は最初の帯だけで数える）
  return {float(cx),float(cy)};
 }
-inline void drawDive(Surface&g,View&V,const Game&G){
+inline Pt drawScene(Surface&g,View&V,const Game&G,bool border){beginDiveFrame(V,G);return drawSceneBand(g,V,G,border);}
+// 面 g の帯だけを描く（beginDiveFrame の後）。全部の帯を描くと drawDive と同じ絵になる
+inline void drawDiveBand(Surface&g,View&V,const Game&G){
 const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
- Pt c0=drawScene(g,V,G,true);int cx=int(c0.x),cy=int(c0.y);
+ Pt c0=drawSceneBand(g,V,G,true);int cx=int(c0.x),cy=int(c0.y);
  auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
  if(G.state==State::Dive||G.state==State::Surface||G.state==State::Rescue||G.state==State::Auto)drawHud(g,V,G,tm);
  if(G.state==State::Dive||G.state==State::Auto)drawDunHud(g,V.art.dun,G);
@@ -775,6 +794,10 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  if(G.state==State::Surface){rect(g,0,0,SW,SH,C.w,std::min(16u,A16(clampf(G.endT/1.5f,0,1)*.85f)));lab(g,V,U_kikan,160,104,1);}
  if(G.state==State::Result)drawResult(g,V,G,tm);
 }
+// 帯の指定つき: band は画面全体（高さ band.h）のうち y0..y1 の行だけを持つ面（px は y0 の行の先頭）。band の y0・y1 をここで決める
+inline void drawDiveBand(Surface&band,View&V,const Game&G,int y0,int y1){band.y0=y0;band.y1=y1;drawDiveBand(band,V,G);}
+// 全画面（今までどおり）。1 コマに 1 回の準備 + 画面全体を 1 本の帯として描く
+inline void drawDive(Surface&g,View&V,const Game&G){beginDiveFrame(V,G);drawDiveBand(g,V,G);}
 // ---- HUD（深さ・潮・空気の帯・かご・売値・連鎖・浮上）
 inline void drawHud(Surface&g,View&V,const Game&G,float tm){
 const Col&C=col();const Diver&d=G.d;int warn=G.warn;
@@ -785,7 +808,7 @@ const Col&C=col();const Diver&d=G.d;int warn=G.warn;
  {const int X=5,Y=22,H=198,W=12;panel(g,X,Y,W+2,H+2,warn?C.r:C.c,.92f);
   int ah=int(std::lround(H*clampf(G.air/G.fx.airMax,0,1))),nh=std::min(H,int(std::lround(H*G.need/G.fx.airMax)));
   rect(g,X+1,Y+1+H-ah,W,ah,warn==2?C.r:C.t);rect(g,X+1,Y+1+H-ah,W,1,C.w,A16(.55f));rect(g,X+2,Y+1+H-ah,2,std::min(ah,40),C.w,A16(.55f));
-  {Rect clip=Rect::intersect({X+1,Y+1+H-nh,W,nh},g.bounds());Surface sub(g.px+size_t(clip.y)*g.stride+clip.x,clip.w,clip.h,g.swapped,g.stride);
+  {Rect clip=Rect::intersect({X+1,Y+1+H-nh,W,nh},g.bounds());Surface sub=g.view(clip);
    if(!clip.empty()){rect(sub,0,0,clip.w,clip.h,C.i,A16(.72f));
     for(int i=-W;i<nh+W;i+=5)for(int j=0;j<W;j++)rect(sub,j,(Y+H-i-j+(warn?(int(tm*6)%5):0))-clip.y,1,2,warn?C.r:C.g);}}
   for(int i=1;i<10;i++)rect(g,X+1,Y+1+int(std::lround(H*i/10.f)),3,1,C.i,A16(.5f));

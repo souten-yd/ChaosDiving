@@ -190,7 +190,7 @@ inline void drawCave(DunWall&D){
     if(on){ditherRect(g,x-14,yl+11,29,vf-oy-yl-11,rgb565(76,54,44),2);D.light(x,yl+8,rgb565(255,190,96),16,int(9+3*std::sin(tm*5.f+float(i))));}}}}
  if(room==0){   // 入口の洞: 洞の口（西）から差す光の帯。東へ行くほど薄い
   for(int k=0;k<4;k++){const int u0=D.U(1.f+float(k)*4.4f),lv=5-k;const uint16_t sc_=rgb565(84,80,100),v=g.swapped?swap16(sc_):sc_;const int sway=int(std::lround(std::sin(tm*.35f+float(k))*3.f));
-   for(int y=0;y<g.h;y++){const int vv=y+oy,xs=u0+(vv-D.V(8.f))*2/5-ox+sway,lvl=std::max(0,lv-std::max(0,vv-D.V(11.f))/140);if(lvl<=0||xs>=g.w||xs+22<0)continue;
+   for(int y=g.y0;y<g.y1;y++){const int vv=y+oy,xs=u0+(vv-D.V(8.f))*2/5-ox+sway,lvl=std::max(0,lv-std::max(0,vv-D.V(11.f))/140);if(lvl<=0||xs>=g.w||xs+22<0)continue;
     const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);for(int xx=std::max(0,xs);xx<std::min(g.w,xs+22);xx++)if(b[xx&3]<lvl)row[xx]=v;}}}
  // 手前の岩の影（視差 0.8）: ふちがでこぼこした暗い柱。坑道は暗い坑木
  {const float pn=SHIP_PAR_NEAR;const int oxn=int(std::floor(D.ax*pn))-D.W/2+D.xa,oyn=int(std::floor(D.ay*pn))-D.H/2;const uint16_t c0=rgb565(kCaveRamp[room][0][0]*2/3,kCaveRamp[room][0][1]*2/3,kCaveRamp[room][0][2]*2/3+1);
@@ -279,7 +279,7 @@ inline void labSea(Surface&w,const DunWall&D,int gy,int sxo,bool big){
  // 光の筋（左下へ傾く網目の帯。ゆっくり揺れる）
  for(int k=0;k<(big?5:3);k++){const int x0=int(pmodf(float(k)*(big?97.f:131.f)-D.ax*.12f,float(W+120)))-60-D.xa-sxo+int(std::lround(std::sin(tm*.3f+float(k)*2.f)*5.f)),wd=14+k%3*8;
   const uint16_t lc_=rgb565(34,84,134),v=w.swapped?swap16(lc_):lc_;const int yb=std::min(w.h,gy-14);
-  for(int y=std::max(0,gy-(big?330:150));y<yb;y++){const int lvl=std::max(1,int((3.4f+std::sin(tm*.5f+float(k)))*float(yb-y)/float(big?190:90)));const int xs=x0-(y-gy)*2/7;
+  for(int y=std::max(std::max(0,w.y0),gy-(big?330:150));y<std::min(yb,w.y1);y++){const int lvl=std::max(1,int((3.4f+std::sin(tm*.5f+float(k)))*float(yb-y)/float(big?190:90)));const int xs=x0-(y-gy)*2/7;
    const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=w.row(y);for(int xx=std::max(0,xs);xx<std::min(w.w,xs+wd);xx++)if(b[xx&3]<std::min(lvl,6))row[xx]=v;}}
  // 遠い岩（視差 0.2）と、遠い星船の核の光（鼓動で明滅する。光の柱が上へ伸びる）
  {const float pf=.2f;const int fx=int(std::floor(D.ax*pf));
@@ -408,10 +408,10 @@ inline void drawLabWall(DunWall&D){
 // 本館の窓（外の海が見える帯）。壁を描いた後に、窓の所だけ海で塗り直して桟と照りを置く
 inline void drawLabWindows(DunWall&D){
  Surface&g=D.g;const uint16_t*c=D.c;const int ox=D.ox,oy=D.oy,SH=160;
- for(int m=fdiv(oy,SH);m<=fdiv(oy+g.h,SH);m++){const int y0=m*SH-oy+40,y1=y0+52,ya=std::max(0,y0),yb=std::min(g.h,y1);if(yb<=ya)continue;
+ for(int m=fdiv(oy,SH);m<=fdiv(oy+g.h,SH);m++){const int y0=m*SH-oy+40,y1=y0+52,ya=std::max(0,y0),yb=std::min(g.h,y1);if(yb<=ya||yb<=g.y0||ya>=g.y1)continue;
   for(int n=fdiv(ox-96,96);n<=fdiv(ox+g.w,96);n++){const uint32_t h=sh2(uint32_t(n+D.room*211+m*37),13u);if(int(h%12u)>=3)continue;
    const int x=n*96+10-ox,xa_=std::max(0,x),xb=std::min(g.w,x+76);if(xb<=xa_)continue;
-   Surface w(g.row(ya)+xa_,xb-xa_,yb-ya,g.swapped,g.stride);labSea(w,D,y1-ya+14-int((D.ay-21.f*TILE)*.05f),xa_,false);
+   Surface w=g.window({xa_,ya,xb-xa_,yb-ya});labSea(w,D,y1-ya+14-int((D.ay-21.f*TILE)*.05f),xa_,false);
    // 枠と桟・ガラスの照り・割れ
    fillRect(g,{x-3,y0-3,82,3},c[5]);fillRect(g,{x-3,y1,82,2},c[4]);fillRect(g,{x-3,y1+2,82,2},c[0]);fillRect(g,{x-3,y0-3,3,57},c[4]);fillRect(g,{x+76,y0-3,3,57},c[0]);
    fillRect(g,{x+37,y0,3,52},c[3]);fillRect(g,{x+37,y0,1,52},c[5]);fillRect(g,{x,y0+25,76,1},c[3]);
@@ -432,7 +432,7 @@ inline void drawLabTube(DunWall&D){
   for(int x=-pmod(ox,12);x<g.w;x+=12){px(g,x+5,y+6,c[5]);px(g,x+5,y+7,c[0]);}
   if(s==0)for(int x=-pmod(ox,48);x<g.w;x+=48){fillRect(g,{x+10,y+4,16,2},rgb565(232,196,56));for(int q=0;q<16;q+=4)fillRect(g,{x+10+q,y+4,2,2},rgb565(38,34,36));}}
  // ガラスの向こうの海
- {const int ya=std::max(0,yT),yb=std::min(g.h,yB);if(yb>ya){Surface w(g.row(ya),g.w,yb-ya,g.swapped,g.stride);labSea(w,D,yB-ya-22-int((D.ay-18.5f*TILE)*.06f),0,false);}}
+ {const int ya=std::max(0,yT),yb=std::min(g.h,yB);if(yb>ya&&yb>g.y0&&ya<g.y1){Surface w=g.window({0,ya,g.w,yb-ya});labSea(w,D,yB-ya-22-int((D.ay-18.5f*TILE)*.06f),0,false);}}
  // 曲面の照り返し: 上に細い明るい線と、その下の淡い帯・下は暗く回り込む。ガラスの継ぎ目の斜めの照り
  {const uint16_t hl=rgb565(150,208,226),hm=rgb565(44,98,140),dk=rgb565(4,11,24);const int hh=yB-yT;
   ditherRect(g,0,yT,g.w,5,dk,9);ditherRect(g,0,yT+hh/9+3,g.w,hh/7,hm,3);ditherRect(g,0,yT+hh/9+3,g.w,3,hm,6);
