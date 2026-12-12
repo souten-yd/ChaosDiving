@@ -381,8 +381,8 @@ inline void drawWash(Surface&g,const Game&G,int cx,int cy,int circleR=0){
  const int z0=std::max(0,int(std::floor(float(cx)/WW))),z1=std::min(ZONES-1,int(std::floor(float(cx+g.w-1)/WW)));
  for(int z=z0;z<=z1;z++){
   const int bi=G.zoneBio(z);if(bi<0)continue;const dive3::BiomeDef&B=dive3::biomeDefs()[size_t(bi)];if(!B.wash)continue;
-  const int xa=std::max(0,int(float(z)*WW)-cx),xb=std::min(g.w,int(float(z+1)*WW)-cx);uint16_t c=rgb565(uint8_t(B.washRgb[0]*7/10),uint8_t(B.washRgb[1]*7/10),uint8_t(B.washRgb[2]*7/10));if(g.swapped)c=swap16(c);
-  const int lvl=(B.wash*5+4)/8;   // 薄く（水の青を残す）
+  const int xa=std::max(0,int(float(z)*WW)-cx),xb=std::min(g.w,int(float(z+1)*WW)-cx);uint16_t c=rgb565(uint8_t((B.washRgb[0]*4+0x14*6)/10),uint8_t((B.washRgb[1]*4+0x38*6)/10),uint8_t((B.washRgb[2]*4+0x78*6)/10));if(g.swapped)c=swap16(c);   // 水は暗い青が土台。バイオームの色は 4 割まで
+  const int lvl=(B.wash+3)/4;   // 16 段のうち 1〜2（およそ 6〜13%）。色は地形・飾り・粒で語らせる
   for(int y=std::max(0,-cy);y<g.h;y++){
    int ya=xa,yb=xb;if(circleR){const int dy=y-circleR,h2=circleR*circleR-dy*dy;if(h2<=0)continue;const int hw=int(std::sqrt(float(h2)));ya=std::max(xa,circleR-hw);yb=std::min(xb,circleR+hw);}
    uint16_t*row=g.row(y);const uint8_t*b=dive3::kBayer4[y&3];
