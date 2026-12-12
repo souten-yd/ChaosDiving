@@ -698,6 +698,10 @@ static void testCommand(const char*c){
  else if(!strcmp(c,"prof")){static const char*nm[12]={"sea","far","wash","terrain","deco","fish","dark","glow","objs","diver","kelp","parts"};auto&P=v3::d3prof;uint32_t n=P.n?P.n:1;uint64_t tot=0;for(int i=0;i<12;i++)tot+=P.us[i];
   Serial.printf("T PROF frames=%u total_avg_us=%u",unsigned(P.n),unsigned(tot/n));for(int i=0;i<12;i++)Serial.printf(" %s=%u",nm[i],unsigned(P.us[i]/n));Serial.println();}
  else if(!strcmp(c,"dual")){auto&W=v3fw::DW;Serial.printf("T DUAL c1jobs=%lu task=%d jobs=%lu work_avg_us=%lu wait_avg_us=%lu stack_free=%u\n",(unsigned long)W.c1jobs,W.task!=nullptr,(unsigned long)W.jobs,(unsigned long)(W.jobs?W.workUs/W.jobs:0),(unsigned long)(W.jobs?W.waitUs/W.jobs:0),W.task?unsigned(uxTaskGetStackHighWaterMark(W.task)):0u);W.jobs=W.c1jobs=0;W.workUs=W.waitUs=0;}
+ else if(!strcmp(c,"heapmap")){   // 診断: PSRAM の 16KB 以上の塊を並べる（大きな素材が入らないとき、真ん中に居座る物を探す。2026-12-13）
+  struct HB{uint32_t p,n;uint8_t u;};static HB hb[96];static int hn;hn=0;
+  heap_caps_walk(MALLOC_CAP_SPIRAM,[](walker_heap_into_t,walker_block_info_t b,void*)->bool{if(b.size>=16384&&hn<96)hb[hn++]={uint32_t(uintptr_t(b.ptr)),uint32_t(b.size),uint8_t(b.used)};return true;},nullptr);
+  for(int i=0;i<hn;i++)Serial.printf("T HB %08lx %8lu %s\n",(unsigned long)hb[i].p,(unsigned long)hb[i].n,hb[i].u?"used":"FREE");Serial.println("T HB end");}
  else if(!strcmp(c,"prof reset")){v3::d3clock=[]()->uint32_t{return uint32_t(micros());};v3::d3prof=v3::D3Prof{};Serial.println("T PROF RESET");}
  else Serial.println("T ERR commands: dive | dun N | leave | end | stack | state | prof | prof reset");
 }

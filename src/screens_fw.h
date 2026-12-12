@@ -61,10 +61,17 @@ inline bool ready(){
  if(!wanted())return false;
  if(!Z.tried){
   if(board::round){M5.Display.fillScreen(0);M5.Display.setTextColor(0xFFFF,0);M5.Display.setTextDatum(middle_center);M5.Display.drawString("LOADING...",M5.Display.width()/2,M5.Display.height()/2);M5.Display.setTextDatum(top_left);}   // StopWatch は札（約 0.9MB）を Wi-Fi で取る
-  Z.tried=true;auto&C=v2::C;Z.ctx.pl=C.store.sprites("spr_scr.cds");
+  Z.tried=true;auto&C=v2::C;if(C.inDive)endDive();   // 潜水の直後は場面が港・結果でも潜水の素材（約 2.4MB）と面が残っている。先に手放さないと spr_scr（2.3MB）の一続きの空きが無い（2026-12-13 StopWatch）
+  // 丸い画面: 従来の面（384x342 と写し。潜水の後に roundEnd が空いた所の真ん中へ作り直す）を先に手放し、札（2.3MB）の一続きの空きを作る。
+  // 札が取れたら render の roundBegin が 466x466 の面を取る。取れなければ従来の面を作り直す（従来の画面・潜水が使う）
+  const bool freeCv=board::round&&!v3fw::D.roundCv&&C.canvas.getBuffer();
+  if(freeCv){C.pres.settle();C.pres.setMode(edev::PresentMode::Full);C.canvas.deleteSprite();}
+  // ずっと残る物（View と spr_ui）を札より先に取る。札の後ろに取ると、潜水の前に札を手放しても跡が後ろの空きとつながらず、潜水の後に札（2.3MB）が入らなかった（2026-12-13 StopWatch の heapmap）
   if(!Z.nv)Z.nv=new v3::View();Z.nv->art.ui=C.store.sprites("spr_ui.cds");Z.nv->art.bind();Z.ctx.nv=Z.nv;Z.ctx.bg=bgOf;
+  const size_t lb=heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);{const size_t keep=C.store.keepFreeAll;C.store.keepFreeAll=size_t(64)*1024;Z.ctx.pl=C.store.sprites("spr_scr.cds");C.store.keepFreeAll=keep;}   // 札は画面に要る物。残す空きを潜水の必須の素材と同じ 64KB に（潜水の後は鳴り終わっていない音が真ん中に残ることがある）
+  if(freeCv&&!Z.ctx.pl){v2::makeCanvas(false);if(!C.pres.setMode(edev::PresentMode::DbufDiff))C.pres.setMode(edev::PresentMode::Full);}
   Z.ok=s3::ready(Z.ctx);Z.ok2=Z.ok&&s3::ready2(Z.ctx);   // ok2: 画面の作り直し 2 の札も揃っている（古い素材の組だと false → その画面だけ従来の英字）
-  Serial.printf("[screens] plates=%d ui=%d ready=%d ready2=%d heap=%lu psram=%lu\n",Z.ctx.pl!=nullptr,Z.nv->art.ui!=nullptr,Z.ok,Z.ok2,(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram());
+  Serial.printf("[screens] plates=%d ui=%d ready=%d ready2=%d heap=%lu psram=%lu psram_largest=%lu before=%lu\n",Z.ctx.pl!=nullptr,Z.nv->art.ui!=nullptr,Z.ok,Z.ok2,(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),(unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),(unsigned long)lb);
  }
  return Z.ok;
 }
