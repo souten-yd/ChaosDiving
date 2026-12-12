@@ -375,6 +375,110 @@
   "frames": 2,
   "ms": 800
  },
+ "d_lamp": {
+  "origin": [
+   7,
+   27
+  ],
+  "frames": 2,
+  "ms": 500
+ },
+ "d_window": {
+  "origin": [
+   11,
+   23
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_hull": {
+  "origin": [
+   14,
+   20
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_magnet": {
+  "origin": [
+   8,
+   14
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_pipe": {
+  "origin": [
+   10,
+   25
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_gear": {
+  "origin": [
+   12,
+   11
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_ice": {
+  "origin": [
+   10,
+   29
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_slag": {
+  "origin": [
+   11,
+   16
+  ],
+  "frames": 3,
+  "ms": 420
+ },
+ "d_chrono": {
+  "origin": [
+   11,
+   29
+  ],
+  "frames": 3,
+  "ms": 330
+ },
+ "d_corepil": {
+  "origin": [
+   7,
+   43
+  ],
+  "frames": 3,
+  "ms": 260
+ },
+ "d_nano": {
+  "origin": [
+   10,
+   19
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "c_pipe": {
+  "origin": [
+   6,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "c_icicle": {
+  "origin": [
+   7,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
  "far_ship": {
   "origin": [
    52,

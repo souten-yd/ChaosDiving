@@ -111,7 +111,7 @@ inline const char* bgm(uint32_t now){
 inline void finishInto(chaos::Game&gm){
  using namespace chaos;const dive3::Game&g=*D.g;
  gm.cargo=0;gm.stars=0;gm.value=0;gm.haul.fill(0);gm.premiumHaul.fill(0);gm.speciesHaul=0;
- for(auto&c:g.cargo){int k=int(c.kind);if(gm.haul[k]<255)gm.haul[k]++;if(c.perfect&&gm.premiumHaul[k]<255)gm.premiumHaul[k]++;gm.cargo++;gm.stars+=(k==3);gm.value+=price(k);gm.speciesHaul|=speciesBit(unsigned(k));}   // 魚の kind は 0 AJI・1 TAI（絵は ika）・2 TAKO・3 STAR（species の 0..3）
+ for(auto&c:g.cargo){int k=int(c.kind);if(gm.haul[k]<255)gm.haul[k]++;if(c.perfect&&gm.premiumHaul[k]<255)gm.premiumHaul[k]++;gm.cargo++;gm.stars+=(k==3);gm.value+=price(k);gm.speciesHaul|=speciesBit(unsigned(c.sp<chaos::DiveSpeciesCount&&chaos::species[c.sp].kind==k?c.sp:k));}   // 連なりの海では、バイオームの表で決まった種（biomes.hpp）。種の kind が魚の kind と違うとき（単独の地図）は kind の番号   // 魚の kind は 0 AJI・1 TAI（絵は ika）・2 TAKO・3 STAR（species の 0..3）
  gm.facilityCoins=uint16_t(std::min(60000,g.shardCount*10+g.secrets*50));   // 星のかけらと隠し部屋（区ごとに 1 つ）は直接の収入
  {auto&p=gm.permanent;   // 海の記録（訪れた区・星を捕った区・灯した星灯標）。海のリセット（嵐の帰還）では finish が全部消す
   p.seaVisited|=g.visitedMask;p.seaStars|=uint16_t(g.starMask&g.visitedMask);

@@ -1,3 +1,4 @@
+#include <chrono>
 // 新しい潜水の場面を PPM に書き出す host の道具（firmware と同じ src/dive3_view.h を使う）。目で確かめるためのもので、試験ではない。
 // 使い方: render_dive <pack の置き場> <出力.ppm> v3 <場面> [round]   round で StopWatch の丸い画面（466x466）。場面: swim aimB charge multi fly ika lowair star tako secret beacon current result surface
 #pragma once
@@ -14,10 +15,14 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
  V.art.terrain=lay(ter,"terrain.cdl");V.art.sea=lay(sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();V.init();
  Seabed gen;const Seabed*sp=nullptr;if(scene.rfind("sea",0)==0){gen=generateZone(std::strtoull(scene.c_str()+3,nullptr,10),0);sp=&gen;}   // sea<海のシード>: 生成した海底（stop/sim などの場面の指定は swim と同じ）
  const float OY=float(SEA_OFF*TILE);   // 従来の 13 行の海（手描きの地図）の座標を、開けた水の分だけ下げる
- std::map<std::string,float> kv;{std::string sc=scene;if(sc.rfind("dv,",0)==0||sc.rfind("zn,",0)==0){size_t i=3;while(i<sc.size()){size_t j=sc.find(',',i);if(j==std::string::npos)j=sc.size();std::string t=sc.substr(i,j-i);size_t e=t.find('=');if(e!=std::string::npos)kv[t.substr(0,e)]=std::strtof(t.c_str()+e+1,nullptr);i=j+1;}}}   // dv,seed=5,row=10,light=3,auto=2,line=1,...: 生成した海の好きな深さ・装備・帰還ラインの場面
+ std::map<std::string,float> kv;{std::string sc=scene;const bool isBio=sc.rfind("bio,",0)==0;if(sc.rfind("dv,",0)==0||sc.rfind("zn,",0)==0||isBio){size_t i=isBio?4:3;while(i<sc.size()){size_t j=sc.find(',',i);if(j==std::string::npos)j=sc.size();std::string t=sc.substr(i,j-i);size_t e=t.find('=');if(e!=std::string::npos)kv[t.substr(0,e)]=std::strtof(t.c_str()+e+1,nullptr);i=j+1;}}}   // dv,seed=5,row=10,light=3,auto=2,line=1,...: 生成した海の好きな深さ・装備・帰還ラインの場面
  bool dvScene=scene.rfind("dv,",0)==0;if(dvScene){gen=generateZone(uint64_t(kv.count("seed")?kv["seed"]:5),0);sp=&gen;}
  Effects fxd;{RigLevels rg{};rg[R_LIGHT]=uint8_t(kv.count("light")?kv["light"]:0);rg[R_AUTO]=uint8_t(kv.count("auto")?kv["auto"]:0);rg[R_TANK]=uint8_t(kv.count("tank")?kv["tank"]:0);fxd=effects(rg);}
- const bool znScene=scene.rfind("zn,",0)==0;SeaSpec ssp;ssp.seed=uint64_t(kv.count("sea")?kv["sea"]:5)*0x9E3779B97F4A7C15ULL;ssp.home=int(kv.count("home")?kv["home"]:0);ssp.lit=uint16_t(kv.count("lit")?kv["lit"]:0);   // zn,sea=5,home=0,lit=0,z=2,x=..: 12 区の海（x は区の左端からの px）
+ const bool bioScene=scene.rfind("bio,",0)==0;const bool znScene=scene.rfind("zn,",0)==0||bioScene;SeaSpec ssp;ssp.seed=uint64_t(kv.count("sea")?kv["sea"]:5)*0x9E3779B97F4A7C15ULL;
+ if(bioScene){   // bio,b=N,row=..,col=..: バイオーム N（0..19）が出る海を探して、その区へ置く（見本用）
+  const int bb=int(kv["b"]);bool found=false;for(uint64_t k=1;k<4000&&!found;k++){const uint64_t sd=k*0x9E3779B97F4A7C15ULL;for(int z=bb/5*3;z<bb/5*3+3;z++)if(zoneBiome(sd,z)==bb){ssp.seed=sd;kv["z"]=float(z);found=true;break;}}
+  if(!kv.count("lit"))ssp.lit=0;ssp.home=0;}
+ssp.home=int(kv.count("home")?kv["home"]:0);ssp.lit=uint16_t(kv.count("lit")?kv["lit"]:0);   // zn,sea=5,home=0,lit=0,z=2,x=..: 12 区の海（x は区の左端からの px）
  std::unique_ptr<Game> gp(new Game(7,T.cap,znScene?nullptr:sp,1,1,1,nullptr,Wx::Clear,&fxd,znScene?&ssp:nullptr));Game&G=*gp;if(round)G.setView(VIEW_ROUND);G.start();const float DT=1.f/60;const int ox=(G.vs.w-320)/2,oy=(G.vs.h-240)/2;   // 画面の大きさが違うとき、画面の座標で渡す物はずらす
  auto sim=[&](float sec){for(float t=0;t<sec;t+=DT){G.update(DT);G.events.clear();}};
  auto toS=[&](float x,float y){return Pt{x-G.cam.x,y-G.cam.y};};
@@ -101,6 +106,12 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
   }
  }
  int W=SW,H=SH;std::vector<uint16_t> buf;
+ if(kv.count("ov")&&znScene){   // ov=1: 区の全体（1920x1344）を明るく描く見本（地形の形・色・飾りの確かめ用）。灯りを広げ、カメラを区の左上へ
+  G.fx.lightR=6000;G.fx.lightPow=1;const int zi=int(kv.count("z")?kv["z"]:0);G.cam={float(zi)*WW,0};W=int(WW);H=int(WH);
+  buf.assign(size_t(W)*H,0);Surface o(buf.data(),W,H,false);G.time=3.f;v3::drawScene(o,V,G,false);
+  FILE*of=fopen(out,"wb");fprintf(of,"P6\n%d %d\n255\n",W,H);for(int i=0;i<W*H;i++){uint16_t v=buf[size_t(i)];uint8_t p3[3]={uint8_t((v>>11)<<3|(v>>13)),uint8_t(((v>>5)&63)<<2|((v>>9)&3)),uint8_t((v&31)<<3|((v>>2)&7))};fwrite(p3,1,3,of);}
+  fclose(of);printf("wrote %s overview zone=%d\n",out,zi);return 0;}
+ if(kv.count("reps")){buf.assign(size_t(W)*H,0);Surface s(buf.data(),W,H,false);auto t0=std::chrono::steady_clock::now();const int n=int(kv["reps"]);for(int i=0;i<n;i++){G.time+=.016f;v3::drawDive(s,V,G);}double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();printf("draw %.3f ms/frame (%d frames)\n",ms/n,n);}   // reps=N: 描画の時間（host。見本の道具）
  if(round){W=v3::RW;H=v3::RH;buf.assign(size_t(W)*H,0);Surface o(buf.data(),W,H,false);v3::drawDiveRound(o,V,G);}
  else{buf.assign(size_t(W)*H,0);Surface s(buf.data(),W,H,false);v3::drawDive(s,V,G);}
  if(round)for(int y=0;y<H;y++)for(int x=0;x<W;x++){float dx=x+.5f-W/2.f,dy=y+.5f-H/2.f;if(dx*dx+dy*dy>(W/2.f)*(W/2.f))buf[size_t(y)*W+x]=0;}   // 丸い画面の外は無い画素

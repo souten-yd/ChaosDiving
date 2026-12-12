@@ -11,7 +11,7 @@ execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../too
 if(NOT fixture_result EQUAL 0)
   message(FATAL_ERROR "engine v2 fixture generation failed")
 endif()
-foreach(name game art audio layout guide balance journal soak render goals engine_core engine_audio engine_store residency dive3 seabed screens screens_round fishing2 scenefx zones scenery skills inflation)
+foreach(name game art audio layout guide balance journal soak render goals engine_core engine_audio engine_store residency dive3 seabed screens screens_round fishing2 scenefx zones biomes scenery skills inflation)
   add_executable(test_${name} test_${name}.cpp)
   target_include_directories(test_${name} PRIVATE ../include)
   target_compile_features(test_${name} PRIVATE cxx_std_17)

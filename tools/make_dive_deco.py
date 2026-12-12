@@ -387,6 +387,120 @@ def far_ruin(seed):
             if r.randint(0, 3) == 0: cv.p(x + 2 + r.randint(0, max(1, w - 4)), yy, C['P1'])
         x += w + r.randint(-2, 4)
     return cv
+# ================= バイオームの小さな飾り（20 種の見分け用。WORLD_PLAN 3 節） =================
+def lamp(frame):
+    """沈んだ港町の街灯: 曲がった柱と割れかけの灯り（2 コマでまたたく）"""
+    cv = Cv(14, 30); cv.vl(6, 6, 29, C['H2']); cv.vl(7, 6, 29, C['H1']); cv.rect(4, 26, 6, 4, C['H1']); cv.hl(4, 9, 26, C['H2'])
+    cv.hl(7, 11, 5, C['H2']); cv.hl(7, 11, 6, C['H1']); cv.rect(9, 7, 5, 4, C['LT'] if frame == 0 else C['CR']); cv.hl(9, 13, 7, C['CR'] if frame == 0 else C['WH']); cv.outline(C['K1']); return cv
+def window_wall():
+    """沈んだ港町の壁の欠片: 石の壁に窓の穴（枠は木）"""
+    cv = Cv(22, 26); r = rng(4)
+    for y in range(26):
+        for x in range(22):
+            top = 3 + (x * 7 % 5)
+            if y >= top: cv.p(x, y, C['TL'] if (x + (y // 6) * 3) % 8 else C['GD'])
+    for y in range(3, 26, 6): cv.hl(0, 21, y, C['H1'])
+    cv.rect(6, 7, 10, 13, C['K0']); cv.hl(5, 16, 6, C['WL']); cv.hl(5, 16, 20, C['WD']); cv.vl(5, 6, 20, C['WL']); cv.vl(16, 6, 20, C['WD']); cv.vl(10, 7, 19, C['WD']); cv.hl(6, 15, 12, C['WD']); cv.p(8, 9, C['B4']); cv.p(13, 16, C['B3'])
+    return cv
+def hull_ribs():
+    """沈没船の船体の肋材: 折れた木の板が斜めに立つ"""
+    cv = Cv(28, 22)
+    for i, (x, h) in enumerate(((3, 14), (9, 19), (15, 16), (21, 11))):
+        for y in range(22 - h, 22):
+            cv.p(x, y + (1 if i % 2 else 0), C['WL'] if i % 2 == 0 else C['WD']); cv.p(x + 1, y, C['WD']); cv.p(x + 2, y, C['WK'])
+        cv.p(x - 1, 22 - h, C['WD']); cv.p(x + 3, 23 - h, C['WK'])
+    cv.hl(2, 24, 17, C['WK']); cv.hl(2, 24, 18, C['WD']); cv.p(6, 17, C['SS']); cv.p(13, 18, C['SS']); cv.p(20, 17, C['SS'])   # 釘と横板
+    return cv
+def magnet():
+    """磁石の岩場の磁石: 赤と鋼のU字（先に白い光）"""
+    cv = Cv(16, 17)
+    for y in range(17):
+        for x in range(16):
+            d = math.hypot((x - 7.5) / 6.6, (y - 10.5) / 6.4)
+            if (0.52 <= d <= 1.0 and y >= 7) or ((1 <= x <= 4 or 11 <= x <= 14) and 1 <= y <= 7 and (x <= 4 or x >= 11)):
+                col = C['WA'] if x < 8 else C['GY']
+                if y < 4: col = C['WH'] if (x in (1, 14)) else C['PK'] if x < 8 else C['CR']
+                elif x in (1, 11): col = C['RD'] if x < 8 else C['GD']
+                cv.p(x, y, col)
+    cv.p(2, 0, C['C2']); cv.p(13, 0, C['C2']); cv.p(0, 2, C['C1']); cv.outline(C['K1']); return cv
+def pipe_stub():
+    """配管の海の管: 立ち上がる太い管と、ハンドル付きの弁"""
+    cv = Cv(20, 28)
+    cv.rect(6, 6, 8, 22, C['H2']); cv.vl(6, 6, 27, C['H3']); cv.vl(13, 6, 27, C['H1']); cv.vl(7, 6, 27, C['GY']); cv.rect(4, 4, 12, 3, C['H3']); cv.hl(4, 15, 4, C['GY']); cv.hl(4, 15, 6, C['H1'])
+    cv.rect(4, 15, 12, 2, C['H3']); cv.hl(4, 15, 16, C['H1']); cv.vl(10, 17, 20, C['H1'])
+    cv.ell(10, 10, 4, 1, C['WA']); cv.vl(10, 7, 14, C['RD']); cv.rect(0, 20, 6, 3, C['H2']); cv.hl(0, 5, 20, C['H3'])   # 弁のハンドルと横の枝
+    cv.outline(C['K1']); return cv
+def pipe_hang():
+    """配管の海の天井の管: 垂れ下がる管の先と、つなぎ目"""
+    cv = Cv(12, 26)
+    cv.rect(2, 0, 8, 20, C['H2']); cv.vl(2, 0, 19, C['H3']); cv.vl(9, 0, 19, C['H1']); cv.vl(3, 0, 19, C['GY']); cv.rect(1, 8, 10, 2, C['H3']); cv.hl(1, 10, 9, C['H1'])
+    cv.rect(3, 20, 6, 4, C['H1']); cv.rect(4, 24, 4, 2, C['K0']); cv.p(6, 25, C['C1'])
+    cv.outline(C['K1']); return cv
+def gear():
+    """配管の海・機械の歯車: 床に半分埋まる歯車"""
+    cv = Cv(24, 14)
+    for y in range(14):
+        for x in range(24):
+            d = math.hypot(x - 11.5, y - 12.5); ang = math.atan2(y - 12.5, x - 11.5)
+            tooth = 11.5 if int((ang + 3.2) * 4 / math.pi * 1.5) % 2 == 0 else 9.5
+            if d <= tooth and y <= 13: cv.p(x, y, C['H3'] if (x + y) % 2 == 0 and d > 6 else C['H2'] if x < 12 else C['H1'])
+            if d <= 3.2: cv.p(x, y, C['K1'])
+    cv.hl(4, 19, 3, C['GY']); cv.outline(C['K0']); return cv
+def ice_cluster():
+    """冷却材の氷原の氷の柱: 薄い水色の結晶が束になって立つ"""
+    cv = Cv(20, 32)
+    for (x, hh, wd) in ((2, 14, 3), (6, 24, 4), (11, 31, 4), (16, 17, 3), (9, 18, 3)):
+        for y in range(32 - hh, 32):
+            k = (32 - y) / hh
+            for xx in range(wd):
+                if xx > wd * (1 - k * .55): break
+                cv.p(x + xx, y, C['WH'] if xx == 0 and y % 5 else C['C2'] if xx < wd - 1 else C['B4'])
+        cv.p(x, 31 - hh, C['WH']); cv.p(x + 1, 32 - hh, C['C2'])
+    cv.vl(12, 4, 20, C['WH']); cv.p(7, 12, C['WH']); cv.p(8, 13, C['C2'])
+    cv.outline(C['B3']); return cv
+def icicle():
+    """冷却材の氷原の天井の氷柱"""
+    cv = Cv(14, 24)
+    for (x, hh, wd) in ((1, 14, 3), (5, 24, 4), (10, 12, 3)):
+        for y in range(hh):
+            k = y / hh
+            for xx in range(wd):
+                if xx > wd * (1 - k * .8): break
+                cv.p(x + xx, y, C['WH'] if xx == 0 and y % 4 else C['C2'] if xx < wd - 1 else C['B4'])
+    cv.outline(C['B3']); return cv
+def slag(frame):
+    """墜落痕の溶けたガラスと金属: 黒いガラス片に赤橙の割れ目が脈打つ"""
+    cv = Cv(22, 18); glow = [C['OR'], C['LT'], C['WA']][frame % 3]
+    for y in range(18):
+        for x in range(22):
+            l = 17 - (x - 1) * 12 / 6 if x < 7 else 5 - (x - 7) * 3 / 8 if x < 15 else 2 + (x - 15) * 7 / 6
+            if y >= l and 1 <= x <= 20: cv.p(x, y, C['P1'] if x < 11 else C['P0'])
+    for x in range(22):
+        col = [y for y in range(18) if cv.get(x, y)]
+        if col: cv.p(x, col[0], C['P3'])
+    cv.line(6, 17, 10, 8, glow); cv.line(10, 8, 15, 12, glow); cv.line(15, 12, 17, 17, C['OR']); cv.p(9, 9, C['CR']); cv.p(14, 11, C['CR'])
+    return cv
+def chrono(frame):
+    """時の淀みの時の輪: 金の輪と針が止まりかけて見える（3 コマで針が少しずつ進む）"""
+    cv = Cv(22, 30); cx, cy = 11, 11
+    cv.vl(10, 22, 29, C['H2']); cv.vl(11, 22, 29, C['H1']); cv.rect(7, 28, 8, 2, C['H1'])
+    for y in range(22):
+        for x in range(22):
+            d = math.hypot(x - cx + .5, y - cy + .5)
+            if 8.6 <= d <= 10.4: cv.p(x, y, C['LT'] if (x + y) % 3 else C['CR'])
+            elif 7.0 <= d < 8.6: cv.p(x, y, C['P1'])
+    for k in range(12):
+        a = k * math.pi / 6; cv.p(round(cx - .5 + 6.2 * math.sin(a)), round(cy - .5 - 6.2 * math.cos(a)), C['P3'] if k % 3 == 0 else C['P2'])
+    a = frame * 0.5; cv.line(cx, cy, round(cx + 5 * math.sin(a)), round(cy - 5 * math.cos(a)), C['WH']); cv.line(cx, cy, round(cx + 3 * math.sin(a + 2.2)), round(cy - 3 * math.cos(a + 2.2)), C['C2']); cv.p(cx, cy, C['WA'])
+    return cv
+def core_pillar(frame):
+    """星船の核の光の柱: 白青の光が脈打ち、土台に回路"""
+    cv = Cv(14, 44)
+    for y in range(36):
+        w = 3 + (1 if (y + frame * 3) % 9 < 3 else 0)
+        for x in range(7 - w, 7 + w): cv.p(x, y, C['WH'] if abs(x - 6.5) < 1.2 else C['C2'] if abs(x - 6.5) < w - 1.2 else C['C1'])
+    cv.rect(2, 36, 10, 8, C['H1']); cv.hl(2, 11, 36, C['H3']); cv.rect(4, 38, 6, 3, C['H0']); cv.p(5, 39, C['C2']); cv.p(8, 39, C['P3']); cv.hl(4, 9, 42, C['H2'])
+    cv.outline(C['K1']); return cv
 def build():
     R0 = [hexc(c) for c in ('#27344F', '#56657E', '#9DB1C6')]; R1 = [hexc(c) for c in ('#17224A', '#3A477C', '#8A9BD0')]
     R2 = [hexc(c) for c in ('#0B1430', '#1F2850', '#4C5C96')]; R3 = [hexc(c) for c in ('#141A36', '#3A477C', '#8FA3B8')]
@@ -410,6 +524,10 @@ def build():
     Ce('c_vine', [hangvine(i, 1) for i in range(4)], 320); Ce('c_vine_s', [hangvine(i, 2, w=10, h=14) for i in range(4)], 320)
     Ce('c_fringe_t', [glowfringe(i, 1) for i in range(4)], 450); Ce('c_fringe_p', [glowfringe(i, 2, ('P2', 'P3', 'P1'), 20, 12) for i in range(4)], 450)
     Ce('c_cable', [cable(i) for i in range(2)], 800)
+    # バイオームの小さな飾り
+    F('d_lamp', [lamp(i) for i in range(2)], 500); F('d_window', [window_wall()]); F('d_hull', [hull_ribs()], sink=1); F('d_magnet', [magnet()]); F('d_pipe', [pipe_stub()]); F('d_gear', [gear()], sink=2)
+    F('d_ice', [ice_cluster()], sink=2); F('d_slag', [slag(i) for i in range(3)], 420, sink=1); F('d_chrono', [chrono(i) for i in range(3)], 330, sink=0); F('d_corepil', [core_pillar(i) for i in range(3)], 260, sink=0)
+    F('d_nano', [coral_branch(C['C2'], C['AL'], C['AD'], 7, 20, 22)]); Ce('c_pipe', [pipe_hang()]); Ce('c_icicle', [icicle()])
     # 遠景
     add('far_ship', [far_ship()], [52, 49]); add('far_whale', [far_whale(i) for i in range(4)], [36, 13], 500); add('far_manta', [far_manta(i) for i in range(4)], [23, 10], 400)
     add('far_starship', [far_starship()], [60, 63]); add('far_ruin', [far_ruin(4)], [45, 59])

@@ -58,30 +58,65 @@ struct BiomeParams{
  bool weatherStar=true;  // 霧・嵐の日に足す星をこの区に置く（連なりでは層ごとに 1 区）
  int layer=0;            // 層 0..3（浅場・中層・深場・星船の域）
  int dark=0;             // 層の暗さ（周りの明るさを 0..16 の段で下げる量。水面の近くは変えない）
+ // ---- 20 のバイオーム（biomes.hpp）。bio=-1 は単独の地図。以下は水の中の地形の部品（0 なら従来どおり）
+ int bio=-1;             // バイオームの番号 0..19
+ uint8_t gim=0;          // 仕掛け（biomes.hpp の Gim）
+ int spireW=2,spireH=6;  // 海底から伸びる岩の柱の太さ（1..spireW）・高さ（2..spireH）
+ int shelves=0,shelfW0=5,shelfW1=9,shelfR0=8,shelfR1=SEA_OFF,shelfGap=0;   // 棚・氷の天井・外殻の板（水の中の横長の板。行 shelfR0..R1・長さ W0..W1・隙間 shelfGap か所）
+ int floaters=0;         // 浮く岩（2x2〜3x2）の数
+ int ruins=0,arches=0,hulls=0,pipes=0;   // 港町の家・骨のアーチ・斜めの船体・配管の数
+ int vents=0,drafts=0;   // 熱水の噴出（上へ流す）・海溝の下降流（下へ流す）の数
+ int curMul=100;         // 流れの通路の強さ（%）
 };
 // 境目（区 b と b+1 の間）の通り道の行。核の 4..7 行（2 行分）。両側の区が同じ値を引く
 inline int seamRow(uint64_t seaSeed,int boundary){return 4+int(mix64(seaSeed^mix64(uint64_t(boundary)*0x9e37ULL+0x5ea1ULL))%4);}
 inline const BiomeParams& defaultBiome(){static const BiomeParams p;return p;}
 // ---- 海の連なり（12 区）の層とバイオーム。層 I 浅場（区 1〜3）・II 中層（4〜6）・III 深場（7〜9）・IV 星船の域（10〜12）。
-// バイオームは 20 種（層ごとに 5 種。WORLD_PLAN.md の 3 節）の表。今は各層の先頭の 1 行（0・5・10・15）だけを作り込み、残りの行はその層の先頭の写し（20 種への拡張は次の段）。
+// バイオームは 20 種（層ごとに 5 種。WORLD_PLAN.md の 3 節）。表は下の fillBiomeTable。層の 3 区には、その層の 5 種からシードで 3 種を並べる（biomes.hpp の zoneBiome）。
 constexpr int ZONES=12,LAYERS=4,BIOME_ROWS=20;
 inline int layerOfZone(int zone){return zone<0?0:zone>=ZONES?LAYERS-1:zone/3;}
+}
+#include "biomes.hpp"
+namespace dive3 {
+// 20 種の地形の形（BiomeParams）。層の基準（先頭の行の作り）に、バイオームごとの差を重ねる
+inline void fillBiomeTable(std::array<BiomeParams,BIOME_ROWS>&a){
+ for(int i=0;i<BIOME_ROWS;i++){BiomeParams&p=a[size_t(i)];p=BiomeParams{};p.layer=i/5;p.fishSet=i;p.bio=i;p.gim=uint8_t(biomeDefs()[size_t(i)].gim);}
+ auto base=[&](int L,BiomeParams&p){
+  switch(L){
+   case 0:p.rockReef=44;p.rockDeep=52;p.pillarPct=2;p.shafts=2;p.spires=4;p.schools=4;p.ika=4;p.tako=4;p.wSchools=8;p.wIka=4;p.wMigrate=3;p.dark=0;break;                                   // 浅場: 開けて明るい・群れが多い
+   case 1:p.rockReef=50;p.rockDeep=56;p.pillarPct=4;p.shafts=3;p.spires=6;p.schools=3;p.ika=6;p.tako=5;p.wSchools=6;p.wIka=6;p.wMigrate=2;p.dark=3;break;                                 // 中層: 洞と柱が増える・イカが多い・少し暗い
+   case 2:p.rockReef=52;p.rockDeep=60;p.pillarPct=5;p.shafts=4;p.spires=7;p.schools=2;p.ika=6;p.tako=7;p.wSchools=4;p.wIka=5;p.wMigrate=1;p.currents=1;p.dark=6;break;                  // 深場: 狭い・タコが多い・暗い
+   default:p.rockReef=48;p.rockDeep=58;p.pillarPct=6;p.shafts=3;p.spires=8;p.schools=3;p.ika=7;p.tako=6;p.shards=60;p.wShards=44;p.wSchools=3;p.wIka=6;p.wMigrate=1;p.dark=8;break;   // 星船の域: 柱が多い・かけらが多い・一番暗い
+  }};
+ for(int i=0;i<BIOME_ROWS;i++)base(i/5,a[size_t(i)]);
+ {auto&p=a[0];p.rockReef=40;p.spires=3;p.shafts=1;p.schools=5;p.wSchools=10;p.wMigrate=4;}                                                                    // 入り江の砂地: 基準・群れが多い
+ {auto&p=a[1];p.spires=10;p.spireW=1;p.spireH=8;p.pillarPct=1;p.wSchools=6;p.ika=3;p.tako=3;p.dark=1;}                                                         // コンブの森: 縦に伸びる海藻の柱
+ {auto&p=a[2];p.rockReef=54;p.rockDeep=58;p.caSteps=1;p.pillarPct=5;p.shafts=4;p.spires=7;p.spireW=1;p.tako=7;p.ika=6;p.wSchools=7;}                              // 珊瑚の礁: 細かい凹凸・小さな洞・タコとイカ
+ {auto&p=a[3];p.rockReef=42;p.ruins=3;p.spires=2;p.pillarPct=1;p.shards=60;p.wShards=52;p.shafts=2;p.ika=4;p.tako=3;p.dark=1;}                                  // 沈んだ港町: 家の残骸・宝
+ {auto&p=a[4];p.rockReef=38;p.shallowRows=4;p.ceilBumpPct=20;p.spires=2;p.shelves=6;p.shelfW0=5;p.shelfW1=9;p.shelfR0=8;p.shelfR1=SEA_OFF;p.wSchools=7;}        // 潮だまりの棚: 段々の棚
+ {auto&p=a[5];p.hulls=4;p.spires=4;p.pillarPct=4;p.shafts=3;p.rockReef=50;p.ika=7;p.wSchools=5;}                                                                // 沈没船の墓場: 斜めの船体
+ {auto&p=a[6];p.dark=8;p.rockReef=44;p.caSteps=3;p.spires=3;p.pillarPct=2;p.wSchools=8;p.wIka=8;}                                                                // 光る海: 暗い・開けた水
+ {auto&p=a[7];p.pillarPct=7;p.floaters=7;p.spires=6;p.rockReef=52;}                                                                                             // 磁石の岩場: 金属の岩が浮く
+ {auto&p=a[8];p.pipes=5;p.currents=2;p.curMul=175;p.corridorMin=18;p.spires=3;p.pillarPct=3;p.rockReef=46;}                                                    // 配管の海: 管の迷路・強い流れ
+ {auto&p=a[9];p.shelves=5;p.shelfW0=7;p.shelfW1=12;p.shelfR0=3;p.shelfR1=7;p.shelfGap=2;p.spires=9;p.spireW=1;p.spireH=7;p.shafts=2;p.rockReef=48;p.caSteps=3;} // 冷却材の氷原: 氷の柱・薄い氷の天井
+ {auto&p=a[10];p.vents=5;p.spires=8;p.spireH=7;p.tako=8;p.ika=4;p.rockDeep=62;p.currents=1;}                                                                   // 熱水の海: 噴出孔の煙突
+ {auto&p=a[11];p.arches=4;p.spires=5;p.rockDeep=58;p.tako=5;p.ika=8;p.wSchools=3;p.dark=7;}                                                                      // 骨の谷: 巨大な肋骨のアーチ
+ {auto&p=a[12];p.spires=11;p.spireW=1;p.spireH=7;p.pillarPct=8;p.shafts=5;p.rockDeep=56;p.ika=5;p.dark=5;}                                                      // 結晶の森: 結晶の柱
+ {auto&p=a[13];p.floaters=10;p.pillarPct=9;p.spires=3;p.caSteps=1;p.shafts=4;p.dark=6;}                                                                          // 重力の乱れ: 浮く岩
+ {auto&p=a[14];p.spires=9;p.pillarPct=5;p.shafts=5;p.floaters=3;p.rockReef=54;p.dark=6;}                                                                          // 機械の珊瑚: 密な珊瑚
+ {auto&p=a[15];p.shafts=7;p.drafts=3;p.rockDeep=64;p.spires=3;p.dark=10;p.tako=5;}                                                                                // 海溝: 深い縦穴・下へ落ちる流れ
+ {auto&p=a[16];p.pillarPct=3;p.spires=3;p.caSteps=3;p.shards=78;p.wShards=56;p.rockReef=44;p.dark=8;}                                                            // 墜落痕: 焼けたクレーター・溶けた金属
+ {auto&p=a[17];p.shelves=4;p.shelfW0=8;p.shelfW1=14;p.shelfR0=8;p.shelfR1=SEA_OFF;p.shelfGap=1;p.spires=6;p.rockReef=46;}                                         // 星船の外殻: 船体の板・継ぎ目
+ {auto&p=a[18];p.floaters=5;p.spires=5;p.caSteps=3;p.dark=8;}                                                                                                     // 時の淀み: 歪んだ泡の球
+ {auto&p=a[19];p.arches=3;p.spires=10;p.shafts=5;p.pillarPct=7;p.shards=64;p.wShards=48;p.dark=9;}                                                                // 星船の核: 回路の床・光の柱
+}
 inline const std::array<BiomeParams,BIOME_ROWS>& biomeTable(){
- static const std::array<BiomeParams,BIOME_ROWS> t=[]{
-  std::array<BiomeParams,BIOME_ROWS> a;for(int i=0;i<BIOME_ROWS;i++){a[size_t(i)].layer=i/5;a[size_t(i)].fishSet=i;}
-  {auto&p=a[0];p.rockReef=44;p.rockDeep=52;p.pillarPct=2;p.shafts=2;p.spires=4;p.schools=4;p.ika=4;p.tako=4;p.wSchools=8;p.wIka=4;p.wMigrate=3;p.dark=0;}     // 浅場: 開けて明るい・群れが多い
-  {auto&p=a[5];p.rockReef=50;p.rockDeep=56;p.pillarPct=4;p.shafts=3;p.spires=6;p.schools=3;p.ika=6;p.tako=5;p.wSchools=6;p.wIka=6;p.wMigrate=2;p.dark=3;}      // 中層: 洞と柱が増える・イカが多い・少し暗い
-  {auto&p=a[10];p.rockReef=52;p.rockDeep=60;p.pillarPct=5;p.shafts=4;p.spires=7;p.schools=2;p.ika=6;p.tako=7;p.wSchools=4;p.wIka=5;p.wMigrate=1;p.currents=1;p.dark=6;}   // 深場: 狭い・タコが多い・暗い
-  {auto&p=a[15];p.rockReef=48;p.rockDeep=58;p.pillarPct=6;p.shafts=3;p.spires=8;p.schools=3;p.ika=7;p.tako=6;p.shards=60;p.wShards=44;p.wSchools=3;p.wIka=6;p.wMigrate=1;p.dark=8;}   // 星船の域: 柱が多い・かけらが多い・一番暗い
-  for(int i=0;i<BIOME_ROWS;i++)if(i%5){const int l=a[size_t(i)].layer,f=a[size_t(i)].fishSet;a[size_t(i)]=a[size_t(i/5*5)];a[size_t(i)].layer=l;a[size_t(i)].fishSet=f;}
-  return a;}();
+ static const std::array<BiomeParams,BIOME_ROWS> t=[]{std::array<BiomeParams,BIOME_ROWS> a;fillBiomeTable(a);return a;}();
  return t;
 }
-// その海のその層で使うバイオームの行（層ごとに 5 種からシードで 1 つ。今は 5 種とも同じ作り）
-inline int biomeRow(uint64_t seaSeed,int layer){return layer*5+int(mix64(seaSeed^mix64(uint64_t(layer)+0xb10eULL))%5);}
-// その海の 1 区の引数（隣へ通じる端・星の核・星灯標・霧の星を区の番号から決める）
+// その海のその区のバイオームの行（層の 3 区に 5 種から 3 種。biomes.hpp の zoneBiome）
 inline BiomeParams zoneParams(uint64_t seaSeed,int zone){
- BiomeParams p=biomeTable()[size_t(biomeRow(seaSeed,layerOfZone(zone)))];
+ BiomeParams p=biomeTable()[size_t(zoneBiome(seaSeed,zone))];
  p.seaSeed=seaSeed;p.zoneNo=zone;p.linkL=zone>0;p.linkR=zone<ZONES-1;p.starCore=zone==ZONES-1;p.lampItem=zone%3==2&&zone<ZONES-1;p.weatherStar=zone%3==1;
  return p;
 }
@@ -121,7 +156,7 @@ inline uint16_t autotileIndex(int code,int c,int r,uint64_t seed,int layer=0){
 }
 // ---- 海底
 template<int R> struct SeabedT{
- std::array<char,COLS*R> m;uint64_t seed=0;int zone=0,layer=0;bool hand=false,lamp=false;   // layer: 層 0..3（地形の絵の帯・飾りの組み合わせ）
+ std::array<char,COLS*R> m;uint64_t seed=0;int zone=0,layer=0,bio=-1;bool hand=false,lamp=false;   // layer: 層 0..3（地形の絵の帯・飾りの組み合わせ）
  int exitCol=3;Pt exit,start;
  std::vector<Placed> items;       // 地形が決める置き物（Current・Secret・Beacon・Star・Entrance）
  std::vector<Current> currents;   // items の Current から（決まりが引く）
@@ -314,8 +349,8 @@ inline CoreSeabed generateCore(uint64_t seaSeed,int zoneIndex,const BiomeParams&
   if(c1-c0+1>22){int cut=c1-c0+1-22;c0+=cut/2;c1=c0+21;}
   Placed cu;cu.kind=ObjKind::Current;cu.c=float(c0);cu.r=float(br);cu.w=float(c1-c0+1);cu.h=1;cu.vx=float(vx);sb.items.push_back(cu);
  };
- if(p.currents>=1)corridor(5,8,-62,COLS-2);
- if(p.currents>=2)corridor(10,11,62,nc0-3);   // 深い流れは星の窪みの手前まで（窪みを塞がない）
+ if(p.currents>=1)corridor(5,8,-62*p.curMul/100,COLS-2);
+ if(p.currents>=2)corridor(10,11,62*p.curMul/100,nc0-3);   // 深い流れは星の窪みの手前まで（窪みを塞がない）
  // 4) 星の窪み（左だけ開いた 3x2。上・右・下は岩）。流れの通路ができた後に岩で囲む
  for(int c=nc0-1;c<=nc0+2;c++)for(int r=nr0-1;r<=nr0+2;r++)if(c>=nc0-1&&r>=nr0-1){fill(c,r);sb.lock[size_t(r)*COLS+size_t(c)]=1;}
  for(int c=nc0-1;c<=nc0+1;c++)for(int r=nr0;r<=nr0+1;r++){sb.lock[size_t(r)*COLS+size_t(c)]=0;carve(c,r);}
@@ -367,7 +402,7 @@ inline void placeLamp(Seabed&sb){
 // 海底の核の 3 行目（ここでは SEA_OFF+3 行目）から下を核の行そのままに置く。核の 1・2 行目（浅場の天井）は開けた水になる。海底から数本の岩の柱が水の中へ伸びる。
 inline Seabed generateZone(uint64_t seaSeed,int zoneIndex,const BiomeParams&p=defaultBiome()){
  const CoreSeabed cs=generateCore(seaSeed,zoneIndex,p);
- Seabed sb;sb.seed=cs.seed;sb.zone=cs.zone;sb.layer=p.layer;sb.lamp=cs.lamp;sb.exitCol=cs.exitCol;sb.exit=cs.exit;sb.start=cs.start;sb.gateC=cs.gateC;sb.gateR=cs.gateR>=0?cs.gateR+SEA_OFF:-1;
+ Seabed sb;sb.seed=cs.seed;sb.zone=cs.zone;sb.layer=p.layer;sb.bio=p.bio;sb.lamp=cs.lamp;sb.exitCol=cs.exitCol;sb.exit=cs.exit;sb.start=cs.start;sb.gateC=cs.gateC;sb.gateR=cs.gateR>=0?cs.gateR+SEA_OFF:-1;
  for(int r=0;r<ROWS;r++)for(int c=0;c<COLS;c++){
   const int cr=r<=0?r:r<3+SEA_OFF?-1:r-SEA_OFF;   // 行 0 は水面の枠・行 1〜2+SEA_OFF は開けた水
   const size_t i=size_t(r)*COLS+size_t(c);
@@ -379,7 +414,7 @@ inline Seabed generateZone(uint64_t seaSeed,int zoneIndex,const BiomeParams&p=de
  IRng R(mix64(sb.seed^0x5b1e5ULL));
  const auto beforeSpires=sb.m;
  for(int k=0,n=0;k<40&&n<p.spires;k++){
-  const int c=R.range(9,COLS-4),w=R.range(1,2),h=R.range(2,6);int top=-1;
+  const int c=R.range(9,COLS-4),w=R.range(1,p.spireW),h=R.range(2,p.spireH);int top=-1;
   for(int r=SEA_OFF-3;r<ROWS-1;r++)if(sb.solid(c,r)){top=r;break;}
   if(top<SEA_OFF||top-h<SEA_OFF-6)continue;   // 水の深い所の底だけ（海底の面が近くにある所）
   bool ok=true;for(int dc=0;dc<w&&ok;dc++)for(int r=top-h;r<top;r++)if(sb.solid(c+dc,r)||c+dc>COLS-2)ok=false;
@@ -392,6 +427,63 @@ inline Seabed generateZone(uint64_t seaSeed,int zoneIndex,const BiomeParams&p=de
   if(!ok)continue;
   for(int dc=0;dc<w;dc++)for(int r=top-h;r<top;r++)sb.at(c+dc,r)='#';n++;
  }
+ // ---- バイオームの部品（棚・浮く岩・家・肋骨のアーチ・斜めの船体・配管）。水の中だけ・置き物と岩を避ける。0 なら何もしない（乱数も使わない）
+ if(p.shelves||p.floaters||p.ruins||p.arches||p.hulls||p.pipes){
+  IRng FR(mix64(sb.seed^0xfea7ULL));
+  auto nearItem=[&](int c,int r){   // 置き物（灯標・星・隠し場所・流れ・入口）の 1 マス内側には作らない
+   for(auto&o:sb.items){int c0,c1,r0,r1;
+    if(o.kind==ObjKind::Beacon){c0=c1=int(o.c);r0=r1=int(o.r-.5f);}
+    else if(o.kind==ObjKind::Current||o.kind==ObjKind::Secret){c0=int(o.c);c1=int(o.c+o.w)-1;r0=int(o.r);r1=int(o.r+o.h)-1;}
+    else{c0=c1=int(o.c);r0=r1=int(o.r);}
+    if(c>=c0-1&&c<=c1+1&&r>=r0-1&&r<=r1+1)return true;}
+   return false;};
+  std::vector<std::array<int,2>> cells;
+  auto put=[&](int c,int r){cells.push_back({c,r});};
+  auto commit=[&](){   // 全部が水の中の空き（外の枠・左右の端・水面の近くを除く）なら岩にする。1 つでも置けない所があれば、全部やめる
+   bool ok=!cells.empty();for(auto&q:cells){if(q[0]<5||q[0]>COLS-6||q[1]<3||q[1]>ROWS-3||sb.lock[size_t(q[1])*COLS+size_t(q[0])]||nearItem(q[0],q[1]))ok=false;}
+   if(ok)for(auto&q:cells)sb.at(q[0],q[1])='#';cells.clear();};
+  auto floorOf=[&](int c){for(int r=SEA_OFF-3;r<ROWS-1;r++)if(sb.solid(c,r))return r;return -1;};
+  auto openRun=[&](int c0,int c1,int r){for(int c=c0;c<=c1;c++)if(sb.solid(c,r))return false;return true;};
+  for(int k=0;k<p.shelves;k++){   // 横長の板（行 shelfR0..R1。隙間 shelfGap か所は通れる）
+   const int w=FR.range(p.shelfW0,p.shelfW1),r=FR.range(p.shelfR0,p.shelfR1),c0=FR.range(6,COLS-7-w);if(!openRun(c0,c0+w-1,r))continue;
+   int g0=-9,gn=0;if(p.shelfGap>0){g0=c0+FR.range(1,std::max(1,w-3));gn=2;}
+   for(int c=c0;c<c0+w;c++)if(!(c>=g0&&c<g0+gn))put(c,r);
+   commit();}
+  for(int k=0;k<p.floaters;k++){   // 浮く岩（2x2〜3x2）
+   const int w=FR.range(2,3),r=FR.range(5,SEA_OFF+1),c0=FR.range(6,COLS-7-w);if(!openRun(c0,c0+w-1,r)||!openRun(c0,c0+w-1,r+1))continue;
+   for(int c=c0;c<c0+w;c++){put(c,r);put(c,r+1);}commit();}
+  for(int k=0;k<p.ruins;k++){   // 港町の家: 左右の壁（床まで）・屋根・戸口。壁の中は空き
+   const int w=FR.range(5,7),h=FR.range(4,5),c0=FR.range(6,COLS-7-w);int top=1<<20;bool ok=true;
+   for(int c=c0;c<c0+w;c++){const int f=floorOf(c);if(f<0){ok=false;break;}top=std::min(top,f);}
+   if(!ok||top-h<4)continue;
+   for(int c=c0;c<c0+w;c++)if(!openRun(c,c,top-h)||!openRun(c,c,top-1)){ok=false;break;}
+   if(!ok)continue;
+   const bool doorR=FR.below(2)==1;
+   for(int c=c0;c<c0+w;c++)if((c-c0)%3!=1||c==c0||c==c0+w-1)put(c,top-h);   // 屋根（窓の穴を所々に）
+   for(int side=0;side<2;side++){const int c=side?c0+w-1:c0;for(int r=top-h+1;r<ROWS-2&&!sb.solid(c,r);r++){if((side==1)==doorR&&r>=top-2&&r<=top-1)continue;put(c,r);}}   // 壁（戸口は 2 マス）
+   commit();}
+  for(int k=0;k<p.arches;k++){   // 肋骨のアーチ: 2 本の柱（床まで）と、隙間のある梁
+   const int w=FR.range(6,9),h=FR.range(5,7),c0=FR.range(6,COLS-7-w);int top=1<<20;bool ok=true;
+   for(int c:{c0,c0+w-1}){const int f=floorOf(c);if(f<0){ok=false;break;}top=std::min(top,f);}
+   if(!ok||top-h<4)continue;
+   for(int c=c0;c<c0+w;c++)if(!openRun(c,c,top-h)||!openRun(c,c,top-1)){ok=false;break;}
+   if(!ok)continue;
+   const int gap=c0+FR.range(2,w-3);
+   for(int c=c0+1;c<c0+w-1;c++)if(c!=gap&&c!=gap+1)put(c,top-h);
+   put(c0+1,top-h+1);put(c0+w-2,top-h+1);
+   for(int c:{c0,c0+w-1})for(int r=top-h+1;r<ROWS-2&&!sb.solid(c,r);r++)put(c,r);
+   commit();}
+  for(int k=0;k<p.hulls;k++){   // 斜めの船体（床から斜めに立ち上がる 2 マス厚の板）
+   const int L=FR.range(8,12),c0=FR.range(6,COLS-7-L),dir=FR.below(2)?1:-1;const int f=floorOf(dir>0?c0:c0+L-1);if(f<0)continue;
+   for(int i=0;i<L;i++){const int c=dir>0?c0+i:c0+L-1-i,r=f-1-i/2;put(c,r);put(c,r+1);}
+   commit();}
+  for(int k=0;k<p.pipes;k++){   // 配管: 横に長い 1 マスの管（通れる隙間が 2 か所）と、そこから床へ下りる枝
+   const int w=FR.range(12,20),r=FR.range(9,SEA_OFF+1),c0=FR.range(6,COLS-7-w);if(!openRun(c0,c0+w-1,r))continue;
+   const int g1=c0+FR.range(2,w/2-1),g2=c0+FR.range(w/2+1,w-3);
+   for(int c=c0;c<c0+w;c++)if(!(c>=g1&&c<g1+2)&&!(c>=g2&&c<g2+2))put(c,r);
+   if(FR.below(2)){const int bc=FR.below(2)?c0:c0+w-1,f=floorOf(bc);if(f>r+3)for(int rr=r+1;rr<f-2;rr++)put(bc,rr);}
+   commit();}
+ }
  repairConnectivity(sb);
  {   // 柱が出入口の道をふさいで、隠し場所などが岩で埋められたら、柱は立てずに元へ戻す
   bool lost=false;
@@ -400,6 +492,21 @@ inline Seabed generateZone(uint64_t seaSeed,int zoneIndex,const BiomeParams&p=de
    else if(o.kind==ObjKind::Beacon){if(sb.solid(int(o.c),int(o.r-.5f)))lost=true;}
    else if(o.kind==ObjKind::Star){if(sb.solid(int(o.c),int(o.r)))lost=true;}}
   if(lost)sb.m=beforeSpires;
+ }
+
+ // 熱水の噴出（上へ）・海溝の下降流（下へ）。流れの置き物（Current）として足す。灯標・星・隠し場所の近くには置かない
+ if(p.vents||p.drafts){
+  IRng V(mix64(sb.seed^0x7e47ULL));std::vector<int> used;
+  auto farFromItems=[&](int c){for(auto&o:sb.items)if(o.kind==ObjKind::Beacon||o.kind==ObjKind::Lamp||o.kind==ObjKind::Star||o.kind==ObjKind::Secret){if(std::abs(int(o.c)-c)<=3)return false;}return true;};
+  auto spaced=[&](int c){for(int u:used)if(std::abs(u-c)<6)return false;return true;};
+  for(int k=0;k<p.vents;k++)for(int tries=0;tries<30;tries++){   // 床の上の空きから、上へ 5 マス開いている所
+   const int c=V.range(7,COLS-8);int fl=-1;for(int r=SEA_OFF+3;r<ROWS-1;r++)if(sb.solid(c,r)){fl=r;break;}
+   if(fl<SEA_OFF+7||!spaced(c)||!farFromItems(c))continue;bool ok=true;for(int r=fl-5;r<fl&&ok;r++)if(sb.solid(c,r)||sb.lock[size_t(r)*COLS+size_t(c)]==1)ok=false;
+   if(!ok)continue;Placed o;o.kind=ObjKind::Current;o.c=float(c);o.r=float(fl-5);o.w=1;o.h=5;o.vx=0;o.vy=-150;sb.items.push_back(o);used.push_back(c);break;}
+  for(int k=0;k<p.drafts;k++)for(int tries=0;tries<40;tries++){   // 縦に 8 マス開いている 2 列幅の所（泳いで外へ出られる弱い流れ）
+   const int c=V.range(7,COLS-9),r0=V.range(SEA_OFF-2,SEA_OFF+5);if(!spaced(c)||!farFromItems(c)||!farFromItems(c+1))continue;
+   bool ok=true;for(int r=r0;r<r0+8&&ok;r++)if(sb.solid(c,r)||sb.solid(c+1,r)||sb.lock[size_t(r)*COLS+size_t(c)]==1||sb.lock[size_t(r)*COLS+size_t(c+1)]==1)ok=false;
+   if(!ok)continue;Placed o;o.kind=ObjKind::Current;o.c=float(c);o.r=float(r0);o.w=2;o.h=8;o.vx=0;o.vy=60;sb.items.push_back(o);used.push_back(c);break;}
  }
  if(p.lampItem)placeLamp(sb);
  if(p.linkL||p.linkR)sb.lamp=p.lampItem;   // 連なりでは星灯標は 3・6・9 区だけ（核の 12 区の印は付けない）

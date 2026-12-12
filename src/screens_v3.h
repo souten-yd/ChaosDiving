@@ -262,6 +262,7 @@ inline const dive3::Seabed& chartZone(const chaos::Game&gm,int zone){   // 縮�
  return *cache;
 }
 inline int chartLayerPlate(int zone){return dive3::layerOfZone(zone);}
+inline const char* chartBioPlate(const chaos::Game&gm,int zone,char*b,size_t n){snprintf(b,n,"z_b%d",dive3::zoneBiome(chaos::seaSeedOf(gm.permanent),zone));return b;}   // 区のバイオーム名の札（海のシードから）
 // 縮図 1 枚（cw×ch 画素の格子）。岩・水・星灯標・星・出口。訪れていない区は暗く塗って返す（false）
 inline bool drawZoneMini(Surface&g,const Pal&P,const chaos::Game&gm,int zone,int ox,int oy,int cw,int ch){
  using namespace dive3;
@@ -290,6 +291,7 @@ inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u
   v3::rect(g,x,121,19,5,i==zone?P.LT:vis?P.CR:P.H2);
   if(chaos::lampLit(gm.permanent,i))v3::diamond(g,x+9,119,2,P.LT);
   if(i==chaos::startZone(gm.permanent))v3::rect(g,x,127-1,19,1,P.C2);}
+ {char bn[12];T(g,c,chartBioPlate(gm,zone,bn,sizeof bn),24,134);}
  box(g,18,152,200,200,P.CR,P.K1);
  {int x=24;x+=T(g,c,"c_seen",x,156)+4;char b[16];snprintf(b,sizeof b,"%d/%d",chaos::bitCount(gm.permanent.speciesSeen&chaos::DiveSpeciesMask),chaos::DiveSpeciesCount);x+=snum(g,c,b,x,156,'w')+4;T(g,c,"c_species",x,156);}
  {int x=24;x+=T(g,c,"z_lamp",x,172)+4;char b[16];snprintf(b,sizeof b,"%d/3",chaos::bitCount(gm.permanent.seaLamps));x+=snum(g,c,b,x,172,'g')+10;
@@ -310,6 +312,11 @@ inline int selectedSpecies(const chaos::Game&gm,const UiState&u){
  using namespace chaos::scr;int first=u.jPage*kJournalPerPage;if(u.jSel>=first&&u.jSel<first+kJournalPerPage&&u.jSel<chaos::SpeciesCount)return u.jSel;
  for(int i=0;i<kJournalPerPage&&first+i<chaos::SpeciesCount;i++)if(seen(gm,first+i))return first+i;return first;
 }
+// 図鑑: その種が捕れるバイオーム名（biomes.hpp の魚の表から。入り切る数だけ）。列の終わり xmax を超えたら止める
+inline void journalBiomes(Surface&g,const Ctx&c,int sp,int x,int y,int xmax){
+ const uint32_t m=dive3::speciesBiomes(sp);char nm[12];
+ for(int b=0;b<dive3::BIOMES;b++)if(m>>b&1u){snprintf(nm,sizeof nm,"z_b%d",b);const int w=pw(c,nm);if(x+w>xmax)break;T(g,c,nm,x,y);x+=w+4;}
+}
 inline void drawJournal(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_JOURNAL,P.K1);
  header(g);T(g,c,"j_title",8,4);chipHit(g,c,jMap,"j_map",P.CR);chipHit(g,c,jRec,"j_rec",P.CR);chipHit(g,c,jHelp,"j_help",P.CR);
@@ -324,7 +331,7 @@ inline void drawJournal(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState
  box(g,6,156,314,202,P.P2,P.K1);
  if(sel<chaos::SpeciesCount&&seen(gm,sel)){
   int kind=chaos::species[sel].kind;char nm[16];put(g,c,kind==3?"if_star1":(snprintf(nm,sizeof nm,"if_%s",kindKey(kind)),nm),40,179);
-  snprintf(nm,sizeof nm,"sn%02d",sel);T(g,c,nm,76,159);snprintf(nm,sizeof nm,"jk%d",kind);T(g,c,nm,76,174);
+  snprintf(nm,sizeof nm,"sn%02d",sel);T(g,c,nm,76,159);snprintf(nm,sizeof nm,"jk%d",kind);{int wk=T(g,c,nm,76,174);journalBiomes(g,c,sel,76+wk+8,174,312);}
   snprintf(nm,sizeof nm,"jz%d",std::clamp(int(chaos::species[sel].size)-1,0,2));int w=T(g,c,nm,76,187);
   if(sel<chaos::DiveSpeciesCount){snprintf(nm,sizeof nm,"jw%d",int(chaos::swimStyle(unsigned(sel))));T(g,c,nm,76+w+8,187);}
  }else T(g,c,"j_none",76,174);

@@ -27,7 +27,7 @@ int main(){
    lo=std::min(lo,int(A.items.size()));hi=std::max(hi,int(A.items.size()));perLayer[sb.layer]+=int(A.items.size());
    for(auto&d:A.items){const int c=int(d.x)/TILE-z*COLS,r=int(d.y)/TILE;   // 床: y は床の岩の上の端（＝岩のマスの行）・天井: y は開いたマスの上の端
     const bool seep=d.kind==v3::DECO_SEEP;const int place=seep?0:v3::kDeco[d.kind].place;
-    if(!seep&&!(v3::kDeco[d.kind].layers&(1u<<sb.layer)))bad++;
+    if(!seep){const v3::BioPick&bp=v3::bioPick(sb.bio,place);bool in=false;for(int q=0;q<bp.n;q++)if(bp.kind[q]==d.kind)in=true;if(!in)bad++;}   // そのバイオームの組み合わせ表にある飾りだけ
     if(place==0){if(!sb.solid(c,r)||sb.solid(c,r-1))bad++;}else{if(sb.solid(c,r)||!sb.solid(c,r-1))bad++;}
     const int oc=c,orow=place==0?r-1:r;for(auto&o:sb.items)if((o.kind==ObjKind::Beacon||o.kind==ObjKind::Lamp)&&int(o.c)==oc&&int(o.r)==orow)bad++;}
   }
@@ -39,7 +39,7 @@ int main(){
  {bool guardOk=true,sameOk=true;int frames=0;
   for(int pass=0;pass<2;pass++)for(int round=0;round<2;round++){
    v3::View V;V.art.diver=spr(dv,"spr_diver.cds");V.art.fish=spr(fh,"spr_fish.cds");V.art.deco=pass?nullptr:deco;
-   V.art.terrain=pass?nullptr:lay(ter,"terrain.cdl");V.art.sea=pass?nullptr:lay(round?sear:sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();V.init();
+   V.art.terrain=pass?nullptr:lay(ter,"terrain.cdl");V.art.sea=pass?nullptr:lay(round?sear:sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();dive3::world()=dive3::World{};V.init();   // 前の Game が消えた後の世界の指しを外してから（飾りの組み立てが読む）
    const int W=round?v3::RW:SW,H=round?v3::RH:SH,PAD=W*8;
    for(int z=0;z<ZONES;z+=round?3:1)for(int row=2;row<ROWS-1;row+=round?6:4){
     Effects fxd;{RigLevels rg{};rg[R_LIGHT]=uint8_t(z%4);fxd=effects(rg);}

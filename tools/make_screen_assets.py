@@ -121,6 +121,8 @@ for k, t in {'in': '入口', 'beacon': '星灯標', 'flow': '潮の流れ', 'fog
 plate('c_seen', '見つけた魚', 11, 'WH'); plate('c_species', '種', 11, 'WH'); plate('c_beacons', '星灯標 2 ・ 潮の流れ 2', 11, 'WH')
 plate('c_ttclear', '今日は 澄み潮（泡が見やすい）', 10, 'P3'); plate('c_tthaze', '今日は 星霞（星ものが出やすい）', 10, 'P3'); plate('c_ttcur', '今日は 逆流（流れに注意）', 10, 'P3')
 plate('z_l0', '浅場', 12, 'C1'); plate('z_l1', '中層', 12, 'C1'); plate('z_l2', '深場', 12, 'C1'); plate('z_l3', '星船の域', 12, 'C1')
+_bh = (ROOT / 'include/chaos/biomes.hpp').read_text(encoding='utf-8').split('//BIOME_NAMES_BEGIN\n')[1].split('//BIOME_NAMES_END')[0]
+for _i, _n in enumerate(__import__('re').findall(r'"([^"]+)"', _bh)): plate('z_b%d' % _i, _n, 12, 'LT')   # 海図の区のバイオーム名（20 種）
 plate('z_lamp', '星灯標', 11, 'WH'); plate('z_star', '星', 11, 'WH'); plate('z_unv', 'まだ 行っていない 区', 12, 'GY'); plate('z_nolamp', '灯標が ない', 10, 'GY')
 plate('z_start', '出発点', 11, 'WH'); plate('z_nogo', 'ここからは 潜れない', 10, 'GY'); plate('z_kuno', '区', 11, 'WH')
 plate('c_from', 'ここから', 12, 'LT'); plate('c_dive', '潜る', 14, 'LT'); plate('c_sector', '第 1 区', 12, 'LT'); plate('c_note', '入口から潜る', 10, 'GY')

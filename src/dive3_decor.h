@@ -27,8 +27,53 @@ static const DecoDef kDeco[]={
  // 天井: つらら石・垂れる藻・光る苔の房・垂れた管
  {"c_stal0",1,1,0,3,0,0},{"c_stal0s",1,1,0,3,0,0},{"c_stal1",2,1,0,3,0,0},{"c_stal1s",2,1,0,3,0,0},{"c_stal2",4,1,0,3,0,0},{"c_stal2s",4,1,0,3,0,0},
  {"c_vine",3,1,0,3,0,3},{"c_vine_s",3,1,0,3,0,3},{"c_fringe_t",4,1,1,5,0,2.2f},{"c_fringe_p",12,1,1,4,0,2.2f},{"c_cable",8,1,0,4,0,1.2f},
+ // バイオームの小さな飾り（biomes の組み合わせ表 kBioFloor・kBioCeil で選ぶ。layers は単独の地図の予備）
+ {"d_lamp",1,0,1,2,7,2.f},{"d_window",1,0,0,2,0,0},{"d_hull",2,0,0,2,0,0},{"d_magnet",2,0,0,2,0,0},{"d_pipe",2,0,0,2,0,0},{"d_gear",2,0,0,1,0,0},{"d_ice",2,0,0,3,0,0},
+ {"d_slag",8,0,1,2,6,3.f},{"d_chrono",8,0,1,2,9,3.f},{"d_corepil",8,0,1,2,11,4.f},{"d_nano",4,0,0,3,0,1.2f},
+ {"c_pipe",2,1,0,3,0,0},{"c_icicle",2,1,0,3,0,0},
 };
 constexpr int DECO_KINDS=int(sizeof(kDeco)/sizeof(kDeco[0]));
+// ---- バイオームごとの飾りの組み合わせ（名前:重み）。床・天井。20 種を見分けられるよう、層が同じでも別の物を並べる（WORLD_PLAN 3 節）
+static const char* const kBioFloor[20]={
+ "d_shell:4,d_starfish:3,d_grass:5,d_pebble0:3,d_mound_y:2,d_anemone:2,d_coral_o:1",                                   // 入り江の砂地
+ "d_kelp:9,d_kelp_s:6,d_grass:4,d_grass_b:3,d_pebble1:2,d_mussel:2",                                                  // コンブの森
+ "d_coral_p:4,d_coral_o:4,d_coral_r:4,d_fan:3,d_mound:3,d_mound_y:2,d_anemone:3,d_starfish:2,d_sponge:2",              // 珊瑚の礁
+ "d_lamp:3,d_window:4,d_barrel:2,d_amphora:2,d_anchor:1,d_pebble1:2,d_grass:2,d_shell:1",                              // 沈んだ港町
+ "d_shard:3,d_hexnode:1,d_shell:3,d_starfish:3,d_anemone:3,d_pebble0:2,d_grass:3,d_mound_y:1",                         // 潮だまりの棚
+ "d_hull:5,d_barrel:3,d_anchor:3,d_amphora:2,d_fishbone:2,d_mussel:3,d_pebble1:2,d_sponge:1",                          // 沈没船の墓場
+ "d_shroom:4,d_crystal_s:2,d_moss_t:5,d_grass_b:2,d_tubeworm:1,d_sponge:1",                                           // 光る海
+ "d_magnet:6,d_pebble2:3,d_shard:2,d_conduit:1,d_crystal_s:1,d_gear:1",                                               // 磁石の岩場
+ "d_pipe:6,d_conduit:3,d_gear:2,d_barrel:1,d_pebble3:2",                                                              // 配管の海
+ "d_ice:7,d_crystal_s:2,d_pebble0:2,d_sponge:1",                                                                      // 冷却材の氷原
+ "d_vent:5,d_tubeworm:5,d_pebble2:3,d_slag:1",                                                                        // 熱水の海
+ "d_ribs:4,d_fishbone:4,d_pebble2:2,d_moss_t:1",                                                                      // 骨の谷
+ "d_crystal_t:4,d_crystal_p:5,d_crystal_s:4,d_pebble2:1",                                                             // 結晶の森
+ "d_pebble2:3,d_moss_p:3,d_shard:2,d_antenna:1,d_chrono:1",                                                           // 重力の乱れ
+ "d_nano:7,d_conduit:3,d_hexnode:2,d_gear:2,d_pebble3:1",                                                             // 機械の珊瑚
+ "d_pebble2:3,d_tubeworm:3,d_moss_t:3,d_ribs:1,d_shroom:1",                                                           // 海溝
+ "d_slag:7,d_shard:4,d_pebble3:3,d_conduit:1",                                                                        // 墜落痕
+ "d_shard:3,d_antenna:3,d_hexnode:3,d_conduit:3,d_gear:1",                                                            // 星船の外殻
+ "d_chrono:7,d_hexnode:3,d_crystal_p:1,d_moss_p:2",                                                                   // 時の淀み
+ "d_corepil:5,d_hexnode:4,d_conduit:4,d_antenna:1",                                                                   // 星船の核
+};
+static const char* const kBioCeil[20]={
+ "c_stal0s:2","c_vine:4,c_vine_s:3","c_vine_s:1","c_cable:2,c_vine_s:1","c_stal0:2",
+ "c_vine:1,c_stal1s:2","c_fringe_t:6,c_fringe_p:2","c_stal1:2,c_cable:1","c_cable:6,c_pipe:5","c_icicle:7,c_stal0s:1",
+ "c_stal2:3,c_stal2s:2","c_stal2:2,c_fringe_t:1","c_fringe_p:4,c_stal2s:2","c_stal2:3,c_fringe_p:2","c_cable:5",
+ "c_stal2:6,c_stal2s:4","c_cable:2","c_cable:4","c_fringe_p:3","c_cable:3,c_fringe_t:2"};
+struct BioPick{int8_t kind[10];uint8_t w[10];int n=0,sum=0;};
+inline const BioPick& bioPick(int bio,int place){
+ static BioPick t[20][2];static bool ok=false;
+ if(!ok){
+  for(int b=0;b<20;b++)for(int pl=0;pl<2;pl++){
+   const char*q=pl?kBioCeil[b]:kBioFloor[b];BioPick&bp=t[b][pl];
+   while(*q&&bp.n<10){char nm[24];int k=0;while(*q&&*q!=':'&&k<23)nm[k++]=*q++;nm[k]=0;int w=0;if(*q==':')q++;while(*q>='0'&&*q<='9')w=w*10+(*q++-'0');if(*q==',')q++;
+    int idx=-1;for(int i=0;i<DECO_KINDS;i++)if(!std::strcmp(kDeco[i].name,nm)){idx=i;break;}
+    if(idx>=0&&w>0){bp.kind[bp.n]=int8_t(idx);bp.w[bp.n]=uint8_t(w);bp.sum+=w;bp.n++;}}
+  }
+  ok=true;}
+ return t[bio<0?0:bio>19?19:bio][place];
+}
 constexpr uint8_t DECO_SEEP=255;   // 絵の無い飾り: 床から泡が立ちのぼる所
 struct DecoItem{float x,y;uint8_t kind,ph;bool flip;};
 enum Far:uint8_t{FAR_SHIP,FAR_WHALE,FAR_MANTA,FAR_STARSHIP,FAR_RUIN,FAR_COUNT};
@@ -56,7 +101,10 @@ struct Scenery{
  void build(const dive3::Seabed&z,int col0){
   const int L=z.layer<0?0:z.layer>3?3:z.layer;const uint8_t bit=uint8_t(1u<<L);const uint32_t sd=uint32_t(z.seed)^uint32_t(z.seed>>32);
   int wsum[2]={0,0};for(int i=0;i<DECO_KINDS;i++)if(kDeco[i].layers&bit)wsum[kDeco[i].place]+=kDeco[i].weight;
-  auto pick=[&](int place,uint32_t h)->int{if(!wsum[place])return -1;int t=int(h%uint32_t(wsum[place]));for(int i=0;i<DECO_KINDS;i++)if((kDeco[i].layers&bit)&&kDeco[i].place==place){t-=kDeco[i].weight;if(t<0)return i;}return -1;};
+  const int bio=z.bio;const int fpct=bio>=0?int(dive3::biomeDefs()[size_t(bio)].floorPct):62;
+  auto pick=[&](int place,uint32_t h)->int{
+   if(bio>=0){const BioPick&bp=bioPick(bio,place);if(!bp.sum)return -1;int t=int(h%uint32_t(bp.sum));for(int i=0;i<bp.n;i++){t-=bp.w[i];if(t<0)return bp.kind[i];}return -1;}
+   if(!wsum[place])return -1;int t=int(h%uint32_t(wsum[place]));for(int i=0;i<DECO_KINDS;i++)if((kDeco[i].layers&bit)&&kDeco[i].place==place){t-=kDeco[i].weight;if(t<0)return i;}return -1;};
   // 置き物（灯標・星灯標・星・出口）の近くには置かない
   auto busy=[&](int c,int r){
    for(auto&o:z.items)if((o.kind==dive3::ObjKind::Beacon||o.kind==dive3::ObjKind::Lamp||o.kind==dive3::ObjKind::Star)&&std::abs(int(o.c)-c)<=1&&std::abs(int(o.r)-r)<=1)return true;
@@ -65,7 +113,7 @@ struct Scenery{
   for(int r=1;r<dive3::ROWS-1;r++)for(int c=1;c<dive3::COLS-1;c++){
    if(z.solid(c,r))continue;const uint32_t h=sh2(uint32_t(c)+sd,uint32_t(r)*31u+7u);const int ac=col0+c;
    if(z.solid(c,r+1)&&!busy(c,r)){   // 床: 6 割に 1 つ、その 3 割にもう 1 つ。1 割強は泡の立つ所
-    if(h%100<62){int k=pick(0,h>>8);if(k>=0)items.push_back({float(ac*TILE+8+int((h>>16)%32)),float((r+1)*TILE),uint8_t(k),uint8_t(h>>24),bool((h>>5)&1)});
+    if(h%100<uint32_t(fpct)){int k=pick(0,h>>8);if(k>=0)items.push_back({float(ac*TILE+8+int((h>>16)%32)),float((r+1)*TILE),uint8_t(k),uint8_t(h>>24),bool((h>>5)&1)});
      if((h>>3)%10<3){const uint32_t h2=sh2(h,91);int k2=pick(0,h2>>8);if(k2>=0&&k2!=k)items.push_back({float(ac*TILE+6+int((h2>>16)%36)),float((r+1)*TILE),uint8_t(k2),uint8_t(h2>>24),bool((h2>>5)&1)});}}
     if((h>>11)%100<12)items.push_back({float(ac*TILE+10+int((h>>19)%28)),float((r+1)*TILE),DECO_SEEP,uint8_t(h>>13),false});
    }
