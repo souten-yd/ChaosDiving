@@ -1,0 +1,418 @@
+{
+ "d_coral_p": {
+  "origin": [
+   11,
+   19
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_coral_o": {
+  "origin": [
+   10,
+   15
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_coral_r": {
+  "origin": [
+   9,
+   21
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_fan": {
+  "origin": [
+   12,
+   17
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_mound": {
+  "origin": [
+   10,
+   10
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_mound_y": {
+  "origin": [
+   10,
+   10
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_anemone": {
+  "origin": [
+   8,
+   11
+  ],
+  "frames": 4,
+  "ms": 260
+ },
+ "d_shell": {
+  "origin": [
+   5,
+   6
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_starfish": {
+  "origin": [
+   5,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_grass": {
+  "origin": [
+   8,
+   15
+  ],
+  "frames": 4,
+  "ms": 300
+ },
+ "d_pebble0": {
+  "origin": [
+   10,
+   7
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_kelp": {
+  "origin": [
+   9,
+   43
+  ],
+  "frames": 4,
+  "ms": 320
+ },
+ "d_kelp_s": {
+  "origin": [
+   8,
+   27
+  ],
+  "frames": 4,
+  "ms": 320
+ },
+ "d_sponge": {
+  "origin": [
+   8,
+   15
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_fishbone": {
+  "origin": [
+   12,
+   7
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_barrel": {
+  "origin": [
+   9,
+   12
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_anchor": {
+  "origin": [
+   9,
+   18
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_amphora": {
+  "origin": [
+   7,
+   13
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_mussel": {
+  "origin": [
+   9,
+   6
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_pebble1": {
+  "origin": [
+   10,
+   7
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_grass_b": {
+  "origin": [
+   7,
+   11
+  ],
+  "frames": 4,
+  "ms": 300
+ },
+ "d_crystal_t": {
+  "origin": [
+   10,
+   25
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_crystal_p": {
+  "origin": [
+   8,
+   17
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_crystal_s": {
+  "origin": [
+   6,
+   11
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_shroom": {
+  "origin": [
+   8,
+   9
+  ],
+  "frames": 2,
+  "ms": 600
+ },
+ "d_moss_t": {
+  "origin": [
+   10,
+   5
+  ],
+  "frames": 3,
+  "ms": 500
+ },
+ "d_moss_p": {
+  "origin": [
+   8,
+   4
+  ],
+  "frames": 3,
+  "ms": 500
+ },
+ "d_ribs": {
+  "origin": [
+   15,
+   17
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_vent": {
+  "origin": [
+   8,
+   23
+  ],
+  "frames": 4,
+  "ms": 180
+ },
+ "d_tubeworm": {
+  "origin": [
+   7,
+   13
+  ],
+  "frames": 4,
+  "ms": 280
+ },
+ "d_pebble2": {
+  "origin": [
+   10,
+   7
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_shard": {
+  "origin": [
+   13,
+   15
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "d_conduit": {
+  "origin": [
+   9,
+   11
+  ],
+  "frames": 3,
+  "ms": 140
+ },
+ "d_hexnode": {
+  "origin": [
+   8,
+   9
+  ],
+  "frames": 3,
+  "ms": 420
+ },
+ "d_antenna": {
+  "origin": [
+   5,
+   27
+  ],
+  "frames": 2,
+  "ms": 700
+ },
+ "d_pebble3": {
+  "origin": [
+   10,
+   7
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "c_stal0": {
+  "origin": [
+   6,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "c_stal0s": {
+  "origin": [
+   4,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "c_stal1": {
+  "origin": [
+   6,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "c_stal1s": {
+  "origin": [
+   4,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "c_stal2": {
+  "origin": [
+   6,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "c_stal2s": {
+  "origin": [
+   4,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "c_vine": {
+  "origin": [
+   6,
+   1
+  ],
+  "frames": 4,
+  "ms": 320
+ },
+ "c_vine_s": {
+  "origin": [
+   5,
+   1
+  ],
+  "frames": 4,
+  "ms": 320
+ },
+ "c_fringe_t": {
+  "origin": [
+   12,
+   1
+  ],
+  "frames": 4,
+  "ms": 450
+ },
+ "c_fringe_p": {
+  "origin": [
+   10,
+   1
+  ],
+  "frames": 4,
+  "ms": 450
+ },
+ "c_cable": {
+  "origin": [
+   6,
+   1
+  ],
+  "frames": 2,
+  "ms": 800
+ },
+ "far_ship": {
+  "origin": [
+   52,
+   49
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "far_whale": {
+  "origin": [
+   36,
+   13
+  ],
+  "frames": 4,
+  "ms": 500
+ },
+ "far_manta": {
+  "origin": [
+   23,
+   10
+  ],
+  "frames": 4,
+  "ms": 400
+ },
+ "far_starship": {
+  "origin": [
+   60,
+   63
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "far_ruin": {
+  "origin": [
+   45,
+   59
+  ],
+  "frames": 1,
+  "ms": 1000
+ }
+}

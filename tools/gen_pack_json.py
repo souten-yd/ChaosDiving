@@ -45,6 +45,8 @@ items+=[
  {'out':'bg_sea.cdl','type':'layer','image':'bg/bg_sea.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},
  {'out':'bg_sea_r.cdl','type':'layer','image':'bg/bg_sea_r.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]},   # StopWatch 用（480 幅）
  {'out':'terrain.cdl','type':'tilemap','tileset':'bg/terrain_tiles.png','tileSize':[_tm['tile'],_tm['tile']],'count':_tm['tiles'],'map':_tm['map'],'mode':'key','parallax':[256/256,256/256],'wrap':[False,False]},
+# 潜水の景色（床と天井の飾り・遠景の影。tools/make_dive_deco.py が assets/v2/deco/ を作る）。外の素材（取れないときは飾りなしで動く）
+ {'out':'spr_deco.cds','type':'sprites','sprites':[{'name':n,'frames':fr('deco',n),'ms':m['ms'],'origin':m['origin'],'trim':True} for n,m in json.load(open('deco/deco.json')).items()]},
 ]
 # 潜水以外の画面（題・港・店・工房・海図・図鑑・新しい魚。tools/make_screen_assets.py が assets/v2/scr・bg を作る）。全部外の素材。
 # 取れないときは従来の英字の画面へ戻る（src/screens_fw.h）ので、本体の予備には入れない
