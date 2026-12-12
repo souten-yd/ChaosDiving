@@ -138,9 +138,10 @@ inline bool frame(uint32_t now,chaos::Game&gm){
  if(D.done){finishInto(gm);leave();return true;}
  if(!C.pres.overlaps())C.pres.settle();
  auto*buf=(uint16_t*)C.canvas.getBuffer();if(!buf)return false;
- if(board::round){Surface out(buf,v3::RW,v3::RH,true);v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();return false;}
+ v2::audioUnlock();   // 描く・送る間は core 0 が音を混ぜる（dive_v2.h の音の錠）
+ if(board::round){Surface out(buf,v3::RW,v3::RH,true);v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();v2::audioLock();return false;}
  Surface full(buf,v2::cw,v2::ch,true);v3::drawDive(full,*D.V,*D.g);
- C.pres.push();return false;
+ C.pres.push();v2::audioLock();return false;
 }
 }
 #include "screens_fw.h"

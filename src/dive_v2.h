@@ -19,8 +19,21 @@ struct Ctx:Scene{
  edev::LauncherReader reader;MemReader builtinMem;Store store;Mixer mixer;edev::AudioOut out;M5Canvas canvas{&M5.Display};edev::Presenter pres; 
  bool enabled=true,ready=false,audioReady=false,inDive=false,canvasInternal=false;
  ClipHandle sfx[8];bool sfxOk[8]{};ClipHandle music;bool musicOk=false;const char* musicName=nullptr;char musicBuf[32]{},musicFail[32]{};residency::Retirer retired;
+ SemaphoreHandle_t amx=nullptr;TaskHandle_t atask=nullptr;   // 音の錠と、core 0 の音のタスク（下の startAudioTask）
 };
 static Ctx C;
+// ---- 音を core 0 で混ぜる（2026-12-12 軽量化）。混ぜる・スピーカーへ渡す（AudioOut::pump）は core 0 のタスク、SD から読むのは今までどおり loop（store.pump）。
+// 錠 C.amx: loop() は入口で取り、描く・送る間（v3fw::frame の中）だけ外す。mixer・store・M5.Speaker は錠を持つ側だけが触る。
+// 音の待ち行列は 2 ブロック（128ms）あるので、描く・送る間（約 60ms）に混ぜれば途切れない。画面と SD の SPI には触らないので取り合いは無い
+inline void audioLock(){if(C.amx)xSemaphoreTakeRecursive(C.amx,portMAX_DELAY);}
+inline void audioUnlock(){if(C.amx)xSemaphoreGiveRecursive(C.amx);}
+struct AudioGuard{AudioGuard(){audioLock();}~AudioGuard(){audioUnlock();}};
+inline void audioTaskBody(void*){for(;;){audioLock();C.out.pump(C.mixer,C.pres.perf);audioUnlock();vTaskDelay(pdMS_TO_TICKS(8));}}
+inline void startAudioTask(){
+ if(C.atask||!C.audioReady)return;C.amx=xSemaphoreCreateRecursiveMutex();if(!C.amx)return;audioLock();   // setup の残りが終わるまで持つ（setup の最後で外す）
+ if(xTaskCreatePinnedToCore(audioTaskBody,"cdaudio",4096,nullptr,5,&C.atask,0)!=pdPASS){C.atask=nullptr;vSemaphoreDelete(C.amx);C.amx=nullptr;}
+ Serial.printf("[engine] audio task core0=%d\n",C.atask!=nullptr);
+}
 // ---- 起動
 inline bool makeCanvas(bool internal){
  C.pres.settle();C.canvas.deleteSprite();C.canvas.setColorDepth(16);C.canvas.setPsram(!internal);
@@ -127,7 +140,7 @@ bool playNamed(const char* file,float gain=1.f,uint8_t priority=0){
 }
 void audioTick(bool soundOn){
  if(!soundOn){if(C.mixer.musicPlaying()||C.mixer.activeSfx()){C.mixer.stopMusic(60);}retireCurrent();C.musicName=nullptr;C.retired.sweep(C.store,C.mixer);return;}
- C.retired.sweep(C.store,C.mixer);C.store.pump(6);C.out.pump(C.mixer,C.pres.perf);
+ C.retired.sweep(C.store,C.mixer);C.store.pump(6);if(!C.atask)C.out.pump(C.mixer,C.pres.perf);   // タスクがあれば混ぜるのは core 0
 }
 
 // ---- 計測と操作（シリアル。docs/ENGINE_V2.md の「実機で測る」）
