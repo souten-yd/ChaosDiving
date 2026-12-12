@@ -588,6 +588,276 @@ def d_guard(frame):
     cv.outline(C['K1']); return cv
 
 # ---- ダンジョンの日本語の札（縁取り付き。潜水の中で使うので deco の外の素材に入れる）。文字は design の B.label（make_screen_assets と同じ）
+# ================= 遺棄船「白鳥丸」の船内（src/dive3_ship.h）。手前の飾り sp_*（床）・sc_*（天井）と、奥の壁の影 sb_*（視差で動く・暗い青の 4〜5 段） =================
+SB = [hexc(c) for c in ('#090D1A', '#10172C', '#1A2540', '#273556', '#384A70', '#506690')]   # 奥の壁の影の段（暗→明）。手前の船体（錆の茶）より暗く冷たく、壁の地（#111729 前後）より 1 段明るい
+SBR = [hexc(c) for c in ('#281C22', '#3E2828', '#58382E')]                                    # 奥の錆
+def s_crate(seed):
+    """木箱（帯金つき）。seed で刷り込みと傷が変わる"""
+    r = rng(seed); cv = Cv(20, 17); cv.rect(1, 2, 18, 14, C['WD']); cv.hl(1, 18, 2, C['WL']); cv.hl(1, 18, 15, C['WK'])
+    for y in (6, 11): cv.hl(1, 18, y, C['WK']); cv.hl(2, 10, y + 1, C['WL'])
+    for x in (1, 16): cv.rect(x, 2, 3, 14, C['WL']); cv.vl(x + 2, 3, 15, C['WK'])
+    cv.line(4, 14, 15, 3, C['WK']); cv.rect(8, 7, 5, 3, RUST[1]); cv.hl(8, 12, 7, RUST[3])
+    for _ in range(3): cv.p(r.randint(4, 16), r.randint(4, 14), C['WK'])
+    cv.outline(C['K1']); cv.p(3 + seed % 5, 1, C['AL']); cv.p(4 + seed % 5, 1, C['AD']); return cv
+def s_crate_open():
+    """倒れて口の開いた木箱と、こぼれた缶"""
+    cv = Cv(28, 16)
+    for y in range(4, 15):
+        x0 = 2 + (14 - y) // 4; cv.hl(x0, x0 + 14, y, C['WD'] if y % 4 else C['WK'])
+    cv.hl(4, 18, 4, C['WL']); cv.rect(13, 6, 5, 8, C['K0']); cv.vl(12, 5, 14, C['WL']); cv.vl(18, 5, 14, C['WK'])
+    cv.line(5, 1, 16, 3, C['WD']); cv.line(5, 2, 16, 4, C['WK'])                     # 外れた蓋
+    for (x, y) in ((21, 12), (25, 13)): cv.rect(x, y, 3, 3, C['GY']); cv.hl(x, x + 2, y, C['WH']); cv.p(x + 1, y + 1, C['WA'])   # 缶
+    cv.outline(C['K1']); return cv
+def s_net():
+    """漁網の山と浮き玉"""
+    cv = Cv(30, 13)
+    for x in range(1, 29):
+        top = 12 - int(7 * math.sin((x - 1) / 27 * math.pi) ** .7) - (1 if x % 7 == 3 else 0)
+        for y in range(top, 13): cv.p(x, y, C['AD'] if (x + y) % 3 else C['TL'])
+        cv.p(x, top, C['AL'] if x % 2 else C['AD'])
+    for k in range(0, 28, 4): cv.line(k + 1, 12, k + 6, 6, C['K1'])
+    for (x, y, c) in ((7, 6, 'WA'), (15, 4, 'LT'), (22, 7, 'WA')): cv.ell(x, y, 2, 2, C[c]); cv.p(x - 1, y - 1, C['CR'])
+    return cv
+def s_rope():
+    cv = Cv(18, 9); cv.ell(8, 5, 7, 3, C['SS']); cv.ell(8, 4, 7, 3, C['SD']); cv.ell(8, 4, 4, 1.4, C['WK'])
+    for x in range(2, 15, 3): cv.p(x, 4 + (1 if x in (2, 14) else 3), C['SS']); cv.p(x, 2, C['BN'])
+    cv.hl(14, 17, 7, C['SD']); cv.p(17, 8, C['SS']); cv.outline(C['K1']); return cv
+def s_buoy():
+    """救命浮き輪（赤と白・壁に立てかけ）"""
+    cv = Cv(16, 17); cv.ell(8, 8, 7, 7.5, C['CR']); 
+    for y in range(17):
+        for x in range(16):
+            if cv.get(x, y) and ((x < 5) or (x > 10)) and 5 <= y <= 11: cv.p(x, y, C['WA'])
+            if cv.get(x, y) and ((y < 3) or (y > 13)): cv.p(x, y, C['WA'])
+    cv.ell(8, 8, 3.2, 3.6, (0, 0, 0)); m = np.zeros((17, 16), bool)
+    for y in range(17):
+        for x in range(16):
+            if ((x - 8) / 3.2) ** 2 + ((y - 8) / 3.6) ** 2 <= 1: m[y, x] = True
+    cv.a[m] = 0
+    for y in range(9, 16): 
+        for x in range(9, 15):
+            if cv.get(x, y) and (cv.a[y, x, :3] == np.array(C['CR'])).all(): cv.p(x, y, C['BN'])
+            elif cv.get(x, y) and x + y > 22: cv.p(x, y, C['RD'])
+    cv.outline(C['K1']); return cv
+def s_paper(frame):
+    """散らばった書類（2 コマで端がめくれる）"""
+    cv = Cv(22, 8)
+    for (x, y, w, f) in ((1, 5, 7, 0), (9, 6, 6, 1), (14, 4, 7, 0)):
+        up = 1 if (frame + f) % 2 else 0
+        cv.rect(x, y - up, w, 2, C['CR']); cv.hl(x, x + w - 1, y + 1 - up, C['BN']); cv.hl(x + 1, x + w - 3, y - up, C['GY'] if f else C['CR']); cv.p(x + w - 1, y - up - (1 if up else 0), C['WH'])
+    cv.p(8, 3 - frame, C['CR']); cv.p(9, 3 - frame, C['BN']); return cv
+def s_bulb():
+    cv = Cv(12, 6); cv.rect(1, 3, 3, 3, C['GD']); cv.hl(1, 3, 3, C['GY']); cv.p(4, 4, C['WH']); cv.p(5, 3, C['C2']); cv.p(6, 5, C['WH']); cv.p(8, 5, C['C2']); cv.p(9, 4, C['GY']); cv.p(11, 5, C['WH']); cv.p(4, 5, C['B4']); return cv
+def s_drum(seed):
+    """ドラム缶（へこみ・錆。seed 1 は青・2 は赤茶）"""
+    a, b, c_ = (C['B3'], C['B2'], C['B4']) if seed == 1 else (RUST[3], RUST[2], RUST[4]); cv = Cv(14, 19)
+    cv.rect(1, 1, 12, 17, a); cv.rect(9, 1, 4, 17, b); cv.vl(2, 1, 17, c_); cv.hl(1, 12, 1, c_)
+    for y in (6, 12): cv.hl(1, 12, y, b); cv.hl(1, 8, y - 1, c_)
+    cv.rect(5, 8, 3, 3, RUST[2] if seed == 1 else C['K1']); cv.p(4, 14, RUST[4]); cv.vl(4, 15, 17, RUST[3]); cv.p(10, 3, C['K0'])
+    cv.outline(C['K1']); return cv
+def s_tool():
+    cv = Cv(18, 7); cv.line(1, 5, 9, 2, C['GY']); cv.line(1, 6, 9, 3, C['GD']); cv.rect(9, 1, 3, 3, C['GY']); cv.p(10, 2, C['K1']); cv.p(0, 6, C['GD'])
+    for (x, y) in ((13, 5), (16, 6)): cv.rect(x, y - 1, 2, 2, RUST[4]); cv.p(x, y - 1, RUST[5])
+    cv.outline(C['K1']); return cv
+def s_chair():
+    """倒れた椅子"""
+    cv = Cv(22, 14); cv.rect(2, 9, 12, 3, C['WD']); cv.hl(2, 13, 9, C['WL']); cv.rect(2, 3, 3, 8, C['WD']); cv.vl(2, 3, 10, C['WL'])
+    cv.line(14, 9, 20, 5, C['GD']); cv.line(14, 11, 20, 12, C['GD']); cv.line(5, 4, 9, 1, C['GD']); cv.rect(6, 10, 6, 1, C['RD'])
+    cv.outline(C['K1']); return cv
+def s_bottle():
+    cv = Cv(12, 9)
+    cv.rect(1, 5, 7, 3, C['AD']); cv.hl(1, 7, 5, C['AL']); cv.rect(8, 6, 3, 1, C['AD']); cv.p(11, 6, C['SD'])
+    cv.rect(4, 1, 3, 4, C['B3']); cv.vl(4, 1, 4, C['C1']); cv.p(5, 0, C['B3'])
+    cv.outline(C['K1']); return cv
+def s_chain(frame):
+    """天井から下がる鎖と鉤（2 コマでゆれる）"""
+    cv = Cv(12, 36)
+    for k in range(13):
+        x = 5 + round(math.sin(k * .3 + frame * 1.2) * (k / 13) * 1.5); y = k * 2
+        if k % 2: cv.rect(x, y, 2, 3, C['GD']); cv.p(x, y, C['GY'])
+        else: cv.rect(x - 1, y, 4, 2, C['TL']); cv.hl(x - 1, x + 2, y, C['GD'])
+    x = 5 + round(math.sin(13 * .3 + frame * 1.2) * 1.5)
+    cv.vl(x, 26, 31, C['GY']); cv.vl(x + 1, 26, 31, C['GD']); cv.hl(x - 3, x, 32, C['GD']); cv.hl(x - 3, x, 33, C['TL']); cv.vl(x - 4, 29, 32, C['GD']); cv.p(x - 4, 28, C['GY'])
+    cv.outline(C['K1']); return cv
+def s_rusticle(seed):
+    """天井の錆のつらら"""
+    r = rng(seed); cv = Cv(18, 12)
+    for x in range(1, 17):
+        L = int(r.randint(1, 4) + (r.randint(3, 8) if x % 4 == seed % 4 else 0))
+        for y in range(L): cv.p(x, y, RUST[4] if y == 0 else (176, 104, 62) if y < L - 2 else RUST[3])
+        if L > 4: cv.p(x, L, (120, 70, 50))
+    return cv
+def s_lamp_broken(frame):
+    """割れた吊り灯（傘と割れた球・2 コマでゆれる）"""
+    cv = Cv(14, 20); sw = frame * 1
+    cv.line(6, 0, 6 + sw, 9, C['H2']); x = 6 + sw
+    cv.hl(x - 3, x + 3, 10, C['GD']); cv.hl(x - 4, x + 4, 11, C['TL']); cv.hl(x - 5, x + 5, 12, C['TL']); cv.hl(x - 5, x + 5, 13, C['H1']); cv.hl(x - 3, x - 1, 10, C['GY'])
+    cv.rect(x - 1, 14, 3, 2, C['GD']); cv.p(x - 1, 16, C['GY']); cv.p(x + 1, 17, C['WH']); cv.p(x, 16, C['B4'])
+    cv.outline(C['K1']); return cv
+def s_elamp(frame):
+    """非常灯（かご付きの赤い灯。0 暗い・1 明るい）。天井付け。原点は上の中央"""
+    cv = Cv(14, 12); cv.rect(2, 0, 10, 3, C['TL']); cv.hl(2, 11, 0, C['GD']); cv.hl(2, 11, 2, C['H1'])
+    lo, hi = (C['RD'], C['WA']) if frame == 0 else (C['WA'], C['CR'])
+    cv.ell(6.5, 6, 3.6, 3.6, lo); cv.ell(6, 5.5, 2, 2, hi)
+    if frame: cv.p(5, 4, C['WH']); cv.p(6, 5, C['PK'])
+    for x in (3, 7, 10): cv.vl(x, 3, 9, C['H1'] if x != 7 else C['TL'])
+    cv.hl(3, 10, 10, C['TL']); cv.hl(4, 9, 11, C['H1']); cv.outline(C['K1']); return cv
+def s_lantern(frame):
+    """床に転がった非常用の角灯（0 暗い・1 明るい）。原点は下の中央"""
+    cv = Cv(11, 14); cv.rect(2, 3, 7, 9, C['TL']); cv.vl(2, 3, 11, C['GD']); cv.rect(1, 12, 9, 2, C['H1']); cv.hl(1, 9, 12, C['GD']); cv.rect(3, 1, 5, 2, C['GD']); cv.hl(4, 6, 0, C['GY'])
+    lo, hi = (C['WD'], C['LT']) if frame == 0 else (C['LT'], C['CR'])
+    cv.rect(3, 5, 5, 6, lo); cv.rect(4, 6, 3, 3, hi); cv.vl(5, 5, 10, C['TL'])
+    if frame: cv.p(4, 6, C['WH'])
+    cv.outline(C['K1']); return cv
+def s_wires(frame):
+    """垂れた配線の束（先で火花が散る）"""
+    cv = Cv(20, 26)
+    for (x0, L, c) in ((3, 20, 'H2'), (8, 24, 'TL'), (12, 14, 'H2'), (16, 18, 'H1')):
+        for k in range(L):
+            x = x0 + round(math.sin(k * .25 + x0 + frame * .5) * 1.6); cv.p(x, k, C[c])
+            if k == L - 1: cv.p(x, k + 1, C['LT'] if (frame + x0) % 2 else C['WD'])
+    if frame % 2: cv.p(8, 25, C['CR']); cv.p(10, 24, C['LT']); cv.p(6, 25, C['LT'])
+    return cv
+# ---- 奥の壁の影（輪郭なし・暗い青。光は左上）
+def b_port():
+    """奥の壁の丸窓: 外の暗い海が見える"""
+    cv = Cv(24, 24); cv.ell(11.5, 11.5, 11, 11, SB[0]); cv.ell(11.5, 11.5, 10, 10, SB[4]); cv.ell(11, 11, 9, 9, SB[5]); cv.ell(11.5, 11.5, 8, 8, SB[2]); cv.ell(11.5, 11.5, 7, 7, C['B1'])
+    for y in range(24):
+        for x in range(24):
+            if ((x - 11.5) / 7) ** 2 + ((y - 11.5) / 7) ** 2 <= 1:
+                cv.p(x, y, C['B2'] if y < 9 and (x + y) % 2 == 0 else C['B1'] if y < 13 else C['K1'])
+    cv.p(8, 7, C['B4']); cv.p(9, 7, C['B3']); cv.p(8, 8, C['B3'])
+    for k in range(6):
+        a = k * math.pi / 3 + .5; cv.p(round(11.5 + 9.4 * math.cos(a)), round(11.5 + 9.4 * math.sin(a)), SB[5] if math.sin(a) < 0 else SB[1])
+    return cv
+def b_net():
+    """吊られた荷の網（菱の目・中に箱と樽の影）"""
+    cv = Cv(60, 70)
+    for y in range(18):
+        cv.p(30 - y * 22 // 18, 0 + y, SB[4]); cv.p(30 + y * 22 // 18, y, SB[3]); cv.p(30, y, SB[4])
+    for y in range(18, 68):
+        hw = int(26 * math.sin(min(1, (y - 14) / 30) * math.pi / 2) * (1 if y < 56 else (68 - y) / 12 + .0))
+        for x in range(30 - hw, 30 + hw + 1):
+            cv.p(x, y, SB[2] if x < 30 + hw - 5 else SB[1])
+    for (x, y, w, h) in ((14, 36, 15, 13), (31, 30, 14, 12), (26, 46, 17, 12), (10, 50, 13, 10)):   # 中の箱
+        cv.rect(x, y, w, h, SB[3]); cv.hl(x, x + w - 1, y, SB[4]); cv.vl(x, y, y + h - 1, SB[4]); cv.hl(x, x + w - 1, y + h - 1, SB[1]); cv.hl(x + 2, x + w - 3, y + h // 2, SB[2])
+    cv.ell(40, 52, 6, 7, SB[3]); cv.hl(35, 45, 49, SB[1]); cv.hl(35, 45, 55, SB[1]); cv.vl(37, 46, 58, SB[4])
+    for y in range(18, 68):
+        for x in range(4, 57):
+            if cv.get(x, y) and ((x + y) % 8 == 0 or (x - y) % 8 == 0): cv.p(x, y, SB[4] if (x + y) % 8 == 0 else SB[0])
+    return cv
+def b_stack():
+    """積まれた樽と木箱の影"""
+    cv = Cv(84, 50)
+    def box(x, y, w, h):
+        cv.rect(x, y, w, h, SB[2]); cv.hl(x, x + w - 1, y, SB[4]); cv.vl(x, y, y + h - 1, SB[3]); cv.vl(x + w - 1, y, y + h - 1, SB[1]); cv.hl(x, x + w - 1, y + h - 1, SB[0])
+        for yy in range(y + 5, y + h - 2, 6): cv.hl(x + 1, x + w - 2, yy, SB[1])
+        cv.line(x + 2, y + h - 3, x + w - 3, y + 2, SB[1])
+    def bar(x, y):
+        cv.ell(x + 7, y + 10, 7.5, 10, SB[3]); cv.rect(x + 9, y + 2, 5, 17, SB[2]); cv.vl(x + 3, y + 3, y + 17, SB[4])
+        for yy in (y + 5, y + 14): cv.hl(x + 1, x + 13, yy, SB[1])
+    box(2, 28, 22, 22); box(26, 24, 20, 26); box(8, 10, 20, 18); bar(48, 29); bar(64, 29); bar(56, 9); box(30, 8, 14, 16)
+    cv.line(0, 49, 6, 22, SBR[1]); return cv
+def b_hook():
+    cv = Cv(16, 64)
+    for y in range(0, 44, 4): cv.rect(7, y, 2, 3, SB[4]); cv.rect(6, y + 3, 4, 1, SB[3])
+    cv.rect(5, 44, 6, 5, SB[4]); cv.hl(5, 10, 44, SB[5]); cv.vl(8, 49, 56, SB[4]); cv.vl(9, 49, 56, SB[2])
+    for (x, y) in ((8, 57), (7, 58), (6, 59), (4, 59), (5, 59), (3, 58), (2, 57), (2, 56), (2, 55)): cv.p(x, y, SB[4]); cv.p(x, y + 1, SB[2])
+    return cv
+def b_engine():
+    """機関: 台・6 気筒・弁の蓋・排気の管と煙突・はずみ車・歯車箱。核の鼓動に同調した窓（光はコードで足す）。168x96・原点は下の中央"""
+    cv = Cv(168, 96)
+    cv.rect(6, 86, 156, 10, SB[1]); cv.hl(6, 161, 86, SB[3]); cv.hl(6, 161, 87, SB[2])                       # 台
+    for x in range(12, 160, 12): cv.rect(x, 90, 3, 3, SB[3]); cv.p(x, 90, SB[4])
+    cv.rect(34, 50, 110, 36, SB[2]); cv.hl(34, 143, 50, SB[4]); cv.vl(34, 50, 85, SB[3]); cv.rect(138, 51, 6, 35, SB[1])   # 機関の胴
+    for i in range(6):   # 気筒
+        x = 38 + i * 17
+        cv.rect(x, 30, 14, 20, SB[3]); cv.hl(x, x + 13, 30, SB[5]); cv.vl(x, 30, 49, SB[4]); cv.rect(x + 10, 31, 4, 19, SB[2])
+        cv.rect(x + 2, 24, 10, 6, SB[4]); cv.hl(x + 2, x + 11, 24, SB[5]); cv.hl(x + 2, x + 11, 29, SB[1])   # 弁の蓋
+        cv.rect(x + 5, 20, 4, 4, SB[3]); cv.p(x + 5, 20, SB[5])
+        for yy in (36, 42): cv.hl(x + 1, x + 12, yy, SB[1])
+        cv.p(x + 3, 46, SB[5]); cv.p(x + 10, 46, SB[1])
+        cv.rect(x + 4, 56, 7, 9, SB[1]); cv.hl(x + 4, x + 10, 56, SB[0]); cv.p(x + 5, 64, SB[3])              # 点検の窓
+    cv.rect(36, 12, 108, 6, SB[3]); cv.hl(36, 143, 12, SB[5]); cv.hl(36, 143, 17, SB[1])                       # 排気の管
+    for i in range(6): cv.rect(42 + i * 17, 18, 5, 3, SB[2]); cv.vl(42 + i * 17, 18, 20, SB[4])
+    cv.rect(140, 0, 9, 18, SB[3]); cv.vl(140, 0, 17, SB[5]); cv.vl(147, 0, 17, SB[1]); cv.hl(138, 150, 6, SB[4])   # 煙突へ
+    for (cx, cy, r_) in ((20, 66, 19),):   # はずみ車
+        cv.ell(cx, cy, r_, r_, SB[1]); cv.ell(cx, cy, r_ - 1, r_ - 1, SB[3]); cv.ell(cx, cy, r_ - 4, r_ - 4, SB[1]); cv.ell(cx, cy, r_ - 5, r_ - 5, SB[2])
+        for k in range(6):
+            a = k * math.pi / 3 + .3; cv.line(cx, cy, round(cx + (r_ - 5) * math.cos(a)), round(cy + (r_ - 5) * math.sin(a)), SB[4])
+        cv.ell(cx, cy, 4, 4, SB[4]); cv.ell(cx - 1, cy - 1, 2, 2, SB[5])
+        for k in range(12):
+            a = k * math.pi / 6; cv.p(round(cx + (r_ - 2) * math.cos(a)), round(cy + (r_ - 2) * math.sin(a)), SB[5] if math.sin(a) < 0 else SB[2])
+    cv.rect(144, 58, 20, 28, SB[3]); cv.hl(144, 163, 58, SB[5]); cv.vl(144, 58, 85, SB[4]); cv.rect(159, 59, 5, 27, SB[2])   # 歯車箱
+    cv.ell(153, 72, 6, 6, SB[1]); cv.ell(153, 72, 3, 3, SB[4])
+    for y in range(70, 86, 4): cv.hl(40, 136, y, SB[1])                                                          # 胴の放熱の筋
+    cv.rect(84, 66, 16, 14, SB[0]); cv.hl(83, 100, 65, SB[4]); cv.vl(83, 65, 80, SB[4]); cv.hl(83, 100, 80, SB[1]); cv.vl(100, 65, 80, SB[1])   # 核に同調した窓（中の光はコード）
+    for x in range(86, 99, 4): cv.vl(x, 67, 79, SB[1])
+    for (x, y) in ((50, 60), (120, 60), (50, 82), (120, 82)): cv.p(x, y, SB[5])
+    for x in range(40, 136, 9): cv.p(x, 52, SB[5]); cv.p(x, 53, SB[1])                                           # 鋲
+    cv.line(60, 50, 60, 44, SBR[1]); 
+    for (x, y, L) in ((44, 51, 9), (96, 51, 12), (128, 51, 7), (70, 31, 6)):   # 錆の垂れ
+        for q in range(L): cv.p(x, y + q, SBR[2] if q < L // 2 else SBR[1])
+    return cv
+def b_tank():
+    """燃料の槽（円筒・帯・梯子・目盛り管）"""
+    cv = Cv(48, 80)
+    for y in range(4, 76):
+        for x in range(4, 44):
+            e = 0 if 8 <= y < 72 else (8 - y if y < 8 else y - 71)
+            if x < 4 + e or x > 43 - e: continue
+            cv.p(x, y, SB[4] if x < 9 else SB[3] if x < 30 else SB[2] if x < 39 else SB[1])
+    for y in (16, 40, 62): cv.hl(4, 43, y, SB[1]); cv.hl(4, 30, y + 1, SB[4])
+    cv.rect(8, 76, 6, 4, SB[1]); cv.rect(34, 76, 6, 4, SB[1])
+    for y in range(8, 74, 5): cv.hl(33, 38, y, SB[0])
+    cv.vl(33, 8, 74, SB[0]); cv.vl(38, 8, 74, SB[0])
+    cv.vl(14, 22, 36, SB[0]); cv.vl(15, 22, 36, SB[5])
+    cv.rect(20, 0, 8, 5, SB[3]); cv.hl(20, 27, 0, SB[5])
+    for q in range(10): cv.p(22, 42 + q, SBR[2] if q < 5 else SBR[1])
+    return cv
+def b_panel():
+    """計器の盤（丸い計器 3 つ・つまみ。針と光はコードで足す）。36x28・原点は中心"""
+    cv = Cv(36, 28); cv.rect(0, 0, 36, 28, SB[1]); cv.rect(1, 1, 34, 26, SB[3]); cv.hl(1, 34, 1, SB[5]); cv.vl(1, 1, 26, SB[4]); cv.hl(1, 34, 26, SB[1]); cv.vl(34, 1, 26, SB[2])
+    for cx in (8, 18, 28): cv.ell(cx, 9, 4.2, 4.2, SB[0]); cv.ell(cx, 9, 3.2, 3.2, SB[1]); cv.p(cx - 3, 6, SB[5])
+    for x in range(5, 32, 5): cv.rect(x, 19, 2, 4, SB[1]); cv.p(x, 19, SB[5])
+    for (x, y) in ((3, 3), (32, 3), (3, 24), (32, 24)): cv.p(x, y, SB[5])
+    return cv
+def b_helm():
+    """舵輪と羅針儀の台"""
+    cv = Cv(48, 60); cx, cy = 24, 20
+    cv.rect(19, 34, 10, 24, SB[3]); cv.vl(19, 34, 57, SB[5]); cv.rect(26, 35, 3, 23, SB[2]); cv.rect(15, 56, 18, 4, SB[2]); cv.hl(15, 32, 56, SB[4]); cv.rect(17, 30, 14, 5, SB[4]); cv.hl(17, 30, 30, SB[5])
+    for k in range(8):
+        a = k * math.pi / 4 + .2; cv.line(cx, cy, round(cx + 19 * math.cos(a)), round(cy + 19 * math.sin(a)), SB[4]); cv.ell(cx + 19 * math.cos(a), cy + 19 * math.sin(a), 1.2, 1.2, SB[5])
+    for k in range(96):
+        a = k * math.pi / 48
+        for r_ in (13, 14, 15): cv.p(round(cx + r_ * math.cos(a)), round(cy + r_ * math.sin(a)), SB[5] if (r_ == 15 and math.sin(a) < -.2) else SB[4] if r_ > 13 else SB[2])
+    cv.ell(cx, cy, 4, 4, SB[3]); cv.ell(cx - 1, cy - 1, 2, 2, SB[5]); cv.p(cx, cy, (104, 80, 56))
+    return cv
+def b_console():
+    """艦橋の計器盤（斜めの天板・計器・割れた画面。光はコードで足す）。104x32・原点は下の中央"""
+    cv = Cv(104, 32)
+    cv.rect(2, 10, 100, 22, SB[2]); cv.hl(2, 101, 10, SB[5]); cv.vl(2, 10, 31, SB[4]); cv.rect(96, 11, 6, 21, SB[1])
+    for x in range(2, 102): cv.vl(x, 4 + (0 if 6 < x < 97 else 3), 9, SB[3]) 
+    cv.hl(6, 97, 4, SB[5]); cv.hl(2, 101, 20, SB[1])
+    for cx in (14, 26, 38): cv.ell(cx, 15, 3.6, 3.6, SB[0]); cv.p(cx - 2, 13, SB[5])
+    cv.rect(48, 12, 20, 7, SB[0]); cv.hl(48, 67, 12, SB[4]); cv.line(52, 13, 58, 18, SB[4]); cv.line(58, 13, 55, 16, SB[3])     # 割れた画面
+    for x in range(74, 94, 4): cv.rect(x, 13, 2, 3, SB[4]); cv.p(x, 13, SB[5]); cv.p(x, 17, SB[1])
+    for x in range(8, 96, 11): cv.rect(x, 23, 7, 7, SB[1]); cv.hl(x, x + 6, 23, SB[3])
+    for q in range(8): cv.p(70, 21 + q, SBR[2] if q < 4 else SBR[1])
+    return cv
+def b_seat():
+    """船長の椅子"""
+    cv = Cv(24, 38); cv.rect(5, 2, 12, 20, SB[3]); cv.vl(5, 2, 21, SB[5]); cv.hl(5, 16, 2, SB[5]); cv.rect(13, 3, 4, 19, SB[2]); cv.rect(3, 20, 18, 5, SB[4]); cv.hl(3, 20, 20, SB[5]); cv.hl(3, 20, 24, SB[1])
+    cv.rect(10, 25, 3, 9, SB[2]); cv.rect(4, 34, 16, 3, SB[2]); cv.hl(4, 19, 34, SB[4]); cv.rect(1, 14, 4, 2, SB[4]); cv.rect(18, 14, 4, 2, SB[2]); return cv
+def build_ship():
+    def F(name, frames, ms=1000, sink=2): add(name, frames, [frames[0].w // 2, frames[0].h - 1 - sink], ms)
+    def Ce(name, frames, ms=1000): add(name, frames, [frames[0].w // 2, 1], ms)
+    F('sp_crate', [s_crate(1)]); F('sp_crate_b', [s_crate(4)], sink=1); F('sp_crate_o', [s_crate_open()], sink=1); F('sp_net', [s_net()], sink=1); F('sp_rope', [s_rope()], sink=1); F('sp_buoy', [s_buoy()], sink=1)
+    F('sp_paper', [s_paper(i) for i in range(2)], 900, sink=0); F('sp_bulb', [s_bulb()], sink=0); F('sp_drum', [s_drum(1)]); F('sp_drum_r', [s_drum(2)]); F('sp_tool', [s_tool()], sink=0); F('sp_chair', [s_chair()], sink=1); F('sp_bottle', [s_bottle()], sink=0)
+    Ce('sc_chain', [s_chain(i) for i in range(2)], 1100); Ce('sc_rust', [s_rusticle(1)]); Ce('sc_rust_b', [s_rusticle(2)]); Ce('sc_lamp_x', [s_lamp_broken(i) for i in range(2)], 1300); Ce('sc_elamp', [s_elamp(i) for i in range(2)], 1000); Ce('sc_wires', [s_wires(i) for i in range(2)], 240); F('sp_lantern', [s_lantern(i) for i in range(2)], 1000, sink=0)
+    add('sb_port', [b_port()], [12, 12])
+    for name, cv in (('sb_net', b_net()), ('sb_stack', b_stack()), ('sb_engine', b_engine()), ('sb_tank', b_tank()), ('sb_helm', b_helm()), ('sb_console', b_console()), ('sb_seat', b_seat())): add(name, [cv], [cv.w // 2, cv.h - 1])
+    add('sb_hook', [b_hook()], [8, 0]); add('sb_panel', [b_panel()], [18, 14])
 DN_TEXT = {
  'dn_b0': ('鍵を手に入れた', 12, 'LT'), 'dn_b1': ('扉が開いた', 12, 'WH'), 'dn_b2': ('電源が入った', 12, 'C2'), 'dn_b3': ('電源の扉が開いた', 12, 'WH'),
  'dn_b4': ('最奥の宝を手に入れた', 12, 'LT'), 'dn_b5': ('宝箱を開けた', 12, 'LT'), 'dn_b6': ('鍵が要る', 12, 'WA'), 'dn_b7': ('電源が落ちている', 12, 'WA'),
@@ -643,6 +913,7 @@ def build():
     add('dn_key', [d_key(i) for i in range(2)], [11, 12], 320); add('dn_sw0', [d_switch(False, 0)], [16, 38]); add('dn_sw1', [d_switch(True, i) for i in range(3)], [16, 38], 160)
     add('dn_chest', [d_chest(i) for i in range(2)], [18, 26], 520); add('dn_note', [d_note(i) for i in range(2)], [14, 34], 380); add('dn_guard', [d_guard(i) for i in range(2)], [22, 18], 260)
     dn_plates()
+    build_ship()
     # 遠景
     add('far_ship', [far_ship()], [52, 49]); add('far_whale', [far_whale(i) for i in range(4)], [36, 13], 500); add('far_manta', [far_manta(i) for i in range(4)], [23, 10], 400)
     add('far_starship', [far_starship()], [60, 63]); add('far_ruin', [far_ruin(4)], [45, 59])

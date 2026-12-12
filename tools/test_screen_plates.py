@@ -15,7 +15,7 @@ class T(unittest.TestCase):
         checked = 0
         for l in sorted(lits):
             if '%s' in l or not ('_' in l or '%' in l): continue      # 種類の組み立て（if_/ig_ + kindKey）と、札でない文字列
-            pat = re.compile('^' + re.escape(l).replace('%02d', r'\d\d').replace('%d', r'\d').replace('%u', r'\d') + '$')
+            pat = re.compile('^' + re.escape(l).replace('%02d', r'\d\d').replace('%d', r'\d').replace('%u', r'\d').replace('%c', '[a-z]') + '$')
             self.assertTrue(any(pat.match(n) for n in names), f'screens_v3.h が引く札が無い: {l}')
             checked += 1
         self.assertGreater(checked, 200)

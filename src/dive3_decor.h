@@ -31,6 +31,10 @@ static const DecoDef kDeco[]={
  {"d_lamp",1,0,1,2,7,2.f},{"d_window",1,0,0,2,0,0},{"d_hull",2,0,0,2,0,0},{"d_magnet",2,0,0,2,0,0},{"d_pipe",2,0,0,2,0,0},{"d_gear",2,0,0,1,0,0},{"d_ice",2,0,0,3,0,0},
  {"d_slag",8,0,1,2,6,3.f},{"d_chrono",8,0,1,2,9,3.f},{"d_corepil",8,0,1,2,11,4.f},{"d_nano",4,0,0,3,0,1.2f},
  {"c_pipe",2,1,0,3,0,0},{"c_icicle",2,1,0,3,0,0},
+ // 遺棄船の船内（layers の 16。部屋ごとの組み合わせは kShipFloor・kShipCeil）: 木箱・網・ロープ・浮き輪・書類・割れた電球・ドラム缶・工具・椅子・瓶／鎖・錆のつらら・割れた吊り灯・非常灯・垂れた配線
+ {"sp_crate",16,0,0,3,0,0},{"sp_crate_b",16,0,0,3,0,0},{"sp_crate_o",16,0,0,2,0,0},{"sp_net",16,0,0,2,0,0},{"sp_rope",16,0,0,2,0,0},{"sp_buoy",16,0,0,2,0,0},{"sp_paper",16,0,0,2,0,1.1f},
+ {"sp_bulb",16,0,0,2,0,0},{"sp_drum",16,0,0,2,0,0},{"sp_drum_r",16,0,0,2,0,0},{"sp_tool",16,0,0,2,0,0},{"sp_chair",16,0,0,2,0,0},{"sp_bottle",16,0,0,2,0,0},
+ {"sc_chain",16,1,0,2,0,.9f},{"sc_rust",16,1,0,3,0,0},{"sc_rust_b",16,1,0,3,0,0},{"sc_lamp_x",16,1,0,2,0,.8f},{"sc_elamp",16,1,1,0,0,0},{"sc_wires",16,1,1,2,0,4.f},{"sp_lantern",16,0,1,0,0,0},
 };
 constexpr int DECO_KINDS=int(sizeof(kDeco)/sizeof(kDeco[0]));
 // ---- バイオームごとの飾りの組み合わせ（名前:重み）。床・天井。20 種を見分けられるよう、層が同じでも別の物を並べる（WORLD_PLAN 3 節）
@@ -62,17 +66,34 @@ static const char* const kBioCeil[20]={
  "c_stal2:3,c_stal2s:2","c_stal2:2,c_fringe_t:1","c_fringe_p:4,c_stal2s:2","c_stal2:3,c_fringe_p:2","c_cable:5",
  "c_stal2:6,c_stal2s:4","c_cable:2","c_cable:4","c_fringe_p:3","c_cable:3,c_fringe_t:2"};
 struct BioPick{int8_t kind[10];uint8_t w[10];int n=0,sum=0;};
+inline void parsePick(const char*q,BioPick&bp){
+ while(*q&&bp.n<10){char nm[24];int k=0;while(*q&&*q!=':'&&k<23)nm[k++]=*q++;nm[k]=0;int w=0;if(*q==':')q++;while(*q>='0'&&*q<='9')w=w*10+(*q++-'0');if(*q==',')q++;
+  int idx=-1;for(int i=0;i<DECO_KINDS;i++)if(!std::strcmp(kDeco[i].name,nm)){idx=i;break;}
+  if(idx>=0&&w>0){bp.kind[bp.n]=int8_t(idx);bp.w[bp.n]=uint8_t(w);bp.sum+=w;bp.n++;}}
+}
 inline const BioPick& bioPick(int bio,int place){
  static BioPick t[20][2];static bool ok=false;
- if(!ok){
-  for(int b=0;b<20;b++)for(int pl=0;pl<2;pl++){
-   const char*q=pl?kBioCeil[b]:kBioFloor[b];BioPick&bp=t[b][pl];
-   while(*q&&bp.n<10){char nm[24];int k=0;while(*q&&*q!=':'&&k<23)nm[k++]=*q++;nm[k]=0;int w=0;if(*q==':')q++;while(*q>='0'&&*q<='9')w=w*10+(*q++-'0');if(*q==',')q++;
-    int idx=-1;for(int i=0;i<DECO_KINDS;i++)if(!std::strcmp(kDeco[i].name,nm)){idx=i;break;}
-    if(idx>=0&&w>0){bp.kind[bp.n]=int8_t(idx);bp.w[bp.n]=uint8_t(w);bp.sum+=w;bp.n++;}}
-  }
-  ok=true;}
+ if(!ok){for(int b=0;b<20;b++)for(int pl=0;pl<2;pl++)parsePick(pl?kBioCeil[b]:kBioFloor[b],t[b][pl]);ok=true;}
  return t[bio<0?0:bio>19?19:bio][place];
+}
+// ---- 遺棄船「白鳥丸」の部屋ごとの飾り（船倉・コンテナ群・機関室・艦橋）。非常灯（sc_elamp）は表でなく、天井の決まった間隔に置く（buildShip）
+constexpr int SHIP_ROOMS=4;
+static const char* const kShipFloor[SHIP_ROOMS]={
+ "sp_crate:5,sp_crate_b:4,sp_crate_o:3,sp_net:4,sp_rope:3,sp_buoy:2,d_barrel:3,sp_bottle:1,d_moss_t:1",   // 船倉: 積荷と網
+ "sp_drum:4,sp_drum_r:4,sp_crate_o:2,sp_rope:2,sp_bulb:3,sp_tool:2,d_moss_t:4,sp_crate_b:1",             // コンテナ群: ドラム缶と光る苔
+ "sp_drum_r:3,sp_tool:5,d_gear:4,d_pipe:3,sp_bulb:2,sp_drum:2,sp_rope:1,d_moss_t:2",                     // 機関室: 工具と歯車
+ "sp_chair:5,sp_paper:6,sp_buoy:2,sp_bulb:2,sp_bottle:3,sp_crate:1,sp_rope:1",                           // 艦橋: 倒れた椅子と書類
+};
+static const char* const kShipCeil[SHIP_ROOMS]={
+ "sc_chain:4,c_cable:2,sc_rust:4,sc_rust_b:3,sc_lamp_x:2,sc_wires:1",
+ "sc_rust:3,sc_rust_b:3,sc_wires:2,c_fringe_t:3,sc_lamp_x:2,sc_chain:1",
+ "c_pipe:5,sc_wires:3,c_cable:3,sc_rust:2,sc_chain:2",
+ "sc_lamp_x:4,sc_wires:3,c_cable:2,sc_rust_b:2",
+};
+inline const BioPick& shipPick(int room,int place){
+ static BioPick t[SHIP_ROOMS][2];static bool ok=false;
+ if(!ok){for(int b=0;b<SHIP_ROOMS;b++)for(int pl=0;pl<2;pl++)parsePick(pl?kShipCeil[b]:kShipFloor[b],t[b][pl]);ok=true;}
+ return t[room<0?0:room>=SHIP_ROOMS?SHIP_ROOMS-1:room][place];
 }
 constexpr uint8_t DECO_SEEP=255;   // 絵の無い飾り: 床から泡が立ちのぼる所
 struct DecoItem{float x,y;uint8_t kind,ph;bool flip;};
@@ -88,18 +109,49 @@ static const FarCol kFarCol[3][4]={
  {{{0x10,0x26,0x50},{0x19,0x3C,0x72}},{{0x0E,0x1F,0x46},{0x15,0x32,0x62}},{{0x0B,0x18,0x38},{0x13,0x27,0x52}},{{0x10,0x13,0x3A},{0x1D,0x1D,0x5A}}},
  {{{0x14,0x34,0x62},{0x1D,0x4C,0x84}},{{0x10,0x2A,0x54},{0x18,0x40,0x78}},{{0x0E,0x18,0x3E},{0x1B,0x2A,0x5C}},{{0x16,0x16,0x42},{0x2A,0x26,0x70}}}};
 inline const FarCol& farCol(int k,int L){return kFarCol[k>2?2:k][L];}
+enum ShipBack:uint8_t{SBK_PORT,SBK_NET,SBK_STACK,SBK_HOOK,SBK_ENGINE,SBK_TANK,SBK_PANEL,SBK_HELM,SBK_CONSOLE,SBK_SEAT,SBK_COUNT};   // 船内の奥の壁の影（spr_deco.cds の sb_*）
+struct ShipLight{int16_t x,y;uint16_t c;uint8_t r,a;};   // 船内の奥の光（計器・表示灯・核に同調した窓）。暗さの後にもう一度置く。r: にじみの半径（0=点だけ）・a: 点の濃さ 0..16
+struct ShipPool{int16_t x,y,r;};                        // 非常灯の明かりの届く円（暗さの前の画素を取っておき、暗さの後に網目で戻す）
+struct ShipHint{int16_t x,y,w,h;};                    // 暗がりに薄く残す形（肋材の縁・奥の甲板の線・コンテナの上の縁）
+constexpr int SHIP_LIGHTS=56,SHIP_POOLS=5,SHIP_POOL_R=40,SHIP_HINTS=140;
 struct Scenery{
- Ref dk[DECO_KINDS],far[FAR_COUNT];bool ok=false;
+ Ref dk[DECO_KINDS],far[FAR_COUNT],sbk[SBK_COUNT];bool ok=false;int lampKind=-1,lanternKind=-1;
  std::vector<DecoItem> items;
+ ShipLight sl[SHIP_LIGHTS];int nsl=0;ShipHint hint[SHIP_HINTS];int nhint=0;ShipPool pool[SHIP_POOLS];int npool=0;std::vector<uint16_t> poolBuf;
  // このコマの遠景（暗がりの色分けにも使う）。top[k][i]: 山並み k の i 本目の柱の上の端（画面の y）・bot[k]: 下の端・off[k]: 柱の並びの左のずれ
  int16_t top[FAR_RANGES][FAR_COLS];int bot[FAR_RANGES],off[FAR_RANGES],minTop[FAR_RANGES],ncol=0,tintL=0;bool farOn=false;
  void bind(const SpriteSet*s){
   ok=s!=nullptr;for(int i=0;i<DECO_KINDS;i++)dk[i]=findIn(s,kDeco[i].name);
   static const char*const fn[FAR_COUNT]={"far_ship","far_whale","far_manta","far_starship","far_ruin"};for(int i=0;i<FAR_COUNT;i++)far[i]=findIn(s,fn[i]);
+  static const char*const bn[SBK_COUNT]={"sb_port","sb_net","sb_stack","sb_hook","sb_engine","sb_tank","sb_panel","sb_helm","sb_console","sb_seat"};for(int i=0;i<SBK_COUNT;i++)sbk[i]=findIn(s,bn[i]);
+  lampKind=-1;for(int i=0;i<DECO_KINDS;i++){if(!std::strcmp(kDeco[i].name,"sc_elamp"))lampKind=i;if(!std::strcmp(kDeco[i].name,"sp_lantern"))lanternKind=i;}
+ }
+ // ダンジョンの部屋（遺棄船）の飾り。床と天井に部屋ごとの組み合わせ・天井の 5 マスごとに非常灯。仕掛け（扉・鍵・盤・端末・宝箱・出口・空気だまり）のマスには置かない
+ void buildShip(const dive3::Seabed&z,int col0){
+  const int room=z.zone;const uint32_t sd=uint32_t(z.seed)^uint32_t(z.seed>>32);
+  auto pick=[&](int place,uint32_t h)->int{const BioPick&bp=shipPick(room,place);if(!bp.sum)return -1;int t=int(h%uint32_t(bp.sum));for(int i=0;i<bp.n;i++){t-=bp.w[i];if(t<0)return bp.kind[i];}return -1;};
+  auto busy=[&](int c,int r){
+   for(auto&o:z.items){using K=dive3::ObjKind;if(o.kind==K::Current||o.kind==K::School||o.kind==K::Shard||o.kind==K::Guard)continue;
+    const int oc=int(o.c),orr=int(o.r),oh=o.kind==K::Door?int(o.h):1;if(std::abs(oc-c)<=1&&r>=orr-1&&r<=orr+oh)return true;}
+   return false;};
+  for(int r=1;r<dive3::ROWS-1;r++)for(int c=1;c<dive3::COLS-1;c++){
+   if(z.solid(c,r))continue;const uint32_t h=sh2(uint32_t(c)+sd,uint32_t(r)*31u+7u);const int ac=col0+c;
+   if(z.solid(c,r+1)&&!busy(c,r)){
+    if(lanternKind>=0&&(c+r*3)%6==2)items.push_back({float(ac*TILE+14+int((h>>20)%20)),float((r+1)*TILE),uint8_t(lanternKind),uint8_t(h>>24),bool((h>>6)&1)});   // 転がった角灯（床の 6 マスごと。暗がりの目印）
+    if(h%100<52u){int k=pick(0,h>>8);if(k>=0)items.push_back({float(ac*TILE+10+int((h>>16)%28)),float((r+1)*TILE),uint8_t(k),uint8_t(h>>24),bool((h>>5)&1)});
+     if((h>>3)%10<2){const uint32_t h2=sh2(h,91);int k2=pick(0,h2>>8);if(k2>=0&&k2!=k)items.push_back({float(ac*TILE+8+int((h2>>16)%32)),float((r+1)*TILE),uint8_t(k2),uint8_t(h2>>24),bool((h2>>5)&1)});}}
+    if((h>>11)%100<9)items.push_back({float(ac*TILE+10+int((h>>19)%28)),float((r+1)*TILE),DECO_SEEP,uint8_t(h>>13),false});   // 漏れた空気の泡
+   }
+   if(z.solid(c,r-1)&&r>1&&!busy(c,r)){
+    const uint32_t g=sh2(h,53);
+    if(lampKind>=0&&(c+r*2)%5==2&&!z.solid(c,r+1)){items.push_back({float(ac*TILE+24),float(r*TILE),uint8_t(lampKind),uint8_t(g>>24),false});continue;}   // 非常灯（高さ 2 マス以上の所）
+    if(g%100<40){int k=pick(1,g>>8);if(k>=0)items.push_back({float(ac*TILE+8+int((g>>16)%32)),float(r*TILE),uint8_t(k),uint8_t(g>>24),bool((g>>5)&1)});}
+   }
+  }
  }
  // 1 区ぶんの飾りを決める。col0: その区の左端の絶対の列。床＝開いたマスの下が岩・天井＝開いたマスの上が岩
  void build(const dive3::Seabed&z,int col0){
-  if(z.layer>=4)return;   // ダンジョンの部屋（船体の帯）には自然の飾りを置かない
+  if(z.layer>=4){buildShip(z,col0);return;}   // ダンジョンの部屋（船体の帯）: 自然の飾りでなく、船内の飾り
   const int L=z.layer<0?0:z.layer>3?3:z.layer;const uint8_t bit=uint8_t(1u<<L);const uint32_t sd=uint32_t(z.seed)^uint32_t(z.seed>>32);
   int wsum[2]={0,0};for(int i=0;i<DECO_KINDS;i++)if(kDeco[i].layers&bit)wsum[kDeco[i].place]+=kDeco[i].weight;
   const int bio=z.bio;const int fpct=bio>=0?int(dive3::biomeDefs()[size_t(bio)].floorPct):62;
@@ -126,6 +178,11 @@ struct Scenery{
 };
 // 画面の列（絶対の x）の層
 inline int layerAtX(const Game&G,float wx){if(!G.sea12)return G.sb.layer<0?0:G.sb.layer>3?3:G.sb.layer;return dive3::layerOfZone(int(std::floor(wx/WW)));}
+// 核の鼓動（3.6 秒に 1 度のゆっくりした 2 連打。0..1）。星船の核に同調した機関・非常灯・計器が同じ拍で明滅する
+inline float coreBeat(float tm){
+ const float ph=pmodf(tm,3.6f);auto bump=[](float x){return x<0.f||x>1.f?0.f:std::sin(x*3.14159f);};
+ return std::max(bump(ph/1.0f),.55f*bump((ph-.95f)/1.0f));
+}
 // ---- 飾りを描く。glowPass=false: 暗さの前（光らない物）・true: 暗さの後（光る物と、そのにじみ）
 inline void drawDeco(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy,bool glowPass){
  if(!S.ok)return;const Col&C=col();
@@ -138,6 +195,9 @@ inline void drawDeco(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy,boo
     if(by<-2||by>=g.h+2||solid(int(std::floor((bx+cx)/float(TILE))),int(std::floor((by+cy)/float(TILE)))))continue;
     const unsigned a=A16(.75f*(1.f-up/160.f));if(!a)continue;
     if(j&1){px(g,bx,by,C.w,a);}else{px(g,bx,by,C.s,a);px(g,bx+1,by,C.s,a);px(g,bx,by+1,C.t,a);px(g,bx+1,by-1,C.w,a);}}
+   continue;}
+  if(int(d.kind)==S.lampKind||int(d.kind)==S.lanternKind){   // 非常灯: 核の鼓動に合わせてゆっくり明滅する（明かりの届く円は dive3_ship.h の shipPools）
+   if(glowPass)spr(g,S.dk[d.kind],coreBeat(tm)>.3f?1u:0u,float(sx),float(sy),d.flip);
    continue;}
   const DecoDef&D=kDeco[d.kind];if(bool(D.glow)!=glowPass||sy<-50||sy>g.h+50)continue;
   const unsigned fr=D.fps>0?unsigned(tm*D.fps+d.ph):0u;

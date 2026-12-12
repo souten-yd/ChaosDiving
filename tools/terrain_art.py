@@ -206,63 +206,174 @@ def mat_hull(rng):
     if rng.p(20):   # 光る窓（古代光の紫）
         x, y = rng.i(8, 34), rng.i(8, 36); ov[y:y + 3, x:x + 5] = P1; ov[y, x:x + 5] = P2; ov[y + 1, x + 1] = (196, 176, 255)
     return t, ov
+SHIP_SEAM_Y = (10, 30)   # 遺棄船: 外板の条（横の継ぎ目）の高さ。全部の変種で同じ（左右の隣とつながる）
+SHIP_WRAP_X = 37         # 遺棄船: 上下の端をまたぐ条（y 30〜10）の縦の継ぎ目。全部の変種で同じ（上下の隣とつながる）
+DIG3 = {'0': '111101101101111', '1': '010110010010111', '2': '111001111100111', '3': '111001111001111', '4': '101101111001001', '5': '111100111001111',
+        '7': '111001010010010', '8': '111101111101111', 'A': '010101111101101', 'S': '111100111001111', 'W': '101101101111101', 'N': '111101101101101', '-': '000000111000000'}
 def mat_ship(rng, variant):
-    """遺棄船の鉄板: 上段は幅 48 の板（継ぎ目は左端 x=0 だけ）・下段は幅 24 の板 2 枚（継ぎ目は x=0 と 24）。段の境は y=0 と 24。どの変種でも同じ位置なので隣とつながる。
-    鋲（板の四隅）と錆の筋は全部の変種に。素の岩の 8 変種: 0 鉄板・1 丸窓・2 横の配管・3 縦の配管・4 ハッチ・5 錆びた板・6 通気口・7 灯りの窓（2 つ）"""
-    variant = (0, 5, 0, 5, 0, 1, 2, 7)[variant % 8]   # 8 変種のうち 5 つは飾りなし（窓・配管・灯りは少なめ。壁一面が模様にならないように）
+    """遺棄船の外板。横の継ぎ目は y=10 と 30（どの板でも同じ）・縦の継ぎ目は、端をまたぐ条では x=37 に固定し、中の条（y 10〜30）では変種ごとに 0〜2 本を好きな所へ。
+    48px の升目に見えないよう、板の境をタイルの端に置かない。継ぎ目に沿って鋲が並ぶ（6px ごと・位相は固定）。
+    その上に、錆の染みと垂れ・塗装のはげ残り・へこみ・フジツボ・苔・当て板・丸窓・配管・番号の刷り込みを重ねる。どれも端の 3px には出さない。
+    variant: 素の板の 8 変種（0 素・1 錆びた板・2 塗装の残り・3 へこみとフジツボ・4 当て板・5 丸窓・6 配管か通気口・7 番号の刷り込み）。-1 は縁の板（軽い汚れだけ）"""
     t = np.full((T, T), 2, np.int8); ov = np.full((T, T, 3), -1, np.int16)
     BR, BRD, ST, STH, STD, GL, GLH = (212, 140, 90), (142, 90, 64), (92, 108, 142), (143, 163, 184), (35, 44, 85), (11, 23, 50), (56, 201, 203)
-    plates = [(0, 0, 47, 23), (0, 24, 23, 47), (24, 24, 47, 47)]
-    for (x0, y0, x1, y1) in plates:
-        t[y0, x0:x1 + 1] = 0; t[y0:y1 + 1, x0] = 0                          # 継ぎ目（上と左）
-        t[y0 + 1, x0 + 1:x1] = 3; t[y0 + 1:y1, x0 + 1] = 3                  # 光は左上（上と左の縁を 1 段明るく）
-        t[y1, x0 + 1:x1 + 1] = np.where(y1 == 47, t[y1, x0 + 1:x1 + 1], 1); t[y0 + 1:y1 + 1, x1] = np.where(x1 == 47, t[y0 + 1:y1 + 1, x1], 1)   # 下と右は暗く（端の行・列は隣の継ぎ目と重なるので触らない）
-    # 板の中の濃淡（ゆるいまだら）
-    for (x0, y0, x1, y1) in plates:
-        for _ in range(rng.i(1, 3)):
-            w, h = rng.i(8, 16), rng.i(4, 8); x, y = rng.i(x0 + 3, max(x0 + 3, x1 - w - 3)), rng.i(y0 + 3, max(y0 + 3, y1 - h - 3))
-            t[y:y + h, x:x + w] = np.clip(t[y:y + h, x:x + w] + rng.pick([-1, 1]), 0, 5)
-    # 鋲（四隅。明るい点＋下に影）
-    for (x0, y0, x1, y1) in plates:
-        for (rx, ry) in ((x0 + 4, y0 + 4), (x1 - 4, y0 + 4), (x0 + 4, y1 - 5), (x1 - 4, y1 - 5)):
-            if 2 <= rx < T - 2 and 2 <= ry < T - 3: ov[ry, rx] = (160, 130, 110); ov[ry + 1, rx] = (46, 34, 38)
-    # 錆の筋（鋲の下へ垂れる。端の 3px には出ない）
-    for _ in range(rng.i(3, 6) + (6 if variant == 5 else 0)):
-        x = rng.i(5, 42); y = rng.i(4, 30); L = rng.i(3, 9)
-        for q in range(L):
-            if y + q < T - 4 and ov[y + q, x, 0] < 0: ov[y + q, x] = BRD if q % 3 else (110, 68, 50)
-        if variant == 5 and rng.p(60):
-            for q in range(L // 2):
-                if y + q < T - 4 and x + 1 < T - 4: ov[y + q, x + 1] = (110, 68, 50)
+    RU0, RU1, RU2 = (104, 62, 48), (146, 86, 56), (190, 112, 62)          # 錆（暗・中・明）
+    PA0, PA1, PA2 = (74, 86, 100), (108, 122, 132), (150, 162, 164)       # 白い塗装のはげ残り（陰・地・明）
+    TE0, TE1 = (30, 74, 70), (44, 104, 90)                                # 喫水線の緑の塗装
+    BN0, BN1, BN2 = (72, 60, 58), (150, 132, 104), (204, 188, 152)        # フジツボ
+    MO0, MO1 = (36, 92, 82), (70, 150, 118)                               # 苔
+    kind = variant % 8 if variant >= 0 else -1
+    def blob(cx, cy, rx, ry):
+        """ふちの欠けた楕円の面（bool 48x48）。端の 3px には出ない"""
+        m = np.zeros((T, T), bool)
+        for y in range(max(3, cy - ry - 1), min(T - 3, cy + ry + 2)):
+            wob = rng.i(-1, 1)
+            for x in range(max(3, cx - rx - 1), min(T - 3, cx + rx + 2)):
+                dx, dy = (x - cx - wob) / max(1, rx), (y - cy) / max(1, ry)
+                if dx * dx + dy * dy <= 1.0: m[y, x] = True
+        return m
+    # 中の条の縦の継ぎ目と、板ごとの明るさ（左右の端にかかる板は基準のまま）
+    joints = []
+    for _ in range(rng.pick([0, 1, 1, 2, 2])):
+        x = rng.i(6, 41)
+        if all(abs(x - j) >= 10 for j in joints): joints.append(x)
+    joints.sort()
+    if len(joints) == 2: t[SHIP_SEAM_Y[0] + 1:SHIP_SEAM_Y[1], joints[0] + 1:joints[1]] = rng.pick([3, 3, 1, 2])
+    # ゆるいまだら（板の中の濃淡）
+    for _ in range(rng.i(2, 4)):
+        m = blob(rng.i(8, 40), rng.i(6, 42), rng.i(4, 10), rng.i(2, 5)); d = rng.pick([-1, 1, 1])
+        t[m] = np.clip(t[m] + d, 1, 3)
+    # 継ぎ目: 横（上の板の下の縁は暗く・下の板の上の縁は明るく＝光は左上）
+    for y in SHIP_SEAM_Y: t[y - 1, :] = np.minimum(t[y - 1, :], 1); t[y, :] = 0; t[y + 1, :] = 3
+    ys_wrap = list(range(SHIP_SEAM_Y[1] + 1, T)) + list(range(0, SHIP_SEAM_Y[0] - 1))
+    for y in ys_wrap: t[y, SHIP_WRAP_X] = 0; t[y, SHIP_WRAP_X + 1] = 3; t[y, SHIP_WRAP_X - 1] = min(t[y, SHIP_WRAP_X - 1], 1) if y % 3 else t[y, SHIP_WRAP_X - 1]
+    for j in joints:
+        for y in range(SHIP_SEAM_Y[0] + 1, SHIP_SEAM_Y[1] - 1): t[y, j] = 0; t[y, j + 1] = 3
+    # 鋲: 横の継ぎ目の下に 6px ごと（位相は固定）・縦の継ぎ目の右に 5px ごと。まれに抜けて穴になる
+    def rivet(x, y, strong=True):
+        if not (2 <= x < T - 2 and 2 <= y < T - 3) or t[y, x] == 0: return
+        if rng.p(8): t[y, x] = 0; return
+        t[y, x] = 4 if strong else 3; t[y + 1, x] = 1
+    for y in SHIP_SEAM_Y:
+        for x in range(3, T, 6): rivet(x, y + 3)
+        for x in range(0, T, 6): rivet(x, y - 4, False)
+    for y in (34, 39, 44, 3): rivet(SHIP_WRAP_X + 3, y)
+    for j in joints:
+        for y in range(SHIP_SEAM_Y[0] + 7, SHIP_SEAM_Y[1] - 3, 5): rivet(j + 3, y)
+    def put(m, c):
+        ov[m] = c
+    def rust(cx, cy, rx, ry, run=True):
+        m = blob(cx, cy, rx, ry); put(m, RU1)
+        ysx = np.argwhere(m)
+        for (y, x) in ysx:
+            if rng.p(18): ov[y, x] = RU2
+            if y + 1 < T and not m[y + 1, x]: ov[y, x] = RU0
+        if run:   # 下へ垂れる筋（長さは列ごと。先は 1 つ置きに消える）
+            for x in range(max(3, cx - rx), min(T - 3, cx + rx + 1)):
+                if not m[:, x].any() or rng.p(45): continue
+                y0 = int(np.where(m[:, x])[0].max()) + 1; L = rng.i(3, 13)
+                for q in range(L):
+                    y = y0 + q
+                    if y >= T - 3: break
+                    if q > L * .6 and q % 2: continue
+                    ov[y, x] = RU1 if q < L * .4 else RU0
+    def paint(cx, cy, rx, ry):
+        m = blob(cx, cy, rx, ry)
+        for (y, x) in np.argwhere(m):
+            if t[y, x] == 0 or rng.p(13): continue              # 継ぎ目の溝と、はげた所は地のまま
+            edge_b = (y + 1 >= T) or not m[min(T - 1, y + 1), x] or not m[y, min(T - 1, x + 1)]
+            edge_t = not m[max(0, y - 1), x]
+            ov[y, x] = PA0 if edge_b else PA2 if edge_t and rng.p(60) else PA1
+    def barnacle(cx, cy, n):
+        for _ in range(n):
+            x, y = cx + rng.i(-4, 4), cy + rng.i(-2, 2)
+            if 3 <= x < T - 4 and 3 <= y < T - 4: ov[y, x] = BN2; ov[y, x + 1] = BN1; ov[y + 1, x] = BN1; ov[y + 1, x + 1] = BN0
+    def moss(y, x0, L):
+        for x in range(x0, min(T - 3, x0 + L)):
+            if rng.p(80): ov[y + 1, x] = MO0
+            if rng.p(35):
+                for q in range(rng.i(1, 3)):
+                    if y + 2 + q < T - 3: ov[y + 2 + q, x] = MO0 if q == 0 else MO1
+    def dent(cx, cy, rx, ry):
+        for y in range(cy - ry, cy + ry + 1):
+            for x in range(cx - rx, cx + rx + 1):
+                if not (3 <= x < T - 3 and 3 <= y < T - 3) or t[y, x] == 0: continue
+                dx, dy = (x - cx) / rx, (y - cy) / ry; d = dx * dx + dy * dy
+                if d > 1: continue
+                if d > .55: t[y, x] = max(0, t[y, x] - 1) if (dx + dy) < 0 else min(5, t[y, x] + 1)
+                elif (dx + dy) < -.2: t[y, x] = max(1, t[y, x] - 1)
     def disc(cx, cy, r, c):
         for yy in range(cy - r, cy + r + 1):
             for xx in range(cx - r, cx + r + 1):
                 if (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r + r // 2 and 0 <= xx < T and 0 <= yy < T: ov[yy, xx] = c
-    if variant == 1:    # 丸窓: 真鍮の枠・暗いガラス・左上に光
-        disc(24, 12, 9, BRD); disc(24, 12, 8, BR); disc(24, 12, 6, GL)
-        for (dx, dy) in ((-3, -3), (-2, -3), (-3, -2), (-2, -2)): ov[12 + dy, 24 + dx] = GLH
-        ov[16, 27] = (26, 90, 130); ov[15, 28] = (26, 90, 130)
-    elif variant == 2:  # 横の配管（全部の変種で y=28..36・隣へつながる）
-        for y in range(28, 37):
-            tone = STH if y == 29 else ST if y < 33 else STD if y < 36 else (20, 26, 52)
-            ov[y, :] = tone
-        for fx in (10, 36):
-            ov[26:39, fx:fx + 3] = (62, 78, 120); ov[26:39, fx] = STH; ov[26, fx:fx + 3] = STH
-    elif variant == 3:  # 縦の配管（x=20..28・上から下まで）
-        for x in range(20, 29):
-            tone = STH if x == 21 else ST if x < 25 else STD if x < 27 else (20, 26, 52)
-            ov[:, x] = tone
-        for fy in (8, 34):
-            ov[fy:fy + 3, 18:31] = (62, 78, 120); ov[fy, 18:31] = STH
-    elif variant == 4:  # ハッチ: 暗い枠・丸い取っ手
-        ov[13:35, 10:38] = (46, 34, 38); ov[14:34, 11:37] = (80, 62, 58); ov[14, 11:37] = (143, 118, 100)
-        disc(24, 24, 5, BRD); disc(24, 24, 4, BR); ov[24, 20:29] = BRD; ov[20:29, 24] = BRD
-    elif variant == 6:  # 通気口: 横の溝 4 本
-        ov[13:35, 12:36] = (20, 14, 22)
-        for k in range(4): ov[15 + k * 5, 13:35] = (110, 80, 66); ov[16 + k * 5, 13:35] = (46, 34, 38)
-    elif variant == 7:  # 灯りの窓 2 つ（小さい・青緑に光る）
-        for cx in (12, 36):
-            ov[8:16, cx - 4:cx + 5] = (46, 34, 38); ov[9:15, cx - 3:cx + 4] = GLH; ov[9:12, cx - 3:cx + 4] = (129, 245, 219); ov[14, cx - 3:cx + 4] = (26, 90, 130)
+    # ---- 変種ごとの大きな物
+    if kind == 1:      # 錆びた板: 大きな染みと長い垂れ
+        rust(rng.i(12, 34), rng.i(12, 20), rng.i(6, 10), rng.i(3, 5)); rust(rng.i(8, 38), rng.i(30, 36), rng.i(3, 6), rng.i(1, 3))
+        for _ in range(rng.i(2, 4)): rust(rng.i(6, 41), rng.i(5, 38), rng.i(1, 3), 1)
+    elif kind == 2:    # 塗装の残り: 白いはげ残りと緑の帯の切れ端
+        paint(rng.i(14, 32), rng.i(14, 24), rng.i(8, 12), rng.i(4, 7))
+        if rng.p(60): paint(rng.i(8, 38), rng.i(34, 41), rng.i(3, 6), rng.i(2, 3))
+        if rng.p(55):
+            y = rng.pick([22, 23, 40]); x0 = rng.i(4, 14); x1 = rng.i(28, 43)
+            for x in range(x0, x1):
+                if t[y, x] == 0 or rng.p(22): continue
+                ov[y, x] = TE1; ov[y + 1, x] = TE1 if rng.p(70) else TE0; ov[y + 2, x] = TE0
+        rust(rng.i(8, 40), rng.i(6, 40), rng.i(1, 3), 1)
+    elif kind == 3:    # へこみとフジツボ
+        dent(rng.i(13, 34), rng.i(16, 24), rng.i(6, 9), rng.i(4, 6))
+        barnacle(rng.i(10, 36), rng.i(34, 42), rng.i(4, 7)); barnacle(rng.i(8, 38), rng.i(5, 8), rng.i(1, 3))
+        moss(SHIP_SEAM_Y[1], rng.i(4, 26), rng.i(5, 12))
+    elif kind == 4:    # 当て板（溶接の継ぎ当て。四隅に鋲）
+        w, h = rng.i(13, 19), rng.i(10, 14); x, y = rng.i(5, T - 6 - w), rng.i(12, T - 6 - h)
+        t[y:y + h, x:x + w] = 3; t[y, x:x + w] = 4; t[y:y + h, x] = 4; t[y + h - 1, x + 1:x + w] = 2; t[y + 1:y + h, x + w - 1] = 2
+        t[y + h, x + 1:x + w + 1] = 0; t[y + 1:y + h + 1, x + w] = 0
+        for (rx_, ry_) in ((x + 2, y + 2), (x + w - 3, y + 2), (x + 2, y + h - 3), (x + w - 3, y + h - 3)): ov[ry_, rx_] = (196, 150, 110); ov[ry_ + 1, rx_] = (46, 34, 38)
+        rust(x + rng.i(2, w - 3), y + h - 1, rng.i(1, 2), 1)
+        if rng.p(50): paint(rng.i(8, 38), rng.i(4, 8), rng.i(3, 6), 2)
+    elif kind == 5:    # 丸窓: 真鍮の枠・暗いガラス・左上に光。半分は割れている
+        cx, cy = rng.i(14, 33), rng.i(19, 28)
+        disc(cx, cy, 9, (30, 22, 28)); disc(cx, cy, 8, BRD); disc(cx - 1, cy - 1, 7, BR); disc(cx, cy, 6, BRD); disc(cx, cy, 5, GL)
+        for (dx, dy) in ((-3, -3), (-2, -3), (-3, -2), (-2, -2), (-1, -4)): ov[cy + dy, cx + dx] = GLH
+        ov[cy + 3, cx + 2] = (26, 90, 130); ov[cy + 2, cx + 3] = (26, 90, 130)
+        for k in range(4):
+            a = k * 1.5708 + .785; ov[int(round(cy + 7.4 * np.sin(a))), int(round(cx + 7.4 * np.cos(a)))] = (240, 190, 130)
+        if rng.p(50):
+            for q in range(-4, 5): ov[cy + q // 2 + (1 if q > 1 else 0), cx + q] = (60, 96, 140) if q % 3 else (130, 170, 200)
+        rust(cx + rng.i(-3, 3), cy + 10, rng.i(2, 4), 1)
+    elif kind == 6:    # 配管の切れ端（両端は壁へ入る）とバルブ、または通気口
+        if True:
+            y0 = rng.pick([15, 17, 36]); x0, x1 = rng.i(5, 10), rng.i(36, 42)
+            for y in range(y0, y0 + 6):
+                c = (150, 112, 88) if y == y0 + 1 else (104, 78, 66) if y < y0 + 3 else (66, 50, 50) if y < y0 + 5 else (38, 28, 34)
+                ov[y, x0:x1] = c
+            ov[y0 + 6, x0 + 1:x1 + 1] = (22, 16, 22); ov[y0 + 7, x0 + 2:x1 + 1] = (30, 22, 28)       # 落ちる影
+            for fx in (x0, x1 - 3): ov[y0 - 1:y0 + 7, fx:fx + 3] = (84, 64, 58); ov[y0 - 1:y0 + 7, fx] = (150, 112, 88); ov[y0 - 1, fx:fx + 3] = (150, 112, 88)
+            vx = (x0 + x1) // 2; disc(vx, y0 - 3, 2, (120, 46, 46)); ov[y0 - 4, vx - 1] = (184, 70, 60); ov[y0 - 3, vx] = (60, 30, 34); ov[y0 - 1:y0, vx] = (66, 50, 50)
+            rust(rng.i(x0 + 3, x1 - 4), y0 + 6, 2, 1)
+        else:
+            x, y = rng.i(8, 18), rng.pick([13, 34]) ; w, h = 20, 11
+            ov[y:y + h, x:x + w] = (26, 18, 24); ov[y, x:x + w] = (112, 84, 70); ov[y:y + h, x] = (112, 84, 70); ov[y + h - 1, x:x + w] = (18, 12, 18)
+            for k in range(3): ov[y + 2 + k * 3, x + 2:x + w - 2] = (104, 78, 66); ov[y + 3 + k * 3, x + 2:x + w - 2] = (58, 44, 46)
+            moss(y + h - 1, x + rng.i(1, 8), rng.i(4, 9))
+    elif kind == 7:    # 番号の刷り込み（はげかけ）と白い塗装
+        txt = rng.pick(['07', '12', '3A', 'SW', '58', 'N4']); x0, y0 = rng.i(8, 20), rng.pick([14, 15, 16])
+        if rng.p(60): paint(x0 + 6, y0 + 5, rng.i(6, 8), rng.i(3, 4))
+        for k, ch in enumerate(txt):
+            for i, b in enumerate(DIG3[ch]):
+                if b == '1':
+                    x, y = x0 + 3 + k * 4 + (i % 3), y0 + 3 + (i // 3)
+                    if not rng.p(10) and t[y, x] != 0: ov[y, x] = (40, 34, 44) if ov[y, x, 0] >= 0 else (150, 134, 110)
+        rust(rng.i(8, 40), rng.i(34, 40), rng.i(2, 4), 1)
+    # ---- どの板にも付く軽い汚れ（変種ごとに量を変える）
+    light = 1 if kind in (5, 6, 7, 4) else 2
+    for _ in range(rng.i(0, light)): rust(rng.i(6, 41), rng.i(5, 40), rng.i(1, 3), rng.i(1, 2), rng.p(75))
+    if rng.p(30 if kind != 3 else 0): moss(rng.pick(SHIP_SEAM_Y), rng.i(4, 30), rng.i(3, 9))
+    if rng.p(22 if kind not in (3, 5) else 0): barnacle(rng.i(8, 38), rng.i(6, 42), rng.i(1, 3))
+    if kind in (-1, 0) and rng.p(30): paint(rng.i(10, 36), rng.i(14, 26), rng.i(3, 7), rng.i(2, 4))
+    if kind in (-1, 0) and rng.p(18): dent(rng.i(12, 34), rng.i(15, 25), rng.i(4, 6), rng.i(3, 4))
+    for _ in range(rng.i(4, 8)):   # 粒
+        x, y = rng.i(3, 44), rng.i(3, 44)
+        if t[y, x] in (2, 3): t[y, x] += rng.pick([-1, 1])
     return t, ov
 def material(rng, layer, variant=0):
     if layer == 4: return mat_ship(rng, variant)
@@ -283,7 +394,7 @@ def _columns(rng, lo, hi):
     return d
 def make_tile(layer, code, variant):
     rng = Rng((layer * 1000003 + code * 7919 + variant * 104729 + 12345) & 0x7fffffff)
-    t, ov = material(rng, layer, variant if code == 0 else 0)
+    t, ov = material(rng, layer, variant if code == 0 else (-1 if layer == 4 else 0))
     N, E, S, W = bool(code & 1), bool(code & 2), bool(code & 4), bool(code & 8)
     NW, NE, SE, SW = bool(code & 16), bool(code & 32), bool(code & 64), bool(code & 128)
     solid = np.ones((T, T), bool)
@@ -422,6 +533,33 @@ def make_tile(layer, code, variant):
             x = rng.i(4, T - 6)
             col = np.where(md[:, x])[0]
             if len(col): y = col.max(); img[y, x] = P2; img[y, x + 1] = P1
+    elif layer == 4:   # 遺棄船の縁: 床は木の甲板（明るい縁 1px＋板 2px＋影 1px・12px ごとに板の合わせ目）・左右の面は鋲の列・天井は梁の影と鋲
+        WOOD_HI, WOOD, WOOD_LO, K = (206, 146, 100), (146, 94, 66), (70, 42, 38), np.array(RAMP[4][0], np.int16)
+        m = (dU >= 0) & (dU < capT + 1)
+        img = np.where((dU == 0)[..., None], np.array(WOOD_HI, np.int16), img)
+        img = np.where(((dU == 1) | (dU == 2))[..., None], np.array(WOOD, np.int16), img)
+        img = np.where((((dU == 1) | (dU == 2)) & (xx % 12 == 5))[..., None], np.array(WOOD_LO, np.int16), img)
+        img = np.where(((dU == 2) & (xx % 12 == 9))[..., None], np.array(WOOD_LO, np.int16), img)       # 釘
+        img = np.where((dU == 3)[..., None], K, img)
+        if N:
+            for _ in range(rng.i(1, 4)):   # すり減り（明るい傷）と、板の間の苔
+                x = rng.i(4, T - 8); L = rng.i(2, 5)
+                for q in range(L):
+                    if dU[1, x + q] == 1: img[1, x + q] = WOOD_HI if rng.p(50) else (112, 70, 54)
+            if rng.p(45):
+                x = rng.i(4, T - 12)
+                for q in range(rng.i(3, 8)):
+                    if dU[0, x + q] == 0 and rng.p(80): img[0, x + q] = (70, 150, 118); img[1, x + q] = (36, 92, 82)
+        side = ~m
+        ml = (dL == 0) & side; img = np.where(ml[..., None], np.array(cap[1], np.int16), img)
+        img = np.where(((dL == 4) & side & (yy % 6 == 3) & (dD > 4))[..., None], np.array(RAMP[4][5], np.int16), img)
+        img = np.where(((dL == 4) & side & (yy % 6 == 4) & (dD > 4))[..., None], K, img)
+        mr = (dR == 0) & side; img = np.where(mr[..., None], K, img)
+        img = np.where(((dR == 4) & side & (yy % 6 == 3) & (dD > 4))[..., None], np.array(RAMP[4][3], np.int16), img)
+        mdn = (dD == 0) & side; img = np.where(mdn[..., None], K, img)
+        img = np.where(((dD == 1) & side)[..., None], np.array((30, 22, 28), np.int16), img)
+        img = np.where(((dD == 2) & side & (xx % 8 == 4) & (dL > 1) & (dR > 1))[..., None], np.array(RAMP[4][3], np.int16), img)   # 梁の鋲
+        img = np.where(((dD == 5) & side & (dL > 1) & (dR > 1))[..., None], np.array(RAMP[4][1], np.int16), img)                  # 梁の上の縁の影
     else:   # 金属の縁: 明るいレール 1px＋中間 1px＋暗い溝 1px。所々に光る窓
         m = (dU >= 0) & (dU < capT)
         img = np.where((m & (dU == 0))[..., None], np.array(cap[0], np.int16), img)

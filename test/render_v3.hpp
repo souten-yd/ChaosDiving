@@ -125,7 +125,7 @@ ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("costume"))ssp.costume=0
   buf.assign(size_t(W)*H,0);Surface o(buf.data(),W,H,false);G.time=3.f;v3::drawScene(o,V,G,false);
   FILE*of=fopen(out,"wb");fprintf(of,"P6\n%d %d\n255\n",W,H);for(int i=0;i<W*H;i++){uint16_t v=buf[size_t(i)];uint8_t p3[3]={uint8_t((v>>11)<<3|(v>>13)),uint8_t(((v>>5)&63)<<2|((v>>9)&3)),uint8_t((v&31)<<3|((v>>2)&7))};fwrite(p3,1,3,of);}
   fclose(of);printf("wrote %s overview zone=%d\n",out,zi);return 0;}
- if(kv.count("reps")){buf.assign(size_t(W)*H,0);Surface s(buf.data(),W,H,false);auto t0=std::chrono::steady_clock::now();const int n=int(kv["reps"]);for(int i=0;i<n;i++){G.time+=.016f;v3::drawDive(s,V,G);}double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();printf("draw %.3f ms/frame (%d frames)\n",ms/n,n);}   // reps=N: 描画の時間（host。見本の道具）
+ if(kv.count("reps")){const int w2=round?v3::RW:W,h2=round?v3::RH:H;buf.assign(size_t(w2)*h2,0);Surface s(buf.data(),w2,h2,false);auto t0=std::chrono::steady_clock::now();const int n=int(kv["reps"]);for(int i=0;i<n;i++){G.time+=.016f;if(round)v3::drawDiveRound(s,V,G);else v3::drawDive(s,V,G);}double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();printf("draw %.3f ms/frame (%d frames)\n",ms/n,n);}   // reps=N: 描画の時間（host。見本の道具）
  if(round){W=v3::RW;H=v3::RH;buf.assign(size_t(W)*H,0);Surface o(buf.data(),W,H,false);v3::drawDiveRound(o,V,G);}
  else{buf.assign(size_t(W)*H,0);Surface s(buf.data(),W,H,false);v3::drawDive(s,V,G);}
  if(round)for(int y=0;y<H;y++)for(int x=0;x<W;x++){float dx=x+.5f-W/2.f,dy=y+.5f-H/2.f;if(dx*dx+dy*dy>(W/2.f)*(W/2.f))buf[size_t(y)*W+x]=0;}   // 丸い画面の外は無い画素

@@ -815,6 +815,246 @@
   "frames": 1,
   "ms": 1000
  },
+ "sp_crate": {
+  "origin": [
+   10,
+   14
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sp_crate_b": {
+  "origin": [
+   10,
+   15
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sp_crate_o": {
+  "origin": [
+   14,
+   14
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sp_net": {
+  "origin": [
+   15,
+   11
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sp_rope": {
+  "origin": [
+   9,
+   7
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sp_buoy": {
+  "origin": [
+   8,
+   15
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sp_paper": {
+  "origin": [
+   11,
+   7
+  ],
+  "frames": 2,
+  "ms": 900
+ },
+ "sp_bulb": {
+  "origin": [
+   6,
+   5
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sp_drum": {
+  "origin": [
+   7,
+   16
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sp_drum_r": {
+  "origin": [
+   7,
+   16
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sp_tool": {
+  "origin": [
+   9,
+   6
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sp_chair": {
+  "origin": [
+   11,
+   12
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sp_bottle": {
+  "origin": [
+   6,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sc_chain": {
+  "origin": [
+   6,
+   1
+  ],
+  "frames": 2,
+  "ms": 1100
+ },
+ "sc_rust": {
+  "origin": [
+   9,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sc_rust_b": {
+  "origin": [
+   9,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sc_lamp_x": {
+  "origin": [
+   7,
+   1
+  ],
+  "frames": 2,
+  "ms": 1300
+ },
+ "sc_elamp": {
+  "origin": [
+   7,
+   1
+  ],
+  "frames": 2,
+  "ms": 1000
+ },
+ "sc_wires": {
+  "origin": [
+   10,
+   1
+  ],
+  "frames": 2,
+  "ms": 240
+ },
+ "sp_lantern": {
+  "origin": [
+   5,
+   13
+  ],
+  "frames": 2,
+  "ms": 1000
+ },
+ "sb_port": {
+  "origin": [
+   12,
+   12
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sb_net": {
+  "origin": [
+   30,
+   69
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sb_stack": {
+  "origin": [
+   42,
+   49
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sb_engine": {
+  "origin": [
+   84,
+   95
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sb_tank": {
+  "origin": [
+   24,
+   79
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sb_helm": {
+  "origin": [
+   24,
+   59
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sb_console": {
+  "origin": [
+   52,
+   31
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sb_seat": {
+  "origin": [
+   12,
+   37
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sb_hook": {
+  "origin": [
+   8,
+   0
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "sb_panel": {
+  "origin": [
+   18,
+   14
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
  "far_ship": {
   "origin": [
    52,

@@ -4144,6 +4144,372 @@
      "trim": true
     },
     {
+     "name": "sp_crate",
+     "frames": [
+      "deco/sp_crate_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      10,
+      14
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_crate_b",
+     "frames": [
+      "deco/sp_crate_b_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      10,
+      15
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_crate_o",
+     "frames": [
+      "deco/sp_crate_o_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      14,
+      14
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_net",
+     "frames": [
+      "deco/sp_net_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      15,
+      11
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_rope",
+     "frames": [
+      "deco/sp_rope_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      9,
+      7
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_buoy",
+     "frames": [
+      "deco/sp_buoy_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      8,
+      15
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_paper",
+     "frames": [
+      "deco/sp_paper_0.png",
+      "deco/sp_paper_1.png"
+     ],
+     "ms": 900,
+     "origin": [
+      11,
+      7
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_bulb",
+     "frames": [
+      "deco/sp_bulb_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      6,
+      5
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_drum",
+     "frames": [
+      "deco/sp_drum_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      7,
+      16
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_drum_r",
+     "frames": [
+      "deco/sp_drum_r_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      7,
+      16
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_tool",
+     "frames": [
+      "deco/sp_tool_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      9,
+      6
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_chair",
+     "frames": [
+      "deco/sp_chair_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      11,
+      12
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_bottle",
+     "frames": [
+      "deco/sp_bottle_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      6,
+      8
+     ],
+     "trim": true
+    },
+    {
+     "name": "sc_chain",
+     "frames": [
+      "deco/sc_chain_0.png",
+      "deco/sc_chain_1.png"
+     ],
+     "ms": 1100,
+     "origin": [
+      6,
+      1
+     ],
+     "trim": true
+    },
+    {
+     "name": "sc_rust",
+     "frames": [
+      "deco/sc_rust_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      9,
+      1
+     ],
+     "trim": true
+    },
+    {
+     "name": "sc_rust_b",
+     "frames": [
+      "deco/sc_rust_b_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      9,
+      1
+     ],
+     "trim": true
+    },
+    {
+     "name": "sc_lamp_x",
+     "frames": [
+      "deco/sc_lamp_x_0.png",
+      "deco/sc_lamp_x_1.png"
+     ],
+     "ms": 1300,
+     "origin": [
+      7,
+      1
+     ],
+     "trim": true
+    },
+    {
+     "name": "sc_elamp",
+     "frames": [
+      "deco/sc_elamp_0.png",
+      "deco/sc_elamp_1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      7,
+      1
+     ],
+     "trim": true
+    },
+    {
+     "name": "sc_wires",
+     "frames": [
+      "deco/sc_wires_0.png",
+      "deco/sc_wires_1.png"
+     ],
+     "ms": 240,
+     "origin": [
+      10,
+      1
+     ],
+     "trim": true
+    },
+    {
+     "name": "sp_lantern",
+     "frames": [
+      "deco/sp_lantern_0.png",
+      "deco/sp_lantern_1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      5,
+      13
+     ],
+     "trim": true
+    },
+    {
+     "name": "sb_port",
+     "frames": [
+      "deco/sb_port_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      12,
+      12
+     ],
+     "trim": true
+    },
+    {
+     "name": "sb_net",
+     "frames": [
+      "deco/sb_net_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      30,
+      69
+     ],
+     "trim": true
+    },
+    {
+     "name": "sb_stack",
+     "frames": [
+      "deco/sb_stack_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      42,
+      49
+     ],
+     "trim": true
+    },
+    {
+     "name": "sb_engine",
+     "frames": [
+      "deco/sb_engine_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      84,
+      95
+     ],
+     "trim": true
+    },
+    {
+     "name": "sb_tank",
+     "frames": [
+      "deco/sb_tank_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      24,
+      79
+     ],
+     "trim": true
+    },
+    {
+     "name": "sb_helm",
+     "frames": [
+      "deco/sb_helm_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      24,
+      59
+     ],
+     "trim": true
+    },
+    {
+     "name": "sb_console",
+     "frames": [
+      "deco/sb_console_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      52,
+      31
+     ],
+     "trim": true
+    },
+    {
+     "name": "sb_seat",
+     "frames": [
+      "deco/sb_seat_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      12,
+      37
+     ],
+     "trim": true
+    },
+    {
+     "name": "sb_hook",
+     "frames": [
+      "deco/sb_hook_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      8,
+      0
+     ],
+     "trim": true
+    },
+    {
+     "name": "sb_panel",
+     "frames": [
+      "deco/sb_panel_0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      18,
+      14
+     ],
+     "trim": true
+    },
+    {
      "name": "far_ship",
      "frames": [
       "deco/far_ship_0.png"

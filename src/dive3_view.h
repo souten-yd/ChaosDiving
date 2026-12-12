@@ -117,6 +117,7 @@ inline bool spr(Surface&dst,const Ref&r,unsigned index,float x,float y,bool flip
 }
 #include "dive3_dun.h"   // スペシャルダンジョンの絵（DunArt を Art が持つので先に）
 #include "dive3_decor.h"   // 景色（飾り・遠景・光の筋・粒）。px・spr・Ref を使うのでここで読む
+#include "dive3_ship.h"    // 遺棄船の船内の景色（奥の壁・部屋ごとの影・光・非常灯の明かり・入口の船体の縁光）
 namespace v3 {
 // ---- 札・数字（spr_ui.cds）
 enum U:uint8_t{U_NONE=0,U_full,U_matome,U_small,U_miss,U_pittari,U_fuiuchi,U_hoshi,U_rensa,U_kakushi,U_air,U_deta,   // dive3::Lab と同じ並び
@@ -530,7 +531,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  float deep=clampf((d.y-(dive3::SEA_OFF+7)*TILE)/130.f,0,1);
  // 奥の海は 1 枚。深さで下へずらす（半透明の重ねは使わない）
  {int sw_=A.sea?A.sea->w-g.w:80,sh_=A.sea?A.sea->h-g.h:320;const float wwAll=G.sea12?float(G.nz)*WW:WW;int bx=-int(std::lround(clampf(G.cam.x/(wwAll-g.w),0,1)*sw_)),by=-int(std::lround(clampf(G.cam.y/(WH-g.h),0,1)*sh_));
-  if(G.dun>=0)vGradient(g,g.bounds(),rgb565(0x0c,0x10,0x1e),rgb565(0x05,0x07,0x10));   // 船内: 海の背景でなく、暗い船体の奥
+  if(G.dun>=0){vGradient(g,g.bounds(),rgb565(0x0c,0x10,0x1e),rgb565(0x05,0x07,0x10));drawShipBack(g,V.sc,G,tm,cx,cy);}   // 船内: 海の背景でなく、船体の奥の壁（視差つき。素材が無くても壁と肋材は出る）
   else if(A.sea){Src s;s.px=A.sea->px;s.stride=A.sea->w;s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.bounds(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
  // 奥行き: 遠景の山並みと影（視差）→ 遠くの群れ → 水面からの光の筋。どれも地形の下
  if(G.dun<0){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない
@@ -543,7 +544,9 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  drawSnow(g,G,tm,cx,cy);
  // 魚（星の魚は暗い所でも見えるよう、暗さの後で描く）→ 暗さ → 光る物（星灯標・星のかけら・星の魚）。暗さはライト（潜水士の周り）の外を暗くする
  for(auto&f:G.fish)if(f.kind!=Star)drawFish(g,V,G,f,cx,cy,tm);
+ if(G.dun>=0)shipPoolsSave(g,V.sc,tm,cx,cy);else V.sc.npool=0;   // 非常灯の周りの画素を、暗さの前に取っておく
  drawDarkness(g,G,cx,cy,tm,g.w>400?g.w/2:0,&V.sc);
+ if(G.dun>=0){shipPoolsRestore(g,V.sc,tm);drawShipGlow(g,V.sc,G,tm,cx,cy);}else drawGateRims(g,G,tm,cx,cy);   // 船内: 非常灯の明かりと奥の光／海: 入口の船体の縁光
  // 暗がりでも見える景色: 光る結晶・茸・苔・星船の光る六角、遠い回路の光、夜光の粒と遠くの目
  drawDunGlow(g,V.art.dun,G,tm,cx,cy);if(G.dun<0)drawFarLights(g,V.sc,G,tm,cx,cy);drawDeco(g,V.sc,G,tm,cx,cy,true);drawJelly(g,G,tm,cx,cy,true);drawDarkLife(g,G,tm,cx,cy);drawBeam(g,G,tm,cx,cy);
  // 星灯標（空気だまり）
