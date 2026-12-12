@@ -50,6 +50,16 @@ class Presenter{
   mode_=m;prevValid_=shadowValid_=false;return true;
  }
  void invalidate(){prevValid_=shadowValid_=false;}
+ // 帯ごとの送り出し（2026-12-12）: 描く面の y0 から h 行を DMA で送って戻る。送っている間に、ほかの行（次の帯）を描いてよい。
+ // 前の帯の転送が残っていれば、窓の設定の命令の前に LovyanGFX が待つ。最後の帯は送りかけのまま戻る（settle が待つ・SD に触る前）。
+ // 面は内蔵 RAM で、バイトを入れ替えた RGB565（swap565）であること。差分の写し（shadow・prev）は使わないので無効にする
+ void bandPush(const uint16_t*rows,int y0,int h){
+  if(!cv_||h<=0)return;uint32_t t0=micros();
+  if(!dmaOpen_){M5.Display.startWrite();dmaOpen_=true;}
+  M5.Display.pushImageDMA(sx_,sy_+y0,w_,h,reinterpret_cast<const lgfx::swap565_t*>(rows));
+  prevValid_=shadowValid_=false;
+  if(perf){perf->presentBytes+=uint64_t(w_)*h*2;perf->stats[chaos::Present].add(micros()-t0);if(y0==0)++perf->presentFull;}
+ }
  void push(){
   if(!cv_||!cv_->getBuffer())return;
   uint32_t t0=micros();const size_t bytes=size_t(w_)*h_*2;const uint16_t* cur=(const uint16_t*)cv_->getBuffer();

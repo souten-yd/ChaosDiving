@@ -19,6 +19,7 @@ struct Ctx:Scene{
  edev::LauncherReader reader;MemReader builtinMem;Store store;Mixer mixer;edev::AudioOut out;M5Canvas canvas{&M5.Display};edev::Presenter pres; 
  bool enabled=true,ready=false,audioReady=false,inDive=false,canvasInternal=false;
  ClipHandle sfx[8];bool sfxOk[8]{};ClipHandle music;bool musicOk=false;const char* musicName=nullptr;char musicBuf[32]{},musicFail[32]{};residency::Retirer retired;
+ int bands=3,bandTail=0;   // 潜水を帯ごとに描いて送る本数（既定 3。CoreS3 の実測で 2〜4 本のうち最良。1 = 全画面を描いてから送る。シリアル bands N）・最後の帯の高さ（0 = 等分。細くすると最後の転送の待ちが短い。bandtail T）
  SemaphoreHandle_t amx=nullptr;TaskHandle_t atask=nullptr;   // 音の錠と、core 0 の音のタスク（下の startAudioTask）
 };
 static Ctx C;
@@ -156,7 +157,16 @@ void resetStats(){C.mixer.stats=MixerStats{};C.out.blocks=C.out.gaps=0;}
 // present full|diff|dma|dbuf|dbufdiff / engine on|off / canvas psram|internal / stress N / music dive|long|off / sfx N
 void command(const char*c){
  char a[16]{};int n=0;
- if(sscanf(c,"present %15s",a)==1){edev::PresentMode m=!strcmp(a,"diff")?edev::PresentMode::Diff:!strcmp(a,"dma")?edev::PresentMode::Dma:!strcmp(a,"dbuf")?edev::PresentMode::Dbuf:!strcmp(a,"dbufdiff")?edev::PresentMode::DbufDiff:edev::PresentMode::Full;
+ if(!strcmp(c,"spicheck")){   // 送った絵を画面の GRAM から読み返し、描く面と画素で比べる（書き込みの速さで絵が壊れていないか）
+  C.pres.settle();const int ox=C.pres.screenX(),oy=C.pres.screenY();const uint16_t*cv=(const uint16_t*)C.canvas.getBuffer();if(!cv){Serial.println("ERR");return;}
+  static uint16_t row[320];long bad0=0,bad1=0,tot=0;auto*bus=M5.Display.getPanel()->getBus();const uint32_t wf=bus->getClock();bus->setClock(40000000);   // 読み返しの命令は 40MHz で送る（命令が壊れて食い違って見えるのを除く）
+  for(int y=0;y<ch;y+=7){M5.Display.readRect(ox,oy+y,cw,1,row);for(int x=0;x<cw;x++){uint16_t v=cv[size_t(y)*cw+x];uint16_t sw=uint16_t((v>>8)|(v<<8));
+    // 読み返しは 18 ビット→16 ビットで下の桁が落ちることがあるので、各色の上の桁で比べる
+    auto near=[](uint16_t a,uint16_t b){return ((a^b)&0xF79E)==0;};if(!near(row[x],v))++bad0;if(!near(row[x],sw))++bad1;++tot;}}
+  bus->setClock(wf);Serial.printf("SPICHECK write=%lu px=%ld diff_raw=%ld diff_swapped=%ld sample=%04x/%04x\n",(unsigned long)wf,tot,bad0,bad1,row[100],cv[size_t(((ch-1)/7)*7)*cw+100]);return;}
+ if(sscanf(c,"bandtail %d",&n)==1){C.bandTail=std::clamp(n,0,120);Serial.printf("OK bandtail=%d\n",C.bandTail);return;}
+ if(sscanf(c,"bands %d",&n)==1){C.bands=std::clamp(n,1,12);C.pres.settle();C.pres.invalidate();Serial.printf("OK bands=%d\n",C.bands);}
+ else if(sscanf(c,"present %15s",a)==1){edev::PresentMode m=!strcmp(a,"diff")?edev::PresentMode::Diff:!strcmp(a,"dma")?edev::PresentMode::Dma:!strcmp(a,"dbuf")?edev::PresentMode::Dbuf:!strcmp(a,"dbufdiff")?edev::PresentMode::DbufDiff:edev::PresentMode::Full;
   Serial.println(C.pres.setMode(m)?"OK present":"ERR present (alloc)");}
  else if(sscanf(c,"engine %15s",a)==1){C.enabled=!strcmp(a,"on");Serial.println(C.enabled?"OK engine on":"OK engine off");if(!C.enabled)C.inDive=false; }
  else if(sscanf(c,"canvas %15s",a)==1){bool ok=makeCanvas(!strcmp(a,"internal"));C.pres.setMode(C.pres.mode());Serial.println(ok?"OK canvas":"ERR canvas");}
