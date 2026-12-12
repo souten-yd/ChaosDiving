@@ -42,9 +42,9 @@ inline void enter(const chaos::Game&gm){
  {const size_t keep=C.store.keepFreeAll;C.store.keepFreeAll=size_t(64)*1024;
   A.terrain=C.store.layer("terrain.cdl");A.diver=C.store.sprites("spr_diver.cds");A.ui=C.store.sprites("spr_ui.cds");A.fish=C.store.sprites("spr_fish.cds");A.main=C.store.sprites("spr_main.cds");
   A.sea=C.store.layer(board::round?"bg_sea_r.cdl":"bg_sea.cdl");C.store.keepFreeAll=keep;}
- A.props=C.store.sprites("spr_props.cds");A.fx=C.store.sprites("spr_bub.cds");A.deco=C.store.sprites("spr_deco.cds");
+ A.props=C.store.sprites("spr_props.cds");A.fx=C.store.sprites("spr_bub.cds");A.deco=nullptr;   // 飾りは効果音の後（下）
  for(int k=0;k<dive3::DUN_BANDS;k++)A.dunT[k]=nullptr;D.dunSerial=~0u;   // ダンジョンの壁の絵は syncDunTiles が区ごとに読む（いまの区と隣の区に入口があるもの・入っているもの。PSRAM の予算）
- A.bind();D.V->init();
+ A.bind();   // View::init は drawScene が新しい Game の海底で呼ぶ（ここで呼ぶと前の潜水の解放済みの海底を world が指している）
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);
  // 海底は海のシード（campaign.seed と epoch）から作る。同じ海（同じ epoch）の 7 日間は同じ海底で、7 日目の帰港か死で epoch が進むと変わる。魚の置き場所は日ごとに変わる。seed（時刻）は動きの乱数だけ
  // 海は 12 区が横につながる。出発の区は港（0）か、灯した星灯標（区 3・6・9）。潜水の中で区の出入りに合わせて、いまの区と隣の区だけを作る
@@ -54,6 +54,8 @@ inline void enter(const chaos::Game&gm){
   D.g=new dive3::Game(seed?seed:1,fx.cap+2,nullptr,int(gm.permanent.day),1.f,1.f,nullptr,wx,&fx,&sea);}if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
  // 効果音は潜水の本体（Game）を作った後に読む（PSRAM が足りなければ読まずに鳴らさない。store の keepFreeSfx）
  for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';strncat(p,".cda",sizeof p-strlen(p)-1);   /* 拡張子の "." は残す（前は sfx_jingle_return_cda を探して失敗していた） */D.ok[i]=C.store.clip(p,D.clip[i]);D.playedAt[i]=0;}
+ // 飾り（spr_deco 1.6MB）は最後に、曲の分（約 1MB）を残せるときだけ読む。足りなければ飾りなしで動く（StopWatch の ELF: 効果音と曲を先に）
+ {const size_t keep=C.store.keepFreeAll;C.store.keepFreeAll=size_t(1024)*1024;A.deco=C.store.sprites("spr_deco.cds");C.store.keepFreeAll=keep;if(A.deco)A.bind();}
  D.last=millis();D.on=true;D.down=false;D.done=false;C.inDive=true;D.bgmOn=false;D.low=false;D.band=D.candBand=D.g->bandNow();D.candSince=D.last;
  if(auto*b=(uint16_t*)C.canvas.getBuffer()){int w=board::round?v3::RW:v2::cw,h=board::round?v3::RH:v2::ch;Surface s(b,w,h,true);fillRect(s,s.bounds(),0);}
  C.pres.invalidate();

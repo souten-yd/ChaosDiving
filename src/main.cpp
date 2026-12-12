@@ -705,7 +705,7 @@ static void testCommand(const char*c){
 SET_LOOP_TASK_STACK_SIZE(32*1024);
 #endif
 void setup(){
- launcher::begin("chaosdiving","0.9.7");
+ launcher::begin("chaosdiving","0.9.8");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
