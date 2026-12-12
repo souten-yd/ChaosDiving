@@ -33,6 +33,11 @@ static void onScene(v3::View&V,Game&G,bool round){
   const int W=v3::RW,H=v3::RH;std::vector<uint16_t> a(size_t(W)*H,0),b(size_t(W)*H,0);
   bandStray=0;V.rs=rs0;Surface s1(a.data(),W,H,true);v3::drawDiveRound(s1,V,G);V.rs=rs0;Surface s2(b.data(),W,H,true);v3::drawDiveRound(s2,V,G);
   if(a!=b||bandStray){R.roundBad++;printf("NG: 丸い画面 %s: 同じ状態で絵が違う/面の外を読み書き stray=%u\n",curName.c_str(),bandStray);fails++;}
+  // 見える範囲の切り取り（Surface::span・2026-12-13）: 範囲の内側は切り取りなしと 1 画素も違わない（外は大きな写し・塗りだけが書かない。1 画素ずつの描き方は外へも書くが見えない）
+  {std::vector<uint16_t> c(size_t(W)*H,0x1234);V.rs=rs0;Surface s3(c.data(),W,H,true);s3.span=v3::roundSpan();v3::drawDiveRound(s3,V,G);
+   const int16_t*sp=v3::roundSpan();uint64_t badIn=0,badOut=0;
+   for(int y=0;y<H;y++)for(int x=0;x<W;x++){const size_t i=size_t(y)*W+x;const bool in=x>=sp[2*y]&&x<sp[2*y+1];if(in){if(c[i]!=a[i])badIn++;}else if(c[i]!=0x1234)badOut++;}
+   (void)badOut;if(badIn){R.roundBad++;printf("NG: 丸い画面 %s 見える範囲の切り取り: 内側 %llu 画素違う・外へ %llu 画素書いた\n",curName.c_str(),(unsigned long long)badIn,(unsigned long long)badOut);fails++;}}
   return;
  }
  R.scenes++;

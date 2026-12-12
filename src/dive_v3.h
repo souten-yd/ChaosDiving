@@ -17,6 +17,7 @@ static const char* const kSfx[]={"bubble_emit","bubble_grow","bubble_wrap","bubb
 constexpr int kSfxN=int(sizeof(kSfx)/sizeof(kSfx[0]));
 struct S{dive3::Game*g=nullptr;uint32_t dunSerial=~0u;v3::View*V=nullptr;bool on=false,down=false,done=false,keyA=false,keyB=false,roundCv=false,roundFail=false,bgmOn=false,low=false;uint32_t last=0;float lx=0,ly=0;ClipHandle clip[kSfxN];bool ok[kSfxN]{};uint32_t playedAt[kSfxN]{};int band=0,candBand=0;uint32_t candSince=0;};
 static S D;
+inline bool roundSpanUse=true;   // 丸い画面の四隅へ書かない（試し: t rspan 0/1）
 inline bool wanted(){return v2::active()&&!D.roundFail;}   // 丸い画面の面が取れなかったときは、その潜水だけ従来の絵で遊ぶ
 inline bool active(){return D.on;}
 // 丸い画面: 面を 466x466（PSRAM）に取り直す。leave で従来の面（384x342）へ戻す
@@ -168,7 +169,7 @@ inline bool frame(uint32_t now,chaos::Game&gm){
  {uint32_t ts=micros();if(!C.pres.overlaps()||(C.bands>1&&!D.roundCv))C.pres.settle();if(C.bands>1&&C.canvasInternal)C.store.pump(6);if(auto*pf=C.pres.perf)pf->stats[chaos::Compose].add(micros()-ts);}   // 帯の形はコマの始めに送り出しの区切りを閉じる（開いたまま SD を読むと、次の pushImageDMA が DMA でなく送り終わるまで待つ形になる・2026-12-12 実測）
  auto*buf=D.roundCv?C.pres.drawBuffer():(uint16_t*)C.canvas.getBuffer();if(!buf)return false;   // 丸い画面は Flip の送っていない方の面へ描く
  v2::audioUnlock();   // 描く・送る間は core 0 が音を混ぜる（dive_v2.h の音の錠）
- if(board::round){Surface out(buf,v3::RW,v3::RH,true);v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();v2::audioLock();return false;}
+ if(board::round){Surface out(buf,v3::RW,v3::RH,true);if(roundSpanUse)out.span=v3::roundSpan();v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();v2::audioLock();return false;}
  if(C.bands>1&&C.canvasInternal&&C.dual&&startDrawWorker()){   // 2 つのコアで帯を描き分ける: 両方のコアが次の帯を早い者勝ちで取る（takeBand）。画面への命令は core 1 だけ
   // core 1 は自分の帯を 1 本描くたびに、送り出しが空いていれば、できている帯を上から順に送る（空いていなければ待たずに描き進める）。描き終えたら残りを順に送る
   v3::beginDiveFrame(*D.V,*D.g,v2::cw,v2::ch);const int n=std::min(32,(C.bands+1)&~1),H=v2::ch;auto&W=DW;

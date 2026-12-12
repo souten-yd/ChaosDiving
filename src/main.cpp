@@ -695,6 +695,7 @@ static void testCommand(const char*c){
  else if(!strcmp(c,"end")){if(v3fw::D.on){v3fw::D.done=true;Serial.println("T END OK");}else Serial.println("T END ERR not diving");}   // 潜水を終えて港へ戻す（画面の切り替えの試験）
  else if(!strcmp(c,"leave")){auto*g=v3fw::D.g;if(g){g->testLeaveDungeon();Serial.println("T LEAVE OK");}}
  else if(!strcmp(c,"stack")){Serial.printf("T STACK free_min=%u heap=%u psram=%u\n",unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(ESP.getFreeHeap()),unsigned(ESP.getFreePsram()));}
+ else if(!strncmp(c,"rspan",5)){if(c[5]==' ')v3fw::roundSpanUse=atoi(c+6)!=0;Serial.printf("T RSPAN use=%d\n",int(v3fw::roundSpanUse));}
  else if(!strcmp(c,"state")){auto*g=v3fw::D.g;Serial.printf("T STATE scene=%d dive3=%d dun=%d day=%d\n",int(game.scene),int(v3fw::active()),g?g->dun:-9,int(game.permanent.day));}
  else if(!strcmp(c,"prof")){static const char*nm[12]={"sea","far","wash","terrain","deco","fish","dark","glow","objs","diver","kelp","parts"};auto&P=v3::d3prof;uint32_t n=P.n?P.n:1;uint64_t tot=0;for(int i=0;i<12;i++)tot+=P.us[i];
   Serial.printf("T PROF frames=%u total_avg_us=%u",unsigned(P.n),unsigned(tot/n));for(int i=0;i<12;i++)Serial.printf(" %s=%u",nm[i],unsigned(P.us[i]/n));Serial.println();}

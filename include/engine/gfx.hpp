@@ -36,6 +36,10 @@ inline uint32_t bandStray=0;
 struct Surface{
  uint16_t* px=nullptr;int w=0,h=0,stride=0;bool swapped=false;int y0=0,y1=0;   // h: 画面全体の高さ（配置の計算に使う）。帯は y0..y1（y1 は含まない）
  BandScratch* scr=nullptr;   // 帯の外の row() の捨て場（null なら共有の bandScratch）。band・cols・view・window で引き継ぐ
+ // 見える横の範囲（行 y の [span[2y], span[2y+1])。画面の y）。null なら全部。丸い画面（StopWatch）の四隅（約 21%）へ書かない（PSRAM への書き込みを減らす・2026-12-13）。
+ // 範囲の内側の画素は span の有無で変わらない（外の画素は描かない＝前のまま）。大きな写し（blit・塗り）だけが見る。cols・view・window では外す（座標が変わるため）
+ const int16_t* span=nullptr;
+ bool spanClip(int y,int dx,int&a,int&b)const{if(!span)return true;a=std::max(a,int(span[2*y])-dx);b=std::min(b,int(span[2*y+1])-dx);return a<b;}
  Surface()=default;
  Surface(uint16_t*p,int w_,int h_,bool sw=false,int stride_=0):px(p),w(w_),h(h_),stride(stride_?stride_:w_),swapped(sw),y0(0),y1(h_){}
  uint16_t* row(int y){if(unsigned(y-y0)>=unsigned(y1-y0)){if(scr){++scr->stray;return scr->row;}++bandStray;return bandScratch;}return px+size_t(y-y0)*stride;}
@@ -47,7 +51,7 @@ struct Surface{
  // 帯 a..b（画面の y）だけの面。座標は同じまま（元の帯の外へは出ない）
  Surface band(int a,int b)const{Surface s=*this;a=std::max(a,y0);b=std::min(b,y1);if(b<a)b=a;s.px=px+size_t(a-y0)*stride;s.y0=a;s.y1=b;return s;}
  // 横の範囲 xa..xb だけの面（座標は xa が 0 になる。縦は同じ）
- Surface cols(int xa,int xb)const{Surface s=*this;s.px=px+xa;s.w=xb-xa;return s;}
+ Surface cols(int xa,int xb)const{Surface s=*this;s.px=px+xa;s.w=xb-xa;s.span=nullptr;return s;}
  // 矩形 r（画面の座標。面の内側）の窓。座標は r の左上が (0,0) のまま（帯で切っても原点は動かない＝網目の位相などが全画面と同じ）。
  // 帯の外の行は y0..y1 の外として扱う。帯と重ならないときは y1<=y0（描く行が無い）
  Surface window(Rect r)const{Surface s;s.swapped=swapped;s.scr=scr;s.stride=stride;s.w=r.w;s.h=r.h;s.y0=std::max(0,y0-r.y);s.y1=std::min(r.h,y1-r.y);if(s.y1<s.y0)s.y1=s.y0;s.px=px+size_t(std::max(r.y,y0)-y0)*stride+r.x;return s;}
@@ -56,6 +60,7 @@ struct Surface{
 };
 inline void fillRect(Surface&s,Rect r,uint16_t c){
  r=Rect::intersect(r,s.bounds());if(r.empty())return;uint16_t v=s.swapped?swap16(c):c;
+ if(s.span){for(int y=r.y;y<r.y+r.h;y++){int a=r.x,b=r.x+r.w;if(!s.spanClip(y,0,a,b))continue;uint16_t*p=s.row(y);for(int x=a;x<b;x++)p[x]=v;}return;}
  for(int y=r.y;y<r.y+r.h;y++){uint16_t*p=s.row(y)+r.x;for(int x=0;x<r.w;x++)p[x]=v;}
 }
 inline uint8_t lerp8(int a,int b,int i,int n){return uint8_t(a+(b-a)*i/(n?n:1));}
@@ -86,7 +91,7 @@ template<bool Sw> void blitT(Surface&dst,const Src&src,int sx,int sy,int w,int h
  // クリップ
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
- for(int y=cy0;y<cy1;y++){
+ {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
   uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;
   size_t nib0=size_t(sy+y)*src.stride;
   if(src.opaque&&!src.alpha&&ga>=16&&!flip&&!additive){
@@ -116,7 +121,7 @@ template<bool Sw> void blitT(Surface&dst,const Src&src,int sx,int sy,int w,int h
    else if(a>=16)d[x]=fromHw<Sw>(c);
    else if(a){uint16_t o=fromHw<Sw>(d[x]);d[x]=fromHw<Sw>(blend565(c,o,a));}
   }
- }
+ }}
 }
 // パレット（8bit の番号）の元を描く。画素のループは d[x]=lut[番号]。lc が null なら lut はこの呼び出しの 1 回だけ作る
 template<bool Sw> const uint16_t* palLutFor(const Src&src,PalLut*lc,PalLut&tmp){
@@ -131,7 +136,7 @@ template<bool Sw> void blitPalT(Surface&dst,const Src&src,int sx,int sy,int w,in
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
  PalLut tmp;const uint16_t*lut=palLutFor<Sw>(src,lc,tmp);
- for(int y=cy0;y<cy1;y++){
+ {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
   uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;
   if(src.opaque&&ga>=16&&!flip&&!additive){const uint8_t*q=sp+sx;for(int x=cx0;x<cx1;x++)d[x]=lut[q[x]];continue;}
   for(int x=cx0;x<cx1;x++){
@@ -142,7 +147,7 @@ template<bool Sw> void blitPalT(Surface&dst,const Src&src,int sx,int sy,int w,in
    else if(a>=16)d[x]=lut[i];
    else if(a){uint16_t o=fromHw<Sw>(d[x]);d[x]=fromHw<Sw>(blend565(c,o,a));}
   }
- }
+ }}
 }
 }
 inline void blitRegion(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip=false,unsigned ga=16,bool additive=false,PalLut*lc=nullptr){

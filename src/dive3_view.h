@@ -33,8 +33,8 @@ inline void px(Surface&s,int x,int y,uint16_t c,unsigned a=16){
 inline void rect(Surface&s,int x,int y,int w,int h,uint16_t c,unsigned a=16){
  if(a>=16){fillRect(s,{x,y,w,h},c);return;}
  if(!a)return;Rect r=Rect::intersect({x,y,w,h},s.bounds());if(r.empty())return;   // 行ごとに直接混ぜる（px を 1 画素ずつ呼ぶと HUD だけで 1 コマ 5ms・2026-12-12 実測）。計算は px と同じ blend565
- for(int j=r.y;j<r.y+r.h;j++){uint16_t*p=s.row(j)+r.x;
-  if(s.swapped)for(int i=0;i<r.w;i++)p[i]=swap16(blend565(c,swap16(p[i]),a));else for(int i=0;i<r.w;i++)p[i]=blend565(c,p[i],a);}
+ for(int j=r.y;j<r.y+r.h;j++){int xa=r.x,xb=r.x+r.w;if(!s.spanClip(j,0,xa,xb))continue;uint16_t*p=s.row(j)+xa;const int nw=xb-xa;
+  if(s.swapped)for(int i=0;i<nw;i++)p[i]=swap16(blend565(c,swap16(p[i]),a));else for(int i=0;i<nw;i++)p[i]=blend565(c,p[i],a);}
 }
 inline void disc(Surface&s,int cx,int cy,int r,uint16_t c,unsigned a=16,bool add=false){
  for(int y=std::max(-r,s.y0-cy);y<=std::min(r,s.y1-1-cy);y++){int w=int(std::floor(std::sqrt(float(r*r-y*y))));   // 帯の外の行は計算しない
@@ -82,7 +82,7 @@ template<bool Sw> void blitTintPalT(Surface&dst,const Src&src,int sx,int sy,int 
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
  PalLut tmp;const uint16_t*lut=palLutTint<Sw>(src,tn0,lc,tmp);
- for(int y=cy0;y<cy1;y++){
+ {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
   uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;
   if(!flip&&ga>=16&&src.opaque){const uint8_t*q=sp+sx;for(int x=cx0;x<cx1;x++)d[x]=lut[q[x]];continue;}
   for(int x=cx0;x<cx1;x++){
@@ -92,25 +92,25 @@ template<bool Sw> void blitTintPalT(Surface&dst,const Src&src,int sx,int sy,int 
    if(a>=16)d[x]=lut[i];
    else if(a){const uint16_t o=detail::fromHw<Sw>(d[x]);d[x]=detail::fromHw<Sw>(blend565(detail::fromHw<Sw>(lut[i]),o,a));}
   }
- }
+ }}
 }
 template<bool Sw> void blitTintT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn0){
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
  TintFast tn;tn.from(tn0);   // タイル 1 枚ごとに組む（192 回の手間。表は小さいので内蔵 RAM のスタックに置ける）
  if(!flip&&ga>=16&&!src.alpha&&src.opaque){
-  for(int y=cy0;y<cy1;y++){uint16_t*d=dst.row(dy+y)+dx;const uint16_t*q=reinterpret_cast<const uint16_t*>(src.px+(size_t(sy+y)*src.stride+sx)*2);
+  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;uint16_t*d=dst.row(dy+y)+dx;const uint16_t*q=reinterpret_cast<const uint16_t*>(src.px+(size_t(sy+y)*src.stride+sx)*2);
    if(uintptr_t(q)&1){for(int x=cx0;x<cx1;x++){const uint8_t*b=reinterpret_cast<const uint8_t*>(q+x);d[x]=detail::fromHw<Sw>(tn(uint16_t(b[0]|(b[1]<<8))));}continue;}
-   for(int x=cx0;x<cx1;x++)d[x]=detail::fromHw<Sw>(tn(q[x]));}
+   for(int x=cx0;x<cx1;x++)d[x]=detail::fromHw<Sw>(tn(q[x]));}}
   return;
  }
  if(!flip&&ga>=16&&src.alpha&&!(uintptr_t(src.px)&1)){   // 半透明の網（4 ビット）つき・反転なし: 2 画素ずつ網を読む
-  for(int y=cy0;y<cy1;y++){uint16_t*d=dst.row(dy+y)+dx;const uint16_t*q=reinterpret_cast<const uint16_t*>(src.px+(size_t(sy+y)*src.stride+sx)*2);const size_t nib0=size_t(sy+y)*src.stride+sx;
+  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;uint16_t*d=dst.row(dy+y)+dx;const uint16_t*q=reinterpret_cast<const uint16_t*>(src.px+(size_t(sy+y)*src.stride+sx)*2);const size_t nib0=size_t(sy+y)*src.stride+sx;
    for(int x=cx0;x<cx1;x++){const size_t k=nib0+x;unsigned v=src.alpha[k>>1];v=(k&1)?(v&15):(v>>4);if(!v)continue;
-    const uint16_t c=tn(q[x]);if(v==15)d[x]=detail::fromHw<Sw>(c);else{const unsigned a=v+(v>>3);const uint16_t o=detail::fromHw<Sw>(d[x]);d[x]=detail::fromHw<Sw>(blend565(c,o,a));}}}
+    const uint16_t c=tn(q[x]);if(v==15)d[x]=detail::fromHw<Sw>(c);else{const unsigned a=v+(v>>3);const uint16_t o=detail::fromHw<Sw>(d[x]);d[x]=detail::fromHw<Sw>(blend565(c,o,a));}}}}
   return;
  }
- for(int y=cy0;y<cy1;y++){
+ {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
   uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;const size_t nib0=size_t(sy+y)*src.stride;
   for(int x=cx0;x<cx1;x++){
    const int sxx=flip?w-1-x:x;const uint8_t*q=sp+size_t(sx+sxx)*2;const uint16_t c0=uint16_t(q[0]|(q[1]<<8));unsigned a=16;
@@ -120,7 +120,7 @@ template<bool Sw> void blitTintT(Surface&dst,const Src&src,int sx,int sy,int w,i
    if(a>=16)d[x]=detail::fromHw<Sw>(c);
    else if(a){const uint16_t o=detail::fromHw<Sw>(d[x]);d[x]=detail::fromHw<Sw>(blend565(c,o,a));}
   }
- }
+ }}
 }
 inline void blitRegionTint(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn,PalLut*lc=nullptr){
  if(!dst.px||!src.px||w<=0||h<=0)return;
@@ -137,7 +137,7 @@ constexpr int EdgeBlend=3*48;
 template<bool Sw> void blitTintEdgeT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,const dive3::Tint&tn,const dive3::Tint*tl,const dive3::Tint*tr,int lx0,int zoneW){
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
- for(int y=cy0;y<cy1;y++){
+ {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
   uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;const size_t nib0=size_t(sy+y)*src.stride;
   for(int x=cx0;x<cx1;x++){
    const uint8_t*q=sp+size_t(sx+x)*2;const uint16_t c0=uint16_t(q[0]|(q[1]<<8));unsigned a=16;
@@ -149,14 +149,14 @@ template<bool Sw> void blitTintEdgeT(Surface&dst,const Src&src,int sx,int sy,int
    if(a>=16)d[x]=detail::fromHw<Sw>(c);
    else if(a){const uint16_t o=detail::fromHw<Sw>(d[x]);d[x]=detail::fromHw<Sw>(blend565(c,o,a));}
   }
- }
+ }}
 }
 // 区の境目（blitTintEdgeT）のパレット版。主の色替えは lut、隣の区の色は表の元の色から
 template<bool Sw> void blitTintEdgePalT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,const dive3::Tint&tn0,const dive3::Tint*tl,const dive3::Tint*tr,int lx0,int zoneW,PalLut*lc){
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
  PalLut tmp;const uint16_t*lut=palLutTint<Sw>(src,tn0,lc,tmp);
- for(int y=cy0;y<cy1;y++){
+ {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
   uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;
   for(int x=cx0;x<cx1;x++){
    const unsigned i=sp[sx+x];
@@ -166,7 +166,7 @@ template<bool Sw> void blitTintEdgePalT(Surface&dst,const Src&src,int sx,int sy,
    if(nt){const unsigned wq=unsigned((EdgeBlend-dist)*8/EdgeBlend);if(wq)c=blend565((*nt)(rd16(src.pal+i*2)),c,wq);}
    d[x]=detail::fromHw<Sw>(c);
   }
- }
+ }}
 }
 // ダンジョンの壁の帯（tile 312 以降）は、帯ごとの別ファイル（terrain_d1..d5.cdl の 78 枚）にある。dun[b]（b=0..4）から取る（読めていなければその枚は描かない）
 inline bool dunTileSrc(const LayerView*const*dun,uint16_t t,Src&ts){

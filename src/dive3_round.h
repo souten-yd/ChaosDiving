@@ -63,6 +63,14 @@ inline void arcBand(Surface&g,int a0,int a1,int r0,int r1,uint16_t c,unsigned a=
  for(int i=0;i<n;i++){const uint32_t v=q[i],pos=v&0x3FFFFu;const int y=int(pos/RW),x=int(pos-uint32_t(y)*RW);
   if(a>=16){px(g,x,y,c,a);continue;}for(uint32_t t=v>>18;t;t--)px(g,x,y,c,a);}
 }
+// 丸い画面で見える横の範囲（Surface::span）。中心 (233,233)・半径 233 の円に、外側へ 1px の余り。円の外の行は空
+inline const int16_t* roundSpan(){
+ static int16_t t[2*RH];static bool made=false;
+ if(!made){for(int y=0;y<RH;y++){const float dy=float(y)+.5f-233.f;if(dy*dy>=233.f*233.f){t[2*y]=t[2*y+1]=0;continue;}
+   const float w=std::sqrt(233.f*233.f-dy*dy);t[2*y]=int16_t(std::max(0,int(std::floor(233.f-w))-1));t[2*y+1]=int16_t(std::min(RW,int(std::ceil(233.f+w))+1));}
+  made=true;}
+ return t;
+}
 inline Pt arcPt(float deg,float r){return {RC+std::sin(deg*kPi/180.f)*r,RC-std::cos(deg*kPi/180.f)*r};}
 // ---- 空気の弧: 左の弧（下の端 200 度 → 上の端 339 度）。下から空気が満ちる。帰りに要る分は下から金と青の目盛りの帯
 constexpr float kAirA0=200,kAirA1=339;
