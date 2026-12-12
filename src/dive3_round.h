@@ -55,11 +55,15 @@ inline int arcPixBuild(int a0,int a1,int r0,int r1){
 }
 inline void arcBand(Surface&g,int a0,int a1,int r0,int r1,uint16_t c,unsigned a=16){
  if(a1<=a0)return;
- if(g.w!=RW||g.y0!=0||g.y1!=RH){arcBandRaw(g,a0,a1,r0,r1,c,a);return;}   // 丸い画面の全面のときだけ並びを使う
+ if(g.w!=RW||g.h!=RH||g.stride!=RW){arcBandRaw(g,a0,a1,r0,r1,c,a);return;}   // 丸い画面（全面か、その帯）のときだけ並びを使う
  auto&P=gArcPix;int slot=-1;for(int i=0;i<ArcPixCache::kEnt;i++){const auto&E=P.e[i];if(E.on&&E.a0==a0&&E.a1==a1&&E.r0==r0&&E.r1==r1){slot=i;break;}}
  if(slot<0)slot=arcPixBuild(a0,a1,r0,r1);
  if(slot<0){arcBandRaw(g,a0,a1,r0,r1,c,a);return;}
- P.e[slot].last=++P.tick;const uint32_t*q=P.pool+P.e[slot].off;const int n=P.e[slot].n;
+ P.e[slot].last=++P.tick;const uint32_t*q=P.pool+P.e[slot].off;int n=P.e[slot].n;
+ if(g.y0>0||g.y1<RH){   // 帯: 並びは位置の順なので、帯の行の範囲だけを二分探索で切り出す
+  const uint32_t lo=uint32_t(std::max(0,g.y0))*RW,hi=uint32_t(std::min(RH,g.y1))*RW;auto key=[](uint32_t v){return v&0x3FFFFu;};
+  const uint32_t*b0=std::partition_point(q,q+n,[&](uint32_t v){return key(v)<lo;});const uint32_t*b1=std::partition_point(b0,q+n,[&](uint32_t v){return key(v)<hi;});
+  q=b0;n=int(b1-b0);}
  for(int i=0;i<n;i++){const uint32_t v=q[i],pos=v&0x3FFFFu;const int y=int(pos/RW),x=int(pos-uint32_t(y)*RW);
   if(a>=16){px(g,x,y,c,a);continue;}for(uint32_t t=v>>18;t;t--)px(g,x,y,c,a);}
 }
@@ -146,10 +150,11 @@ inline void drawResultRound(Surface&g,View&V,const Game&G,float tm){
  if(t>t2+1.4f){int by=dv+126;bool b=(int(tm*2)%2)==0;panel(g,RC-66,by,132,28,b?C.g:C.b,.95f);if(V.art.again.ok())labRef(g,V.art.again,0,RC,by+6,1,1);else text5(g,RC-9,by+10,"TAP",C.g);}   // 「タップでもう一度」（見本の「港へ帰る」の札はまだ無い）}
 }
 // ---- 全部。out は丸い面（466x466）
-inline void drawDiveRound(Surface&out,View&V,const Game&G){
+// 帯（out.y0..y1）だけを描く。先に beginDiveFrame(V,G,RW,RH) を 1 コマに 1 回呼ぶ。全部の帯を描くと drawDiveRound と同じ絵（test_roundband）
+inline void drawDiveRoundBand(Surface&out,View&V,const Game&G){
  const Col&C=col();const float tm=G.time;const Diver&d=G.d;
  if(G.state==State::Result){drawResultRound(out,V,G,tm);return;}
- Pt c0=drawScene(out,V,G,false);int cx=int(c0.x),cy=int(c0.y);
+ Pt c0=drawSceneBand(out,V,V.bc0,G,false);int cx=int(c0.x),cy=int(c0.y);
  // 世界の上の物（指の印・波紋・売値の文字・救助）
  if(G.ptr.on&&G.ptr.kind==PtrKind::Charge){int x0=int(G.ptr.x0),y0=int(G.ptr.y0);rect(out,x0-3,y0,7,1,C.w);rect(out,x0,y0-3,1,7,C.w);}
  for(auto&p:G.pops)if(p.screen)drawPop(out,V,p,p.sx,p.sy);
@@ -164,4 +169,5 @@ inline void drawDiveRound(Surface&out,View&V,const Game&G){
  drawHomeArrow(out,V,G,tm,RC,RC,170,170,true);
  if(G.state==State::Surface)lab(out,V,U_kikan,RC,200,1);
 }
+inline void drawDiveRound(Surface&out,View&V,const Game&G){if(G.state!=State::Result)beginDiveFrame(V,G,out.w,out.h);drawDiveRoundBand(out,V,G);if(d3clock&&G.state!=State::Result)mergeProf(V.bc0);}
 }

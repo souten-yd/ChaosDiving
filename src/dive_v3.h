@@ -17,6 +17,17 @@ static const char* const kSfx[]={"bubble_emit","bubble_grow","bubble_wrap","bubb
 constexpr int kSfxN=int(sizeof(kSfx)/sizeof(kSfx[0]));
 struct S{dive3::Game*g=nullptr;uint32_t dunSerial=~0u;v3::View*V=nullptr;bool on=false,down=false,done=false,keyA=false,keyB=false,roundCv=false,roundFail=false,bgmOn=false,low=false;uint32_t last=0;float lx=0,ly=0;ClipHandle clip[kSfxN];bool ok[kSfxN]{};uint32_t playedAt[kSfxN]{};int band=0,candBand=0;uint32_t candSince=0;};
 static S D;
+// 丸い画面の内蔵 RAM の帯（2026-12-13 StopWatch）: PSRAM の面へ描くと 1 画素ずつの書き込みが遅い（潜水の描画 87ms）。
+// 466x32 の帯 2 本（約 60KB）を内蔵 RAM に取り、帯ごとに描いて DMA で送る（送る間に次の帯を描く）。取れなければ今までどおり PSRAM の面へ描く
+constexpr int kRoundBandH=32;
+inline uint16_t* gRoundBand[2]={nullptr,nullptr};
+inline bool roundBandUse=true;inline uint32_t gRbT[3];   // 試し   // 試し: t rband 0/1
+inline void roundBandFree(){for(auto&p:gRoundBand)if(p){heap_caps_free(p);p=nullptr;}}
+inline bool roundBandAlloc(){
+ if(gRoundBand[0]&&gRoundBand[1])return true;roundBandFree();
+ for(auto&p:gRoundBand){p=(uint16_t*)heap_caps_malloc(size_t(v3::RW)*kRoundBandH*2,MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA|MALLOC_CAP_8BIT);if(!p){roundBandFree();return false;}}
+ return true;
+}
 inline bool wanted(){return v2::active()&&!D.roundFail;}   // 丸い画面の面が取れなかったときは、その潜水だけ従来の絵で遊ぶ
 inline bool active(){return D.on;}
 // 丸い画面: 面を 466x466（PSRAM）に取り直す。leave で従来の面（384x342）へ戻す
@@ -28,6 +39,7 @@ inline bool roundBegin(bool flip=false){   // flip: 潜水だけ（2 枚の面�
  D.roundCv=true;return true;
 }
 inline void roundEnd(){
+ v2::C.pres.settle();roundBandFree();
  if(D.roundCv){D.roundCv=false;v2::makeCanvas(false);if(!v2::C.pres.setMode(edev::PresentMode::DbufDiff))v2::C.pres.setMode(edev::PresentMode::Full);}
 }
 inline void leave(){if(D.g){delete D.g;D.g=nullptr;}D.on=false;D.bgmOn=D.low=false;D.down=false;D.keyA=D.keyB=false;D.roundFail=false;roundEnd();}
@@ -36,6 +48,7 @@ inline void enter(const chaos::Game&gm){
  if(board::round){   // StopWatch: 素材は Wi-Fi で取る（数 MB・数秒）ので、取る前に読み込みの表示を出す。決まりは 346x346 の画面を見る
   M5.Display.fillScreen(0);M5.Display.setTextColor(0xFFFF,0);M5.Display.setTextDatum(middle_center);M5.Display.drawString("LOADING...",M5.Display.width()/2,M5.Display.height()/2);
   if(!roundBegin(true)){roundEnd();D.roundFail=true;Serial.println("[dive3] round canvas failed -> v2");return;}
+  {const bool ok=roundBandAlloc();Serial.printf("[dive3] round band internal=%d free_internal=%u largest=%u\n",int(ok),(unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA));}
  }
  if(!D.V)D.V=new v3::View();v3::Art&A=D.V->art;
  // 読む順: 無いと遊べない物（地形・潜水士・魚・UI・海の背景）を先に、空きの下限を下げて読む。飾り（spr_deco 1.6MB）などは後で、足りなければ無しで動く
@@ -168,6 +181,13 @@ inline bool frame(uint32_t now,chaos::Game&gm){
  {uint32_t ts=micros();if(!C.pres.overlaps()||(C.bands>1&&!D.roundCv))C.pres.settle();if(C.bands>1&&C.canvasInternal)C.store.pump(6);if(auto*pf=C.pres.perf)pf->stats[chaos::Compose].add(micros()-ts);}   // 帯の形はコマの始めに送り出しの区切りを閉じる（開いたまま SD を読むと、次の pushImageDMA が DMA でなく送り終わるまで待つ形になる・2026-12-12 実測）
  auto*buf=D.roundCv?C.pres.drawBuffer():(uint16_t*)C.canvas.getBuffer();if(!buf)return false;   // 丸い画面は Flip の送っていない方の面へ描く
  v2::audioUnlock();   // 描く・送る間は core 0 が音を混ぜる（dive_v2.h の音の錠）
+ if(board::round&&roundBandUse&&gRoundBand[0]){   // 内蔵 RAM の帯 2 本を交互に描いて送る。送り出しの DMA は 1 本ずつなので、帯 k を送り始めた時には帯 k-1（同じ入れ物）の送りは済んでいる
+  C.pres.settle();const bool res=D.g->state==dive3::State::Result;if(!res)v3::beginDiveFrame(*D.V,*D.g,v3::RW,v3::RH);
+  for(int y0=0,k=0;y0<v3::RH;y0+=kRoundBandH,k++){const int y1=std::min(v3::RH,y0+kRoundBandH);uint16_t*bb=gRoundBand[k&1];
+   Surface b(bb,v3::RW,v3::RH,true);b.y0=y0;b.y1=y1;uint32_t q0=micros();v3::drawDiveRoundBand(b,*D.V,*D.g);uint32_t q1=micros();C.pres.bandPush(bb,y0,y1-y0);gRbT[0]+=q1-q0;gRbT[1]+=micros()-q1;}
+  ++gRbT[2];
+  if(v3::d3clock&&!res)v3::mergeProf(D.V->bc0);
+  v2::audioLock();return false;}
  if(board::round){Surface out(buf,v3::RW,v3::RH,true);v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();v2::audioLock();return false;}
  if(C.bands>1&&C.canvasInternal&&C.dual&&startDrawWorker()){   // 2 つのコアで帯を描き分ける: 両方のコアが次の帯を早い者勝ちで取る（takeBand）。画面への命令は core 1 だけ
   // core 1 は自分の帯を 1 本描くたびに、送り出しが空いていれば、できている帯を上から順に送る（空いていなければ待たずに描き進める）。描き終えたら残りを順に送る

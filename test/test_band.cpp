@@ -5,7 +5,7 @@
 //       グラデーション・暗さの計算などが帯ごとにずれて絵が変わりうる。場面は test/render_v3.hpp の全部（泳ぎ・狙い・ため・まとめ・飛ぶ・イカ・空気切れ・星・タコ・
 //       隠し・灯標・流れ・結果・水面・海のシード・ダンジョンの各部屋・生成した海・区の連なり・仲間・かごの札）。帯の数は 2・4・8・3（80 行）・7（割り切れない 35 行）。
 //       Surface::row() は帯の外の行へ呼ばれると捨て場の 1 行を返し bandStray を増やす。帯の外を読み書きしていないこと（bandStray==0）と、帯の外のメモリが無傷なことを確かめる。
-//       丸い画面（drawDiveRound）は帯にしない。全画面で描いて、同じ状態なら同じ絵・帯の外への書き込みが無いことだけを確かめる。
+//       丸い画面（drawDiveRound）も、全画面で描いた絵と drawDiveRoundBand で帯ごとに描いた絵が同じことを確かめる（StopWatch の内蔵 RAM の帯・2026-12-13）。
 #include "../src/dive3_view.h"
 #include "../src/dive3_round.h"
 #include "engine_common.hpp"
@@ -33,6 +33,22 @@ static void onScene(v3::View&V,Game&G,bool round){
   const int W=v3::RW,H=v3::RH;std::vector<uint16_t> a(size_t(W)*H,0),b(size_t(W)*H,0);
   bandStray=0;V.rs=rs0;Surface s1(a.data(),W,H,true);v3::drawDiveRound(s1,V,G);V.rs=rs0;Surface s2(b.data(),W,H,true);v3::drawDiveRound(s2,V,G);
   if(a!=b||bandStray){R.roundBad++;printf("NG: 丸い画面 %s: 同じ状態で絵が違う/面の外を読み書き stray=%u\n",curName.c_str(),bandStray);fails++;}
+  // 帯（StopWatch の内蔵 RAM の帯・2026-12-13）: 32 行・33 行（割り切れない）・逆順。全画面と 1 画素も違わない・帯の外を読み書きしない
+  struct RCfg{int rowsPer;bool reverse;};const RCfg rc[]={{32,false},{33,false},{32,true},{466,false}};
+  for(const RCfg&cf:rc){
+   std::vector<uint16_t> asm_(size_t(W)*H,0);bool guards=true;bandStray=0;V.rs=rs0;
+   std::vector<int> ys;for(int y=0;y<H;y+=cf.rowsPer)ys.push_back(y);
+   if(G.state!=State::Result)v3::beginDiveFrame(V,G,W,H);
+   for(size_t k=0;k<ys.size();k++){
+    const size_t i=cf.reverse?ys.size()-1-k:k;const int y0=ys[i],y1=std::min(H,y0+cf.rowsPer);
+    BandBuf bb(W,y1-y0);Surface band(bb.px(),W,H,true);band.y0=y0;band.y1=y1;
+    v3::drawDiveRoundBand(band,V,G);
+    if(!bb.guardOk())guards=false;
+    std::memcpy(asm_.data()+size_t(y0)*W,bb.px(),size_t(W)*size_t(y1-y0)*2);
+   }
+   R.bandRuns++;uint64_t bad=0;int fx=-1,fy=-1;for(size_t i=0;i<a.size();i++)if(a[i]!=asm_[i]){if(!bad){fx=int(i%W);fy=int(i/W);}bad++;}
+   if(bad||bandStray||!guards){R.roundBad++;printf("NG: 丸い画面 %s 帯 %d 行%s: 全画面と %llu 画素違う（最初 %d,%d） stray=%u guard=%d\n",curName.c_str(),cf.rowsPer,cf.reverse?"(逆順)":"",(unsigned long long)bad,fx,fy,bandStray,int(guards));fails++;}
+  }
   return;
  }
  R.scenes++;
