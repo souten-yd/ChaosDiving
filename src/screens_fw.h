@@ -10,7 +10,7 @@ using namespace engine;
 enum class Id:uint8_t{Title,Harbor,Shop,Gear,Chart,Journal,NewFish,
  // 画面の作り直し 2（src/screens2_v3.h）
  Goals,Archive,Lab,Drone,Fishing,Specialty,Forecast,ResultPhase,Summary,StormConfirm,
- Guide,SaveFail};   // 遊び方の案内・保存失敗
+ Guide,SaveFail,Skills,XpResult};   // スキル・経験の結果（WORLD_PLAN 6c）   // 遊び方の案内・保存失敗
 struct Z_{
  s3::Ctx ctx;s3::UiState ui;s3::Ui2 u2;v3::View* nv=nullptr;bool tried=false,ok=false,ok2=false,onCanvas=false,title=false;
  const LayerView* bg[s3::BG_N]{};bool bgTried[s3::BG_N]{};uint64_t nfDone=0;int jingleNf=-1;
@@ -101,9 +101,11 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
    case Id::Forecast:s3r::drawForecast(s,Z.ctx,gm);break;
    case Id::ResultPhase:s3r::drawResultPhase(s,Z.ctx,gm,Z.u2);break;
    case Id::Summary:s3r::drawSummary(s,Z.ctx,gm);break;
-   case Id::StormConfirm:s3r::drawStormConfirm(s,Z.ctx);break;
+   case Id::StormConfirm:s3r::drawStormConfirm(s,Z.ctx,gm);break;
    case Id::Guide:s3r::drawGuide(s,Z.ctx,Z.u2);break;
    case Id::SaveFail:s3r::drawSaveFail(s,Z.ctx,Z.u2);break;
+   case Id::Skills:s3r::drawSkills(s,Z.ctx,gm,Z.u2);break;
+   case Id::XpResult:s3r::drawXpResult(s,Z.ctx,gm,Z.u2);break;
   }
   C.pres.push();return true;
  }
@@ -125,9 +127,11 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
   case Id::Forecast:s3::drawForecast(s,Z.ctx,gm);break;
   case Id::ResultPhase:s3::drawResultPhase(s,Z.ctx,gm,Z.u2);break;
   case Id::Summary:s3::drawSummary(s,Z.ctx,gm);break;
-  case Id::StormConfirm:s3::drawStormConfirm(s,Z.ctx);break;
+  case Id::StormConfirm:s3::drawStormConfirm(s,Z.ctx,gm);break;
   case Id::Guide:s3::drawGuide(s,Z.ctx,Z.u2);break;
   case Id::SaveFail:s3::drawSaveFail(s,Z.ctx,Z.u2);break;
+  case Id::Skills:s3::drawSkills(s,Z.ctx,gm,Z.u2);break;
+  case Id::XpResult:s3::drawXpResult(s,Z.ctx,gm,Z.u2);break;
  }
  C.pres.push();return true;
 }

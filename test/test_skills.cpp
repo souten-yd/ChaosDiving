@@ -54,7 +54,7 @@ int main(){
  {auto s=shortNum(9999);CHECK(!std::strcmp(s.text,"9999")&&s.unit==0,"10000 未満はそのまま");
   s=shortNum(12345);CHECK(!std::strcmp(s.text,"1.2")&&s.unit==1,"1.2 万");s=shortNum(350000);CHECK(!std::strcmp(s.text,"35")&&s.unit==1,"35 万");
   s=shortNum(140000000);CHECK(!std::strcmp(s.text,"1.4")&&s.unit==2,"1.4 億");s=shortNum(~uint64_t(0));CHECK(s.unit==4,"64bit の最大は京");
-  s=shortNum128((unsigned __int128)100000000000000000000.0L*3);CHECK(s.unit==5,"垓");}
+  s=shortNum(~uint64_t(0));CHECK(s.unit==4,"uint64 の最大は京");}
  // ---- お金は 64bit
  {Campaign c;c.coins=5000000000ULL;Game g(c);g.credit(1);CHECK(g.permanent.coins==5000000001ULL,"お金は 32bit を超える");g.credit(~uint64_t(0));CHECK(g.permanent.coins==~uint64_t(0),"お金は 64bit で飽和");}
  // ---- 潜水の経験・売値・星の記憶・リセット

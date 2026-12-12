@@ -389,7 +389,8 @@ public:
  }
  bool marketSpecialty(int s){if(scene!=Scene::Menu||s<0||s>=SpecialtyCount||!permanent.specialtyStock[s])return false;earn(uint64_t(specialtyPrice(s,false)));return true;}
  bool chooseSignature(int k){if(scene!=Scene::Menu||k<0||k>3||k==permanent.excluded||(k==3&&!permanent.research))return false;permanent.signature=uint8_t(k);return true;}
- int requestReward()const{return 12+8*hasTech(RequestLink);}   // 基準（礼金の倍率は skillFx().requestMul）
+ int requestReward()const{return 12+8*hasTech(RequestLink);}   // 基準
+ uint64_t requestRewardNow()const{return sk::satU64(double(requestReward())*skillFx().requestMul*sellMul()+1e-6);}   // 実際の礼金（スキル・星の記憶・段の恩恵が掛かる）
  int demand(int k)const{return 1+int(mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(k+400))%3)+(k==permanent.signature);}
  int takePrice(int k,bool featured){int p=price(k);if(permanent.premium[k]){--permanent.premium[k];p+=price(k)/2;}--permanent.stock[k];return p+(featured?price(k)/5+(hasTech(MenuLens)?price(k)/10:0):0);}
  bool market(int k){if(scene!=Scene::Menu||k<0||k>3||!permanent.stock[k]||(k==3&&!permanent.research))return false;earn(uint64_t(takePrice(k,false)),k);return true;}
@@ -496,11 +497,11 @@ public:
    }
    int n=std::min(quota,int(permanent.stock[k]));for(int i=0;i<n;i++)earn(uint64_t(takePrice(k,k==permanent.signature)),k);
    seats-=n;sold[k]+=uint8_t(n);}
-  if(sold[permanent.request]){earn(sk::satU64(requestReward()*skillFx().requestMul));requestDone=true;permanent.request=uint8_t((permanent.request+1)%3);}
+  if(sold[permanent.request]){earn(sk::satU64(double(requestReward())*skillFx().requestMul));requestDone=true;permanent.request=uint8_t((permanent.request+1)%3);}
   lastValue=permanent.coins-before;
   int served=0;for(auto n:sold)served+=n;if(served>=3&&permanent.reputation<30)++permanent.reputation;
  }
- struct SalesForecast{std::array<uint8_t,4> sold{};std::array<uint8_t,SpecialtyCount> specialty{};int coins=0;};
+ struct SalesForecast{std::array<uint8_t,4> sold{};std::array<uint8_t,SpecialtyCount> specialty{};uint64_t coins=0;};
  SalesForecast forecast()const{Game copy(permanent);copy.sellHaul();return {copy.sold,copy.specialtySold,copy.lastValue};}
  struct SectorScan{unsigned unknown=0,star=0,rare=0;bool rareKnown=false;};
  SectorScan scan(const Region&r)const{SectorScan s;uint64_t unknown=0;for(auto f:r.fish){if(!(permanent.speciesSeen&speciesBit(f.speciesId)))unknown|=speciesBit(f.speciesId);s.star+=f.kind==3;}s.unknown=bitCount(unknown);s.rare=r.fish[FishCount-1].speciesId;s.rareKnown=permanent.speciesSeen&speciesBit(s.rare);return s;}

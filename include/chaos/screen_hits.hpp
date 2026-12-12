@@ -6,12 +6,12 @@ namespace chaos::scr {
 // ---- 題: どこでも
 constexpr HitBox kTitle{0,0,320,240};
 // ---- 港（上の札 y=4/26・下のボタン y=186）
-enum class Harbor:uint8_t{None,Exit,Gear,Book,Sound,Shop,Dive,Fish,Uki};
+enum class Harbor:uint8_t{None,Exit,Gear,Book,Sound,Shop,Dive,Fish,Uki,Skill};
 constexpr HitBox hCoins{4,4,62,18},hExit{70,4,32,18},hTide{104,4,112,18},hGear{222,4,40,18},hBook{268,4,48,18},hSound{268,26,48,18},hGain{4,26,62,18};
-constexpr HitBox hShop{4,186,74,50},hDive{82,186,74,50},hFish{160,186,74,50},hUki{238,186,78,50};
+constexpr HitBox hShop{4,186,74,50},hDive{82,186,74,50},hFish{160,186,74,50},hUki{238,186,78,50},hSkill{4,48,92,18};   // hSkill: 段と星の記憶の札（押すとスキルの画面）
 constexpr Harbor harborAt(int x,int y){
  if(hExit.contains(x,y))return Harbor::Exit;if(hGear.contains(x,y))return Harbor::Gear;if(hBook.contains(x,y))return Harbor::Book;if(hSound.contains(x,y))return Harbor::Sound;
- if(hShop.contains(x,y))return Harbor::Shop;if(hDive.contains(x,y))return Harbor::Dive;if(hFish.contains(x,y))return Harbor::Fish;if(hUki.contains(x,y))return Harbor::Uki;
+ if(hShop.contains(x,y))return Harbor::Shop;if(hDive.contains(x,y))return Harbor::Dive;if(hFish.contains(x,y))return Harbor::Fish;if(hUki.contains(x,y))return Harbor::Uki;if(hSkill.contains(x,y))return Harbor::Skill;
  return Harbor::None;
 }
 // ---- 共通の下の帯（◀ 港）
@@ -61,6 +61,10 @@ constexpr HitBox stGo{40,152,112,48},stNo{168,152,112,48};
 constexpr HitBox gdPrev{8,172,96,52},gdSkip{112,172,96,52},gdNext{216,172,96,52};
 // ---- 保存失敗: 読めない（もう一度・やめる）／保存できない（もう一度保存）
 constexpr HitBox sfRetry{40,152,112,48},sfExit{168,152,112,48},sfSave{40,152,240,48};
+// ---- スキル（WORLD_PLAN 6c）: 行は 1 頁 6 本まで・強くする（右下）・振り直し（右上）。頁の送りは図鑑と同じ jPrev・jNext。経験の結果（xp）はどこでも触れば港へ（kResult）
+constexpr HitBox skRow(int i){return {6,26+i*30,308,28};}
+constexpr HitBox skUp{240,206,80,34},skRespec{214,3,102,18};
+constexpr int skillRow(int x,int y){for(int i=0;i<6;i++)if(skRow(i).contains(x,y))return i;return -1;}
 // ---- 結果の段・売上のまとめ: どこでも
 constexpr HitBox kResult{0,0,320,240};
 }

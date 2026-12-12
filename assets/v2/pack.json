@@ -4457,6 +4457,17 @@
      ]
     },
     {
+     "name": "fu_5",
+     "frames": [
+      "scr/fu_5.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "fw_haze",
      "frames": [
       "scr/fw_haze.png"
@@ -5623,6 +5634,17 @@
      ]
     },
     {
+     "name": "h_dan",
+     "frames": [
+      "scr/h_dan.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "h_dive",
      "frames": [
       "scr/h_dive.png"
@@ -6338,6 +6360,732 @@
      ]
     },
     {
+     "name": "ke0",
+     "frames": [
+      "scr/ke0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke1",
+     "frames": [
+      "scr/ke1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke10",
+     "frames": [
+      "scr/ke10.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke11",
+     "frames": [
+      "scr/ke11.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke12",
+     "frames": [
+      "scr/ke12.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke13",
+     "frames": [
+      "scr/ke13.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke14",
+     "frames": [
+      "scr/ke14.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke15",
+     "frames": [
+      "scr/ke15.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke16",
+     "frames": [
+      "scr/ke16.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke17",
+     "frames": [
+      "scr/ke17.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke18",
+     "frames": [
+      "scr/ke18.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke19",
+     "frames": [
+      "scr/ke19.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke2",
+     "frames": [
+      "scr/ke2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke20",
+     "frames": [
+      "scr/ke20.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke21",
+     "frames": [
+      "scr/ke21.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke22",
+     "frames": [
+      "scr/ke22.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke23",
+     "frames": [
+      "scr/ke23.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke24",
+     "frames": [
+      "scr/ke24.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke25",
+     "frames": [
+      "scr/ke25.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke26",
+     "frames": [
+      "scr/ke26.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke27",
+     "frames": [
+      "scr/ke27.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke28",
+     "frames": [
+      "scr/ke28.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke29",
+     "frames": [
+      "scr/ke29.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke3",
+     "frames": [
+      "scr/ke3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke30",
+     "frames": [
+      "scr/ke30.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke31",
+     "frames": [
+      "scr/ke31.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke32",
+     "frames": [
+      "scr/ke32.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke4",
+     "frames": [
+      "scr/ke4.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke5",
+     "frames": [
+      "scr/ke5.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke6",
+     "frames": [
+      "scr/ke6.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke7",
+     "frames": [
+      "scr/ke7.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke8",
+     "frames": [
+      "scr/ke8.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "ke9",
+     "frames": [
+      "scr/ke9.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn0",
+     "frames": [
+      "scr/kn0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn1",
+     "frames": [
+      "scr/kn1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn10",
+     "frames": [
+      "scr/kn10.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn11",
+     "frames": [
+      "scr/kn11.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn12",
+     "frames": [
+      "scr/kn12.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn13",
+     "frames": [
+      "scr/kn13.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn14",
+     "frames": [
+      "scr/kn14.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn15",
+     "frames": [
+      "scr/kn15.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn16",
+     "frames": [
+      "scr/kn16.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn17",
+     "frames": [
+      "scr/kn17.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn18",
+     "frames": [
+      "scr/kn18.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn19",
+     "frames": [
+      "scr/kn19.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn2",
+     "frames": [
+      "scr/kn2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn20",
+     "frames": [
+      "scr/kn20.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn21",
+     "frames": [
+      "scr/kn21.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn22",
+     "frames": [
+      "scr/kn22.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn23",
+     "frames": [
+      "scr/kn23.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn24",
+     "frames": [
+      "scr/kn24.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn25",
+     "frames": [
+      "scr/kn25.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn26",
+     "frames": [
+      "scr/kn26.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn27",
+     "frames": [
+      "scr/kn27.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn28",
+     "frames": [
+      "scr/kn28.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn29",
+     "frames": [
+      "scr/kn29.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn3",
+     "frames": [
+      "scr/kn3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn30",
+     "frames": [
+      "scr/kn30.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn31",
+     "frames": [
+      "scr/kn31.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn32",
+     "frames": [
+      "scr/kn32.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn4",
+     "frames": [
+      "scr/kn4.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn5",
+     "frames": [
+      "scr/kn5.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn6",
+     "frames": [
+      "scr/kn6.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn7",
+     "frames": [
+      "scr/kn7.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn8",
+     "frames": [
+      "scr/kn8.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "kn9",
+     "frames": [
+      "scr/kn9.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "lb_e0",
      "frames": [
       "scr/lb_e0.png"
@@ -6880,6 +7628,83 @@
      "name": "me5",
      "frames": [
       "scr/me5.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "mm_eff",
+     "frames": [
+      "scr/mm_eff.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "mm_get",
+     "frames": [
+      "scr/mm_get.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "mm_hint",
+     "frames": [
+      "scr/mm_hint.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "mm_new",
+     "frames": [
+      "scr/mm_new.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "mm_now",
+     "frames": [
+      "scr/mm_now.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "mm_sum",
+     "frames": [
+      "scr/mm_sum.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "mm_title",
+     "frames": [
+      "scr/mm_title.png"
      ],
      "ms": 1000,
      "origin": [
@@ -8780,6 +9605,270 @@
      ]
     },
     {
+     "name": "sk_dan",
+     "frames": [
+      "scr/sk_dan.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_lock",
+     "frames": [
+      "scr/sk_lock.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_max",
+     "frames": [
+      "scr/sk_max.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_mem",
+     "frames": [
+      "scr/sk_mem.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_off",
+     "frames": [
+      "scr/sk_off.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_on",
+     "frames": [
+      "scr/sk_on.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_open",
+     "frames": [
+      "scr/sk_open.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_perk",
+     "frames": [
+      "scr/sk_perk.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_pt",
+     "frames": [
+      "scr/sk_pt.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_ptl",
+     "frames": [
+      "scr/sk_ptl.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_root",
+     "frames": [
+      "scr/sk_root.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_rs",
+     "frames": [
+      "scr/sk_rs.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_rsx",
+     "frames": [
+      "scr/sk_rsx.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_sell",
+     "frames": [
+      "scr/sk_sell.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_t0",
+     "frames": [
+      "scr/sk_t0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_t1",
+     "frames": [
+      "scr/sk_t1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_t2",
+     "frames": [
+      "scr/sk_t2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_t3",
+     "frames": [
+      "scr/sk_t3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_t4",
+     "frames": [
+      "scr/sk_t4.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_t5",
+     "frames": [
+      "scr/sk_t5.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_title",
+     "frames": [
+      "scr/sk_title.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_up",
+     "frames": [
+      "scr/sk_up.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_upx",
+     "frames": [
+      "scr/sk_upx.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "sk_xp",
+     "frames": [
+      "scr/sk_xp.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "sn0",
      "frames": [
       "scr/sn0.png"
@@ -9663,6 +10752,83 @@
      "name": "uki_rooms",
      "frames": [
       "scr/uki_rooms.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "xp_gain",
+     "frames": [
+      "scr/xp_gain.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "xp_lvup",
+     "frames": [
+      "scr/xp_lvup.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "xp_next",
+     "frames": [
+      "scr/xp_next.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "xp_perk",
+     "frames": [
+      "scr/xp_perk.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "xp_pts",
+     "frames": [
+      "scr/xp_pts.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "xp_skill",
+     "frames": [
+      "scr/xp_skill.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "xp_title",
+     "frames": [
+      "scr/xp_title.png"
      ],
      "ms": 1000,
      "origin": [

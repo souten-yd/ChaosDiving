@@ -47,6 +47,8 @@ inline void enter(const chaos::Game&gm){
  {const auto td=chaos::tide(gm.permanent);const dive3::Wx wx=gm.permanent.day==7?dive3::Wx::Storm:td==chaos::Tide::Clear?dive3::Wx::Clear:td==chaos::Tide::Haze?dive3::Wx::Haze:dive3::Wx::Rain;   // 天気（潮と日から。一枚絵と同じ決まり）
   const dive3::Effects fx=gm.diveEffects();   // 装備の効果（rig.hpp。外からの補正はここで足す）
   D.g=new dive3::Game(seed?seed:1,fx.cap+2,nullptr,int(gm.permanent.day),1.f,1.f,nullptr,wx,&fx,&sea);}if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
+ {namespace sk=chaos::sk;sk::DiveIn di;di.value=1000;di.shards=12;di.bestChain=4;di.perfects=3;di.deepest=3;const double per=double(sk::xpGain(sk::diveRaw(di),gm.playerLevel(),gm.xpMul()))/1000.0;   // 値 1 あたりの経験（代表の値で）
+  const double need=double(sk::needXp(gm.playerLevel()));D.g->xpPct=need>0?per/need*100.0:0;}
  D.last=millis();D.on=true;D.down=false;D.done=false;C.inDive=true;D.bgmOn=false;D.low=false;D.band=D.candBand=D.g->bandNow();D.candSince=D.last;
  if(auto*b=(uint16_t*)C.canvas.getBuffer()){int w=board::round?v3::RW:v2::cw,h=board::round?v3::RH:v2::ch;Surface s(b,w,h,true);fillRect(s,s.bounds(),0);}
  C.pres.invalidate();

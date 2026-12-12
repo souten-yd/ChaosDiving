@@ -56,6 +56,7 @@ static unsigned visualFrame=0;static bool facingLeft=false;static uint32_t lastV
 static int shownAir=-1,shownReserve=-1;
 static uint32_t resultStart=0,lastResultFrame=0;
 static bool resultSkipped=false;
+static uint8_t xpStage=0;static uint32_t xpStart=0,pulseAt=0;static int lastDigits=0;   // xpStage: 経験の結果 0=まだ・1=見せている・2=済み。pulseAt: 所持金の桁が増えた時刻（強調）
 #include "generated_engine.h"
 static launcher::assets::Builtin builtin[3+32];static size_t builtinCount=0;
 static void buildBuiltin(){builtin[0]={"palette.bin",kPalette,sizeof(kPalette)};builtin[1]={"art.bin",kArt,sizeof(kArt)};builtin[2]={"audio.bin",kAudio,sizeof(kAudio)};builtinCount=3;for(unsigned i=0;i<kEngineFileCount&&builtinCount<sizeof(builtin)/sizeof(builtin[0]);i++)builtin[builtinCount++]={kEngineFiles[i].path,kEngineFiles[i].data,kEngineFiles[i].size};}
@@ -281,7 +282,7 @@ static bool scrActive(){
  switch(game.scene){
   case Scene::Harbor:case Scene::Workshop:case Scene::Chart:case Scene::Journal:return true;
   case Scene::Menu:return menuPage<2||scrfw::ready2();case Scene::Result:return scrResultNew()||scrfw::ready2();
-  case Scene::Goals:case Scene::Research:case Scene::Lab:case Scene::Drone:case Scene::Fishing:return scrfw::ready2();   // 画面の作り直し 2（札が古い組なら従来の英字）
+  case Scene::Goals:case Scene::Research:case Scene::Lab:case Scene::Drone:case Scene::Fishing:case Scene::Skills:return scrfw::ready2();   // 画面の作り直し 2（札が古い組なら従来の英字）
   default:return false;}
 }
 // 保存失敗（読めない／保存できない）の新しい画面。札が取れないとき（起動直後で素材が読めない）は false＝従来の英字の画面
@@ -295,6 +296,9 @@ static bool scrDraw(){
  Z.ui.chartIdx=chartIndex=s3::chartClamp(game,chartIndex);Z.ui.chartScan=chartScan;   // 海図の区（範囲外なら最後の区へ）
  {auto&u=Z.u2;u.goalPage=goalPage;u.recordPage=recordPage;u.techPage=techPage;u.techConfirm=techConfirm;u.droneMode=droneMode;u.droneDuration=droneDuration;u.droneExcluded=droneExcluded;
   u.droneDest=droneDestination();u.droneUpgrade=droneUpgradePage;u.droneConfirm=droneConfirm;u.droneTab=droneUpgradeTab;u.frame=visualFrame;}
+ {int dg=0;for(uint64_t v=game.permanent.coins;v;v/=10)++dg;if(dg>lastDigits&&lastDigits)pulseAt=millis();lastDigits=dg;uint32_t pm=millis()-pulseAt;Z.ui.pulseMs=pulseAt&&pm<700?pm+1:0;}   // 桁が増えたら所持金の札を光らせる
+ if(game.scene==Scene::Skills){return scrfw::render(game,Id::Skills,soundMode,speakerOK);}
+ if(xpStage==1&&game.scene==Scene::Result){Z.u2.xpMs=millis()-xpStart;return scrfw::render(game,Id::XpResult,soundMode,speakerOK);}
  if(guide.active&&!(Z.title&&game.scene==Scene::Harbor)){Z.u2.guidePage=int(guide.page);return scrfw::render(game,Id::Guide,soundMode,speakerOK);}   // 遊び方の案内
  if(game.scene==Scene::Result&&!scrResultNew()){   // 嵐・救助・記録や遺物を持ち帰った後: 段（売上・発見・嵐・救助）→ まとめ
   auto ms=millis()-resultStart;auto phase=resultPhase(game.outcome,ms,resultSkipped,game.newSpecies||game.newRecords||game.newRelics);
@@ -302,6 +306,7 @@ static bool scrDraw(){
  }
  if(game.scene==Scene::Result){   // 新種の画面を 1 つずつ → 売上は港の札に出して港へ
   uint64_t rem=game.newSpecies&~Z.nfDone;
+  if(!rem&&xpStage==0&&game.diveXp.gain>0){xpStage=1;xpStart=millis();Z.u2.xpMs=0;return scrfw::render(game,Id::XpResult,soundMode,speakerOK);}
   if(!rem){Z.ui.gain=game.lastValue;Z.nfDone=0;game.next();}
   else{int bit=0;while(!(rem>>bit&1))++bit;Z.ui.nfId=bit;id=Id::NewFish;}
  }
@@ -538,6 +543,7 @@ static bool scrTouch(int x,int y,uint32_t now){
     case Harbor::Dive:if(game.permanent.seaLamps){chartIndex=uint32_t(chaos::startZone(game.permanent));chartScan=false;game.openChart();}   // 灯標を灯していれば海図で出発点を選ぶ（既定は灯した最も深い所）
      else{game.permanent.seaStart=0;if(beginDive())lastTick=now;}break;
     case Harbor::Fish:game.openFishing();break;
+    case Harbor::Skill:Z.u2.skillPage=0;Z.u2.skillSel=0;game.openSkills();break;
     case Harbor::Uki:enterDrone();break;
     default:return true;
    }
@@ -587,9 +593,22 @@ static bool scrTouch(int x,int y,uint32_t now){
    if(jHelp.contains(x,y)){guide.open();draw();return true;}
    int i=journalCard(x,y);if(i>=0&&U.jPage*kJournalPerPage+i<SpeciesCount){U.jSel=U.jPage*kJournalPerPage+i;draw();return true;}
    return true;}
+  case Scene::Skills:{
+   auto&u2=Z.u2;
+   if(kBack.contains(x,y)){game.next();saveOK=save();draw();return true;}
+   if(jPrev.contains(x,y)){u2.skillPage=(u2.skillPage+chaos::sk::PageCount-1)%chaos::sk::PageCount;u2.skillSel=0;draw();return true;}
+   if(jNext.contains(x,y)){u2.skillPage=(u2.skillPage+1)%chaos::sk::PageCount;u2.skillSel=0;draw();return true;}
+   if(skRespec.contains(x,y)){if(game.respec()){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();return true;}
+   if(skUp.contains(x,y)){int i=chaos::sk::pageAt(u2.skillPage,u2.skillSel);if(i>=0&&game.raiseSkill(i)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();return true;}
+   int r=skillRow(x,y);if(r>=0&&chaos::sk::pageAt(u2.skillPage,r)>=0){u2.skillSel=r;draw();}
+   return true;}
   case Scene::Result:
+   if(xpStage==1){   // 経験の結果: 動いている間に触れると最後まで進める・終わってから触れると次へ
+    const auto&r=game.diveXp;uint32_t ms=now-xpStart;const double dur=std::min(4500.0,900.0+330.0*(s3::sv::levelPos(r.after)-s3::sv::levelPos(r.before)));
+    if(double(ms)<dur+900.0)xpStart=now-uint32_t(dur+900.0);else{xpStage=2;if(!scrResultNew())game.next();}
+    draw();return true;}
    if(!scrResultNew()){   // 段（売上・発見・嵐・救助）はとばす・まとめは港へ。どこでも
-    if(resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics)!=ResultPhase::Summary)resultSkipped=true;else game.next();
+    if(resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics)!=ResultPhase::Summary)resultSkipped=true;else if(xpStage==0&&game.diveXp.gain>0){xpStage=1;xpStart=now;}else game.next();
     draw();return true;}
    Z.nfDone|=uint64_t(1)<<U.nfId;draw();return true;   // 新しい魚の画面: どこでも触れば次へ
   // ---- 画面の作り直し 2。決まりは従来の触りと同じ（場所だけ新しい絵に合わせる）
@@ -681,7 +700,8 @@ void loop(){
  game.observeClock(board::clock());
  if(saveOK&&game.scene!=Scene::Dive&&game.settle()){saveOK=save();draw();}
  if(saveOK&&game.scene==Scene::Drone&&game.permanent.mission.active&&now-lastDroneDraw>=1000){lastDroneDraw=now;++visualFrame;draw();}
- if(saveOK&&game.scene==Scene::Result&&!resultSkipped&&now-lastResultFrame>=200){
+ if(saveOK&&xpStage==1&&game.scene==Scene::Result&&now-lastResultFrame>=60){lastResultFrame=now;draw();}   // 経験のゲージ・数が動く間
+ if(saveOK&&game.scene==Scene::Result&&!resultSkipped&&xpStage==0&&now-lastResultFrame>=200){
   auto previous=resultPhase(game.outcome,lastResultFrame-resultStart,false,game.newSpecies||game.newRecords||game.newRelics),current=resultPhase(game.outcome,now-resultStart,false,game.newSpecies||game.newRecords||game.newRelics);
   if(previous!=ResultPhase::Summary||current!=ResultPhase::Summary)draw();lastResultFrame=now;
  }
@@ -790,10 +810,10 @@ void loop(){
  if(saveOK&&game.scene==Scene::Dive&&!v3fw::active()&&now-lastTick>=200){
   lastTick=now;auto before=diveVisual(game,visualFrame,facingLeft);auto old=game.region;int p=game.pos,risk=game.riskyFish;auto prevAnchor=game.anchor;auto oldRecords=game.recordHaul;auto oldRecovered=game.recoveredCount;int oldCargo=game.cargo;{PerfScope timing(Simulation);game.tick();}
   if(game.scene==Scene::Dive){if(game.anchor!=prevAnchor)cue(Cue::Beacon,now);else if(game.recordHaul!=oldRecords)cue(Cue::Record,now);else if(game.recoveredCount!=oldRecovered)cue(Cue::Reward,now);else if(game.cargo>oldCargo)cue(Cue::Capture,now);else if(game.riskyFish>=0&&risk<0)cue(Cue::Warning,now);}if(old==game.region&&game.pos%W!=p%W)facingLeft=game.pos%W<p%W;
-  if(game.scene!=Scene::Dive){resultStart=lastResultFrame=now;resultSkipped=false;saveOK=save();draw();}
+  if(game.scene!=Scene::Dive){resultStart=lastResultFrame=now;resultSkipped=false;xpStage=0;saveOK=save();draw();}
   else{updateDive(before);hud();}
  }
- if(saveOK&&game.scene==Scene::Dive&&v3fw::wanted()){if(!v3fw::active())draw();else{uint32_t t=micros();static uint32_t prev3=0;bool ended;{PerfScope total(Draw);ended=v3fw::frame(now,game);}if(prev3&&t-prev3<500000)performance.frame(t-prev3);prev3=t;if(ended){resultStart=lastResultFrame=now;resultSkipped=false;saveOK=save();draw();}}}
+ if(saveOK&&game.scene==Scene::Dive&&v3fw::wanted()){if(!v3fw::active())draw();else{uint32_t t=micros();static uint32_t prev3=0;bool ended;{PerfScope total(Draw);ended=v3fw::frame(now,game);}if(prev3&&t-prev3<500000)performance.frame(t-prev3);prev3=t;if(ended){resultStart=lastResultFrame=now;resultSkipped=false;xpStage=0;saveOK=save();draw();}}}
  else if(diveV2()){if(!v2::C.inDive)draw();if(now-v2::C.last>=v2::kFrameMs){uint32_t t=micros();static uint32_t prevFrame=0;if(prevFrame&&t-prevFrame<500000)performance.frame(t-prevFrame);prevFrame=t;v2::frame(now,game,facingLeft,visualFrame);++visualFrame;}}
  else if(saveOK&&game.scene==Scene::Dive&&now-lastVisual>=100){lastVisual=now;auto before=diveVisual(game,visualFrame,facingLeft);++visualFrame;updateDive(before);}
  audioTick(millis());

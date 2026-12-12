@@ -140,7 +140,7 @@ static void rendered(){
  {chaos::Game g2;s3::Ui2 u2;g2.sold={9,9,9,9};g2.newSpecies=~uint64_t(0);g2.newRecords=1;g2.newRelics=1;   // 段はどれも描ける（多い数でも面からはみ出さない＝落ちない）
   for(int ph:{s3::PH_SALES,s3::PH_STORM,s3::PH_RESCUE,s3::PH_DISC})for(uint32_t ms:{0u,600u,3000u}){u2.phase=ph;u2.resultMs=ms;Surface s=surf(px);s3::drawResultPhase(s,C,g2,u2);frame({96,209,128,22},px,P.LT);}
   for(auto e:{chaos::End::Returned,chaos::End::Storm,chaos::End::Lost}){g2.outcome=e;g2.lastValue=99999;g2.permanent.beacon=99;g2.recoveredCount=3;g2.facilityParts=9;g2.facilityCoins=999;Surface s=surf(px);s3::drawSummary(s,C,g2);frame({14,8,292,224},px,P.G1);}}
- {Surface s=surf(px);s3::drawStormConfirm(s,C);frame(stGo,px,P.LT);frame(stNo,px,P.CR);frame({20,24,280,116},px,P.WA);}
+ {Surface s=surf(px);s3::drawStormConfirm(s,C,chaos::Game());frame(stGo,px,P.LT);frame(stNo,px,P.CR);frame({20,24,280,116},px,P.WA);}
  // 案内は 7 ページ全部が描け、ボタンの枠が当たり判定と同じ所にある（最初のページに もどる は無い）。保存失敗は 2 通り。目的: 英字だった案内・保存失敗を新しい絵へ移したときに、触る場所と絵がずれない・全ページで札が揃う
  {s3::Ui2 u2;static_assert(chaos::GuideCount==7);
   for(int pg=0;pg<7;pg++){u2.guidePage=pg;Surface s=surf(px);s3::drawGuide(s,C,u2);frame(gdSkip,px,P.CR);frame(gdNext,px,P.LT);frame({6,30,308,120},px,P.CR);if(pg)frame(gdPrev,px,P.CR);}

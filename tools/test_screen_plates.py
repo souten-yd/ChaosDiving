@@ -64,6 +64,11 @@ class T(unittest.TestCase):
         for k in ('gd_skip', 'gd_prev', 'gd_next', 'gd_play', 'sf_t0', 'sf_t1', 'sf_a0', 'sf_a1', 'sf_b0', 'sf_retry', 'sf_exit', 'sf_save'): self.assertIn(k, META)
         for k, v in META.items():
             if k.startswith(('gd_l', 'gd_t', 'sf_')): self.assertLessEqual(v['w'], 260, k)   # 札は案内の枠（幅 308）の内側に入る
+    def test_skill_plates(self):
+        # スキル（WORLD_PLAN 6c）: 33 個のスキルすべてに名前 kn と効果 ke の札があり、画面・経験・星の記憶の札も揃う。目的: スキルを足したのに札が無く空欄になる事故を防ぐ
+        for i in range(33): self.assertIn(f'kn{i}', META); self.assertIn(f'ke{i}', META)
+        for i in range(6): self.assertIn(f'sk_t{i}', META)
+        for k in ('sk_title', 'sk_pt', 'sk_dan', 'sk_up', 'sk_upx', 'sk_max', 'sk_lock', 'sk_rs', 'sk_rsx', 'xp_title', 'xp_gain', 'xp_lvup', 'xp_next', 'mm_title', 'mm_get', 'mm_new', 'mm_sum', 'h_dan', 'fu_5'): self.assertIn(k, META)
     def test_assets_exist(self):
         for n in META: self.assertTrue((ROOT / f'assets/v2/scr/{n}.png').exists(), n)
         for n in BGS: self.assertTrue((ROOT / f'assets/v2/bg/scr_{n}.png').exists(), n)

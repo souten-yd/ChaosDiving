@@ -113,8 +113,10 @@ constexpr int SkillCount=int(sizeof(kDefs)/sizeof(kDefs[0]));
 using Levels=std::array<uint16_t,SkillCount>;
 inline const Def& def(int i){return kDefs[std::clamp(i,0,SkillCount-1)];}
 inline int rootOf(int tree){for(int i=0;i<SkillCount;i++)if(kDefs[i].tree==tree&&kDefs[i].kind==K_ROOT)return i;return 0;}
-inline int treeCount(int tree){int n=0;for(int i=0;i<SkillCount;i++)n+=kDefs[i].tree==tree;return n;}
-inline int treeAt(int tree,int slot){int n=0;for(int i=0;i<SkillCount;i++)if(kDefs[i].tree==tree){if(n==slot)return i;++n;}return -1;}   // 木の中の n 番目のスキルの番号（-1 無し）
+// 画面の頁（◀▶）: 0〜4 = 木（潜水・釣り・商い・探索・星の感応。奥義まで 6 つ）・5 = 星の記憶で開く上位（3 つ）。slot は頁の中の並び
+constexpr int PageCount=6;
+inline int pageAt(int page,int slot){int n=0;for(int i=0;i<SkillCount;i++){const bool mem=kDefs[i].kind==K_MEMORY;if(page==5?mem:(!mem&&kDefs[i].tree==page)){if(n==slot)return i;++n;}}return -1;}
+inline int pageSize(int page){int n=0;while(pageAt(page,n)>=0)++n;return n;}
 constexpr uint16_t LevelCap=65000;   // 上限なしのスキルの保存上の天井（uint16）
 inline int capOf(int i){const Def&d=def(i);return d.cap?d.cap:LevelCap;}
 inline int spent(const Levels&l){int s=0;for(int i=0;i<SkillCount;i++)s+=int(l[size_t(i)])*def(i).cost;return s;}

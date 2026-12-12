@@ -138,7 +138,27 @@ int main(int argc,char**argv){
   else if(n=="summary_storm"){gm.outcome=chaos::End::Storm;gm.sold={3,1,0,1};gm.specialtySold={1,0};gm.lastValue=905;gm.newSpecies=3;DRAW(drawSummary,gm);}
   else if(n=="summary_lost"){gm.outcome=chaos::End::Lost;gm.lastValue=0;DRAW(drawSummary,gm);}
   else if(n=="summary_req"){gm.outcome=chaos::End::Returned;gm.sold={9,9,9,9};gm.specialtySold={9,9};gm.lastValue=12345;gm.requestDone=true;p.beacon=12;gm.coastalParts=1;DRAW(drawSummary,gm);}
-  else if(n=="lastdive"){DRAW(drawStormConfirm);}
+  else if(n=="lastdive"){p.day=7;p.seaEarned=5600000;p.xp=chaos::sk::xpToReach(31);p.skill[25]=3;DRAW(drawStormConfirm,gm);}   // 海のリセットの確認（いまの稼ぎで得る星の記憶つき）
+  // スキル・経験・星の記憶（WORLD_PLAN 6c）。skills_<場面>: 画面の頁ごと／xp_<ms>[_reset]: 経験の結果（ms 経過の瞬間。段が連続で上がる）／big_<桁>: 大きな数
+  else if(n.rfind("skills",0)==0){
+   p.xp=chaos::sk::xpToReach(n=="skills_late"?160:80)+1234;p.coins=n=="skills_late"?912345678901ULL:456789;p.memories=n=="skills_late"?188:42;p.seasDone=n=="skills_late"?9:4;p.respecs=2;
+   auto&k=p.skill;
+   if(n=="skills_root"||n=="skills_late"){k[0]=14;k[1]=3;k[2]=0;k[6]=22;k[12]=n=="skills_late"?61:9;k[13]=6;k[18]=5;k[24]=2;u2.skillPage=0;u2.skillSel=0;if(n=="skills_late")u2.skillPage=2;}
+   else if(n=="skills_mid"){k[12]=9;k[13]=6;k[14]=10;k[15]=3;k[16]=0;k[17]=0;u2.skillPage=2;u2.skillSel=1;}   // 商い: 根元・途中・上限まで・奥義はまだ
+   else if(n=="skills_ougi"){k[0]=28;k[1]=10;k[2]=10;k[3]=5;k[4]=8;k[5]=1;u2.skillPage=0;u2.skillSel=5;}   // 潜水: 奥義まで全部
+   else if(n=="skills_locked"){k[18]=2;u2.skillPage=3;u2.skillSel=2;}   // 探索: 根元が足りず開いていない奥
+   else if(n=="skills_mem"){k[30]=2;k[31]=7;u2.skillPage=5;u2.skillSel=1;p.memories=60;}
+   else{fprintf(stderr,"unknown scene %s\n",n.c_str());return 2;}
+   gm.openSkills();DRAW(drawSkills,gm,u2);}
+  else if(n.rfind("xp_",0)==0){
+   const bool rs=n.find("_reset")!=std::string::npos;const uint32_t ms=uint32_t(atoi(n.c_str()+3));
+   gm.diveXp.before=chaos::sk::xpToReach(12)+1100;gm.diveXp.after=chaos::sk::xpToReach(17)+700;gm.diveXp.gain=gm.diveXp.after-gm.diveXp.before;p.xp=gm.diveXp.after;
+   if(rs){gm.lastReset=true;gm.lastMemGain=14;gm.lastMemTotal=57;p.memories=57;p.seasDone=4;}
+   u2.xpMs=ms;DRAW(drawXpResult,gm,u2);}
+  else if(n.rfind("big_",0)==0){   // 桁ごとの短い数（所持金の札・値段・獲得）。big_man・big_oku・big_cho・big_kei
+   const uint64_t v=n=="big_man"?35600:n=="big_oku"?1234567890ULL:n=="big_cho"?45678901234567ULL:9876543210987654321ULL;p.coins=v;u.gain=v/7;u.pulseMs=n=="big_pulse"?280:0;p.xp=chaos::sk::xpToReach(23)+500;p.memories=31;p.seasDone=3;DRAW(drawHarbor,gm,u);}
+  else if(n=="harbor_pulse"){p.coins=123456789ULL;u.pulseMs=280;p.xp=chaos::sk::xpToReach(41)+9000;p.memories=77;p.seasDone=6;DRAW(drawHarbor,gm,u);}   // 桁が増えた瞬間の強調（所持金の札が光る）
+  else if(n=="harbor_lv"){p.xp=chaos::sk::xpToReach(14)+800;p.memories=0;DRAW(drawHarbor,gm,u);}
   else if(n=="guide"){u2.guidePage=0;DRAW(drawGuide,u2);}
   else if(n=="guide_beacon"){u2.guidePage=3;DRAW(drawGuide,u2);}
   else if(n=="guide_last"){u2.guidePage=6;DRAW(drawGuide,u2);}

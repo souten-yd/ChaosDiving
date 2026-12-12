@@ -14,12 +14,13 @@ struct Ui2{
  int goalPage=0,recordPage=0,techPage=0,techConfirm=-1;
  int droneMode=1,droneDuration=0,droneExcluded=3;uint32_t droneDest=0;bool droneUpgrade=false,droneConfirm=false;unsigned droneTab=0;
  unsigned frame=0;          // 釣り・ウキの揺れ（100 ms／1 秒ごとに進む）
+ int skillPage=0,skillSel=0;uint32_t xpMs=0;/*経験の結果が出てからの時間*/
  int guidePage=0;bool saveBlocked=false;   // 遊び方の案内のページ・保存失敗が「読めない」か（false=保存できない）
  uint32_t resultMs=0;int phase=3;   // 結果の段。phase は chaos::ResultPhase の番号（0 売上・1 嵐・2 救助・3 まとめ・4 発見）
 };
 enum{PH_SALES=0,PH_STORM=1,PH_RESCUE=2,PH_SUMMARY=3,PH_DISC=4};
 inline bool ready2(const Ctx&c){
- static const char* const need[]={"gl_title","gl7","rs_l5_2","lb_e5","dr_send","dr_mod3","bm11","fs_cast","fs_tree","fs_again","fu_4","ft_buy","mn5","me5","ln5","le5","sn5","se5","fs_got","fx_beam","h_away","fs_need","sp_sell","fc_total","rp_storm","rr_total","st_no","gd_t6","gd_l6_3","gd_play","sf_save","t_skip","b_confirm","i_uki2","i_pier","i_buoy"};
+ static const char* const need[]={"gl_title","gl7","rs_l5_2","lb_e5","dr_send","dr_mod3","bm11","fs_cast","fs_tree","fs_again","fu_4","kn32","ke32","sk_t5","sk_up","xp_next","mm_new","h_dan","ft_buy","mn5","me5","ln5","le5","sn5","se5","fs_got","fx_beam","h_away","fs_need","sp_sell","fc_total","rp_storm","rr_total","st_no","gd_t6","gd_l6_3","gd_play","sf_save","t_skip","b_confirm","i_uki2","i_pier","i_buoy"};
  if(!ready(c))return false;for(auto n:need)if(c.pl->find(n)<0)return false;return true;
 }
 // ---- 共通の部品
@@ -152,7 +153,7 @@ inline void drawDroneUpgrade(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui
   if(gm.moduleUpgraded(k)){T(g,c,"dr_inst",90,104);maxed=true;}
   else{bool okc=cp.coins>=uint32_t(chaos::Game::moduleCoins),okp=cp.parts>=chaos::Game::moduleParts;cost(g,c,90,106,chaos::Game::moduleCoins,chaos::Game::moduleParts,okc,okp);can=okc&&okp&&cp.beacon;}
  }
- box(g,6,148,206,200,P.P2,P.K1);{int x=14+T(g,c,"g_parts",14,157)+4;snumI(g,c,"",cp.parts,x,157,'w',0,false);}snumI(g,c,"Y",int(cp.coins),14,178,'g');
+ box(g,6,148,206,200,P.P2,P.K1);{int x=14+T(g,c,"g_parts",14,157)+4;snumI(g,c,"",cp.parts,x,157,'w',0,false);}snumBig(g,c,"Y",cp.coins,14,178,'g');
  button(g,c,dSend,maxed?"g_mx2":u.droneConfirm?"b_confirm":can?"g_up":"g_short",!maxed&&(can||u.droneConfirm));footer2(g,c,"b_ret");
 }
 inline void drawDrone(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
@@ -182,7 +183,7 @@ inline void drawForecast(Surface&g,const Ctx&c,const chaos::Game&gm){
   int x=24+(k%2)*146,y=68+(k/2)*40;snprintf(nm,sizeof nm,"is_%s",kindKey(k));put(g,c,nm,x+23,y+16);snprintf(nm,sizeof nm,"sd%d",k);T(g,c,nm,x+54,y+2);
   int w=snumI(g,c,"",f.sold[k],x+54,y+19,'w',0,false);T(g,c,"sh_dish",x+54+w+3,y+19);
  }
- box(g,12,156,308,200,P.LT,P.NV,P.G1);T(g,c,"fc_total",26,169);snumI(g,c,"+Y",f.coins,294,171,'g',2);
+ box(g,12,156,308,200,P.LT,P.NV,P.G1);T(g,c,"fc_total",26,169);snumBig(g,c,"+Y",f.coins,294,171,'g',2);
  footer2(g,c,"sh_back");T(g,c,"fc_note",160,215,1);T(g,c,"fc_shop",312,214,2);
 }
 // ---- 結果の段（売上・発見・嵐・救助）。どこでも触ればとばす
@@ -221,12 +222,12 @@ inline void drawSummary(Surface&g,const Ctx&c,const chaos::Game&gm){
  box(g,14,8,306,232,P.G1,P.K1);v3::rect(g,18,12,284,1,P.G1);v3::rect(g,18,227,284,1,P.G1);T(g,c,storm?"rp_storm":lost?"rr_t2":"rr_t0",160,16,1);
  for(int k=0;k<4;k++){int x=26+(k%2)*138,y=40+(k/2)*30;snprintf(nm,sizeof nm,"is_%s",kindKey(k));put(g,c,nm,x+23,y+13);snprintf(nm,sizeof nm,"rk%d",k);T(g,c,nm,x+54,y+6);snumI(g,c,"x",gm.sold[k],x+128,y+6,'w',2,false);}
  if(!lost){int x=26+T(g,c,"rr_sp0",26,102)+4;snumI(g,c,"x",gm.specialtySold[0],x,102,'w',0,false);x=164+T(g,c,"rr_sp1",164,102)+4;snumI(g,c,"x",gm.specialtySold[1],x,102,'w',0,false);}
- v3::rect(g,26,120,268,1,P.G1);T(g,c,"rr_total",26,126);snumI(g,c,"+Y",gm.lastValue,294,128,'g',2);
+ v3::rect(g,26,120,268,1,P.G1);T(g,c,"rr_total",26,126);snumBig(g,c,"+Y",gm.lastValue,294,128,'g',2);
  if(gm.newRelics)T(g,c,"rr_relic",26,150);
  else if(gm.newRecords)T(g,c,"rr_record",26,150);
  else if(gm.newSpecies){int x=26+T(g,c,"rr_fish",26,150)+4;x+=snumI(g,c,"",int(chaos::bitCount(gm.newSpecies)),x,150,'g',0,false)+3;T(g,c,"rr_kinds",x,150);}
  else if(gm.analyzed)T(g,c,"rr_star",26,150);
- else if(gm.requestDone){int x=26+T(g,c,"rr_req",26,150)+6;snumI(g,c,"+Y",gm.requestReward(),x,150,'g');}
+ else if(gm.requestDone){int x=26+T(g,c,"rr_req",26,150)+6;snumBig(g,c,"+Y",gm.requestRewardNow(),x,150,'g');}
  {int x=26+T(g,c,"rr_beacon",26,170)+6;if(gm.permanent.beacon)sector(g,c,"rr_sec","rr_ku",gm.permanent.beacon,x,170,0);else T(g,c,"rr_none",x,170);}
  if(gm.coastalParts){int x=26+T(g,c,"rr_coast",26,188)+6;x+=T(g,c,"rr_part",x,188)+3;snum(g,c,"+1",x,188,'w');}
  else if(!lost&&gm.recoveredCount){int x=26+T(g,c,"rr_salv",26,188)+6;x+=T(g,c,"rr_part",x,188)+3;x+=snumI(g,c,"+",gm.facilityParts,x,188,'w',0,false)+8;snumI(g,c,"+Y",gm.facilityCoins,x,188,'g');}
@@ -250,10 +251,28 @@ inline void drawSaveFail(Surface&g,const Ctx&c,const Ui2&u){
  if(u.saveBlocked){T(g,c,"sf_a0",160,70,1);T(g,c,"sf_a1",160,92,1);button(g,c,sfRetry,"sf_retry",true);button(g,c,sfExit,"sf_exit",false);}
  else{T(g,c,"sf_b0",160,70,1);button(g,c,sfSave,"sf_save",true);}
 }
+// 海のリセットで得る星の記憶（いまの稼ぎから。この潜水の売上を足す前なので、実際はこれ以上）。cx=中心・y=上端
+inline void memoryLine(Surface&g,const Ctx&c,const chaos::Game&gm,int cx,int y){
+ const Pal&P=pal();const uint32_t n=gm.predictMemory();char t[16];snprintf(t,sizeof t,"+%u",n);const int w1=pw(c,"mm_get"),w=w1+8+9+numW(t)+4+pw(c,"mm_now");const int x0=cx-w/2;
+ box(g,x0-8,y-3,x0+w+8,y+19,P.P3,P.K1);int x=x0;x+=T(g,c,"mm_get",x,y+1)+8;v3::diamond(g,x+3,y+7,4,P.C2);x+=9;snum(g,c,t,x,y+2,'g');x+=numW(t)+4;T(g,c,"mm_now",x,y+3);
+}
 // ---- 嵐の確認（7 日目の最後の潜水）
-inline void drawStormConfirm(Surface&g,const Ctx&c){
+inline void drawStormConfirm(Surface&g,const Ctx&c,const chaos::Game&gm){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_STORM,P.P0);
  box(g,20,24,300,140,P.WA,P.K1);T(g,c,"st_title",160,36,1);v3::rect(g,40,60,240,1,P.H2);T(g,c,"st_l0",160,70,1);T(g,c,"st_l1",160,92,1);T(g,c,"st_l2",160,114,1);
  button(g,c,stGo,"st_go",true);button(g,c,stNo,"st_no",false);
+ memoryLine(g,c,gm,160,208);
+}
+}
+#include "skills_view.h"
+namespace s3 {
+// ---- スキル（頁 0〜5・選んだ行の「強くする」。決まりは skills.hpp・見せ方は skills_view.h）
+inline void drawSkills(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
+ using namespace chaos::scr;drawBg(g,c,BG_GEAR,hex(0x141A36));sv::skillsBody(g,c,gm,u.skillPage,u.skillSel,false);
+ footer(g,c);pager(g,c,u.skillPage,chaos::sk::PageCount);bool can=false;const char*pl=sv::upPlate(gm,u.skillPage,u.skillSel,can);button(g,c,skUp,pl,can);
+}
+// ---- 経験の結果（潜水のあと・どこでも触れば港へ）。経験のゲージが何周も回り、段が連続で上がる
+inline void drawXpResult(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
+ const Pal&P=pal();drawBg(g,c,BG_NEWFISH,P.P0);sv::xpBody(g,c,gm,u.xpMs,false);box(g,96,209,224,231,P.LT,P.K1);T(g,c,"t_harbor",160,213,1);
 }
 }

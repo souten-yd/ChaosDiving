@@ -29,7 +29,7 @@ struct Ctx{
  const LayerView*(*bg)(int,void*)=nullptr;void* user=nullptr;   // 下地（Bg）を返す。無ければ nullptr
  const FxCtx* fx=nullptr;                // 動く下地（開いている画面の分だけ）。無ければ今までの下地
 };
-struct UiState{int gearSel=0,gearPage=0,jPage=0,jSel=-1,sound=1,nfId=0,gain=0,shopArm=-1;uint32_t chartIdx=0;bool chartScan=false;bool soundOK=true;};
+struct UiState{int gearSel=0,gearPage=0,jPage=0,jSel=-1,sound=1,nfId=0,shopArm=-1;uint64_t gain=0;uint32_t pulseMs=0;/*桁が増えてからの時間（ms。0=強調なし）*/uint32_t chartIdx=0;bool chartScan=false;bool soundOK=true;};
 inline bool ready(const Ctx&c){return c.pl&&c.pl->find("tl_main")>=0&&c.pl->find("h_shop")>=0&&c.pl->find("sb00")>=0&&c.pl->find("is_aji")>=0;}
 // ---- 札
 inline bool plateFrame(const Ctx&c,const char*n,Frame&f){
@@ -65,6 +65,12 @@ inline int snumI(Surface&g,const Ctx&c,const char*pre,int v,int x,int inkTop,cha
  for(const char*q=pre?pre:"";*q;q++)b[m++]=*q;
  for(int i=0;i<n;i++){if(comma&&i&&(n-i)%3==0)b[m++]=',';b[m++]=d[i];}b[m]=0;return snum(g,c,b,x,inkTop,colc,align);
 }
+// お金・値段・経験の短い数（全画面の共通・numfmt.hpp）。pre は "Y" "+Y" "x" など。10000 未満はそのまま・以上は 1.2万・35億。戻りは幅
+inline int bigW(const Ctx&c,const char*pre,uint64_t v){auto s=chaos::shortNum(v);char n[8];snprintf(n,sizeof n,"fu_%d",s.unit);return numW(pre)+numW(s.text)+(s.unit?pw(c,n)+1:0);}
+inline int snumBig(Surface&g,const Ctx&c,const char*pre,uint64_t v,int x,int y,char col='g',int align=0){
+ auto s=chaos::shortNum(v);char n[8];snprintf(n,sizeof n,"fu_%d",s.unit);const int w=bigW(c,pre,v);int x0=x-(align==1?w/2:align==2?w:0);
+ char t[24];snprintf(t,sizeof t,"%s%s",pre,s.text);snum(g,c,t,x0,y,col);if(s.unit)T(g,c,n,x0+numW(t)+1,y);return w;
+}
 // ---- 枠・図形
 inline void outline(Surface&g,int x,int y,int w,int h,uint16_t c){v3::rect(g,x,y,w,1,c);v3::rect(g,x,y+h-1,w,1,c);v3::rect(g,x,y,1,h,c);v3::rect(g,x+w-1,y,1,h,c);}
 // 見本の panel: 矩形 (x0,y0)-(x1-1,y1-1)。inner があれば 3px 内側にもう 1 本
@@ -96,11 +102,12 @@ inline void chip(Surface&g,const Ctx&c,int x,int y,int w,const char*plate,uint16
  box(g,x,y,x+w,y+18,border,pal().K1);Frame f;if(plateFrame(c,plate,f))blitPlate(g,c,f,x+(w-f.w)/2,y+(18-f.h)/2);
 }
 inline void chipHit(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*plate,uint16_t border){chip(g,c,b.x,b.y,b.w,plate,border);}
-inline void coinChip(Surface&g,const Ctx&c,const chaos::HitBox&b,uint32_t coins){
- box(g,b.x,b.y,b.x+b.w,b.y+18,pal().G1,pal().K1);char s[16];snprintf(s,sizeof s,"Y%u",unsigned(coins));
- // 桁数に合わせて中央（コンマ込み）
- char t[24];int m=0,n=int(std::strlen(s))-1;t[m++]='Y';for(int i=0;i<n;i++){if(i&&(n-i)%3==0)t[m++]=',';t[m++]=s[1+i];}t[m]=0;
- snum(g,c,t,b.x+b.w/2,b.y+3,'g',1);
+// 所持金の札。短い単位で（1.2万・35億）。桁が増えた直後（pulseMs が 0 でない間）は金の縁が点滅して光る
+inline void coinChip(Surface&g,const Ctx&c,const chaos::HitBox&b,uint64_t coins,uint32_t pulseMs=0){
+ const bool hot=pulseMs>0&&pulseMs<1400;const bool on=hot&&((pulseMs/140)%2==0);
+ box(g,b.x,b.y,b.x+b.w,b.y+18,on?pal().WH:hot?pal().LT:pal().G1,on?pal().NV:pal().K1);
+ if(hot)for(int i=0;i<6;i++){const int rx=b.x+b.w/2+int((i-2.5f)*(b.w/6.f)),ry=b.y-2-int((pulseMs/70+i*2)%5);v3::px(g,rx,ry,pal().LT);}   // 上へ昇る光の粒
+ snumBig(g,c,"Y",coins,b.x+b.w/2,b.y+3,'g',1);
 }
 inline void footer(Surface&g,const Ctx&c){
  v3::rect(g,0,206,320,34,pal().K1);v3::rect(g,0,206,320,1,pal().G1);T(g,c,"sh_back",8,214);
@@ -153,6 +160,15 @@ inline void awayTag(Surface&g,const Ctx&c,const chaos::HitBox&b,uint64_t fish){
  const Pal&P=pal();if(!fish)return;int wl=pw(c,"h_away"),wn=shortW(c,fish),wk=pw(c,"fs_n");int w=wl+4+wn+2+wk+10;int x=std::min(b.x+b.w-w,300),y=b.y-40;
  box(g,x,y,x+w,y+18,P.LT,P.K1,P.G1);int xx=x+5;T(g,c,"h_away",xx,y+3);xx+=wl+4;snumShort(g,c,fish,xx,y+3,'g');xx+=wn+2;T(g,c,"fs_n",xx,y+3);
 }
+// 段と星の記憶の札（港の上）。左から 段の数・「段」・星の記憶（ひし形と数）。下の縁に次の段までの経験のゲージ（2 画素）
+inline void levelChip(Surface&g,const Ctx&c,const chaos::HitBox&b,const chaos::Game&gm){
+ const Pal&P=pal();const auto pr=chaos::sk::progressOf(gm.permanent.xp);box(g,b.x,b.y,b.x+b.w,b.y+18,P.G1,P.K1);
+ char lv[8],mm[12];snprintf(lv,sizeof lv,"%d",pr.level);const auto ms=chaos::shortNum(gm.permanent.memories);snprintf(mm,sizeof mm,"%s",ms.text);
+ const int wl=numW(lv),wd=pw(c,"h_dan"),wm=numW(mm)+(ms.unit?pw(c,"fu_1")+1:0),tot=wl+2+wd+(gm.permanent.memories?8+9+wm:0);int x=b.x+(b.w-tot)/2;
+ snum(g,c,lv,x,b.y+3,'g');x+=wl+2;T(g,c,"h_dan",x,b.y+3);x+=wd;
+ if(gm.permanent.memories){x+=8;v3::diamond(g,x+3,b.y+9,4,P.C2);x+=9;snum(g,c,mm,x,b.y+3,'w');if(ms.unit){char n[8];snprintf(n,sizeof n,"fu_%d",ms.unit);T(g,c,n,x+numW(mm)+1,b.y+3);}}
+ const int gw=b.w-4;v3::rect(g,b.x+2,b.y+15,gw,2,P.K0);v3::rect(g,b.x+2,b.y+15,int(gw*chaos::sk::ratioIn(gm.permanent.xp)),2,P.C1);
+}
 // ---- 港
 inline void menuButton(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*label,const char*icon,bool hot,bool badge){
  const Pal&P=pal();box(g,b.x,b.y,b.x+b.w,b.y+b.h,hot?P.LT:P.CR,hot?P.NV:P.K1,hot?P.G1:-1);
@@ -168,10 +184,10 @@ inline uint16_t tideColor(const chaos::Game&gm){const Pal&P=pal();if(gm.permanen
 inline bool anyStock(const chaos::Game&gm){for(int k=0;k<4;k++)if(k!=gm.permanent.excluded&&gm.permanent.stock[k])return true;return false;}
 inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_HARBOR,P.K1);
- coinChip(g,c,hCoins,gm.permanent.coins);chipHit(g,c,hExit,"h_exit",P.CR);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,114,13,5,tideColor(gm));
+ coinChip(g,c,hCoins,gm.permanent.coins,u.pulseMs);levelChip(g,c,hSkill,gm);chipHit(g,c,hExit,"h_exit",P.CR);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,114,13,5,tideColor(gm));
  chipHit(g,c,hGear,"h_gear",P.CR);chipHit(g,c,hBook,"h_book",P.CR);
  {const char*sn=!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2";chipHit(g,c,hSound,sn,P.CR);}
- if(u.gain>0){box(g,hGain.x,hGain.y,hGain.x+hGain.w,hGain.y+18,P.G1,P.K1);snumI(g,c,"+Y",u.gain,hGain.x+hGain.w/2,hGain.y+3,'g',1);}
+ if(u.gain>0){box(g,hGain.x,hGain.y,hGain.x+hGain.w,hGain.y+18,P.G1,P.K1);snumBig(g,c,"+Y",u.gain,hGain.x+hGain.w/2,hGain.y+3,'g',1);}
  menuButton(g,c,hShop,"h_shop","ih_sushi",false,anyStock(gm));
  menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
  menuButton(g,c,hFish,"h_fish","ih_aji",false,false);
@@ -203,7 +219,7 @@ inline void drawShop(Surface&g,const Ctx&c,const chaos::Game&gm,int arm=-1){
  }
  box(g,12,156,206,200,P.P2,P.K1);v3::diamond(g,26,178,7,P.P2);v3::diamond(g,26,178,3,P.C2);
  {int w=T(g,c,"sh_req",40,160);char nm[16];snprintf(nm,sizeof nm,"sd%d",std::min<int>(gm.permanent.request,3));T(g,c,nm,40+w+4,160);
-  int w2=T(g,c,"sh_rew",40,178);snumI(g,c,"Y",gm.requestReward(),40+w2+4,178,'g');}
+  int w2=T(g,c,"sh_rew",40,178);snumBig(g,c,"Y",gm.requestRewardNow(),40+w2+4,178,'g');}
  box(g,sOpen.x,sOpen.y,sOpen.x+sOpen.w,sOpen.y+sOpen.h,P.LT,P.NV,P.G1);T(g,c,"sh_open",sOpen.x+sOpen.w/2,169,1);
  footer(g,c);T(g,c,arm>=0&&canExclude(gm)?"sh_hint2":canExclude(gm)?"sh_hint3":"sh_hint",160,214,1);
  {int total=0;for(int i=0;i<d.n;i++)total+=gm.permanent.stock[d.k[i]];char b[12];snprintf(b,sizeof b,"%d",total);
@@ -228,11 +244,11 @@ inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u)
   for(int j=0;j<mx;j++){v3::rect(g,200+j*12,y+5,9,7,j<lv?P.C1:P.H1);outline(g,200+j*12,y+5,9,7,P.K0);}
   snprintf(nm,sizeof nm,"ge%d",k);T(g,c,nm,132,y+16);
   if(lv>=mx)T(g,c,"g_mx",308,y+3,2);
-  else{int cc=dive3::rigCoins(k,lv),pp=dive3::rigParts(k,lv);
-   snumI(g,c,"Y",cc,278,y+3,gm.permanent.coins>=uint32_t(cc)?'g':'r',2);v3::diamond(g,286,y+10,4,P.C2);snumI(g,c,"",pp,308,y+3,gm.permanent.parts>=pp?'w':'r',2,false);}
+  else{const uint64_t cc=gm.rigCoinsNow(k,lv);const int pp=dive3::rigParts(k,lv);
+   snumBig(g,c,"Y",cc,278,y+3,gm.permanent.coins>=cc?'g':'r',2);v3::diamond(g,286,y+10,4,P.C2);snumI(g,c,"",pp,308,y+3,gm.permanent.parts>=pp?'w':'r',2,false);}
  }
  {int sel=std::clamp(u.gearSel,0,dive3::R_COUNT-1);int lv=gm.permanent.rig[size_t(sel)];bool maxed=lv>=dive3::rigMax(sel);
-  bool can=!maxed&&gm.permanent.coins>=uint32_t(dive3::rigCoins(sel,lv))&&gm.permanent.parts>=dive3::rigParts(sel,lv);
+  bool can=!maxed&&gm.permanent.coins>=gm.rigCoinsNow(sel,lv)&&gm.permanent.parts>=dive3::rigParts(sel,lv);
   box(g,gUp.x,gUp.y,gUp.x+gUp.w,gUp.y+gUp.h,can?P.LT:P.CR,can?P.NV:P.K1,can?P.G1:-1);
   T(g,c,maxed?"g_mx2":can?"g_up":"g_short",63,170,1);}
  footer(g,c);box(g,gPage.x,gPage.y,gPage.x+gPage.w,gPage.y+gPage.h,P.CR,P.K1);T(g,c,page?"g_pg1":"g_pg0",gPage.x+gPage.w/2,214,1);

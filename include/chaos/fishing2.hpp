@@ -74,7 +74,7 @@ inline ClearReward clearReward(int nth){ClearReward r;r.mats={uint16_t(60+10*std
 constexpr int MatMax=9999;   // 素材 1 種の持てる数
 constexpr uint32_t SeaTotalMax=16000000;   // 保存で認める海の総数の上限
 // 64bit の掛け算（permille 倍・飽和）。インフレ（スキル・星の記憶）の倍率で溢れさせない
-inline uint64_t mulPermille(uint64_t v,uint64_t permille){unsigned __int128 r=(unsigned __int128)v*permille/1000;return r>~uint64_t(0)?~uint64_t(0):uint64_t(r);}
+inline uint64_t mulPermille(uint64_t v,uint64_t permille){const uint64_t hi=v/1000,lo=v%1000;const uint64_t M=~uint64_t(0);if(permille&&hi>M/permille)return M;const uint64_t a=hi*permille,b=lo*permille/1000;return a>M-b?M:a+b;}
 inline Effects effects(Levels l,const Bonus&b=Bonus{}){
  int a=std::min<int>(l.line,MaxLevel),m=std::min<int>(l.market,MaxLevel),st=std::min<int>(l.star,MaxLevel);Effects e{};
  e.hookRadius=kRadius[a]+b.radius;e.catchCap=std::clamp(kCap[a]+kStarCap[st]+b.cap,1,MaxCatch);e.depthCap=std::clamp(kDepth[a]+b.depth,200,LayerH*LayerCount);

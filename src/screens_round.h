@@ -80,8 +80,8 @@ inline void drawTitle(Surface&g,const Ctx&c,const chaos::Game&gm){
 // ---- 港（見本 stopwatch_01_harbor。工房・図鑑・音・出るは絵の左右の端）
 inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scrr;const Pal&P=pal();bgR(g,c,BG_HARBOR,73,120,P.K1,-1,hex(0x3E8FD0));
- coinChip(g,c,hCoins,gm.permanent.coins);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,hTide.x+10,hTide.y+9,5,tideColor(gm));
- if(u.gain>0){box(g,hGain.x,hGain.y,hGain.x+hGain.w,hGain.y+18,P.G1,P.K1);snumI(g,c,"+Y",u.gain,hGain.x+hGain.w/2,hGain.y+3,'g',1);}
+ coinChip(g,c,hCoins,gm.permanent.coins,u.pulseMs);levelChip(g,c,{hSkill.x,hSkill.y,hSkill.w,18},gm);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,hTide.x+10,hTide.y+9,5,tideColor(gm));
+ if(u.gain>0){box(g,hGain.x,hGain.y,hGain.x+hGain.w,hGain.y+18,P.G1,P.K1);snumBig(g,c,"+Y",u.gain,hGain.x+hGain.w/2,hGain.y+3,'g',1);}
  btn(g,c,hGear,"h_gear");btn(g,c,hBook,"h_book");btn(g,c,hSound,!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2");btn(g,c,hExit,"h_exit");
  menuButton(g,c,hShop,"h_shop","ih_sushi",false,anyStock(gm));menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
  menuButton(g,c,hFish,"h_fish","ih_aji",false,false);menuButton(g,c,hUki,"h_uki","ih_uki",false,gm.permanent.rewardReady);
@@ -103,7 +103,7 @@ inline void drawShop(Surface&g,const Ctx&c,const chaos::Game&gm,int arm=-1){
  }
  boxHit(g,sRequest,P.P2,P.K1);v3::diamond(g,99,219,7,P.P2);v3::diamond(g,99,219,3,P.C2);
  {int w=T(g,c,"sh_req",113,201);char nm[16];snprintf(nm,sizeof nm,"sd%d",std::min<int>(gm.permanent.request,3));T(g,c,nm,113+w+4,201);
-  int w2=T(g,c,"sh_rew",113,221);snumI(g,c,"Y",gm.requestReward(),113+w2+4,221,'g');}
+  int w2=T(g,c,"sh_rew",113,221);snumBig(g,c,"Y",gm.requestRewardNow(),113+w2+4,221,'g');}
  btn(g,c,sOpen,"sh_open",true);T(g,c,arm>=0&&canExclude(gm)?"sh_hint2":canExclude(gm)?"sh_hint3":"sh_hint",RC,312,1);
  {int total=0;for(int i=0;i<d.n;i++)total+=gm.permanent.stock[d.k[i]];char b[12];snprintf(b,sizeof b,"%d",total);const Part p[]={pp("sh_stock"),pg(4),pn(b),pg(4),pp("sh_dish")};rowC(g,c,332,p);}
  backBtn(g,c);footBtn(g,c,"sh_spec");
@@ -121,11 +121,11 @@ inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u)
   for(int j=0;j<mx;j++){v3::rect(g,x+90+j*12,y+5,9,7,j<lv?P.C1:P.H1);outline(g,x+90+j*12,y+5,9,7,P.K0);}
   snprintf(nm,sizeof nm,"ge%d",k);T(g,c,nm,x+8,y+18);
   if(lv>=mx)T(g,c,"g_mx",x+288,y+10,2);
-  else{int cc=dive3::rigCoins(k,lv),pt=dive3::rigParts(k,lv);
-   snumI(g,c,"Y",cc,x+258,y+10,gm.permanent.coins>=uint32_t(cc)?'g':'r',2);v3::diamond(g,x+266,y+17,4,P.C2);snumI(g,c,"",pt,x+288,y+10,gm.permanent.parts>=pt?'w':'r',2,false);}
+  else{const uint64_t cc=gm.rigCoinsNow(k,lv);const int pt=dive3::rigParts(k,lv);
+   snumBig(g,c,"Y",cc,x+258,y+10,gm.permanent.coins>=cc?'g':'r',2);v3::diamond(g,x+266,y+17,4,P.C2);snumI(g,c,"",pt,x+288,y+10,gm.permanent.parts>=pt?'w':'r',2,false);}
  }
  {int sel=std::clamp(u.gearSel,0,dive3::R_COUNT-1);int lv=gm.permanent.rig[size_t(sel)];bool maxed=lv>=dive3::rigMax(sel);
-  bool can=!maxed&&gm.permanent.coins>=uint32_t(dive3::rigCoins(sel,lv))&&gm.permanent.parts>=dive3::rigParts(sel,lv);
+  bool can=!maxed&&gm.permanent.coins>=gm.rigCoinsNow(sel,lv)&&gm.permanent.parts>=dive3::rigParts(sel,lv);
   btn(g,c,gUp,maxed?"g_mx2":can?"g_up":"g_short",can);}
  {const auto fx=gm.diveEffects();char a[8],l[8],k[8];snprintf(a,sizeof a,"%d",int(fx.airMax+.5f));snprintf(l,sizeof l,"%d",int(fx.lightR+.5f));snprintf(k,sizeof k,"%d",fx.cap+2);
   const Part p[]={pp("g_air"),pg(4),pn(a),pg(12),pp("g_lr"),pg(4),pn(l),pg(12),pp("g_cap"),pg(4),pn(k),pg(4),pp("g_slot")};rowC(g,c,62,p);}
@@ -300,7 +300,7 @@ inline void drawDroneUpgrade(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui
   if(gm.moduleUpgraded(k)){T(g,c,"dr_inst",X,164);maxed=true;}
   else{bool okc=cp.coins>=uint32_t(chaos::Game::moduleCoins),okp=cp.parts>=chaos::Game::moduleParts;cost(g,c,X,166,chaos::Game::moduleCoins,chaos::Game::moduleParts,okc,okp);can=okc&&okp&&cp.beacon;}
  }
- box(g,79,212,387,256,P.P2,P.K1);{int x=87+T(g,c,"g_parts",87,227)+4;snumI(g,c,"",cp.parts,x,227,'w',0,false);}snumI(g,c,"Y",int(cp.coins),379,227,'g',2);
+ box(g,79,212,387,256,P.P2,P.K1);{int x=87+T(g,c,"g_parts",87,227)+4;snumI(g,c,"",cp.parts,x,227,'w',0,false);}snumBig(g,c,"Y",cp.coins,379,227,'g',2);
  btn(g,c,dSend,maxed?"g_mx2":u.droneConfirm?"b_confirm":can?"g_up":"g_short",!maxed&&(can||u.droneConfirm));backBtn(g,c,"b_ret");footBtn(g,c,"dr_nexttab");
 }
 inline void drawDrone(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
@@ -327,7 +327,7 @@ inline void drawForecast(Surface&g,const Ctx&c,const chaos::Game&gm){
   int x=97+(k%2)*146,y=110+(k/2)*46;snprintf(nm,sizeof nm,"is_%s",kindKey(k));put(g,c,nm,x+23,y+16);snprintf(nm,sizeof nm,"sd%d",k);T(g,c,nm,x+54,y+2);
   int w=snumI(g,c,"",f.sold[k],x+54,y+19,'w',0,false);T(g,c,"sh_dish",x+54+w+3,y+19);
  }
- box(g,85,210,381,262,P.LT,P.NV,P.G1);T(g,c,"fc_total",99,227);snumI(g,c,"+Y",f.coins,367,229,'g',2);T(g,c,"fc_note",RC,274,1);
+ box(g,85,210,381,262,P.LT,P.NV,P.G1);T(g,c,"fc_total",99,227);snumBig(g,c,"+Y",f.coins,367,229,'g',2);T(g,c,"fc_note",RC,274,1);
  backBtn(g,c);footBtn(g,c,"fc_shop");
 }
 // ---- 結果の段（売上・発見・嵐・救助）。どこでも触ればとばす
@@ -367,12 +367,12 @@ inline void drawSummary(Surface&g,const Ctx&c,const chaos::Game&gm){
  const int X=99;
  for(int k=0;k<4;k++){int x=X+(k%2)*138,y=86+(k/2)*36;snprintf(nm,sizeof nm,"is_%s",kindKey(k));put(g,c,nm,x+23,y+13);snprintf(nm,sizeof nm,"rk%d",k);T(g,c,nm,x+54,y+6);snumI(g,c,"x",gm.sold[k],x+128,y+6,'w',2,false);}
  if(!lost){int x=X+T(g,c,"rr_sp0",X,162)+4;snumI(g,c,"x",gm.specialtySold[0],x,162,'w',0,false);x=237+T(g,c,"rr_sp1",237,162)+4;snumI(g,c,"x",gm.specialtySold[1],x,162,'w',0,false);}
- v3::rect(g,X,184,268,1,P.G1);T(g,c,"rr_total",X,194);snumI(g,c,"+Y",gm.lastValue,367,196,'g',2);
+ v3::rect(g,X,184,268,1,P.G1);T(g,c,"rr_total",X,194);snumBig(g,c,"+Y",gm.lastValue,367,196,'g',2);
  if(gm.newRelics)T(g,c,"rr_relic",X,224);
  else if(gm.newRecords)T(g,c,"rr_record",X,224);
  else if(gm.newSpecies){int x=X+T(g,c,"rr_fish",X,224)+4;x+=snumI(g,c,"",int(chaos::bitCount(gm.newSpecies)),x,224,'g',0,false)+3;T(g,c,"rr_kinds",x,224);}
  else if(gm.analyzed)T(g,c,"rr_star",X,224);
- else if(gm.requestDone){int x=X+T(g,c,"rr_req",X,224)+6;snumI(g,c,"+Y",gm.requestReward(),x,224,'g');}
+ else if(gm.requestDone){int x=X+T(g,c,"rr_req",X,224)+6;snumBig(g,c,"+Y",gm.requestRewardNow(),x,224,'g');}
  {int x=X+T(g,c,"rr_beacon",X,248)+6;if(gm.permanent.beacon)sector(g,c,"rr_sec","rr_ku",gm.permanent.beacon,x,248,0);else T(g,c,"rr_none",x,248);}
  if(gm.coastalParts){int x=X+T(g,c,"rr_coast",X,270)+6;x+=T(g,c,"rr_part",x,270)+3;snum(g,c,"+1",x,270,'w');}
  else if(!lost&&gm.recoveredCount){int x=X+T(g,c,"rr_salv",X,270)+6;x+=T(g,c,"rr_part",x,270)+3;x+=snumI(g,c,"+",gm.facilityParts,x,270,'w',0,false)+8;snumI(g,c,"+Y",gm.facilityCoins,x,270,'g');}
@@ -396,9 +396,18 @@ inline void drawSaveFail(Surface&g,const Ctx&c,const Ui2&u){
  else{T(g,c,"sf_b0",RC,190,1);btn(g,c,sfSave,"sf_save",true);}
 }
 // ---- 嵐の確認（7 日目の最後の潜水）
-inline void drawStormConfirm(Surface&g,const Ctx&c){
+inline void drawStormConfirm(Surface&g,const Ctx&c,const chaos::Game&gm){
  using namespace chaos::scrr;const Pal&P=pal();bgR(g,c,BG_STORM,73,113,P.P0);
  box(g,93,84,373,204,P.WA,P.K1);T(g,c,"st_title",RC,98,1);v3::rect(g,113,124,240,1,P.H2);T(g,c,"st_l0",RC,136,1);T(g,c,"st_l1",RC,158,1);T(g,c,"st_l2",RC,180,1);
  btn(g,c,stGo,"st_go",true);btn(g,c,stNo,"st_no");
+ s3::memoryLine(g,c,gm,RC,312);
+}
+// ---- スキル・経験の結果（丸い画面。行は 48px・残りの点と振り直しは上・強くするは右下）
+inline void drawSkills(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
+ using namespace chaos::scrr;softBg(g,F_GEAR);sv::skillsBody(g,c,gm,u.skillPage,u.skillSel,true);
+ arrows(g,c);bool can=false;const char*pl=sv::upPlate(gm,u.skillPage,u.skillSel,can);btn(g,c,skUp,pl,can);backBtn(g,c);
+}
+inline void drawXpResult(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
+ const Pal&P=pal();softBg(g,F_NEWFISH);sv::xpBody(g,c,gm,u.xpMs,true);box(g,169,372,297,396,P.LT,P.K1);T(g,c,"t_harbor",RC,378,1);
 }
 }
