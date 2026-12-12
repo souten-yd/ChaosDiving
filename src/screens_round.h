@@ -85,7 +85,7 @@ inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&
  btn(g,c,hGear,"h_gear");btn(g,c,hBook,"h_book");btn(g,c,hSound,!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2");btn(g,c,hExit,"h_exit");
  menuButton(g,c,hShop,"h_shop","ih_sushi",false,anyStock(gm));menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
  menuButton(g,c,hFish,"h_fish","ih_aji",false,false);menuButton(g,c,hUki,"h_uki","ih_uki",false,gm.permanent.rewardReady);
- s3::dunChip(g,c,gm,RC-39,128);fishLeftTag(g,c,hFish,gm.fishSeaLeft());awayTag(g,c,hFish,gm.permanent.fishAwayFish);if(u.gain<=0)matChipAt(g,c,144,84,gm.permanent.mats,0);
+ s3::dunChip(g,c,gm,RC-s3::kDunChipW/2,128);fishLeftTag(g,c,hFish,gm.fishSeaLeft());awayTag(g,c,hFish,gm.permanent.fishAwayFish);if(u.gain<=0)matChipAt(g,c,144,84,gm.permanent.mats,0);
  if(gm.permanent.mission.active){auto r=chaos::simulate(gm.permanent.mission,gm.now);char b[16];snprintf(b,sizeof b,"%u/8",unsigned(r.rooms));snum(g,c,b,hUki.x+hUki.w/2,hUki.y+hUki.h-6,'g',1);}
 }
 // ---- 店
@@ -117,7 +117,7 @@ inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiS
  const WsRow rs=wsRow(gm,page,sel);char nm[16],ef[16];
  // 上: 選んだ行の絵（左）と、要る物（右）
  if(page==2||page==3){const int h=page==2?rs.id:gm.outfit().hull;drawHull(g,h,148,58,1,page==2&&rs.st==WsState::Unknown);}
- else{char dv[12];snprintf(dv,sizeof dv,"i_diver_c%d",rs.id);put(g,c,page==5&&rs.id>=0&&rs.id<chaos::CostumeCount?dv:"i_diver",148,56);}
+ else{char dv[12];snprintf(dv,sizeof dv,"i_diver_c%d",rs.id);put(g,c,(page==5||page==6)&&rs.id>=0&&rs.id<chaos::CostumeCount?dv:"i_diver",148,56);}
  if(rs.showNeed)needChip(g,c,196,48,rs.need,gm);
  else{char b[12];snprintf(b,sizeof b,"%u",unsigned(gm.permanent.parts));const Part p[]={pp("g_parts"),pg(4),pn(b)};rowC(g,c,52,p,300);}
  for(int i=0;i<n;i++){
@@ -128,7 +128,7 @@ inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiS
   const int rx=b.x+b.w-8;
   switch(r.st){
    case WsState::Ready:case WsState::Short:{const uint64_t cc=gm.needCoinsNow(r.need);snumBig(g,c,"Y",cc,rx,b.y+8,gm.permanent.coins>=cc?'g':'r',2);break;}
-   case WsState::Own:T(g,c,page==5?"ws_has":"ws_own",rx,b.y+11,2);break;
+   case WsState::Own:T(g,c,page>=5?"ws_has":"ws_own",rx,b.y+11,2);break;
    case WsState::Ride:T(g,c,"ws_ride",rx,b.y+11,2);break;
    case WsState::Worn:T(g,c,"ws_worn",rx,b.y+11,2);break;
    case WsState::Maxed:T(g,c,"g_mx",rx,b.y+11,2);break;
@@ -150,10 +150,10 @@ inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u
  const bool real=drawZoneMini(g,P,gm,zone,OX,OY,CW,CH);if(!real)T(g,c,"z_unv",RC,130,1);
  for(int i=0;i<SeaZones;i++){const int x=98+i*23;const bool vis=(gm.permanent.seaVisited>>i)&1u;
   v3::rect(g,x,184,19,5,i==zone?P.LT:vis?P.CR:P.H2);
-  if(s3::sonarEntrance(gm,i))v3::diamond(g,x+9,195,3,P.WA);   // ソナーが見つけたダンジョンの入口
+  {const int sd=s3::sonarDun(gm,i);if(sd>=0)s3::sonarMark(g,x+9,195,sd);}   // ソナーが見つけたダンジョンの入口（D8 は紫）
   if(chaos::lampLit(gm.permanent,i))v3::diamond(g,x+9,181,2,P.LT);
   if(i==chaos::startZone(gm.permanent))v3::rect(g,x,189,19,1,P.C2);}
- {char bn[12];const int w=T(g,c,chartBioPlate(gm,zone,bn,sizeof bn),RC,215,1);if(s3::sonarEntrance(gm,zone))T(g,c,"z_sonar",RC+w/2+8,215);}
+ {char bn[12];const int w=T(g,c,chartBioPlate(gm,zone,bn,sizeof bn),RC,215,1);const int sd=s3::sonarDun(gm,zone);if(sd>=0)T(g,c,sd==dive3::DUN_D8?"z_sonar8":"z_sonar",RC+w/2+8,215);}
  box(g,79,234,279,290,P.CR,P.K1);
  {int x=87;x+=T(g,c,"c_seen",x,238)+4;char b[16];snprintf(b,sizeof b,"%d/%d",chaos::bitCount(gm.permanent.speciesSeen&chaos::DiveSpeciesMask),chaos::DiveSpeciesCount);x+=snum(g,c,b,x,238,'w')+4;T(g,c,"c_species",x,238);}
  {int x=87;x+=T(g,c,"z_lamp",x,254)+4;char b[16];snprintf(b,sizeof b,"%d/3",chaos::bitCount(gm.permanent.seaLamps));x+=snum(g,c,b,x,254,'g')+10;
@@ -177,11 +177,12 @@ inline void drawJournal(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState
   boxHit(g,b,hot?P.LT:known?P.CR:P.H2,hot?P.NV:P.K1);
   char ic[16];snprintf(ic,sizeof ic,"%s_%s",known?"if":"ig",kindKey(kind));put(g,c,ic,b.x+37,b.y+24);
   char nm[16];snprintf(nm,sizeof nm,"sn%02d",id);if(known)T(g,c,nm,b.x+37,b.y+41,1);else T(g,c,"j_unk",b.x+37,b.y+41,1);
+  if(s3::isAlien(id))s3::alienStar(g,b.x+b.w-7,b.y+7,known?P.C2:P.H3,known?P.WH:P.H2);   // 特別枠の印（未発見でも出す）
  }
  box(g,79,216,387,264,P.P2,P.K1);
  if(sel<chaos::SpeciesCount&&seen(gm,sel)){
   int kind=chaos::species[sel].kind;char nm[16];put(g,c,kind==3?"if_star1":(snprintf(nm,sizeof nm,"if_%s",kindKey(kind)),nm),113,240);
-  snprintf(nm,sizeof nm,"sn%02d",sel);T(g,c,nm,149,219);snprintf(nm,sizeof nm,"jk%d",kind);{int wk=T(g,c,nm,149,234);journalBiomes(g,c,sel,149+wk+8,234,372);}
+  snprintf(nm,sizeof nm,"sn%02d",sel);T(g,c,nm,149,219);snprintf(nm,sizeof nm,"jk%d",kind);{int wk=T(g,c,nm,149,234);if(s3::isAlien(sel)){T(g,c,"jx_find",149+wk+8,234);s3::alienStar(g,377,224,P.C2,P.WH);}else journalBiomes(g,c,sel,149+wk+8,234,372);}
   snprintf(nm,sizeof nm,"jz%d",std::clamp(int(chaos::species[sel].size)-1,0,2));int w=T(g,c,nm,149,247);
   if(sel<chaos::DiveSpeciesCount){snprintf(nm,sizeof nm,"jw%d",int(chaos::swimStyle(unsigned(sel))));T(g,c,nm,149+w+8,247);}
  }else T(g,c,"j_none",149,234);

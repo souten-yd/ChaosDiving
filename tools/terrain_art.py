@@ -8,12 +8,15 @@
   層 5 鳴き洞 / 層 6 旧・海洋研究所 … 石灰岩の洞・青緑のタイル張り（素の壁 8 変種）
   層 7 星船の格納庫 … 暗いガンメタルの大きな六角板（幅 48・高さ 32 の平らな頂点が上下の六角・目地と面の縁と鋲は全変種で同じ）。8 変種: 0 素・1 発光の継ぎ目と回路・2 配線の束と導管・3 通気格子・4 番号札・5 黄黒の警告縞・6 表示灯の盤・7 丸い覗き窓。縁は床が黄黒の縞＋レール・天井が導管と発光の線・側面が縦の灯り列
   層 8 冬眠区画 … 霜の付いた白い壁（横 24・縦 16 の化粧板が行ごとにずれ、継ぎ目と隅に霜が溜まる）。8 変種: 0 霜の板・1 結晶（雪の花）・2 冷却管の束・3 状態灯の盤・4 カプセルの窓（眠る人影）・5 霜の割れ目・6 札・7 氷で塞がれた点検口。縁は床が霜の帯と崩れた縁・天井が氷柱と冷却管・側面が霜の縦筋
+  層 9 結晶の書庫（D6） … 青紫の石の壁に古い木の書架（高さ 16px の段 3 つ・縦の柱は x45〜2）と背表紙・食い込む青白い結晶。8 変種: 0 背表紙の書架と小さい結晶・1 結晶の段・2 燭台・3 本の山と結晶の欠片・4 結晶の群（大）・5 金文字の背表紙の段・6 巻物の棚・7 星図の板。縁は床が結晶の白い縁＋小さな結晶・天井が結晶の氷柱と木の縁板
+  層 10 落ちた軌道塔（D7） … 白灰のパネル（横 24・縦 24 の板が行ごとにずれ、リブの溝とリベット）。8 変種: 0 擦り傷・1 錆の垂れと番号・2 ケーブルの束と点検箱・3 焦げ・4 居住区の窓の列（暖色の灯）・5 赤橙の警告縞・6 電光の盤・7 外れかけの板。縁は金属の継ぎ目と段（滑り止め・赤橙の標識・梁と鋲）
+  層 11 核への回廊（D8） … 濃い赤紫の肉の塊（周期の Voronoi）とシアン（横）・金（縦）の太い血管（縁をまたいでつながる）。8 変種: 0 細い血管の枝・1 粘膜のひだ・2 瘤・3 繊毛と粘液・4 大きな脈の節・5 目玉のような光る核・6 卵嚢・7 骨の棘。縁は粘膜の艶の帯・天井が粘膜の滴
 つなぎ目の決まり（どの変種が隣り合っても切れ目が出ない）:
   - 岩の層の境の高さ（COURSE_Y）と、上下の端をまたぐ層の縦の目地（WRAP_JOINT）は全部の変種で同じ。端に触れる石の明るさは基準のまま
   - 玄武岩の柱の縦の目地（BASALT_X）・金属板の六角の目地は 48px で繰り返す
-  - 層 7・8 は壁の骨組み（目地・面・霜の溜まり）を全変種で同じにし、変種の物は端の 3px に出さない
+  - 層 7〜11 は壁の骨組み（目地・面・霜の溜まり・書架の段と柱・塔の板とリブ・肉の塊と太い血管）を全変種で同じにし、変種の物は端の 3px に出さない
   - 開いた辺の切れ込みの深さは、辺の両端 4px で 1px に固定（隣の縁とつながる）
-使い方: build_bank() → 702 枚（9 帯 × 78 枚）の RGBA（numpy）。並びは terrain_autotile.py の slot の決まり。"""
+使い方: build_bank() → 936 枚（12 帯 × 78 枚）の RGBA（numpy）。並びは terrain_autotile.py の slot の決まり。"""
 import numpy as np
 T = 48
 B4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
@@ -29,6 +32,9 @@ RAMP = [
     [hexc(c) for c in ('#0A1520', '#16293A', '#25465A', '#41707F', '#74A2AC', '#BCD8DA')],   # 旧・海洋研究所: 冷たい青緑のタイル張り（コンクリートの灰青）
     [hexc(c) for c in ('#06070E', '#101320', '#1B1F31', '#2A2F47', '#424866', '#6A7196')],   # 星船の格納庫: 暗いガンメタル（青黒〜紫がかった鉄）
     [hexc(c) for c in ('#1B3550', '#3A6385', '#6C9DBC', '#A3CBDF', '#C8E3F0', '#EEF9FF')],   # 冬眠区画: 霜の付いた白い壁（冷たい青白）
+    [hexc(c) for c in ('#120F2E', '#241F58', '#3C3688', '#5E58B4', '#908CDE', '#D4D8FF')],   # 結晶の書庫: 青紫の石（結晶の青白を引き立てる深い藍）
+    [hexc(c) for c in ('#15141C', '#30303C', '#585A68', '#8A8C9A', '#B8BAC6', '#EEF0F4')],   # 落ちた軌道塔: 白灰のパネル（青みの灰）
+    [hexc(c) for c in ('#160618', '#34102E', '#58204A', '#82326A', '#B0508A', '#EC8CBE')],   # 核への回廊: 濃い赤紫の肉（粘膜の艶は桃色）
 ]
 # 上面（床）の帯の色: 明・中・暗
 CAP = [
@@ -41,6 +47,9 @@ CAP = [
     [hexc('#D2EAEA'), hexc('#7FA3B0'), hexc('#25465A')],   # 研究所の床: 磨いたタイルの縁・巾木・暗い溝
     [hexc('#9AA2C8'), hexc('#454B6C'), hexc('#1B1F31')],   # 格納庫の床: 明るいレール・暗い鉄（黄黒の縞は縁の分岐で描く）
     [hexc('#F4FCFF'), hexc('#D6EEF8'), hexc('#96C4DE')],   # 冬眠区画の床: 霜の白・淡い氷・影の青
+    [hexc('#E4F6FF'), hexc('#9AB4F4'), hexc('#4A4EAA')],   # 書庫の床: 結晶の白・青紫の面・暗い藍
+    [hexc('#F4F6FA'), hexc('#A8AABA'), hexc('#3A3C4C')],   # 軌道塔の床: 白い縁・灰の面・暗い溝
+    [hexc('#FFC8E4'), hexc('#D8588C'), hexc('#6E1E56')],   # 回廊の床: 粘膜の艶・生の肉・暗い赤紫
 ]
 C1, C2, WH = hexc('#38C9CB'), hexc('#81F5DB'), hexc('#F2FFF4')
 P0, P1, P2 = hexc('#241A4A'), hexc('#4A349A'), hexc('#8A6BE8')
@@ -928,7 +937,495 @@ def mat_cryo(rng, variant):
             x, y = rng.i(4, 43), rng.i(4, 43)
             if not seam[y, x] and ov[y, x, 0] < 0: ov[y, x] = FR0 if rng.p(60) else FR1
     return t, ov
+# ---- スペシャルダンジョン後半: 結晶の書庫（帯 9）・落ちた軌道塔（帯 10）・核への回廊（帯 11）
+def _dil(m, n=1):
+    o = m.copy()
+    for _ in range(n): o = o | np.roll(o, 1, 0) | np.roll(o, -1, 0) | np.roll(o, 1, 1) | np.roll(o, -1, 1)
+    return o
+def _shade(c, k): return tuple(int(max(0, min(255, v * k))) for v in c)
+def _mix(a, b, k): return tuple(int(a[i] * (1 - k) + b[i] * k) for i in range(3))
+# ---- 結晶の書庫（帯 9）: 青紫の石の壁に古い木の書架（高さ 16px の段が 3 つ・縦の柱・背表紙）と、食い込む青白い結晶
+LWOOD = [(190, 138, 92), (144, 96, 66), (104, 68, 52), (58, 36, 42)]                       # 木: 明・中・暗・影
+SPINE = [(150, 48, 74), (44, 112, 108), (190, 136, 64), (62, 76, 150), (112, 62, 138), (96, 108, 56), (164, 96, 58), (210, 196, 168)]
+CR = {'w': (240, 252, 255), 'l': (168, 228, 255), 'm': (100, 156, 242), 'd': (64, 80, 190), 'k': (30, 30, 104), 'v': (178, 134, 246)}   # 結晶: 白・明・中・暗・縁・紫
+_LIB = None
+def _lib_base():
+    """書架の骨組み（全変種で同じ・48px で繰り返す）: 段の板（y0〜y0+3・16px ごと）と縦の柱（x 45〜2）。背の壁は 3〜44 の間（変種の物はここだけ）"""
+    global _LIB
+    if _LIB is None:
+        t = np.full((T, T), 2, np.int8); ov = np.full((T, T, 3), -1, np.int16)
+        post = [LWOOD[0], LWOOD[1], LWOOD[1], LWOOD[1], LWOOD[2], LWOOD[3]]
+        for i, x in enumerate((45, 46, 47, 0, 1, 2)): ov[:, x] = post[i]
+        for y in range(T):
+            if (y * 7) % 11 in (0, 1): ov[y, 46] = LWOOD[2]
+            if (y * 5) % 13 == 3: ov[y, 0] = LWOOD[2]
+            if (y * 3) % 17 == 5: ov[y, 45] = LWOOD[1]
+        for b in range(3):
+            y0 = b * 16
+            t[y0 + 4:y0 + 6, 3:45] = 1; t[y0 + 6:y0 + 16, 3:45] = 2
+            t[y0 + 6:y0 + 16, 3:5] = 1                                       # 柱の陰
+            for dy, c in enumerate((LWOOD[0], LWOOD[1], LWOOD[1], LWOOD[3])): ov[y0 + dy, :] = c
+            for x in (8, 24, 40): ov[y0 + 1, x] = (222, 188, 118)             # 真鍮の釘
+            for x in (15, 33): ov[y0 + 2, x] = LWOOD[2]
+        _LIB = (t, ov)
+    return _LIB[0].copy(), _LIB[1].copy()
+def _lib_spine(ov, x, w, yb, h, col, rng):
+    hi, lo = _shade(col, 1.35), _shade(col, .6)
+    for xi in range(w):
+        c = hi if xi == 0 else (lo if xi == w - 1 and w > 2 else col)
+        ov[yb - h + 1:yb + 1, x + xi] = c
+    ov[yb - h + 1, x:x + w] = hi
+    if h >= 7 and w >= 3:
+        ly = yb - h + 3 + rng.i(0, 1)
+        ov[ly, x + 1:x + w - 1] = (234, 214, 164); ov[ly + 1, x + 1:x + w - 1] = (150, 120, 84) if w > 3 else (234, 214, 164)
+        ov[yb - 2, x:x + w] = (216, 178, 86)
+    ov[yb, x:x + w] = _shade(col, .45)
+def _lib_books(ov, rng, y0, x0=3, x1=45, dense=False):
+    yb = y0 + 15; x = x0
+    while x < x1 - 1:
+        if not dense and rng.p(11): x += rng.i(2, 4); continue
+        w = rng.i(2, 4); h = rng.i(8, 11) if dense else rng.i(6, 11)
+        if x + w > x1: w = x1 - x
+        if w < 2: break
+        _lib_spine(ov, x, w, yb, h, rng.pick(SPINE), rng); x += w
+def _crystal(ov, cm, cx, yb, h, hw, xlo=3, xhi=44, ylo=3):
+    m = np.zeros((T, T), bool); tipx = {}
+    for dx in range(-hw, hw + 1):
+        x = cx + dx
+        if not (xlo <= x <= xhi): continue
+        frac = abs(dx) / (hw + .6); top = yb - int(round(h * (1 - frac ** 1.3)))
+        for y in range(max(ylo, top), yb + 1): m[y, x] = True
+    er = m & np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 1, 1) & np.roll(m, -1, 1)
+    ys_, xs_ = np.nonzero(m)
+    for y, x in zip(ys_, xs_):
+        rel = (x - cx) / (hw + .5)
+        k = 'l' if rel < -.35 else 'w' if rel < .15 else 'm' if rel < .55 else 'd'
+        if (yb - y) % max(5, h // 3) == 0 and y < yb - 2: k = {'l': 'm', 'w': 'l', 'm': 'd', 'd': 'd'}[k]
+        if not er[y, x]: k = 'k' if (y < yb or True) else k
+        if y == yb - h or (x == cx and y <= yb - h + 1): k = 'w'
+        ov[y, x] = CR[k]
+    cm |= m
+def _crystal_glow(t, cm, ov=None):
+    g = _dil(cm, 3) & ~cm
+    t[g & (t < 3)] = 3
+    g2 = _dil(cm, 1) & ~cm
+    t[g2] = 4
+def mat_library(rng, variant):
+    """結晶の書庫（青紫の石の壁・古い木の書架・食い込む結晶）。書架の骨組み（段の板と縦の柱）は全変種で同じ（隣と切れ目が出ない）。変種の物は端の 3px に出さない。
+    variant: 0 背表紙の書架（小さい結晶が 1 つ）・1 結晶の段（書架の 1 段が結晶で埋まる）・2 燭台と書架・3 本の山と結晶の欠片・4 結晶の群（大）・5 背表紙の段（金文字の背で満ちる）・6 巻物の棚・7 星図の板。-1 は縁の板
+    素の壁 8 変種のうち 0〜3 がよく出て、4〜7 はまれ"""
+    t, ov = _lib_base(); kind = variant % 8 if variant >= 0 else -1
+    cm = np.zeros((T, T), bool)
+    def bays(skip=()):
+        for b in range(3):
+            if b not in skip: _lib_books(ov, rng, b * 16)
+    def dust(n):
+        for _ in range(n):
+            x, y = rng.i(5, 43), rng.i(7, 44)
+            if ov[y, x, 0] >= 0 and ov[y, x, 0] < 120 and rng.p(60): ov[y, x] = (150, 140, 190)
+    if kind in (-1, 0):
+        b = rng.i(0, 2); bays()
+        if kind == 0 or rng.p(50):
+            cx = rng.i(10, 38); _crystal(ov, cm, cx, b * 16 + 15, rng.i(9, 12), rng.i(2, 3))
+            if rng.p(60): _crystal(ov, cm, cx + rng.pick([-5, 5]), b * 16 + 15, rng.i(5, 8), 2)
+    elif kind == 1:
+        b = rng.i(0, 2); bays((b,)); y0 = b * 16
+        for cx, h, hw in ((rng.i(8, 12), rng.i(7, 9), 2), (rng.i(15, 21), rng.i(10, 12), 3), (rng.i(25, 30), rng.i(6, 9), 2), (rng.i(34, 40), rng.i(8, 11), 3)):
+            _crystal(ov, cm, cx, y0 + 15, h, hw)
+    elif kind == 2:
+        bays(); b = rng.i(0, 2); yb = b * 16 + 15; cx = rng.i(14, 34)
+        ov[yb - 11:yb + 1, cx - 7:cx + 8] = -1; t[yb - 11:yb + 1, cx - 7:cx + 8] = 2
+        for x in range(cx - 7, cx + 8): ov[yb, x] = LWOOD[2]   # 空いた棚
+        for dx in (-1, 0, 1): ov[yb - 1, cx + dx] = (200, 160, 80)
+        ov[yb - 2:yb - 8:-1, cx] = (222, 184, 96); ov[yb - 8, cx - 1:cx + 2] = (240, 204, 120); ov[yb - 9, cx - 1:cx + 2] = (160, 120, 60)
+        ov[yb - 13:yb - 9, cx] = (250, 236, 200); ov[yb - 13, cx] = (255, 220, 120); ov[yb - 14, cx] = (255, 168, 60)
+        ov[yb - 10, cx] = (255, 240, 220)
+        for dy in range(-12, -6):
+            for dx in (-3, -2, 2, 3):
+                if (dx * dx + (dy + 9) ** 2) <= 10 and ov[yb + dy, cx + dx, 0] < 0: ov[yb + dy, cx + dx] = (92, 66, 92) if dx * dx + (dy + 9) ** 2 > 5 else (140, 100, 90)
+        for dx in (-5, 5): _crystal(ov, cm, cx + dx, yb, rng.i(4, 5), 1)
+    elif kind == 3:
+        bays(); b = rng.i(0, 2); yb = b * 16 + 15
+        x = rng.i(8, 12)   # 横積みの本の山
+        for k in range(3):
+            w = rng.i(12, 16); xx = x + rng.i(-1, 2); c = rng.pick(SPINE)
+            ov[yb - 2 - k * 3:yb - k * 3 + 1, xx:xx + w] = _shade(c, .7); ov[yb - 2 - k * 3, xx:xx + w] = _shade(c, 1.3)
+            ov[yb - 1 - k * 3, xx + 2:xx + w - 2] = (232, 214, 170)
+        _crystal(ov, cm, x + 21, yb, 11, 3); _crystal(ov, cm, x + 27, yb, 7, 2)
+        for _ in range(rng.i(3, 5)): ov[rng.i(6, 44), rng.i(4, 8)] = CR['l']
+    elif kind == 4:
+        for dx, h, hw in ((-12, 14, 3), (-5, 24, 5), (4, 31, 6), (12, 18, 4), (19, 10, 3), (-17, 8, 2)):
+            _crystal(ov, cm, 24 + dx, 44, h, hw)
+        for _ in range(7):
+            x, y = rng.i(6, 42), rng.i(6, 40)
+            if cm[y, x]: ov[y, x] = CR['v'] if rng.p(40) else CR['w']
+    elif kind == 5:
+        for b in range(3): _lib_books(ov, rng, b * 16, dense=True)
+        for b in range(3):
+            yb = b * 16 + 15
+            for x in range(4, 44, 6): ov[yb - 6, x] = (240, 210, 120)
+        for b in range(3):
+            y0 = b * 16
+            ov[y0 + 4:y0 + 16, 22] = LWOOD[0]; ov[y0 + 4:y0 + 16, 23] = LWOOD[1]; ov[y0 + 4:y0 + 16, 24] = LWOOD[3]    # 書架の仕切り板
+    elif kind == 6:
+        x0, y0, cw, ch = 4, 4, 8, 10
+        for gy in range(4):
+            for gx in range(5):
+                cx0, cy0 = x0 + gx * cw, y0 + gy * ch
+                ov[cy0:cy0 + ch, cx0:cx0 + cw] = LWOOD[3]; ov[cy0 + 1:cy0 + ch - 1, cx0 + 1:cx0 + cw - 1] = (34, 26, 52)
+                ov[cy0, cx0:cx0 + cw] = LWOOD[1]; ov[cy0:cy0 + ch, cx0] = LWOOD[1]
+                if rng.p(88):
+                    ccx, ccy = cx0 + 4, cy0 + 5
+                    for dy in range(-3, 4):
+                        for dx in range(-3, 3):
+                            d = dx * dx + dy * dy
+                            if d <= 9: ov[ccy + dy, ccx + dx] = (240, 224, 180) if dx + dy < 0 else (196, 170, 128)
+                            if d <= 2: ov[ccy + dy, ccx + dx] = (130, 100, 76)
+                    ov[ccy, ccx] = (60, 40, 40); ov[ccy, ccx - 1] = (200, 60, 70) if rng.p(50) else (64, 112, 200)
+        for gy in range(1, 4): ov[y0 + gy * ch, x0:x0 + 5 * cw] = LWOOD[0]
+        _crystal(ov, cm, 41, 43, 9, 2, xhi=44)
+    elif kind == 7:
+        cx, cy, R = 24, 24, 15
+        for y in range(cy - R, cy + R + 1):
+            for x in range(cx - R, cx + R + 1):
+                d2 = (x - cx) ** 2 + (y - cy) ** 2
+                if d2 > R * R + 4: continue
+                if d2 > 13 * 13 + 2: ov[y, x] = (226, 188, 108) if x + y < cx + cy else (136, 98, 52)
+                elif d2 > 12 * 12: ov[y, x] = (60, 40, 40)
+                else: ov[y, x] = (14, 18, 62) if (x * 3 + y * 5) % 11 else (24, 30, 92)
+        for a in range(0, 360, 15):
+            r0 = 10 if a % 45 else 9; ang = np.radians(a)
+            for r in range(r0, 12): ov[int(round(cy + r * np.sin(ang))), int(round(cx + r * np.cos(ang)))] = (196, 160, 90)
+        st = [(rng.i(-8, 8), rng.i(-8, 8)) for _ in range(9)]
+        st = [(a, b) for a, b in st if a * a + b * b <= 64]
+        for (a, b), (c, d) in zip(st, st[1:]):
+            n = max(abs(c - a), abs(d - b), 1)
+            for i in range(n + 1): ov[cy + b + (d - b) * i // n, cx + a + (c - a) * i // n] = (58, 96, 170)
+        for a, b in st: ov[cy + b, cx + a] = CR['w']; ov[cy + b, cx + a + 1] = CR['l']
+        ov[cy - 11, cx - 1:cx + 2] = (240, 204, 120); ov[cy + 11, cx - 1:cx + 2] = (240, 204, 120)
+        ov[cy - 3:cy + 4, cx] = (110, 150, 230); ov[cy, cx - 3:cx + 4] = (110, 150, 230); ov[cy, cx] = CR['w']
+        for x in (cx - 19, cx + 18): ov[cy - 3:cy + 4, x:x + 2] = LWOOD[1]
+    if cm.any(): _crystal_glow(t, cm)
+    dust(rng.i(6, 12))
+    return t, ov
+# ---- 落ちた軌道塔（帯 10）: 横倒しの塔の白灰のパネル（横 24・縦 24 の板が行ごとにずれる）・押し出しのリブ・リベット・居住区の窓
+_TOWER = None
+def _tower_base():
+    """塔の外板の骨組み（全変種で同じ・48px で繰り返す）: 板の継ぎ目・リブの溝・リベット"""
+    global _TOWER
+    if _TOWER is None:
+        t = np.full((T, T), 3, np.int8); seam = np.zeros((T, T), bool)
+        for y in (23, 47): seam[y, :] = True
+        for x in (1, 25): seam[0:23, x] = True
+        for x in (13, 37): seam[24:47, x] = True
+        sl = (np.roll(seam, 1, axis=1) | np.roll(seam, 1, axis=0)) & ~seam
+        sd = (np.roll(seam, -1, axis=1) | np.roll(seam, -1, axis=0)) & ~seam & ~sl
+        t[sd] = 2; t[sl] = 4; t[seam] = 0
+        # リブ（押し出しの溝）: 板の中ほどに横 1 本。端の 2px は空ける
+        for (y, xa, xb) in ((11, 3, 24), (11, 27, 48), (35, 15, 36), (35, 39, 48)):
+            t[y, xa:xb] = 1; t[y + 1, xa:xb] = 4
+        t[35, 0:3] = 1; t[36, 0:3] = 4                      # 行 1 の右の板の続き（x=39..47 と 0..11）
+        t[35, 3:12] = 1; t[36, 3:12] = 4
+        rv = [(x, y) for y in (3, 19) for x in (5, 13, 21, 29, 37, 45)] + [(x, y) for y in (27, 43) for x in (17, 25, 33, 41, 1, 9)]
+        for (x, y) in rv: t[y, x] = 5; t[y, x + 1] = 4; t[y + 1, x] = 1; t[y + 1, x + 1] = 0 if x + 1 < T else 0
+        _TOWER = (t, seam, rv)
+    return _TOWER
+def mat_tower(rng, variant):
+    """落ちた軌道塔の外板（白灰のパネル）。板の継ぎ目・リブ・リベットは全変種で同じ（隣と切れ目が出ない）。変種の物は端の 3px に出さない。
+    variant: 0 きれいな板（擦り傷）・1 煤と錆の筋と番号・2 ケーブルの束と点検箱・3 焦げと凹み・4 居住区の窓の列（暖色の灯）・5 警告の赤橙の縞・6 電光の盤・7 外れかけの板。-1 は縁の板
+    素の壁 8 変種のうち 0〜3 がよく出て、4〜7 はまれ"""
+    t0, seam, rv = _tower_base(); t = t0.copy(); ov = np.full((T, T, 3), -1, np.int16)
+    kind = variant % 8 if variant >= 0 else -1
+    ys, xs = np.mgrid[0:T, 0:T]
+    for (ya, yb_, xa, xb) in ((2, 21, 3, 24), (26, 45, 15, 36)):   # 端に触れない板だけ、変種ごとに明るさを変える
+        tone = rng.pick([3, 3, 3, 4, 2]); blk = np.zeros((T, T), bool); blk[ya:yb_, xa:xb] = True
+        t[blk & (t0 == 3)] = tone
+    for _ in range(rng.i(5, 9)):   # 擦り傷
+        x, y = rng.i(4, 38), rng.i(5, 43); L = rng.i(3, 7)
+        for q in range(L):
+            if t[y, x + q] == 3 and not seam[y, x + q]: t[y, x + q] = 2 if q % 3 else 4
+    if kind in (0, -1):
+        for _ in range(rng.i(1, 2)):
+            x, y = rng.i(6, 36), rng.i(5, 40)
+            for q in range(rng.i(4, 8)): ov[y + q // 3, x + q] = (214, 218, 226) if q % 2 else (100, 106, 124)
+    elif kind == 1:
+        for (x, y) in rv:      # 錆と煤の垂れ
+            if 4 <= x <= 42 and 4 <= y <= 40 and rng.p(60):
+                L = rng.i(4, 12)
+                for q in range(L):
+                    if not seam[y + 2 + q, x]: ov[y + 2 + q, x] = (150, 106, 80) if q < L - 2 else (110, 82, 70)
+                if x + 1 < 44: ov[y + 2, x + 1] = (180, 130, 96)
+        txt = rng.pick(['T-114', 'S-07', 'A-31', 'K-208']); _text(ov, 6, 14, txt, (60, 66, 90), 1); _text(ov, 5, 14, txt, (232, 236, 244), 1)
+    elif kind == 2:
+        y0 = rng.pick([6, 7, 8]); xb = rng.i(16, 28); CC = [(212, 70, 64), (70, 110, 214), (232, 190, 64), (80, 190, 130)]
+        for i in range(4):
+            c = CC[i]; ca = _shade(c, 1.3)
+            for x in range(6, 42):
+                y = y0 + i + (3 if x > xb + i else 0); ov[y, x] = ca if x % 7 == i else c
+            for y in range(y0 + i, y0 + i + 4): ov[y, xb + i] = c
+        for xc in (10, 22, 36):
+            for y in range(y0 - 1, y0 + 9): ov[y, xc:xc + 2] = (170, 176, 192); ov[y, xc + 2] = (60, 64, 84)
+        x0, y1 = rng.pick([30, 32]), 28   # 点検箱
+        _rect(ov, x0, y1, 11, 9, (200, 204, 214)); ov[y1, x0:x0 + 11] = (246, 248, 252); ov[y1 + 8, x0:x0 + 11] = (70, 74, 94); ov[y1:y1 + 9, x0 + 10] = (96, 102, 122)
+        _rect(ov, x0 + 2, y1 + 2, 7, 4, (50, 56, 76)); ov[y1 + 3, x0 + 3] = (255, 150, 60); ov[y1 + 3, x0 + 5] = (110, 240, 150); ov[y1 + 3, x0 + 7] = (255, 150, 60)
+        ov[y1 + 7, x0 + 4:x0 + 7] = (30, 32, 48)
+    elif kind == 3:
+        cx, cy = rng.i(16, 32), rng.i(14, 32)
+        m = _blob(rng, cx, cy, rng.i(7, 10), rng.i(5, 8)); m &= ~seam
+        for (y, x) in np.argwhere(m):
+            d = (x - cx) ** 2 / 90 + (y - cy) ** 2 / 50
+            ov[y, x] = (26, 24, 32) if d < .3 else (58, 54, 66) if d < .6 else (96, 92, 104) if (x + y) % 3 else (70, 66, 80)
+        for a in range(5):
+            ang = rng.i(0, 62) / 10; 
+            for r in range(8, rng.i(11, 15)):
+                x, y = int(round(cx + r * np.cos(ang))), int(round(cy + r * .75 * np.sin(ang)))
+                if 4 <= x <= 43 and 4 <= y <= 43 and ov[y, x, 0] < 0 and not seam[y, x]: ov[y, x] = (236, 240, 246) if r % 3 else (60, 62, 76)
+        for _ in range(rng.i(2, 3)):      # 剥がれた塗装の欠け
+            x, y = rng.i(6, 38), rng.i(5, 40); _rect(ov, x, y, 3, 2, (112, 116, 132)); ov[y, x] = (240, 244, 250)
+    elif kind == 4:
+        xs_ = [5, 11, 17, 30, 36, 41]; y0, h = 6, 15
+        for k, x0 in enumerate(xs_):
+            _rect(ov, x0 - 1, y0 - 1, 6, h + 2, (50, 56, 76))
+            ov[y0 - 1, x0 - 1:x0 + 5] = (240, 244, 250); ov[y0 - 1:y0 + h + 1, x0 - 1] = (200, 206, 218)
+            on = rng.p(80); lit = [(255, 214, 120), (250, 170, 76), (236, 126, 56)] if on else [(40, 46, 66), (30, 34, 52), (24, 26, 40)]
+            for y in range(y0, y0 + h):
+                c = lit[0] if y - y0 < 4 else lit[1] if y - y0 < 10 else lit[2]; ov[y, x0:x0 + 4] = c
+            if on:
+                ov[y0:y0 + h, x0] = _shade(lit[0], .8); ov[y0, x0 + 1:x0 + 3] = (255, 244, 200)
+                f = rng.i(0, 3)
+                if f == 0: ov[y0 + 11:y0 + h, x0 + 1:x0 + 4] = (120, 62, 40); ov[y0 + 9:y0 + 11, x0 + 2] = (150, 80, 50)         # 家具
+                elif f == 1: ov[y0 + 8:y0 + h, x0 + 1:x0 + 3] = (110, 56, 40); ov[y0 + 6:y0 + 8, x0 + 1:x0 + 3] = (132, 70, 46)   # 人影
+            ov[y0 + h + 1, x0 - 2:x0 + 6] = (210, 214, 224); ov[y0 + h + 2, x0 - 2:x0 + 6] = (84, 88, 108)
+        ov[y0 + h + 3, 3:45] = (150, 100, 56) if False else ov[y0 + h + 3, 3:45]
+    elif kind == 5:
+        x0, y0, w, h = 5, 7, 38, 13
+        for y in range(y0, y0 + h):
+            for x in range(x0, x0 + w):
+                red = ((x - y) // 4) % 2 == 0; c = (236, 92, 52) if red else (232, 232, 236)
+                if y == y0: c = (255, 150, 100) if red else (255, 255, 255)
+                elif y == y0 + h - 1: c = (150, 44, 30) if red else (120, 122, 140)
+                if x == x0 or x == x0 + w - 1: c = (40, 30, 40)
+                ov[y, x] = c
+        for _ in range(rng.i(8, 13)):
+            x, y = rng.i(x0 + 1, x0 + w - 2), rng.i(y0 + 1, y0 + h - 2); ov[y, x] = (120, 54, 44) if ov[y, x, 0] > 200 else (150, 150, 164)
+        for xx in (x0 + 2, x0 + w - 3): ov[y0 + h + 1, xx] = (236, 240, 246); ov[y0 + h + 2, xx] = (60, 64, 84)
+        _rect(ov, 20, 28, 8, 8, (200, 56, 40)); ov[28, 20:28] = (255, 140, 100); ov[35, 20:28] = (110, 30, 30)
+        ov[30:34, 23:25] = (255, 240, 230); ov[35 - 1, 23:25] = (255, 240, 230)
+    elif kind == 6:
+        x0, y0, w, h = 8, 6, 32, 20
+        _rect(ov, x0, y0, w, h, (28, 32, 50)); ov[y0, x0:x0 + w] = (200, 206, 222); ov[y0:y0 + h, x0] = (170, 176, 196)
+        ov[y0 + h - 1, x0:x0 + w] = (20, 22, 36); ov[y0:y0 + h, x0 + w - 1] = (50, 54, 76)
+        for xx, yy_ in ((x0 + 5, y0 + 4), (x0 + w - 6, y0 + 4)):   # 端子
+            _rect(ov, xx - 1, yy_ - 1, 3, 3, (232, 236, 244)); ov[yy_, xx] = (255, 250, 200)
+        pts = [(x0 + 5, y0 + 4)]; x = x0 + 5
+        while x < x0 + w - 6:
+            x += rng.i(2, 4); pts.append((min(x, x0 + w - 6), y0 + 4 + rng.i(-1, 8)))
+        pts.append((x0 + w - 6, y0 + 4))
+        for (a, b), (c, d) in zip(pts, pts[1:]):
+            n = max(abs(c - a), abs(d - b), 1)
+            for i in range(n + 1):
+                px, py = a + (c - a) * i // n, b + (d - b) * i // n
+                for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                    if ov[py + dy, px + dx, 0] < 40: ov[py + dy, px + dx] = (120, 100, 30)
+                ov[py, px] = (255, 244, 130)
+        for (a, b) in pts[1:-1:2]: ov[b, a] = (255, 255, 255)
+        for k in range(6): ov[y0 + h - 5, x0 + 3 + k * 5:x0 + 6 + k * 5] = (255, 210, 70) if k % 2 == rng.i(0, 1) else (60, 52, 30)
+        ov[y0 + h + 2, x0 + 2:x0 + w - 2] = (60, 64, 84)
+    elif kind == 7:      # 外れかけの板: 上の 2 本のボルトで留まり、下が手前へ傾いて開く。後ろの暗い空洞にケーブルと火花
+        x0, y0, x1, y1 = 6, 5, 43, 33
+        _rect(ov, x0, y0, x1 - x0, y1 - y0, (12, 14, 24)); ov[y0, x0:x1] = (60, 64, 84)
+        for k in range(4):
+            c = [(212, 70, 64), (70, 110, 214), (232, 190, 64), (110, 118, 140)][k]; y = y0 + 3 + k * 5
+            for x in range(x0 + 1, x0 + 14 + k * 2): ov[y + (1 if (x // 5) % 2 else 0), x] = c
+        for yy in range(y0 + 1, y1 - 2):
+            sh = (yy - y0) // 4; xa, xb = x0 + 8 + sh, x0 + 8 + 27 + sh // 2 - (yy - y0) // 9
+            xb = min(xb, x1 - 1)
+            for x in range(xa, xb):
+                ov[yy, x] = (214, 218, 228) if (x + yy) % 19 else (180, 184, 198)
+                if (yy - y0) % 11 == 6: ov[yy, x] = (150, 154, 172)
+            ov[yy, xa] = (250, 252, 255); ov[yy, xb - 1] = (70, 72, 92); ov[yy, xb - 2] = (130, 134, 152)
+            if yy < y1 - 3: ov[yy, min(xb, x1 - 1)] = (4, 4, 10) if xb < x1 else ov[yy, min(xb, x1 - 1)]
+        ya = y1 - 3; ov[ya, x0 + 8 + 7:x0 + 8 + 27 + 3] = (60, 62, 80)
+        for x in range(x0 + 8 + 8, min(x1, x0 + 8 + 27 + 3)): ov[ya + 1, x] = (6, 6, 14)
+        for (x, y) in ((x0 + 10, y0 + 2), (x0 + 33, y0 + 2)): _rect(ov, x - 1, y - 1, 3, 3, (250, 252, 255)); ov[y + 1, x] = (60, 62, 80)
+        for k in range(3): ov[y0 + 12 + k * 3, x0 + 3 + k] = (255, 220, 100) if k != 1 else (255, 255, 255)   # 火花
+        ov[y1 - 1, x0 + 4:x0 + 7] = (255, 210, 90)
+    return t, ov
+# ---- 核への回廊（帯 11）: 濃い赤紫の肉質の壁（筋の束の丸い塊）と、シアンと金の発光の血管
+_CORE = None
+VC = [(40, 210, 222), (120, 244, 244), (40, 210, 222), (22, 150, 176)]      # シアンの血管の芯（脈の明滅）
+VG = [(252, 202, 72), (255, 236, 150), (252, 202, 72), (184, 128, 44)]      # 金の血管の芯
+def _core_base():
+    """核の回廊の壁の骨組み（全変種で同じ・48px で繰り返す）: 肉の塊（周期の Voronoi）・粘膜の艶・シアンと金の太い血管（縁をまたいでもつながる）"""
+    global _CORE
+    if _CORE is None:
+        rs = np.random.RandomState(1108); ys, xs = np.mgrid[0:T, 0:T]
+        pts = [(16 * i + 8 + rs.randint(-4, 5), 16 * j + 8 + rs.randint(-4, 5) + (8 if i % 2 else 0)) for i in range(3) for j in range(3)]
+        d1 = np.full((T, T), 9e9); d2 = np.full((T, T), 9e9); cell = np.zeros((T, T), int); dc = np.full((T, T), 9e9)
+        for n, (px, py) in enumerate(pts):
+            d = np.full((T, T), 9e9)
+            for sx in (-T, 0, T):
+                for sy in (-T, 0, T): d = np.minimum(d, np.hypot(xs - px - sx, ys - py - sy))
+            m = d < d1; d2 = np.where(m, d1, np.minimum(d2, d)); d1 = np.where(m, d, d1); cell = np.where(m, n, cell)
+        edge = d2 - d1
+        t = np.full((T, T), 3, np.int8)
+        t[edge < 3.2] = 2; t[edge < 1.6] = 1
+        # 上左が明るい塊: セルの中心より左上にいる所を明るく
+        lit = np.zeros((T, T), bool)
+        for n, (px, py) in enumerate(pts):
+            dx = (xs - px + T // 2) % T - T // 2; dy = (ys - py + T // 2) % T - T // 2
+            lit |= (cell == n) & (edge > 3.2) & (dx + dy < -3) & (np.hypot(dx + 3, dy + 3) < 9)
+        t[lit] = 4
+        raw = np.random.RandomState(2208).rand(T, T)
+        t[(raw > .985) & (t >= 3)] = 5; t[(raw < .02) & (t >= 2)] = 1
+        ov = np.full((T, T, 3), -1, np.int16)
+        va = np.array([14 + int(round(3.5 * np.sin(2 * np.pi * x / 48 + .6))) for x in range(T)])
+        vb = np.array([31 + int(round(3 * np.sin(2 * np.pi * y / 48 + 2.0))) for y in range(T)])
+        vm = np.zeros((T, T), bool)
+        for x in range(T):
+            yc = va[x]; vm[yc - 2:yc + 3, x] = True
+        for y in range(T):
+            xc = vb[y]; vm[y, xc - 2:xc + 3] = True
+        # 光の染み出し（芯から 2〜3px・隣は 1 段）
+        halo = _dil(vm, 2) & ~vm
+        for (y, x) in np.argwhere(halo):
+            k = 1 if (x + y) % 2 == 0 else 0
+            base = RAMP[11][min(5, t[y, x] + 1)]
+            glow = (60, 190, 200) if abs(y - va[x]) < abs(x - vb[y]) + 6 and abs(x - vb[y]) > 3 else (240, 190, 90)
+            ov[y, x] = _mix(base, glow, .22 if k else .1)
+        for x in range(T):
+            yc = va[x]; c = VC[(x // 3) % 4]
+            ov[yc - 2, x] = (52, 12, 56); ov[yc + 2, x] = (36, 8, 44); ov[yc - 1, x] = _shade(c, .55); ov[yc + 1, x] = _shade(c, .5); ov[yc, x] = c
+        for y in range(T):
+            xc = vb[y]; c = VG[(y // 3) % 4]
+            ov[y, xc - 2] = (52, 12, 56); ov[y, xc + 2] = (36, 8, 44); ov[y, xc - 1] = _shade(c, .6); ov[y, xc + 1] = _shade(c, .5); ov[y, xc] = c
+        _CORE = (t, ov, va, vb, edge)
+    return _CORE[0].copy(), _CORE[1].copy(), _CORE[2], _CORE[3], _CORE[4]
+def _vein(ov, rng, x, y, L, col, dirx=1, diry=0):
+    """細い血管（1px の芯と 1px の暗い縁）。ランダムウォーク。端 4px には出さない"""
+    for q in range(L):
+        if not (4 <= x <= 43 and 4 <= y <= 43): break
+        c = col[(q // 3) % 4]
+        if ov[y, x, 0] < 0 or True: ov[y, x] = c
+        if ov[y + 1, x, 0] < 0: ov[y + 1, x] = (46, 10, 50)
+        r = rng.i(0, 5)
+        if r == 0: dirx, diry = diry or 1, dirx
+        elif r == 1: dirx, diry = -(diry or 1), -dirx
+        x += dirx; y += diry
+    return x, y
+def _core_nodule(ov, cx, cy, r, c0, c1):
+    for y in range(cy - r - 1, cy + r + 2):
+        for x in range(cx - r - 1, cx + r + 2):
+            d = (x - cx) ** 2 + (y - cy) ** 2
+            if d <= (r + 1) ** 2: ov[y, x] = (44, 10, 48)
+            if d <= r * r: ov[y, x] = c1 if (x - cx) + (y - cy) < -1 else c0
+    ov[cy - r // 2, cx - r // 2] = (255, 255, 255)
+def mat_core(rng, variant):
+    """核への回廊の壁（濃い赤紫の肉と脈打つ血管）。肉の塊と太い血管（シアンの横・金の縦）は全変種で同じ（隣と切れ目が出ない）。変種の物は端の 3px に出さない。
+    variant: 0 細い血管の枝・1 粘膜のひだ・2 小さな瘤・3 繊毛と粘液・4 大きな脈の節・5 目玉のような光る核・6 卵嚢・7 骨の棘。-1 は縁の板
+    素の壁 8 変種のうち 0〜3 がよく出て、4〜7 はまれ"""
+    t, ov, va, vb, edge = _core_base(); kind = variant % 8 if variant >= 0 else -1
+    pk = [(30, 8, 30), (90, 28, 70), (160, 70, 120), (238, 150, 190), (255, 224, 240)]
+    if kind in (0, -1):      # 太い血管から出る細い枝（先に明るい節）
+        for _ in range(rng.i(4, 6)):
+            x = rng.i(5, 42); d = rng.pick([-1, 1]); yb = va[x] + 3 * d; col = VC if rng.p(55) else VG
+            ex, ey = _vein(ov, rng, x, yb, rng.i(10, 18), col, 0, d)
+            if 4 <= ex <= 43 and 4 <= ey <= 43: _rect(ov, ex - 1, ey - 1, 2, 2, col[1]); ov[ey - 1, ex - 1] = (255, 255, 255)
+        for _ in range(rng.i(2, 3)):
+            y = rng.i(5, 42); d = rng.pick([-1, 1]); xb = vb[y] + 3 * d
+            ex, ey = _vein(ov, rng, xb, y, rng.i(8, 14), VG if rng.p(60) else VC, d, 0)
+    elif kind == 1:    # 粘膜のひだ: 暗い溝と、その下の艶の 2 段
+        for _ in range(rng.i(3, 4)):
+            x, y = rng.i(5, 26), rng.i(7, 41); L = rng.i(14, 20); bow = rng.pick([-1, 1])
+            if abs(y - va[min(47, x + L // 2)]) < 7 or y > 42: continue
+            for q in range(L):
+                yy_ = y + int(round(bow * 3 * np.sin(np.pi * q / L)))
+                if 4 <= x + q <= 43 and 4 <= yy_ <= 42:
+                    ov[yy_, x + q] = (28, 4, 34); ov[yy_ + 1, x + q] = (60, 12, 56)
+                    ov[yy_ + 2, x + q] = pk[3] if q % 5 else pk[4]; ov[yy_ + 3, x + q] = pk[2] if q % 2 else pk[1]
+    elif kind == 2:
+        for _ in range(rng.i(3, 5)):
+            cx, cy = rng.i(7, 40), rng.i(7, 41)
+            if abs(cy - va[cx]) < 6 or abs(cx - vb[cy]) < 6: continue
+            _core_nodule(ov, cx, cy, rng.i(2, 4), (150, 52, 100), (216, 112, 160))
+            ov[cy, cx] = (70, 224, 230) if rng.p(60) else (252, 206, 80)
+    elif kind == 3:
+        for _ in range(rng.i(4, 6)):     # 繊毛の房: 3 本が開く
+            x, y = rng.i(8, 40), rng.i(8, 40)
+            for sx in (-1, 0, 1):
+                for q in range(rng.i(4, 7)):
+                    px, py = x + sx * (q // 2 + 1) if q else x, y - q
+                    if 4 <= px <= 43 and 4 <= py <= 43: ov[py, px] = pk[4] if q == 5 else pk[3] if q % 2 else pk[2]
+            ov[y + 1, x - 1:x + 2] = (40, 8, 44)
+        for _ in range(rng.i(2, 3)):       # 粘液の垂れ（2px の筋と丸い先）
+            x, y = rng.i(8, 38), rng.i(5, 22)
+            if abs(x - vb[y]) < 5: x += 7
+            L = rng.i(8, 14)
+            for q in range(L): ov[y + q, x] = (224, 150, 198) if q % 3 else (255, 220, 236); ov[y + q, x + 1] = (120, 44, 96)
+            ov[y + L, x - 1:x + 3] = (255, 220, 236); ov[y + L + 1, x:x + 2] = (224, 150, 198); ov[y + L, x - 1] = (255, 255, 255)
+    elif kind == 4:
+        cx, cy = 24 + rng.i(-3, 3), 24
+        for ang in range(0, 360, 45):
+            a = np.radians(ang + rng.i(-8, 8)); col = VC if ang % 90 == 0 else VG
+            x, y = float(cx), float(cy)
+            for r in range(5, 17):
+                px, py = int(round(cx + r * np.cos(a))), int(round(cy + r * np.sin(a)))
+                if 4 <= px <= 43 and 4 <= py <= 43: ov[py, px] = col[(r // 3) % 4]; ov[py + 1, px] = (46, 10, 50) if ov[py + 1, px, 0] < 0 else ov[py + 1, px]
+        for r, c in ((9, (60, 16, 62)), (8, (152, 52, 112)), (7, (210, 104, 156))): 
+            for y in range(cy - r, cy + r + 1):
+                for x in range(cx - r, cx + r + 1):
+                    if (x - cx) ** 2 + (y - cy) ** 2 <= r * r: ov[y, x] = c
+        for y in range(cy - 5, cy + 6):
+            for x in range(cx - 5, cx + 6):
+                d = (x - cx) ** 2 + (y - cy) ** 2
+                if d <= 25: ov[y, x] = (252, 208, 84) if d > 12 else (130, 244, 246) if d > 4 else (255, 255, 255)
+        ov[cy - 2, cx - 2] = (255, 255, 255)
+    elif kind == 5:
+        cx, cy, rx, ry = 24, 24, 17, 11
+        for y in range(cy - ry - 2, cy + ry + 3):
+            for x in range(cx - rx - 2, cx + rx + 3):
+                d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
+                if d <= 1.25: ov[y, x] = (36, 6, 38)
+                if d <= 1.0: ov[y, x] = (250, 232, 232) if y < cy else (226, 196, 204)
+                if d <= .92 and y > cy + 4: ov[y, x] = (196, 150, 164)
+        for y in range(cy - ry, cy + ry + 1):
+            for x in range(cx - rx, cx + rx + 1):
+                d = (x - cx) ** 2 + (y - cy) ** 2
+                if d <= 8 ** 2: ov[y, x] = (252, 206, 82) if d > 5 ** 2 else (70, 226, 232) if d > 3 ** 2 else (8, 8, 24)
+        ov[cy - 3:cy + 4, cx] = (8, 8, 24); ov[cy - 2:cy + 3, cx - 1] = (8, 8, 24)
+        ov[cy - 5, cx - 5] = (255, 255, 255); ov[cy - 5, cx - 4] = (255, 255, 255); ov[cy - 4, cx - 5] = (255, 255, 255)
+        for x in range(cx - rx + 2, cx + rx - 1, 3):    # 白目の血筋
+            ov[cy - ry + 2 + (x % 3), x] = (206, 60, 80); ov[cy + ry - 2 - (x % 2), x] = (206, 60, 80)
+        for x in range(cx - rx - 1, cx + rx + 2): ov[cy - ry - 1 - (1 if 3 < abs(x - cx) < 12 else 0), x] = (60, 12, 56) if ov[cy - ry - 1, x, 0] < 0 or True else ov[cy - ry - 1, x]
+    elif kind == 6:
+        for (cx, cy, r) in ((17, 34, 6), (28, 36, 5), (22, 25, 5), (34, 28, 4), (11, 26, 4)):
+            for y in range(cy - r - 1, cy + r + 2):
+                for x in range(cx - r - 1, cx + r + 2):
+                    d = (x - cx) ** 2 + (y - cy) ** 2
+                    if d <= (r + 1) ** 2: ov[y, x] = (40, 8, 44)
+                    if d <= r * r: ov[y, x] = (206, 150, 176) if (x - cx) + (y - cy) < -r // 2 else (140, 70, 120) if (x - cx) + (y - cy) > r // 2 else (176, 106, 146)
+                    if d <= (r - 2) ** 2: ov[y, x] = (96, 220, 226) if (x + y) % 5 else (150, 240, 240)
+            ov[cy - 1:cy + 2, cx - 1:cx + 2] = (255, 236, 150); ov[cy, cx] = (255, 255, 255)
+            ov[cy - r + 1, cx - r + 2] = (255, 255, 255)
+        ov[40:43, 8:40] = np.where(ov[40:43, 8:40] < 0, (150, 52, 100), ov[40:43, 8:40])
+    elif kind == 7:
+        for (bx, h, w) in ((rng.i(8, 12), rng.i(14, 18), 4), (rng.i(18, 22), rng.i(18, 24), 5), (rng.i(29, 32), rng.i(12, 16), 4), (rng.i(36, 39), rng.i(9, 12), 3)):
+            by = 42; bw = max(4, w + 2)
+            for dx in range(-bw, bw + 1):                                 # 付け根の肉の盛り上がり
+                for dy in range(0, 4 - abs(dx) // 2):
+                    if 4 <= bx + dx <= 43: ov[by + 1 - dy, bx + dx] = (126, 44, 90) if dy else (224, 130, 172)
+            for q in range(h):
+                wq = max(0, int(round(w * (1 - q / h) ** .9)))
+                for dx in range(-wq, wq + 1):
+                    x, y = bx + dx, by - q
+                    if 4 <= x <= 43 and y >= 4: ov[y, x] = (252, 244, 220) if dx < -wq // 3 else (214, 200, 170) if dx < wq // 2 else (150, 130, 110)
+                    if abs(dx) == wq and 4 <= x <= 43 and y >= 4: ov[y, x] = (80, 66, 62)
+                if q % 5 == 2 and 4 <= bx <= 43: ov[by - q, bx] = (170, 154, 130)
+    return t, ov
 def material(rng, layer, variant=0):
+    if layer == 9: return mat_library(rng, variant)
+    if layer == 10: return mat_tower(rng, variant)
+    if layer == 11: return mat_core(rng, variant)
     if layer == 7: return mat_hangar(rng, variant)
     if layer == 8: return mat_cryo(rng, variant)
     if layer == 4: return mat_ship(rng, variant)
@@ -963,25 +1460,71 @@ def _icicles(rng):
         if rng.p(40): d[x] = 1
         x += rng.i(5, 10)
     return d
+def _crystal_top(rng):
+    """書庫の床の縁: 面が少し下がり、小さな結晶（三角の尖り）が生える。返り値 (切れ込み d・尖りを除いた基準 bs)。両端 4px は 3px で固定（隣とつながる）"""
+    bs = np.full(T, 3, np.int8); x = 4
+    while x < T - 4:
+        L = rng.i(4, 10); bs[x:min(T - 4, x + L)] = rng.pick([3, 3, 4, 5]); x += L
+    d = bs.copy(); x = rng.i(7, 10)
+    while x < T - 8:
+        w = rng.i(2, 3); h = rng.i(3, 5)
+        for dx in range(-w, w + 1):
+            if 4 <= x + dx < T - 4: d[x + dx] = min(d[x + dx], max(0, bs[x + dx] - h + abs(dx) * (h // (w + 1) + 1)))
+        x += rng.i(7, 12)
+    return d, bs
+def _crystal_hang(rng):
+    """書庫の天井の下面: 結晶の氷柱。基準の線（4px 切り上げ）から短い尖りが下がる。両端 4px は基準のまま"""
+    bs = np.full(T, 4, np.int8); x = 4
+    while x < T - 4:
+        L = rng.i(4, 10); bs[x:min(T - 4, x + L)] = rng.pick([3, 4, 4, 5]); x += L
+    d = bs.copy(); x = rng.i(7, 10)
+    while x < T - 8:
+        w = rng.i(1, 2); h = rng.i(4, 7)
+        for dx in range(-w, w + 1):
+            if 4 <= x + dx < T - 4: d[x + dx] = min(d[x + dx], max(0, bs[x + dx] - h + abs(dx) * (h // (w + 1) + 1)))
+        x += rng.i(6, 12)
+    return d, bs
+def _flesh_top(rng):
+    """回廊の床の縁: 脈打つ肉の丸い盛り上がり（なだらかな起伏）。両端 4px は 1px"""
+    d = np.ones(T, np.int8); x = 4
+    while x < T - 4:
+        L = rng.i(5, 11); v = rng.i(1, 4)
+        for q in range(L):
+            if x + q < T - 4: d[x + q] = max(1, v + (0 if 0 < q < L - 1 else 1) - (1 if L > 7 and 2 < q < L - 3 else 0))
+        x += L
+    return d
+def _flesh_drips(rng):
+    """回廊の天井の下面: 粘膜の滴（丸い先の垂れ）。基準の線（5px 切り上げ）から垂れる。両端 4px は基準のまま"""
+    bs = np.full(T, 5, np.int8); d = bs.copy(); x = rng.i(7, 10)
+    while x < T - 7:
+        w = rng.i(1, 2); h = rng.i(4, 6)
+        for dx in range(-w, w + 1): d[x + dx] = max(0, 5 - h + (abs(dx) if h > 4 else 2 * abs(dx)))
+        x += rng.i(6, 11)
+    return d, bs
 def make_tile(layer, code, variant):
     rng = Rng((layer * 1000003 + code * 7919 + variant * 104729 + 12345) & 0x7fffffff)
-    t, ov = material(rng, layer, variant if code == 0 else (-1 if layer in (4, 5, 6, 7, 8) else 0))
+    t, ov = material(rng, layer, variant if code == 0 else (-1 if layer >= 4 else 0))
     N, E, S, W = bool(code & 1), bool(code & 2), bool(code & 4), bool(code & 8)
     NW, NE, SE, SW = bool(code & 16), bool(code & 32), bool(code & 64), bool(code & 128)
     solid = np.ones((T, T), bool)
-    metal = layer in (3, 4, 6, 7, 8)
+    metal = layer in (3, 4, 6, 7, 8, 10)
+    dN = bsN = dS = bsS = None
     # 開いた辺の切れ込み（金属は切れ込まない＝まっすぐな板。下だけ少し）
     if N:
         d = _profile(rng, 0 if metal else 2, 0) if not metal else np.zeros(T, np.int8)
         if layer == 2: d = _columns(rng, 0, 3)
         if not metal: d[:4] = 1; d[-4:] = 1
         if layer == 8: d = _frost_crenel(rng)
+        if layer == 9: d, bsN = _crystal_top(rng); dN = d.copy()
+        if layer == 11: d = _flesh_top(rng)
         for x in range(T): solid[:d[x], x] = False
     if S:
         d = _profile(rng, 1 if metal else 5, 0 if metal else 1)
         if layer == 2: d = _columns(rng, 1, 7)
         if metal: d[:] = 0
         if layer == 8: d = _icicles(rng)
+        if layer == 9: d, bsS = _crystal_hang(rng); dS = d.copy()
+        if layer == 11: d, bsS = _flesh_drips(rng); dS = d.copy()
         for x in range(T):
             if d[x]: solid[T - d[x]:, x] = False
     if W:
@@ -1040,7 +1583,7 @@ def make_tile(layer, code, variant):
     # 陰と光（明るさの段を上げ下げ。段の境は Bayer）
     yy, xx = np.mgrid[0:T, 0:T]; bay = B4[yy & 3, xx & 3]
     tt = t.astype(np.int16)
-    capT = {0: 4, 1: 4, 2: 2, 3: 3, 4: 3, 5: 3, 6: 3, 7: 5, 8: 4}[layer]
+    capT = {0: 4, 1: 4, 2: 2, 3: 3, 4: 3, 5: 3, 6: 3, 7: 5, 8: 4, 9: 4, 10: 4, 11: 4}[layer]
     # 上面の下: 明るい帯（10px。下へ向かって Bayer で消える）
     lit = (dU >= 0) & (dU < capT + 11)
     k = np.clip((capT + 11 - dU) * 16 // 11, 0, 16)
@@ -1246,6 +1789,95 @@ def make_tile(layer, code, variant):
             k = rng.i(2, 5)
             if E and dR[y0, T - 1 - k] > 0 and dR[min(T - 1, y0 + L), T - 1 - k] > 0:
                 for q in range(L): img[y0 + q, T - 1 - k] = (214, 238, 248) if q % 4 else (140, 186, 212)
+    elif layer == 9:   # 書庫の縁: 床は結晶の白い縁＋青紫の面・小さな結晶が生える／天井の下面は結晶の氷柱／左右の面は結晶のきらめき
+        shN = (dN - bsN).astype(np.int16) if bsN is not None else np.zeros(T, np.int16)
+        dUb = np.where(dU >= 0, dU + shN[xx], dU)
+        m = (dUb >= 0) & (dUb < capT)
+        for k in range(3): img = np.where((m & (dUb == k))[..., None], np.array(cap[k], np.int16), img)
+        img = np.where((m & (dUb == 3) & (xx % 5 < 3))[..., None], np.array(RAMP[9][1], np.int16), img)
+        if N:
+            sp = solid & (dUb < 0) & (dU >= 0)
+            le = sp & ~np.roll(sp, 1, axis=1); re_ = sp & ~np.roll(sp, -1, axis=1); re2 = sp & ~re_ & np.roll(re_, 1, axis=1)
+            img = np.where(sp[..., None], np.array(CR['w'], np.int16), img)
+            img = np.where(le[..., None], np.array(CR['l'], np.int16), img)
+            img = np.where(re2[..., None], np.array(CR['m'], np.int16), img)
+            img = np.where((re_ & ~le)[..., None], np.array(CR['d'], np.int16), img)
+            for _ in range(rng.i(3, 6)):   # 面のきらめき
+                x = rng.i(5, T - 8); col = np.where(m[:, x])[0]
+                if len(col): img[col.min() + rng.i(1, 2), x] = CR['w'] if rng.p(60) else CR['l']
+        side = ~m
+        ml = (dL == 0) & side; img = np.where(ml[..., None], np.array(cap[1], np.int16), img)
+        mr = (dR == 0) & side; img = np.where(mr[..., None], np.array(RAMP[9][0], np.int16), img)
+        mdn = (dD == 0) & side; img = np.where(mdn[..., None], np.array(RAMP[9][0], np.int16), img)
+        for _ in range(rng.i(2, 4)):   # 側面の結晶のかけら（端の 4px には出さない）
+            y0 = rng.i(8, T - 14)
+            if W and dL[y0, 2] > 0: img[y0:y0 + 3, 2] = CR['l']; img[y0 + 1, 3] = CR['w']; img[y0 + 2, 3] = CR['m']
+            y1 = rng.i(8, T - 14)
+            if E and dR[y1, 2] > 0: img[y1:y1 + 3, T - 3] = CR['m']; img[y1 + 1, T - 4] = CR['l']
+        if S and bsS is not None:   # 氷柱: 基準の線より下に伸びた分が結晶（基準の線は木の縁板）
+            sp = solid & (yy >= T - bsS[xx])
+            for dy_, c in ((0, LWOOD[3]), (1, LWOOD[1]), (2, LWOOD[0])): img = np.where(((dD == dy_) & side & ~sp)[..., None], np.array(c, np.int16), img)
+            le = sp & ~np.roll(sp, 1, axis=1); re_ = sp & ~np.roll(sp, -1, axis=1); re2 = sp & ~re_ & np.roll(re_, 1, axis=1)
+            img = np.where(sp[..., None], np.array(CR['w'], np.int16), img)
+            img = np.where(le[..., None], np.array(CR['l'], np.int16), img)
+            img = np.where(re2[..., None], np.array(CR['m'], np.int16), img)
+            img = np.where((re_ & ~le)[..., None], np.array(CR['d'], np.int16), img)
+            img = np.where((sp & (dD == 0))[..., None], np.array(CR['k'], np.int16), img)
+    elif layer == 10:   # 塔の縁: 床は白い縁＋灰の面＋暗い溝と滑り止め・継ぎ目と段・赤橙の標識／天井の下面は縁の梁と鋲／左右の面は鋲
+        m = (dU >= 0) & (dU < capT)
+        img = np.where((m & (dU == 0))[..., None], np.array(cap[0], np.int16), img)
+        img = np.where((m & (dU == 1))[..., None], np.array(cap[1], np.int16), img)
+        img = np.where((m & (dU == 1) & ((xx % 48 >= 5) & (xx % 48 < 12) | (xx % 48 >= 29) & (xx % 48 < 36)))[..., None], np.array((232, 100, 56), np.int16), img)
+        img = np.where((m & (dU == 2))[..., None], np.array(RAMP[10][1], np.int16), img)
+        img = np.where((m & (dU == 3) & (xx % 4 < 2))[..., None], np.array(RAMP[10][2], np.int16), img)
+        img = np.where((m & (xx % 24 == 11))[..., None], np.array(RAMP[10][0], np.int16), img)
+        img = np.where((m & (xx % 24 == 12) & (dU <= 1))[..., None], np.array(cap[0], np.int16), img)
+        side = ~m
+        if S:
+            img = np.where(((dD == 1) & side)[..., None], np.array((50, 52, 68), np.int16), img)
+            img = np.where(((dD == 2) & side)[..., None], np.array(cap[1], np.int16), img)
+            img = np.where(((dD == 3) & side)[..., None], np.array((120, 122, 138), np.int16), img)
+            br = side & (dD <= 7) & (xx % 24 >= 10) & (xx % 24 <= 12)
+            img = np.where(br[..., None], np.array((196, 200, 212), np.int16), img)
+            img = np.where((br & (xx % 24 == 12))[..., None], np.array((60, 62, 80), np.int16), img)
+            img = np.where((side & (dD == 5) & (xx % 8 == 2))[..., None], np.array((240, 242, 246), np.int16), img)
+        ml = (dL == 0) & side; img = np.where(ml[..., None], np.array(cap[1], np.int16), img)
+        img = np.where(((dL == 3) & side & (yy % 12 == 5) & (dD > 4) & (dU > capT + 1))[..., None], np.array((240, 242, 246), np.int16), img)
+        img = np.where(((dL == 2) & side & (yy % 12 == 5) & (dD > 4) & (dU > capT + 1))[..., None], np.array(RAMP[10][1], np.int16), img)
+        mr = (dR == 0) & side; img = np.where(mr[..., None], np.array(RAMP[10][0], np.int16), img)
+        img = np.where(((dR == 3) & side & (yy % 12 == 5) & (dD > 4) & (dU > capT + 1))[..., None], np.array((200, 204, 214), np.int16), img)
+        mdn = (dD == 0) & side; img = np.where(mdn[..., None], np.array(RAMP[10][0], np.int16), img)
+    elif layer == 11:   # 回廊の縁: 床は粘膜の艶＋生の肉＋暗い赤紫（脈の光と艶の点）／天井の下面は粘膜の滴／左右の面は艶と血管の筋
+        m = (dU >= 0) & (dU < capT)
+        for k, c in enumerate(((255, 206, 230), (226, 112, 160), (150, 48, 98), (86, 24, 70))): img = np.where((m & (dU == k))[..., None], np.array(c, np.int16), img)
+        if N:
+            for _ in range(rng.i(3, 5)):   # 艶の点
+                x = rng.i(5, T - 8); col = np.where(m[:, x])[0]
+                if len(col): y = col.min(); img[y, x] = (255, 248, 252); img[y, x + 1] = (255, 206, 230); img[min(T - 1, y + 1), x] = (255, 206, 230)
+            if rng.p(55):   # 肉の下に透ける脈（シアンか金の 1px の筋）
+                x = rng.i(6, T - 18); c = (70, 220, 228) if rng.p(60) else (252, 206, 80)
+                for q in range(rng.i(5, 10)):
+                    col = np.where(m[:, x + q])[0]
+                    if len(col) and col.max() >= col.min() + 2: img[col.min() + 2, x + q] = c if q % 4 else _shade(c, .6)
+        side = ~m
+        ml = (dL == 0) & side; img = np.where(ml[..., None], np.array((232, 128, 170), np.int16), img)
+        mr = (dR == 0) & side; img = np.where(mr[..., None], np.array(RAMP[11][0], np.int16), img)
+        mdn = (dD == 0) & side; img = np.where(mdn[..., None], np.array(RAMP[11][0], np.int16), img)
+        img = np.where(((dD == 1) & side)[..., None], np.array((200, 90, 140), np.int16), img)
+        if S and bsS is not None:
+            sp = solid & (yy >= T - bsS[xx])
+            le = sp & ~np.roll(sp, 1, axis=1); re_ = sp & ~np.roll(sp, -1, axis=1)
+            img = np.where(sp[..., None], np.array((150, 56, 104), np.int16), img)
+            img = np.where(le[..., None], np.array((240, 140, 184), np.int16), img)
+            img = np.where((re_ & ~le)[..., None], np.array((90, 24, 70), np.int16), img)
+            img = np.where((sp & (dD == 0) & ~re_)[..., None], np.array((255, 232, 244), np.int16), img)
+        for _ in range(rng.i(2, 3)):   # 側面の脈（端の 4px には出さない）
+            y0 = rng.i(6, T - 18); L = rng.i(6, 11); c = (70, 220, 228) if rng.p(60) else (252, 206, 80)
+            if W and dL[y0, 3] > 0 and dL[y0 + L, 3] > 0:
+                for q in range(L): img[y0 + q, 3] = c if q % 4 else _shade(c, .6)
+            y1 = rng.i(6, T - 18)
+            if E and dR[y1, T - 4] > 0 and dR[y1 + L, T - 4] > 0:
+                for q in range(L): img[y1 + q, T - 4] = c if q % 4 else _shade(c, .6)
     else:   # 金属の縁: 明るいレール 1px＋中間 1px＋暗い溝 1px。所々に光る窓
         m = (dU >= 0) & (dU < capT)
         img = np.where((m & (dU == 0))[..., None], np.array(cap[0], np.int16), img)

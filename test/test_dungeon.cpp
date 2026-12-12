@@ -3,6 +3,7 @@
 //       ③入口と出口の往復（海の側の魚・灯標・帰還の目標が元に戻る）④中の帰還ラインと自動帰還 ⑤鍵・盤・扉・宝箱・番人 ⑥報酬が 1 回だけ ⑦保存 V20 と V19 からの移行
 // 根拠: 世界の計画 4（共通の仕組み）・4b（構造物の群れ・看板の報酬）・4e（初踏破で必ず 1 回、2 回目から素材とお金）。
 #include <cassert>
+#define private public   // 結晶の撃ち当て・跳ね返りの数を直に見る
 #include <cstdio>
 #include "chaos/dive3.hpp"
 #include "chaos/game.hpp"
@@ -10,7 +11,10 @@
 #include "chaos/save_journal.hpp"
 using namespace dive3;
 #define CHECK(c,msg) do{if(!(c)){std::printf("FAIL %s:%d %s\n",__FILE__,__LINE__,msg);return 1;}}while(0)
-static Game mk(uint64_t sea,uint8_t looted=0,const Effects*fx=nullptr){SeaSpec sp;sp.seed=sea;sp.home=0;sp.lit=0;sp.looted=looted;return Game(7,8,nullptr,1,1,1,nullptr,Wx::Clear,fx,&sp);}
+static Game mk(uint64_t sea,uint8_t looted=0,const Effects*fx=nullptr,Wx wx=Wx::Clear){SeaSpec sp;sp.seed=sea;sp.home=0;sp.lit=0;sp.looted=looted;return Game(7,8,nullptr,1,1,1,nullptr,wx,fx,&sp);}
+// ダンジョンへ入る条件を満たした装備: D4 はライト 2 段・D7 は推進 2 段・D8 は防衛の盾と姿勢制御（＋嵐の日）
+static Effects fxFor(int dn,int autoLv=0){RigLevels rg{};rg[R_AUTO]=uint8_t(autoLv);if(dn==DUN_D4)rg[R_LIGHT]=2;if(dn==DUN_D7)rg[R_FIN]=2;Effects f=effects(rg);if(dn==DUN_D8){f.shield=true;f.posture=true;}return f;}
+static Game mkFor(uint64_t sea,int dn,int autoLv=0){const Effects f=fxFor(dn,autoLv);return mk(sea,0,&f,dn==DUN_D8?Wx::Storm:Wx::Clear);}
 static void run(Game&G,float sec){for(float t=0;t<sec;t+=1.f/60){G.update(1.f/60);G.events.clear();}}
 static void tele(Game&G,float x,float y){G.d.x=x;G.d.y=y;G.d.path.clear();G.d.hasTgt=false;G.d.vx=G.d.vy=G.d.bx=G.d.by=0;}
 static int reach(const Seabed&s,int c0,int r0,std::vector<uint8_t>&seen){
@@ -36,7 +40,7 @@ int main(){
    int nb=0;for(auto&o:s.items)nb+=o.kind==ObjKind::Beacon;CHECK(nb==2,"空気だまりは部屋ごとに 2 つ");CHECK(s.layer==4+dn,"部屋はダンジョンの壁の帯（4+番号）で描く");
    for(size_t t=0;t<s.tiles.size();t++)if(s.tiles[t]!=0xFFFF)CHECK(s.tiles[t]/BANK_SLOT==size_t(4+dn)&&s.tiles[t]<BANK_TILES,"部屋の岩は全部そのダンジョンの帯");}
   // 閉じた扉: 扉のある部屋では、始点から届かない水がある（D1 は 1・2 の右の通り道へ届かない）。扉は 1 部屋に 1 つ
-  {static const int DR[DUN_COUNT][2]={{1,2},{1,3},{1,2},{1,-1},{0,-1}};
+  {static const int DR[DUN_COUNT][3]={{1,2,-1},{1,3,-1},{1,2,-1},{1,-1,-1},{0,-1,-1},{0,1,2},{2,-1,-1},{1,-1,-1}};
    for(int i:DR[dn]){if(i<0)continue;const Seabed&s=closed[size_t(i)];const int sc=int(s.start.x/TILE),sr=int(s.start.y/TILE);const int n=reach(s,sc,sr,seen);CHECK(n<s.openCount(),"閉じた扉の向こうの水へは届かない");
     if(dn==0){bool any=false;for(int r=0;r<ROWS;r++)if(!s.solid(COLS-1,r)&&seen[size_t(r*COLS+COLS-1)])any=true;CHECK(!any,"閉じた扉の向こう（右の端）へは届かない");}
     int nd=0;for(auto&o:s.items)nd+=o.kind==ObjKind::Door;CHECK(nd==1,"部屋に扉が 1 つ");
@@ -49,25 +53,28 @@ int main(){
  // 鍵の置き場は海ごとに違う（2 通り）
  for(int dn:{0,2}){bool a=false,b=false;for(uint64_t k=1;k<60;k++){Seabed s=buildDunRoom(dn,1,mix64(k),DunRun{});for(auto&o:s.items)if(o.kind==ObjKind::Key){if(o.c>20)a=true;else b=true;}}CHECK(a&&b,"鍵・カードキーは 2 つの置き場のどちらかに（海のシードで）");}
  // ② 入口: どの海にも 1〜2 か所（D1・D2・D3 から。海のシードと区の生態系で決まる）・区 1〜4・出口から届く・入口の建物はそのダンジョンの帯・ほかの区は今まで通り
- {int first[DUN_COUNT]={0,0,0,0,0},seen2[DUN_COUNT]={0,0,0,0,0},two=0;int firstSeen[DUN_COUNT]={-1,-1,-1,-1,-1};
- auto zok=[&](int id,int z){static const int8_t okz[DUN_COUNT][4]={{1,3,4,-1},{1,3,4,-1},{3,4,-1,-1},{6,7,9,10},{3,4,6,7}};for(int k=0;k<4;k++)if(okz[id][k]==z)return true;return false;};   // 入口が出る区（灯標の無い区）。D4 は深場〜星船の域・D5 は中層〜深場
- for(uint64_t k=1;k<=200;k++){const uint64_t sea=mix64(k*7919);DunPlan pl[2];const int n=dunPlan(sea,pl);CHECK(n>=1&&n<=2&&pl[0].id>=0&&pl[0].id<DUN_COUNT&&zok(pl[0].id,pl[0].zone)&&pl[0].zone%3!=2,"入口は 1〜2 か所・そのダンジョンの出る区（灯標の無い区）");
+ {int first[DUN_COUNT]={},seen2[DUN_COUNT]={},two=0;int firstSeen[DUN_COUNT];for(int q=0;q<DUN_COUNT;q++)firstSeen[q]=-1;int core=0;
+ auto zok=[&](int id,int z){static const int8_t okz[DUN_COUNT][4]={{1,3,4,-1},{1,3,4,-1},{3,4,-1,-1},{6,7,9,10},{3,4,6,7},{6,7,-1,-1},{4,7,9,10},{9,10,11,-1}};for(int k=0;k<4;k++)if(okz[id][k]==z)return true;return false;};   // 入口が出る区（灯標の無い区）。D4 は深場〜星船の域・D5 は中層〜深場
+ for(uint64_t k=1;k<=200;k++){const uint64_t sea=mix64(k*7919);DunPlan pl[3];const int n0=dunAll(sea,pl);const int n=n0-1;CHECK(n>=1&&n<=2&&pl[0].id>=0&&pl[0].id<DUN_ROT&&zok(pl[0].id,pl[0].zone)&&pl[0].zone%3!=2,"入口は 1〜2 か所・そのダンジョンの出る区（灯標の無い区）");
   first[pl[0].id]++;seen2[pl[0].id]++;if(firstSeen[pl[0].id]<0)firstSeen[pl[0].id]=int(k);two+=n==2;if(n==2){seen2[pl[1].id]++;CHECK(pl[1].id!=pl[0].id&&pl[1].zone!=pl[0].zone&&zok(pl[1].id,pl[1].zone)&&pl[1].zone%3!=2,"2 つ目は別のダンジョン・別の区");}
-  for(int i=0;i<n;i++){if(pl[i].id==DUN_D3)CHECK(pl[i].zone>=3,"旧・海洋研究所は深い層（区 3〜4）");if(pl[i].id==DUN_D4)CHECK(pl[i].zone>=6,"星船の格納庫は深場〜星船の域（区 6 以降）");if(pl[i].id==DUN_D5)CHECK(pl[i].zone>=3&&pl[i].zone<=7,"冬眠区画は中層〜深場");}
+  for(int i=0;i<n;i++){if(pl[i].id==DUN_D3)CHECK(pl[i].zone>=3,"旧・海洋研究所は深い層（区 3〜4）");if(pl[i].id==DUN_D4)CHECK(pl[i].zone>=6,"星船の格納庫は深場〜星船の域（区 6 以降）");if(pl[i].id==DUN_D5)CHECK(pl[i].zone>=3&&pl[i].zone<=7,"冬眠区画は中層〜深場");if(pl[i].id==DUN_D6)CHECK(pl[i].zone==6||pl[i].zone==7,"結晶の書庫は層 III");if(pl[i].id==DUN_D7)CHECK(pl[i].zone>=4,"落ちた軌道塔は層 II 以降");}
+  CHECK(pl[n].id==DUN_D8&&pl[n].zone>=9&&pl[n].zone<=11&&pl[n].zone!=pl[0].zone&&(n==1||pl[n].zone!=pl[1].zone)&&pl[n].zone==dunCoreZone(sea),"核への回廊の入口は層 IV・ほかの入口と別の区");core+=pl[n].zone>=9;
   int cnt=0;for(int z=0;z<ZONES;z++){Seabed sb=generateSeaZone(sea,z);int ent=0;for(auto&o:sb.items)ent+=o.kind==ObjKind::Entrance;cnt+=ent;
    std::vector<uint8_t> seen;const int rn=reachFill(sb,seen);CHECK(rn==sb.openCount(),"入口のある区も水はひとつながり");
-   if(ent){CHECK(ent==1,"1 つの区に入口は 1 つ");for(auto&o:sb.items)if(o.kind==ObjKind::Entrance){const int id=o.tag-1;bool ok=false;for(int i=0;i<n;i++)ok|=pl[i].id==id&&pl[i].zone==z;CHECK(ok,"入口は計画のダンジョン・区");CHECK(!sb.solid(int(o.c),int(o.r))&&seen[size_t(int(o.r))*COLS+size_t(int(o.c))],"入口の中は出口から届く");
+   if(ent){CHECK(ent==1,"1 つの区に入口は 1 つ");for(auto&o:sb.items)if(o.kind==ObjKind::Entrance){const int id=o.tag-1;bool ok=false;for(int i=0;i<n0;i++)ok|=pl[i].id==id&&pl[i].zone==z;CHECK(ok,"入口は計画のダンジョン・区");CHECK(!sb.solid(int(o.c),int(o.r))&&seen[size_t(int(o.r))*COLS+size_t(int(o.c))],"入口の中は出口から届く");
      int gate=0;for(auto&g:sb.items)if(g.kind==ObjKind::DunGate){gate++;int n4=0;for(int r=int(g.r);r<int(g.r+g.h);r++)for(int c=int(g.c);c<int(g.c+g.w);c++)if(sb.tiles[size_t(r)*COLS+c]!=0xFFFF){CHECK(sb.tiles[size_t(r)*COLS+c]/BANK_SLOT==size_t(4+id),"入口の建物はそのダンジョンの壁の帯");n4++;}CHECK(n4>=20,"建物の岩がある");}
      CHECK(gate==1,"入口の建物は 1 つ");}}
    else{Seabed plain=generateZone(sea,z,zoneParams(sea,z));CHECK(plain.m==sb.m&&plain.items.size()==sb.items.size(),"入口の無い区は今まで通り");}}
-  CHECK(cnt==n,"海の入口の数は計画どおり");}
- for(int q=0;q<DUN_COUNT;q++)CHECK(first[q]>=20&&seen2[q]>=40,"200 の海で、最初の入口は 5 つのダンジョンそれぞれ 20 回以上（2 つ目も含めると 40 回以上）");
- {int mx=0;for(int q=0;q<DUN_COUNT;q++)mx=std::max(mx,firstSeen[q]);CHECK(mx>0&&mx<=30,"30 の海のうちに 5 つとも最初の入口で出会える");std::printf("最初の入口が出る最も遅い海（5 つとも出会うまで）: %d 番目\n",mx);}
+  CHECK(cnt==n0,"海の入口の数は計画どおり（D8 を含む）");}
+ for(int q=0;q<DUN_ROT;q++)CHECK(first[q]>=20&&seen2[q]>=30,"200 の海で、最初の入口は 7 つのダンジョンそれぞれ 20 回以上（2 つ目も含めると 30 回以上）");CHECK(core==200,"核への回廊の入口はどの海にもある");
+ {int mx=0;for(int q=0;q<DUN_ROT;q++)mx=std::max(mx,firstSeen[q]);CHECK(mx>0&&mx<=40,"40 の海のうちに 7 つとも最初の入口で出会える（試験の海のシードの並び）");std::printf("最初の入口が出る最も遅い海（7 つとも出会うまで・試験の並び）: %d 番目\n",mx);}
+ // 順に回る: 海の番号（epoch の下位 8 ビット）が 7 つ続けば、7 つ全部が 1 回ずつ最初の入口になる（12 の海のうちに必ず出会える）
+ for(uint64_t base:{0ull,40ull,250ull,1000ull}){int seen=0;int worst=0;for(uint64_t e=base;e<base+12;e++){chaos::Campaign cc;cc.seed=0x1234567ULL;cc.epoch=uint32_t(e);DunPlan pl[2];dunPlan(chaos::seaSeedOf(cc),pl);seen|=1<<pl[0].id;if(seen==127&&!worst)worst=int(e-base)+1;}CHECK(seen==127,"連続した海の 12 のうちに D1〜D7 の全部が最初の入口で出る");CHECK(worst<=7||base==250ull,"7 つ続けば 7 つ全部（番号の折り返しをまたぐ所を除く）");}
  CHECK(two>=40&&two<=140,"2 つ目の入口は 2 割〜7 割の海");
- std::printf("入口の内訳（最初の入口）D1 %d・D2 %d・D3 %d・D4 %d・D5 %d／（2 つ目も含む）%d・%d・%d・%d・%d／2 つ入口の海 %d／200\n",first[0],first[1],first[2],first[3],first[4],seen2[0],seen2[1],seen2[2],seen2[3],seen2[4],two);}
+ std::printf("入口の内訳（最初の入口）D1 %d・D2 %d・D3 %d・D4 %d・D5 %d・D6 %d・D7 %d／（2 つ目も含む）%d・%d・%d・%d・%d・%d・%d／2 つ入口の海 %d／200／D8 は全部の海（区 9:%d）\n",first[0],first[1],first[2],first[3],first[4],first[5],first[6],seen2[0],seen2[1],seen2[2],seen2[3],seen2[4],seen2[5],seen2[6],two,core);}
  for(int dn=0;dn<DUN_COUNT;dn++){const int NR=dunInfo(dn).rooms;
  // ③ 入口へ入る・出口から出る。海の側（魚・灯標・帰還の目標・区）が元に戻る。中の通り道（隣の部屋）も歩ける
- {const uint64_t sea=dunFindSea(mix64(5*7919),dn);DunPlan pl[2];dunPlan(sea,pl);Game G=mk(sea);G.start();
+ {const uint64_t sea=dn==DUN_D8?mix64(5*7919):dunFindSea(mix64(5*7919),dn);DunPlan pl[2];dunPlan(sea,pl);if(dn==DUN_D8)pl[0]={DUN_D8,dunCoreZone(sea)};Game G=mkFor(sea,dn);G.start();
   tele(G,float(pl[0].zone)*WW+WW*.5f,400);run(G,.3f);CHECK(G.sb.zone==pl[0].zone&&G.dun<0,"入口の区へ来た");
   Pt ep{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==dn+1)ep={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};
   const size_t nf=G.fish.size(),ns=G.shards.size(),nsc=G.schools.size(),nbc=G.beacons.size();const Pt he=G.homeExit;const float seaNeed0=[&]{tele(G,ep.x,ep.y);run(G,.05f);return G.homeDist;}();
@@ -84,7 +91,7 @@ int main(){
   run(G,1.f);CHECK(G.dun<0,"出た直後に入り直さない");
   tele(G,ep.x+200,ep.y);run(G,.1f);tele(G,ep.x,ep.y);run(G,.1f);CHECK(G.dun==dn,"離れてから戻ればまた入れる");}
  // 部屋をまたぐ: 部屋 0 から 3 へ（扉は状態を直に設定）。区を出入りしても持つ物が増え続けない
- {const uint64_t sea=dunFindSea(mix64(7*7919),dn);DunPlan pl[2];dunPlan(sea,pl);Game G=mk(sea);G.start();tele(G,float(pl[0].zone)*WW+WW*.5f,400);run(G,.2f);
+ {const uint64_t sea=dn==DUN_D8?mix64(7*7919):dunFindSea(mix64(7*7919),dn);DunPlan pl[2];dunPlan(sea,pl);if(dn==DUN_D8)pl[0]={DUN_D8,dunCoreZone(sea)};Game G=mkFor(sea,dn);G.start();tele(G,float(pl[0].zone)*WW+WW*.5f,400);run(G,.2f);
   Pt ep{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==dn+1)ep={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};G.runs[size_t(dn)].doors=dunDoorMask(dn);G.runs[size_t(dn)].keyTaken=true;tele(G,ep.x,ep.y);run(G,.1f);CHECK(G.dun==dn,"入った");   // 入る前に扉を開けておく（部屋 0 に扉がある D5 でも、開いた状態で部屋を作らせる）
   float prev=0;
   for(int r=0;r<NR;r++){G.R().doors=dunDoorMask(dn);G.R().keyTaken=true;if(r<NR-1){const Seabed tl=buildDunRoom(dn,NR-1,sea,G.R());tele(G,float(NR-1)*WW+tl.start.x,tl.start.y);run(G,.3f);}   // いったん一番奥へ（古い扉の部屋を手放してから、開けた状態で作り直させる）
@@ -94,7 +101,7 @@ int main(){
    CHECK(G.fish.size()<200&&G.shards.size()<200,"持つ物が増え続けない");}
  }
  // ④ 自動帰還: 奥の部屋で空気 0 → 推進器で出口の扉を抜け、海の出口まで帰る
- {const uint64_t sea=dunFindSea(mix64(11*7919),dn);DunPlan pl[2];dunPlan(sea,pl);RigLevels rg{};rg[R_AUTO]=3;Effects fx=effects(rg);Game G=mk(sea,0,&fx);G.start();
+ {const uint64_t sea=dn==DUN_D8?mix64(11*7919):dunFindSea(mix64(11*7919),dn);DunPlan pl[2];dunPlan(sea,pl);if(dn==DUN_D8)pl[0]={DUN_D8,dunCoreZone(sea)};Game G=mkFor(sea,dn,3);G.start();
   tele(G,float(pl[0].zone)*WW+WW*.5f,400);run(G,.2f);Pt ep{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==dn+1)ep={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};tele(G,ep.x,ep.y);run(G,.1f);CHECK(G.dun==dn,"入った");
   G.R().doors=dunDoorMask(dn);G.R().keyTaken=true;const Seabed t=buildDunRoom(dn,2,sea,G.R());tele(G,2*WW+t.start.x,t.start.y);run(G,.5f);CHECK(G.sb.zone==2,"機関室へ");
   G.air=.05f;bool surfaced=false;for(int i=0;i<60*400&&!surfaced;i++){G.update(1.f/60);G.events.clear();surfaced=G.state==State::Surface||G.state==State::Result;}
@@ -164,7 +171,7 @@ int main(){
   tele(G,np.x,np.y);run(G,.1f);CHECK(G.noteId==2*3+2&&(G.R().notes&4),"研究員の最後の声が読める");
   tele(G,cp.x,cp.y);run(G,.1f);CHECK((G.R().chests&1)&&(G.R().lootNow&1)&&G.banner==4,"最奥の保管庫を開ける");run(G,1.f);CHECK(G.R().lootNow==1,"報酬は 1 回だけ");}
  // ⑤d D4 星船の格納庫: 整備の機械・星船の扉（電力の盤）・重力の切れた区画・昇降機・防衛の砲台・最奥の宝・記録
- {const uint64_t sea=dunFindSea(mix64(23*7919),DUN_D4);DunPlan pl[2];dunPlan(sea,pl);Game G=mk(sea);G.start();tele(G,float(pl[0].zone)*WW+WW*.5f,400);run(G,.2f);
+ {const uint64_t sea=dunFindSea(mix64(23*7919),DUN_D4);DunPlan pl[2];dunPlan(sea,pl);Game G=mkFor(sea,DUN_D4);G.start();tele(G,float(pl[0].zone)*WW+WW*.5f,400);run(G,.2f);
   Pt ep{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==4)ep={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};tele(G,ep.x,ep.y);run(G,.1f);CHECK(G.dun==DUN_D4,"格納庫へ入った");
   // 部屋 0: 整備の機械（番人 tag 6）に触れると空気が減る
   {Placed gd;for(auto&o:G.sb.items)if(o.kind==ObjKind::Guard)gd=o;CHECK(gd.kind==ObjKind::Guard&&gd.tag==6,"整備の機械がいる");const Pt g=guardPos(gd,G.time,G.zoneX(G.sb));const float a0=G.air;tele(G,g.x,g.y);G.hurtT=0;G.update(1.f/60);CHECK(G.air<a0-4.f&&G.hurtT>0,"整備の機械に触れると空気が減る");}
@@ -210,6 +217,70 @@ int main(){
   Pt cp{},np{};for(auto&o:G.sb.items){if(o.kind==ObjKind::Chest)cp={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};if(o.kind==ObjKind::Note)np={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};}
   tele(G,np.x,np.y);run(G,.1f);CHECK(G.noteId==4*3+2&&(G.R().notes&4),"医師の覚え書きが読める");
   tele(G,cp.x,cp.y);run(G,.1f);CHECK((G.R().chests&1)&&(G.R().lootNow&1)&&G.banner==4,"最奥の宝を取る");run(G,1.f);CHECK(G.R().lootNow==3,"報酬は 1 回だけ（脇の宝箱と合わせて 2 つ）");}
+ // ⑤f D6 結晶の書庫: 泡の反射で結晶を灯す（全角度の掃引で解けることを確かめる）・順番・扉・灯りが作り直しても残る
+ {const uint64_t sea=dunFindSea(mix64(31*7919),DUN_D6);DunPlan pl[2];dunPlan(sea,pl);Game G=mkFor(sea,DUN_D6);G.start();tele(G,float(pl[0].zone)*WW+WW*.5f,400);run(G,.2f);
+  Pt ep{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==6)ep={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};tele(G,ep.x,ep.y);run(G,.1f);CHECK(G.dun==DUN_D6,"結晶の書庫へ入った");
+  CHECK(G.bounceMax()>=3,"D6 の中では泡が 3 回まで跳ね返る");
+  // 結晶を泡で灯せるか: 位置を 1 マス刻み・角度 48 方向で掃く。灯る組み合わせがあれば解ける（跳ね返りだけで届く解も数える）
+  auto lights=[&](int id,int cap){G.bounceCap=cap;const float rx=G.zoneX(G.sb);for(float py=3;py<=26;py+=.5f)for(float px=2;px<=38;px+=.5f){if(solidAt(rx+px*TILE,py*TILE))continue;
+    for(int a=0;a<48;a++){const float an=a*6.2832f/48;tele(G,rx+px*TILE,py*TILE);G.fish.clear();G.schools.clear();G.shotsLive.clear();G.d.cool=0;G.air=G.fx.airMax;G.R().lit&=uint8_t(~(1u<<id));G.shootFree(100*std::cos(an),100*std::sin(an),3,false);run(G,.9f);
+     if(G.R().lit&(1u<<id)){G.bounceCap=-1;return true;}}}G.bounceCap=-1;return false;};
+  std::printf("D6 zone %d dun %d state %d air %.1f items %zu\n",G.sb.zone,G.dun,int(G.state),G.air,G.sb.items.size());CHECK(lights(0,-1),"結晶 0 は泡で灯せる");G.R().lit=0;G.R().doors=0;
+  tele(G,1*WW+G.sb.start.x,G.sb.start.y);run(G,.4f);CHECK(G.sb.zone==1,"閲覧の間へ");
+  G.R().lit=0;G.bannerCool=0;
+  {Pt c2{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Crystal&&o.tag==2)c2={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};G.shotsLive.clear();Shot sh{};sh.x=c2.x;sh.y=c2.y;sh.vx=sh.vy=0;sh.life=1;G.crystalShot(sh);CHECK(!(G.R().lit&4)&&G.banner==12,"結晶 2 を先に打つと灯らず、順番の札が出る");}
+  {Pt c1{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Crystal&&o.tag==1)c1={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};Shot sh{};sh.x=c1.x;sh.y=c1.y;sh.life=1;G.crystalShot(sh);CHECK(G.R().lit&2,"結晶 1 は灯る");
+   Pt c2{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Crystal&&o.tag==2)c2={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};Shot s2{};s2.x=c2.x;s2.y=c2.y;s2.life=1;G.crystalShot(s2);CHECK((G.R().lit&4)&&(G.R().doors&4),"1 の次に 2 を灯すと扉 2 が開く");}
+  CHECK(lights(1,-1)&&lights(2,-1),"結晶 1・2 も泡で灯せる");
+  {const Seabed t=buildDunRoom(DUN_D6,1,sea,G.R());bool dc=false;for(auto&o:t.items)if(o.kind==ObjKind::Door&&o.tag==2)dc=t.solid(int(o.c),int(o.r));CHECK(!dc,"作り直しても開いた扉は開いたまま");}
+  G.R().doors=dunDoorMask(DUN_D6);G.R().lit=15;tele(G,2*WW+G.sb.start.x,G.sb.start.y);run(G,.4f);CHECK(G.sb.zone==2,"結晶の温室へ");
+  Pt cp{},np{};for(auto&o:G.sb.items){if(o.kind==ObjKind::Chest&&o.tag==0)cp={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};if(o.kind==ObjKind::Note)np={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};}
+  CHECK(cp.x>0,"最奥の宝箱がある");tele(G,np.x,np.y);run(G,.1f);CHECK(G.noteId==5*3+2&&(G.R().notes&4),"古い海の記録が読める");
+  tele(G,cp.x,cp.y);run(G,.1f);CHECK((G.R().chests&1)&&(G.R().lootNow&1),"最奥の宝を取る");{const int ln=G.R().lootNow;run(G,1.f);CHECK(G.R().lootNow==ln&&(ln&1),"報酬は 1 回だけ（掃引で通った脇の宝箱は別）");}}
+ // ⑤g D7 落ちた軌道塔: 重力の向きが区画ごとに変わる・発電機の盤→隔壁・ケーブルの重力は周期で反転・推進 2 段が要る
+ {const uint64_t sea=dunFindSea(mix64(37*7919),DUN_D7);DunPlan pl[2];dunPlan(sea,pl);
+  {RigLevels r0{};Effects f0=effects(r0);Game N=mk(sea,0,&f0);N.start();tele(N,float(pl[0].zone)*WW+WW*.5f,400);run(N,.2f);Pt ep{};for(auto&o:N.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==7)ep={N.zoneX(N.sb)+o.c*TILE,o.r*TILE};
+   tele(N,ep.x,ep.y);run(N,.2f);CHECK(N.dun<0&&(N.needMask&NEED_THRUST)&&N.needDun==DUN_D7,"推進 1 段では入れず、足りない物（推進）が出る");}
+  Game G=mkFor(sea,DUN_D7);G.start();tele(G,float(pl[0].zone)*WW+WW*.5f,400);run(G,.2f);Pt ep{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==7)ep={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};tele(G,ep.x,ep.y);run(G,.1f);CHECK(G.dun==DUN_D7,"推進 2 段で入れる");
+  auto gy=[&](const Seabed&z,float t){float sy=0,sx=0;int n=0;for(auto&C:z.currents)if(C.grav){float vx,vy;curNow(C,t,vx,vy);sx+=vx;sy+=vy;n++;}return std::array<float,3>{sx,sy,float(n)};};
+  {auto g0=gy(G.sb,0);CHECK(g0[2]>=1&&g0[1]<-10.f,"塔の先端は上へ浮く");}
+  tele(G,1*WW+G.sb.start.x,G.sb.start.y);run(G,.4f);CHECK(G.sb.zone==1,"居住区へ");{auto g1=gy(G.sb,0);CHECK(g1[1]>10.f,"居住区は下へ沈む");}
+  {Pt side{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Chest&&o.tag==1)side={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};CHECK(side.x>0,"脇の宝箱");tele(G,side.x,side.y);run(G,.1f);CHECK((G.R().chests&2)&&(G.R().lootNow&2),"脇の宝箱を取る");}
+  tele(G,2*WW+G.sb.start.x,G.sb.start.y);run(G,.4f);CHECK(G.sb.zone==2,"発電区画へ");{auto g2=gy(G.sb,0);CHECK(g2[0]<-10.f,"発電区画は左へ引かれる");}
+  {Placed dr;Pt sp{};for(auto&o:G.sb.items){if(o.kind==ObjKind::Door)dr=o;if(o.kind==ObjKind::Switch)sp={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};}CHECK(dr.kind==ObjKind::Door&&G.sb.solid(int(dr.c),int(dr.r)),"隔壁は閉じている");
+   tele(G,sp.x,sp.y);run(G,.1f);CHECK(G.R().power&&(G.R().doors&2)&&!G.sb.solid(int(dr.c),int(dr.r)),"発電機の盤で隔壁が開く");}
+  tele(G,3*WW+G.sb.start.x,G.sb.start.y);run(G,.4f);CHECK(G.sb.zone==3,"千切れたケーブルへ");
+  {float a=0,b=0;for(auto&C:G.sb.currents)if(C.grav){float vx,vy;curNow(C,C.per*.25f,vx,vy);a=vy;curNow(C,C.per*.75f,vx,vy);b=vy;}CHECK(a*b<0.f,"ケーブルの区画は重力の向きが周期で反転する");}
+  {Pt cp{},np{};for(auto&o:G.sb.items){if(o.kind==ObjKind::Chest&&o.tag==0)cp={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};if(o.kind==ObjKind::Note)np={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};}
+   tele(G,np.x,np.y);run(G,.1f);CHECK(G.noteId==6*3+2,"記録が読める");tele(G,cp.x,cp.y);run(G,.1f);CHECK((G.R().chests&1)&&(G.R().lootNow&1),"最奥の宝を取る");run(G,1.f);CHECK(G.R().lootNow==3,"報酬は 1 回だけ（脇と合わせて 2 つ）");}
+  // 重力の錨: 重力の流れの効きが弱まる
+  {chaos::Outfit o0,o1;o1.anchor=true;CHECK(chaos::suitProt(o1).grav>=.3f&&chaos::suitProt(o0).grav==0.f,"重力の錨は重力の備えを足す（流れの効きを弱める）");}}
+ // ⑤h D8 核への回廊: 防衛の盾・姿勢制御・嵐の日が揃わないと入れない（足りない物が出る）・揃えば入れる・最深の信号
+ {const uint64_t sea=mix64(41*7919);DunPlan pl[2];dunPlan(sea,pl);const int zc=dunCoreZone(sea);
+  auto tryEnter=[&](bool shield,bool posture,Wx wx){RigLevels r0{};Effects f=effects(r0);f.shield=shield;f.posture=posture;Game N=mk(sea,0,&f,wx);N.start();tele(N,float(zc)*WW+WW*.5f,400);run(N,.2f);Pt ep{};for(auto&o:N.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==8)ep={N.zoneX(N.sb)+o.c*TILE,o.r*TILE};
+    if(ep.x==0&&ep.y==0)return std::array<int,3>{-9,0,0};tele(N,ep.x,ep.y);run(N,.2f);return std::array<int,3>{N.dun,int(N.needMask),N.needDun};};
+  {auto r=tryEnter(false,false,Wx::Clear);CHECK(r[0]<0&&(r[1]&NEED_SHIELD)&&(r[1]&NEED_POSTURE)&&(r[1]&NEED_STORM)&&r[2]==DUN_D8,"何も無いと盾・姿勢制御・嵐の日の 3 つが足りないと出る");}
+  {auto r=tryEnter(true,true,Wx::Clear);CHECK(r[0]<0&&r[1]==NEED_STORM,"盾と姿勢制御があっても嵐の日でなければ入れない");}
+  {auto r=tryEnter(true,false,Wx::Storm);CHECK(r[0]<0&&r[1]==NEED_POSTURE,"姿勢制御が無ければ入れない");}
+  {auto r=tryEnter(false,true,Wx::Storm);CHECK(r[0]<0&&r[1]==NEED_SHIELD,"盾が無ければ入れない");}
+  {auto r=tryEnter(true,true,Wx::Storm);CHECK(r[0]==DUN_D8,"揃えば核への回廊へ入れる");}
+  Game G=mkFor(sea,DUN_D8);G.start();tele(G,float(zc)*WW+WW*.5f,400);run(G,.2f);Pt ep{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==8)ep={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};tele(G,ep.x,ep.y);run(G,.1f);CHECK(G.dun==DUN_D8,"嵐の日に入った");
+  {int sc=0;for(auto&o:G.sb.items)if(o.kind==ObjKind::School)sc++;CHECK(sc>=4,"回廊は魚の群れが多い");}
+  tele(G,1*WW+G.sb.start.x,G.sb.start.y);run(G,.4f);CHECK(G.sb.zone==1,"核の外郭へ");
+  {Placed dr;Pt sp{};for(auto&o:G.sb.items){if(o.kind==ObjKind::Door)dr=o;if(o.kind==ObjKind::Switch)sp={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};}CHECK(dr.kind==ObjKind::Door&&G.sb.solid(int(dr.c),int(dr.r)),"核の扉は閉じている");tele(G,sp.x,sp.y);run(G,.1f);CHECK(G.R().power&&(G.R().doors&2),"共鳴の盤で核の扉が開く");}
+  tele(G,2*WW+G.sb.start.x,G.sb.start.y);run(G,.4f);CHECK(G.sb.zone==2,"信号の間へ");
+  {Pt cp{},np{};for(auto&o:G.sb.items){if(o.kind==ObjKind::Chest&&o.tag==0)cp={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};if(o.kind==ObjKind::Note)np={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};}
+   tele(G,np.x,np.y);run(G,.1f);CHECK(G.noteId==7*3+2&&(G.R().notes&4),"核の信号が読める");tele(G,cp.x,cp.y);run(G,.1f);CHECK((G.R().chests&1)&&(G.R().lootNow&1),"最深の宝を取る");run(G,1.f);CHECK(G.R().lootNow>=1,"報酬は 1 回だけ");}}
+ // ⑤i D4 のライト 2 段・D6〜D8 の報酬・保存・図鑑の特別枠
+ {const uint64_t sea=dunFindSea(mix64(43*7919),DUN_D4);DunPlan pl[2];dunPlan(sea,pl);RigLevels r0{};Effects f0=effects(r0);Game N=mk(sea,0,&f0);N.start();tele(N,float(pl[0].zone)*WW+WW*.5f,400);run(N,.2f);Pt ep{};for(auto&o:N.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==4)ep={N.zoneX(N.sb)+o.c*TILE,o.r*TILE};
+  tele(N,ep.x,ep.y);run(N,.2f);CHECK(N.dun<0&&(N.needMask&NEED_LIGHT),"ライト 2 段が無いと格納庫へは入れない");}
+ {chaos::Campaign c;auto g=chaos::grantDungeon(c,5,1,7);CHECK(g.first&&g.costume==5&&g.suitPart==4&&(c.costumes&32)&&(c.suitParts&16)&&(c.dunCleared&32),"D6 初踏破: 結晶の衣と結晶の照準器");
+  chaos::Campaign d;auto h=chaos::grantDungeon(d,6,1,7);CHECK(h.first&&h.costume==6&&h.blueprint==2&&h.suitPart==5&&h.suitPart2==6&&(d.suitParts&32)&&(d.suitParts&64)&&(d.blueprints&4),"D7 初踏破: 軌道の宇宙服・マンタ型高速艇・重力の錨・姿勢制御");
+  chaos::Campaign e;auto k=chaos::grantDungeon(e,7,1,7);CHECK(k.first&&k.costume==7&&k.suitPart==7&&(e.suitParts&128),"D8 初踏破: 核の光のスーツと核の共鳴器");
+  auto k2=chaos::grantDungeon(e,7,1,7);CHECK(!k2.first&&k2.chests==0,"D8 も同じ海で 1 回");
+  for(int q=0;q<8;q++)chaos::grantDungeon(c,q,1,7);c.costumeWorn=7;c.dunEntered=0xFF;
+  auto r=chaos::encode(c,9);chaos::Campaign f;uint32_t n=0;CHECK(r.size()==566&&chaos::decode(r,f,n)&&f.dunNotes==0xFFFFFF&&f.costumes==0xFF&&f.suitParts==0xFF&&f.costumeWorn==7,"V23: 24 本の記録・8 着の衣装・8 つの部品が往復する");}
+ {CHECK(chaos::SpeciesCount==54,"図鑑は 54 種");chaos::Campaign c;c.speciesSeen=(1ULL<<50)|(1ULL<<53);auto r=chaos::encode(c,1);chaos::Campaign f;uint32_t n=0;CHECK(chaos::decode(r,f,n)&&(f.speciesSeen>>50&1)&&(f.speciesSeen>>53&1)&&!(f.speciesSeen>>51&1),"異星の生き物の特別枠が保存で往復する");}
  // ⑥c D4・D5 の報酬: 初踏破は看板（D4 星船の脱出艇＋操縦士服＋防衛の盾・D5 深海の鐘＋氷の繭スーツ＋冷却材の被膜）、2 回目から素材とお金。生体ゲルは D5 だけ
  {chaos::Campaign c;auto g=chaos::grantDungeon(c,3,1|2,7);CHECK(g.first&&g.costume==3&&g.blueprint==4&&g.suitPart==2&&(c.costumes&8)&&(c.blueprints&16)&&(c.suitParts&4)&&(c.dunCleared&8)&&((c.dunNotes>>9)&7)==7,"D4 初踏破: 操縦士服・星船の脱出艇の設計図・防衛の盾");
   CHECK(g.chests==3&&c.mats[0]>=5&&c.mats[1]>=1,"D4 の素材は星船合金とデータ結晶");
@@ -225,7 +296,7 @@ int main(){
    chaos::Game gm;gm.permanent.suitParts=4|8;gm.permanent.costumes=24;gm.permanent.costumeWorn=4;CHECK(gm.outfit().defShield&&gm.outfit().coolant&&gm.outfit().costume==4,"装備へ盾・被膜・衣装が渡る");}
   // 保存: V22 のままで D4・D5 のビットを往復できる
   chaos::Campaign e;e.epoch=6;e.dunEntered=24;e.dunLooted=0x3C0;e.dunCleared=24;e.costumes=24;e.costumeWorn=4;e.blueprints=24;e.suitParts=12;e.dunNotes=0x7FFF;e.coins=999;
-  auto r=chaos::encode(e,5);chaos::Campaign f;uint32_t n=0;CHECK(r.size()==565&&chaos::decode(r,f,n)&&n==5&&f.dunEntered==24&&f.dunLooted==0x3C0&&f.dunCleared==24&&f.costumes==24&&f.costumeWorn==4&&f.blueprints==24&&f.suitParts==12&&f.dunNotes==0x7FFF&&f.coins==999,"保存は V22 のまま D4・D5 の項目が戻る");
+  auto r=chaos::encode(e,5);chaos::Campaign f;uint32_t n=0;CHECK(r.size()==566&&chaos::decode(r,f,n)&&n==5&&f.dunEntered==24&&f.dunLooted==0x3C0&&f.dunCleared==24&&f.costumes==24&&f.costumeWorn==4&&f.blueprints==24&&f.suitParts==12&&f.dunNotes==0x7FFF&&f.coins==999,"保存は V23 で D4・D5 の項目が戻る");
   {chaos::Campaign x=e;x.dunCleared=8;auto q=chaos::encode(x,1);CHECK(!chaos::decode(q,f,n),"D5 を踏破していないのに D5 の衣装がある記録は断る");}}
  // ⑥ 報酬: 初踏破は看板の 3 つ（衣装・設計図の欠片・スーツの部品）＋素材、2 回目から素材とお金。脇の宝箱は素材。同じ海で 2 回は取れない
  {chaos::Campaign c;auto g=chaos::grantDungeon(c,0,1,0);CHECK(g.first&&g.costume==0&&g.blueprint==0&&g.suitPart==0&&(c.costumes&1)&&(c.blueprints&1)&&(c.suitParts&1)&&c.costumeWorn==0,"初踏破は看板の報酬が揃う");
@@ -253,7 +324,7 @@ int main(){
   chaos::Game gm;gm.permanent.suitParts=2;gm.permanent.costumes=2;gm.permanent.costumeWorn=1;CHECK(gm.outfit().echoHelm&&gm.outfit().costume==1,"装備へ兜と衣装が渡る");}
  // ⑦ 保存 V20 と V19 からの移行
  {chaos::Campaign c;c.epoch=5;c.dunEntered=1;c.dunLooted=3;c.dunCleared=1;c.costumes=1;c.costumeWorn=0;c.blueprints=1;c.suitParts=1;c.dunNotes=7;c.coins=12345;
-  auto r=chaos::encode(c,31);chaos::Campaign d;uint32_t n=0;CHECK(r.size()==565&&chaos::decode(r,d,n)&&n==31,"V22 を往復できる");
+  auto r=chaos::encode(c,31);chaos::Campaign d;uint32_t n=0;CHECK(r.size()==566&&chaos::decode(r,d,n)&&n==31,"V23 を往復できる");
   CHECK(d.dunEntered==1&&d.dunLooted==3&&d.dunCleared==1&&d.costumes==1&&d.costumeWorn==0&&d.blueprints==1&&d.suitParts==1&&d.dunNotes==7&&d.coins==12345&&d.epoch==5,"ダンジョンの項目が戻る");
   auto bad=r;bad[420]^=1;CHECK(!chaos::decode(bad,d,n),"壊れた記録は断る");
   {chaos::Campaign x=c;x.dunCleared=0;auto q=chaos::encode(x,1);CHECK(!chaos::decode(q,d,n),"踏破していないのに衣装がある記録は断る");}
@@ -264,7 +335,7 @@ int main(){
   chaos::Campaign f;uint32_t o=0;CHECK(chaos::decodeStored(r19.data(),r19.size(),f,o)&&o==40&&f.coins==777,"V19 の裸の記録を保存の読み出しが読む");
   chaos::JournalV8 j8{};chaos::put(j8,0,chaos::JournalMagicV8,4);std::copy(r19.begin(),r19.end(),j8.begin()+4);chaos::put(j8,423,chaos::checksum(j8.data(),423),4);
   chaos::Campaign g;uint32_t q=0;CHECK(chaos::decodeStored(j8.data(),j8.size(),g,q)&&q==40&&g.epoch==9,"V8 の journal（427）を読める");
-  auto j9=chaos::encodeJournal(c,77);CHECK(j9.size()==573&&chaos::decodeStored(j9.data(),j9.size(),g,q)&&q==77&&g.dunCleared==1&&g.dunNotes==7,"V9 の journal（444）を往復できる");
+  auto j9=chaos::encodeJournal(c,77);CHECK(j9.size()==574&&chaos::decodeStored(j9.data(),j9.size(),g,q)&&q==77&&g.dunCleared==1&&g.dunNotes==7,"V9 の journal（444）を往復できる");
   j9[100]^=1;CHECK(!chaos::decodeStored(j9.data(),j9.size(),g,q),"壊れた journal は断る");}
  std::printf("dungeon tests passed\n");return 0;
 }

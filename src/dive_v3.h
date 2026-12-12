@@ -39,7 +39,7 @@ inline void enter(const chaos::Game&gm){
  }
  if(!D.V)D.V=new v3::View();v3::Art&A=D.V->art;
  A.ui=C.store.sprites("spr_ui.cds");A.diver=C.store.sprites("spr_diver.cds");A.fish=C.store.sprites("spr_fish.cds");A.props=C.store.sprites("spr_props.cds");A.main=C.store.sprites("spr_main.cds");A.fx=C.store.sprites("spr_bub.cds");A.deco=C.store.sprites("spr_deco.cds");
- A.terrain=C.store.layer("terrain.cdl");{dive3::DunPlan pl[2];const int np=dive3::dunPlan(chaos::seaSeedOf(gm.permanent),pl);for(int k=0;k<dive3::DUN_BANDS;k++)A.dunT[k]=nullptr;for(int i=0;i<np;i++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",pl[i].id+1);A.dunT[pl[i].id]=C.store.layer(fn);}}   // ダンジョンの壁の絵は、この海に入口があるものだけ（メモリの予算。最大 2 つ）
+ A.terrain=C.store.layer("terrain.cdl");{dive3::DunPlan pl[3];const int np=dive3::dunAll(chaos::seaSeedOf(gm.permanent),pl);for(int k=0;k<dive3::DUN_BANDS;k++)A.dunT[k]=nullptr;for(int i=0;i<np;i++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",pl[i].id+1);A.dunT[pl[i].id]=C.store.layer(fn);}}   // ダンジョンの壁の絵は、この海に入口があるものだけ（メモリの予算。最大 3 つ＝計画の 2 つと、どの海にもある核への回廊 D8）
  A.sea=C.store.layer(board::round?"bg_sea_r.cdl":"bg_sea.cdl");A.bind();D.V->init();
  for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s.cda",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';D.ok[i]=C.store.clip(p,D.clip[i]);D.playedAt[i]=0;}
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);

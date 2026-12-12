@@ -64,7 +64,8 @@ inline Need suitNeed(int slot,int level){   // level=作る段（1..3）
  n.coins=coins[level-1];n.mats[size_t(mainM[slot])]=pri[level-1];n.mats[size_t(secM[slot])]=uint16_t(n.mats[size_t(secM[slot])]+sec[level-1]);n.parts=parts[level-1];return n;
 }
 // ---- 着ている物（Campaign から取り出す）
-struct Outfit{uint8_t hull=0;std::array<uint8_t,PartKinds> parts{};std::array<uint8_t,SuitSlots> suit{};bool captainGloves=false,echoHelm=false,defShield=false,coolant=false;uint8_t costume=255;};   // defShield: 防衛の盾（D4。D8 の鍵の部品なので今は持つだけ）・coolant: 冷却材の被膜（D5）
+struct Outfit{uint8_t hull=0;std::array<uint8_t,PartKinds> parts{};std::array<uint8_t,SuitSlots> suit{};bool captainGloves=false,echoHelm=false,defShield=false,coolant=false,lens=false,anchor=false,posture=false,resonator=false;uint8_t costume=255;};   // lens: 結晶の照準器（D6）・anchor: 重力の錨（D7）・posture: 姿勢制御（D7・D8 の鍵）・resonator: 核の共鳴器（D8）
+   // defShield: 防衛の盾（D4。D8 の鍵の部品なので今は持つだけ）・coolant: 冷却材の被膜（D5）
    // echoHelm: 反響ソナーの兜（D2）・costume: 着ている衣装の番号（255=ふつう）
 inline int partTierEff(const Outfit&o,int kind){   // 艇体が許す部品の段
  const HullDef&h=hullDef(o.hull);if(kind<0||kind>=PartKinds||!((h.slots>>kind)&1u))return 0;return std::min<int>(o.parts[size_t(kind)],h.tierCap);
@@ -81,6 +82,8 @@ inline dive3::Prot suitProt(const Outfit&o){
  if(o.coolant){p.ice=std::max(p.ice,kGuard[2]);p.cool=std::max(p.cool,kGuard[2]);}   // 冷却材の被膜（D5 の看板の報酬）: 氷原で滑りにくい・熱水で空気が減りにくい（スーツ 2 段ぶん。段が高ければそちら）
  if(o.costume==4){p.ice=std::min(1.f,p.ice+.25f);p.cool=std::min(1.f,p.cool+.25f);}   // 氷の繭スーツ（D5）: 氷と熱水の備えに 1/4 足す
  const int k=suitLevelEff(o,SS_PACK);p.grav=kGuard[k];p.time=k>=3?1.f:k==2?.5f:0.f;
+ if(o.anchor)p.grav=std::max(p.grav,kGuard[2]);   // 重力の錨（D7 の看板の報酬）: 重力の乱れ（バイオームの泡の落ち・D7 の重力の部屋）に強い（スーツ 2 段ぶん。段が高ければそちら）
+ if(o.costume==6)p.grav=std::min(1.f,p.grav+.25f);   // 軌道の宇宙服（D7）: 重力の備えに 1/4 足す
  return p;
 }
 // 装備の段への足し算（dive3::effects の前に呼ぶ）
@@ -107,7 +110,7 @@ inline void applyEffects(const Outfit&o,dive3::Effects&e){
  if(t(PK_LIGHT)){a.lightTier=t(PK_LIGHT);a.lightR=kPartLight[t(PK_LIGHT)-1];}
  if(t(PK_ARM)){a.arm=kPartArm[t(PK_ARM)-1];a.chest=true;}
  if(t(PK_SPECIAL))a.amount+=kPartNet[t(PK_SPECIAL)-1];
- e.sonar=t(PK_SONAR);e.echo=o.echoHelm;if(o.costume==3)e.dashSave=1.f;   // 星船の操縦士服（D4）: ダッシュの空気 -1
+ e.sonar=t(PK_SONAR);e.echo=o.echoHelm;e.lens=o.lens;e.shield=o.defShield;e.posture=o.posture;e.resonator=o.resonator;if(o.resonator)e.beaconAir+=20.f;if(o.costume==5)e.bounceLife=.25f;if(o.costume==3)e.dashSave=1.f;   // 星船の操縦士服（D4）: ダッシュの空気 -1
  const int pk=suitLevelEff(o,SS_PACK);if(pk)e.cap+=kSuitPack[pk-1];
  e.prot=suitProt(o);
 }

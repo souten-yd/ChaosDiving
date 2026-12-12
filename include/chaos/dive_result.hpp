@@ -10,6 +10,7 @@ inline void finishDive3(Game&gm,const dive3::Game&g){
  gm.cargo=0;gm.stars=0;gm.value=0;gm.haul.fill(0);gm.premiumHaul.fill(0);gm.speciesHaul=0;
  for(auto&c:g.cargo){int k=int(c.kind);const int n=std::max(1,c.n);gm.haul[k]=uint8_t(std::min(255,int(gm.haul[k])+n));if(c.perfect&&gm.premiumHaul[k]<255)gm.premiumHaul[k]++;gm.cargo+=n;gm.stars+=(k==3?n:0);gm.value+=price(k)*n;
   if(c.dex)gm.speciesHaul|=speciesBit(unsigned(c.sp<chaos::DiveSpeciesCount&&chaos::species[c.sp].kind==k?c.sp:k));}   // 図鑑は潜水士に映った魚だけ（艇が画面の外で取った魚は載せない）。連なりの海では、バイオームの表で決まった種（biomes.hpp）。種の kind が魚の kind と違うとき（単独の地図）は kind の番号   // 魚の kind は 0 AJI・1 TAI（絵は ika）・2 TAKO・3 STAR（species の 0..3）
+ if(!g.rescued)gm.speciesHaul|=uint64_t(g.alienSeen)<<AlienFirst;   // 異星の生き物（図鑑の特別枠）: 近くで見て、無事に帰ったとき
  gm.facilityCoins=uint16_t(std::min(60000,g.shardCount*10+g.secrets*50));   // 星のかけらと隠し部屋（区ごとに 1 つ）は直接の収入
  {auto&p=gm.permanent;   // 海の記録（訪れた区・星を捕った区・灯した星灯標）。海のリセット（嵐の帰還）では finish が全部消す
   p.seaVisited|=g.visitedMask;p.seaStars|=uint16_t(g.starMask&g.visitedMask);

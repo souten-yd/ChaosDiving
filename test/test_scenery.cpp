@@ -82,9 +82,10 @@ int main(){
    V.art.terrain=pass?nullptr:lay(ter,"terrain.cdl");for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);V.art.dunT[k]=pass?nullptr:lay(dtl[k],fn);}V.art.sea=pass?nullptr:lay(round?sear:sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();dive3::world()=dive3::World{};V.init();
    const int W=round?v3::RW:SW,H=round?v3::RH:SH,PAD=W*8;
    Effects fxd;{RigLevels rg{};fxd=effects(rg);}SeaSpec ssp;ssp.seed=seed;ssp.home=0;ssp.lit=0;
-   std::unique_ptr<Game> gp(new Game(7,T.cap,nullptr,1,1,1,nullptr,Wx::Clear,&fxd,&ssp));Game&G=*gp;if(round)G.setView(VIEW_ROUND);G.start();
+   std::unique_ptr<Game> gp(new Game(7,T.cap,nullptr,1,1,1,nullptr,Wx::Clear,&fxd,&ssp));Game&G=*gp;if(round)G.setView(VIEW_ROUND);G.start();G.fx.lightR=std::max(G.fx.lightR,130.f);G.fx.swimMul=std::max(G.fx.swimMul,1.2f);G.fx.shield=G.fx.posture=true;G.wx=Wx::Storm;   // 入る条件（D4 ライト 2 段・D7 推進 2 段・D8 盾と姿勢制御と嵐の日。dunNeed）を満たす
    auto sim=[&](float sec){for(float t=0;t<sec;t+=1.f/60){G.update(1.f/60);G.events.clear();G.air=G.fx.airMax;}};auto stop=[&](){G.d.path.clear();G.d.hasTgt=false;};
-   {DunPlan pl[2];dunPlan(ssp.seed,pl);G.d.x=float(pl[0].zone)*WW+WW*.5f;G.d.y=400;sim(.3f);stop();Pt ep{0,0};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==dn+1)ep={G.zoneX(G.sb)+o.c*TILE,(o.r+1.f)*TILE};
+   {DunPlan pl[2];dunPlan(ssp.seed,pl);G.d.x=float(dn==DUN_D8?dunCoreZone(ssp.seed):pl[0].zone)*WW+WW*.5f;   // D8 の入口は海ごとに 1 つ（dunCoreZone）
+    G.d.y=400;sim(.3f);stop();Pt ep{0,0};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==dn+1)ep={G.zoneX(G.sb)+o.c*TILE,(o.r+1.f)*TILE};
     G.d.x=ep.x;G.d.y=ep.y-24;sim(.15f);stop();}
    if(!G.inDun()){entered=false;continue;}
    G.R().doors=3;G.R().keyTaken=true;

@@ -2,8 +2,8 @@
 #include <cstdint>
 namespace chaos {
 // Stable IDs 0..3 are the original species. kind is the inventory/recipe family.
-constexpr int LegacySpeciesCount=16,DiveSpeciesCount=48,SpeciesCount=50;
-constexpr unsigned PierExclusive=48,BuoyExclusive=49;
+constexpr int LegacySpeciesCount=16,DiveSpeciesCount=48,SpeciesCount=54;
+constexpr unsigned PierExclusive=48,BuoyExclusive=49,AlienFirst=50,AlienCount=4;   // 50〜53＝図鑑の特別枠（異星の生き物。D5 で 2 種・D8 で 2 種。ダンジョンの中でだけ見られる）
 constexpr uint64_t DiveSpeciesMask=(uint64_t(1)<<DiveSpeciesCount)-1;
 constexpr int JournalPages=(SpeciesCount+3)/4;
 constexpr uint64_t speciesBit(unsigned id){return id<SpeciesCount?uint64_t(1)<<id:0;}
@@ -46,7 +46,8 @@ inline constexpr Species species[SpeciesCount]={
  {"CORAL BREAM",1,6,2},
  {"MIRROR KOI",0,5,2},
  {"DEEP ORBIT",3,9,3},
- {"GOLDEN KISU",0,5,1},{"RING BREAM",1,8,2}
+ {"GOLDEN KISU",0,5,1},{"RING BREAM",1,8,2},
+ {"CRYO JELLY",3,8,1},{"DEEP SLEEPER",3,10,3},{"CORE LARVA",3,9,2},{"SIGNAL CHILD",3,10,3}
 };
 enum class SwimStyle:uint8_t{Cruise,School,Skittish,Crawl,Drift,Patrol};
 inline constexpr SwimStyle swimStyles[DiveSpeciesCount]={

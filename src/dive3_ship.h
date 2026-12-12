@@ -220,7 +220,7 @@ inline void shipPoolsSave(Surface&g,Scenery&S,float tm,int cx,int cy){
   uint16_t*b=S.poolBuf.data()+size_t(S.npool)*D*D;
   for(int y=0;y<D;y++){const int yy=sy-R+y;if(yy<0||yy>=g.h)continue;const uint16_t*row=g.row(yy);const int xs=std::max(0,sx-R),xe=std::min(g.w,sx+R+1);
    if(xe>xs)std::memcpy(b+size_t(y)*D+(xs-(sx-R)),row+xs,size_t(xe-xs)*2);}
-  S.pool[S.npool++]={int16_t(sx),int16_t(sy),int16_t(R)};}
+  S.pool[S.npool++]={int16_t(sx),int16_t(sy),int16_t(R),S.poolCol[d.kind]};}
  (void)tm;
 }
 inline void shipPoolsRestore(Surface&g,const Scenery&S,float tm){
@@ -229,7 +229,7 @@ inline void shipPoolsRestore(Surface&g,const Scenery&S,float tm){
   for(int y=0;y<D;y++){const int yy=P.y-R+y;if(yy<0||yy>=g.h)continue;uint16_t*row=g.row(yy);const uint8_t*bay=dive3::kBayer4[yy&3];const int dy=y-R;
    const int hw=int(std::sqrt(float(r2-dy*dy)));const int xs=std::max(0,P.x-hw),xe=std::min(g.w,P.x+hw+1);
    for(int xx=xs;xx<xe;xx++){const int dx=xx-P.x,d2=dx*dx+dy*dy;const int lvl=int(float(r2-d2)*26.f*k/float(r2));if(bay[xx&3]<lvl)row[xx]=b[size_t(y)*D+size_t(xx-(P.x-R))];}}
-  glow(g,P.x,P.y,int(16+10*beat),S.lampKind>=0&&S.poolWarm?col().w:col().r,.04f+.05f*beat);}
+  glow(g,P.x,P.y,int(16+10*beat),P.c?P.c:S.lampKind>=0&&S.poolWarm?col().w:col().r,.04f+.05f*beat);}
 }
 // ---- 入口の船体（海の区に置かれた DunGate の四角）の縁光。暗さの後に、水に面した縁へ青緑の 1px を置く（深い区でも船体の形が分かる）。
 // ハッチに近い縁は明るく（ハッチの光の照り返し）・船体の上の端に核の鼓動で明滅する標識灯・舷窓の灯りを所々に

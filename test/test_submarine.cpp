@@ -110,7 +110,7 @@ int main(){
  // ---- ⑤ 保存 V21
  {Campaign c;c.seed=77;c.epoch=4;c.coins=123456789012ull;c.dunCleared=1;c.costumes=1;c.costumeWorn=0;c.blueprints=0b00101;c.suitParts=1;c.dunNotes=3;c.seaVisited=0x1FF;c.seaLamps=3;c.seaStart=0;
   c.subBuilt=uint8_t((1u<<1)|(1u<<3));c.subHull=3;c.subParts={1,2,0,3,0,1};c.suit={1,2,3,0,3};c.mats={5,6,7,8};
-  c.dunLooted=1;auto r=encode(c,500);Campaign d;uint32_t n=0;CHECK(r.size()==565&&decode(r,d,n)&&n==500,"V22 は 565 バイトで往復できる");
+  c.dunLooted=1;auto r=encode(c,500);Campaign d;uint32_t n=0;CHECK(r.size()==566&&decode(r,d,n)&&n==500,"V23 は 565 バイトで往復できる");
   CHECK(d.subBuilt==c.subBuilt&&d.subHull==3&&d.subParts==c.subParts&&d.suit==c.suit&&d.costumeWorn==0&&d.blueprints==c.blueprints&&d.coins==c.coins&&d.mats==c.mats&&d.suitParts==1,"潜水艇・部品・スーツ・衣装が戻る");
   // 0.8.x までは潜水艇が下ろす区（訪れた区）を出発点にできた。いまは港と灯した星灯標だけなので、読むとき灯した最も深い星灯標（無ければ港）へ戻す（保存の形は V22 のまま・読めなくはしない）
   Campaign e=c;e.seaStart=4;e.subHull=3;e.seaLamps=0;auto r2=encode(e,1);CHECK(decode(r2,d,n)&&d.seaStart==0,"旧い「下ろす区」の出発点は港へ戻して読む");
@@ -127,7 +127,7 @@ int main(){
   CHECK(d.subBuilt==0&&d.subHull==0&&(d.subParts==ZP)&&(d.suit==ZS)&&d.costumeWorn==0&&d.blueprints==c.blueprints&&d.dunCleared==1&&d.coins==c.coins,"V20 は小舟・部品なし・スーツなしで読む（衣装は残る）");
   auto v19=encodeV19(c,40);CHECK(decode(v19,d,n)&&d.subHull==0&&d.suit[0]==0,"V19 も小舟で読める");
   // journal: V11（573）の往復と V9（444）の旧い形
-  auto j=encodeJournal(c,77);CHECK(j.size()==573&&decodeStored(j.data(),j.size(),d,n)&&n==77&&d.subHull==3&&d.suit==c.suit,"journal V10 の往復");
+  auto j=encodeJournal(c,77);CHECK(j.size()==574&&decodeStored(j.data(),j.size(),d,n)&&n==77&&d.subHull==3&&d.suit==c.suit,"journal V10 の往復");
   JournalV9 j9{};put(j9,0,JournalMagicV9,4);std::copy(v20.begin(),v20.end(),j9.begin()+4);put(j9,440,checksum(j9.data(),440),4);
   CHECK(decodeStored(j9.data(),j9.size(),d,n)&&n==41&&d.subHull==0&&d.dunCleared==1&&d.coins==c.coins,"journal V9（444）は潜水艇なしで読む");
   j[100]^=1;CHECK(!decodeStored(j.data(),j.size(),d,n),"journal の検査の値が合わなければ拒否");}

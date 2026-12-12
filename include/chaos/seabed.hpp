@@ -18,7 +18,8 @@ namespace dive3 {
 constexpr int TILE=48,COLS=40,CORE_ROWS=13,SEA_OFF=15,ROWS=CORE_ROWS+SEA_OFF;
 struct Pt{float x=0,y=0;};
 inline Pt P(float c,float r){return {c*TILE,r*TILE};}
-struct Current{float x0,x1,y0,y1,vx,vy;uint8_t mode=0;float per=0,ph=0;};   // mode: 0 一定の流れ・1 昇降機（vy が周期 per・位相 ph で上下に入れ替わる）・2 重力の切れた区画（vx の大きさで、向きが周期 per でゆっくり回る）
+struct Current{float x0,x1,y0,y1,vx,vy;uint8_t mode=0;float per=0,ph=0;bool grav=false;};   // grav: 重力の乱れの部屋（D7。Placed の tag 9）。スーツの重力の備えで弱まる
+//   // mode: 0 一定の流れ・1 昇降機（vy が周期 per・位相 ph で上下に入れ替わる）・2 重力の切れた区画（vx の大きさで、向きが周期 per でゆっくり回る）
 // その時刻の流れ（mode 0 は一定）。決まり（dive3.hpp）と見た目（dive3_view.h）が同じ式を引く
 inline void curNow(const Current&C,float t,float&vx,float&vy){
  if(C.mode==1&&C.per>0.f){const float s=std::sin(6.2832f*t/C.per+C.ph);const float k=s>.6f?1.f:s<-.6f?-1.f:s/.6f;vx=C.vx;vy=C.vy*k;return;}
@@ -36,7 +37,8 @@ struct IRng{
  bool pct(int p){return below(100)<p;}
 };
 // ---- 置き物
-enum class ObjKind:uint8_t{School,Ika,Tako,Star,Shard,Beacon,Secret,Current,Entrance,Lamp,Key,Switch,Chest,Note,DunExit,Guard,Door,DunGate,Turret};   // Key〜DunGate はスペシャルダンジョン（dungeon.hpp）: 鍵・電源の盤・宝箱・記録の端末・出口の扉・番人（巡回する作業ロボ）・扉（閉じている間は岩）・入口の船体（その四角の岩を鉄板の帯で描く）   // Lamp: 星灯標（区 3・6・9 の右端の近く。灯すと次の潜水の出発点になる）。Beacon は空気の足し（各区に 2 つ）
+enum class ObjKind:uint8_t{School,Ika,Tako,Star,Shard,Beacon,Secret,Current,Entrance,Lamp,Key,Switch,Chest,Note,DunExit,Guard,Door,DunGate,Turret,Crystal};   // Crystal: 泡で灯す結晶（D6。tag=結晶の番号）
+//   // Key〜DunGate はスペシャルダンジョン（dungeon.hpp）: 鍵・電源の盤・宝箱・記録の端末・出口の扉・番人（巡回する作業ロボ）・扉（閉じている間は岩）・入口の船体（その四角の岩を鉄板の帯で描く）   // Lamp: 星灯標（区 3・6・9 の右端の近く。灯すと次の潜水の出発点になる）。Beacon は空気の足し（各区に 2 つ）
 // 座標は「マス」の単位（1 マス＝48px）。School: n 匹・ax,ay は泳ぐ幅(px)。Secret/Current: (c,r) 左上・w,h マス数。Current: vx,vy は流れ(px/s)。Entrance: tag は入口の種類
 struct Placed{ObjKind kind=ObjKind::School;float c=0,r=0;int n=0;float ax=0,ay=0,w=0,h=0,vx=0,vy=0;int tag=0;};
 // ---- 地形の性格。既定値は手描きの地図に近い海
@@ -130,7 +132,7 @@ inline BiomeParams zoneParams(uint64_t seaSeed,int zone){
 // 岩のマスごとに、水（開き）の向き 4 つ（北1・東2・南4・西8）と、斜めの角の水 4 つ（左上16・右上32・右下64・左下128。両隣が岩のときだけ）で 47 通り。
 // 帯は 7 つ（0 浅場: 砂と珊瑚の岩・1 中層: 青い岩と藻・2 深場: 玄武岩と光る苔・3 星船の域: 金属板と回路・4 遺棄船・ダンジョンの船体: 錆びた鉄板と窓と配管・5 鳴き洞: 湿った岩と鍾乳石・鉱脈と坑木・6 旧・海洋研究所: タイル張りの壁とガラスと配管）。0〜3 は区の層（BiomeParams::layer）で決まり、4〜6 はダンジョンの部屋と入口（DunGate）だけ。
 // 1 帯 78 枚: 素の岩 8 変種・まっすぐな縁（北・東・南・西）は 4 変種ずつ・薄い板（北と南）と細い柱（東と西）は 3 変種ずつ・外の角（2 辺）と内の角（斜め 1 つ）は 2 変種ずつ・残りは 1 つ。計 546 枚（7 帯）
-constexpr int BANK_SLOT=78,BANK_BANDS=9,BANK_TILES=BANK_SLOT*BANK_BANDS,BANK_PLAIN=8;
+constexpr int BANK_SLOT=78,BANK_BANDS=12,BANK_TILES=BANK_SLOT*BANK_BANDS,BANK_PLAIN=8;
 inline const std::array<uint8_t,256>& clsTable(){
  static std::array<uint8_t,256> t=[]{std::array<uint8_t,256> a;a.fill(255);int n=0;
   for(int code=0;code<256;code++){int o=code&15,d=code>>4;bool ok=true;
@@ -154,7 +156,7 @@ inline const std::array<uint8_t,256>& slotBaseTable(){
   return a;}();
  return t;
 }
-constexpr int DUN_BANDS=5;   // ダンジョンの壁の帯の数（帯 4〜8。ダンジョンの番号＋4）
+constexpr int DUN_BANDS=8;   // ダンジョンの壁の帯の数（帯 4〜8。ダンジョンの番号＋4）
 inline int bandOfLayer(int layer){return layer<0?0:layer>=BANK_BANDS?BANK_BANDS-1:layer;}
 // 鳴き洞・研究所（帯 5・6）の素の壁の変種の選び方: 0〜3（面の質感）がほとんどで、4〜7（水晶・鉱脈・札・窓などの目立つ物）はまれ（洞は 1/32 ずつ・研究所は 2/32 ずつ）。
 // 目立つ物が壁じゅうに並ぶと雑然とするので、まれにだけ出す（tools/terrain_autotile.py の plain_variant と同じ）
@@ -186,7 +188,7 @@ template<int R> struct SeabedT{
  void finalize(){
   currents.clear();hasSecret=false;Pt noP;beacon[0]=beacon[1]=star=lampPos=noP;hasStar=false;int nb=0;
   for(auto&o:items){
-   if(o.kind==ObjKind::Current){Current cu{o.c*TILE,(o.c+o.w)*TILE,o.r*TILE,(o.r+o.h)*TILE,o.vx,o.vy};cu.mode=uint8_t(o.n);cu.per=o.ax;cu.ph=o.ay;currents.push_back(cu);}
+   if(o.kind==ObjKind::Current){Current cu{o.c*TILE,(o.c+o.w)*TILE,o.r*TILE,(o.r+o.h)*TILE,o.vx,o.vy};cu.mode=uint8_t(o.n);cu.per=o.ax;cu.ph=o.ay;cu.grav=o.tag==9;currents.push_back(cu);}
    else if(o.kind==ObjKind::Secret){hasSecret=true;secX0=o.c*TILE;secX1=(o.c+o.w)*TILE;secY0=o.r*TILE;secY1=(o.r+o.h)*TILE;}
    else if(o.kind==ObjKind::Beacon&&nb<2)beacon[nb++]=P(o.c,o.r);
    else if(o.kind==ObjKind::Star){star=P(o.c,o.r);hasStar=true;}

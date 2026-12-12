@@ -187,13 +187,15 @@ inline void drawForecast(Surface&g,const Ctx&c,const chaos::Game&gm){
  footer2(g,c,"sh_back");T(g,c,"fc_note",160,215,1);T(g,c,"fc_shop",312,214,2);
 }
 // ---- 結果の段（売上・発見・嵐・救助）。どこでも触ればとばす
-// スペシャルダンジョンの報酬（結果の「発見」の画面）。cx: 中心・y0: 上。初踏破は看板の 3 つ（衣装・設計図の欠片・スーツの部品）、2 回目からは素材とお金、脇の宝箱は素材
+// スペシャルダンジョンの報酬（結果の「発見」の画面）。cx: 中心・y0: 上。初踏破は看板の衣装・設計図の欠片・スーツの部品（D7 だけ部品が 2 つで 4 行）、2 回目からは素材とお金、脇の宝箱は素材。札が無いときは何も描かない
 inline void dunBlock(Surface&g,const Ctx&c,const chaos::Game&gm,int cx,int y0,int dy){
  const Pal&P=pal();const chaos::DunGrant&dg=gm.dunGrant;char nm[16];
- {char tn[8];snprintf(tn,sizeof tn,"dn_t%d",std::clamp(gm.dunGrantId,0,4));T(g,c,tn,cx,y0,1);}
- if(dg.first){T(g,c,"dn_first",cx,y0+dy,1);int y=y0+dy*2;
-  const int ids[3]={dg.costume,dg.blueprint,dg.suitPart};const char ch[3]={'c','b','s'};
-  for(int i=0;i<3;i++)if(ids[i]>=0){snprintf(nm,sizeof nm,"dn_x%c%d",ch[i],ids[i]);const int w=pw(c,nm);v3::diamond(g,cx-w/2-10,y+6,4,P.LT);T(g,c,nm,cx-w/2,y);y+=dy;}
+ if(dg.first&&dg.suitPart2>=0)dy-=3;   // 4 行のときは詰める（下の「記録・新種」の行へ重ならない）
+ {char tn[8];snprintf(tn,sizeof tn,"dn_t%d",std::clamp(gm.dunGrantId,0,chaos::DunLootCount-1));T(g,c,tn,cx,y0,1);}
+ if(dg.first){
+  T(g,c,"dn_first",cx,y0+dy,1);int y=y0+dy*2;
+  const int ids[4]={dg.costume,dg.blueprint,dg.suitPart,dg.suitPart2};const char ch[4]={'c','b','s','s'};
+  for(int i=0;i<4;i++)if(ids[i]>=0){snprintf(nm,sizeof nm,"dn_x%c%d",ch[i],ids[i]);const int w=pw(c,nm);v3::diamond(g,cx-w/2-10,y+6,4,P.LT);T(g,c,nm,cx-w/2,y);y+=dy;}
  }else if(dg.coins){int w=T(g,c,"dn_rep",cx-30,y0+dy,1);(void)w;snumBig(g,c,"+Y",dg.coins,cx+62,y0+dy+1,'g',1);}
  else if(dg.chests)T(g,c,"dn_side",cx,y0+dy,1);
 }

@@ -124,7 +124,7 @@ int main(int argc,char**argv){
  CHECK(seas[9].owned*10>sk::NodeCount*8,"10 の海で大半（8 割以上）");
  for(int i=0;i<10;i++){CHECK(seas[i].coinsEnd<~uint64_t(0)/100&&seas[i].earnedSum<~uint64_t(0)/100,"所持金・稼ぎが 64bit の上限に当たらない（上限の 100 分の 1 以下）");}
  CHECK(seas[9].coinsEnd<=10000000000000000ULL&&seas[9].earnedSum<=10000000000000000ULL,"10 の海の所持金・稼ぎは 1 京（1e16）以下");
- for(int i=1;i<10;i++){const double r=double(seas[i].earnedSum)/double(std::max<uint64_t>(1,seas[i-1].earnedSum));std::printf("  海 %d → %d の伸び x%.1f\n",i,i+1,r);CHECK(r>=2&&r<=15,"各海の伸びが 2〜15 倍");}
+ for(int i=1;i<10;i++){const double r=double(seas[i].earnedSum)/double(std::max<uint64_t>(1,seas[i-1].earnedSum));std::printf("  海 %d → %d の伸び x%.1f\n",i,i+1,r);CHECK(r>=2&&r<=40,"各海の伸びが 2〜40 倍（海のシードで揺れる。D1〜D7 を 12 の海のうちに出会わせるため、シードの下位 8 ビットを海の番号に結んだ。伸びの上限は 15→40。10 の海の合計 1e16 以下の関門はそのまま）");}
  for(int i=1;i<10;i++){CHECK(seas[i].owned>=seas[i-1].owned,"マスは減らない");CHECK(seas[i].memories>seas[i-1].memories,"星の記憶は海ごとに増える");}
  CHECK(firstCast>=1&&firstCast<=9&&firstDive>=1&&firstDive<=9,"第 1 の海の最初の日の 1 投・1 潜水の匹数は 1〜数匹");
  {uint64_t dm=0,cm=0;for(int i=0;i<10;i++){dm=std::max(dm,seas[i].diveFishMax);cm=std::max(cm,seas[i].castFishMax);}CHECK(dm>=1000&&cm>=1000,"10 の海までに 1 回の潜水・1 投の匹数が 1000 匹以上に届く");}

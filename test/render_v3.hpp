@@ -25,7 +25,7 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
  if(bioScene){   // bio,b=N,row=..,col=..: バイオーム N（0..19）が出る海を探して、その区へ置く（見本用）
   const int bb=int(kv["b"]);bool found=false;for(uint64_t k=1;k<4000&&!found;k++){const uint64_t sd=k*0x9E3779B97F4A7C15ULL;for(int z=bb/5*3;z<bb/5*3+3;z++)if(zoneBiome(sd,z)==bb){ssp.seed=sd;kv["z"]=float(z);found=true;break;}}
   if(!kv.count("lit"))ssp.lit=0;ssp.home=0;}
-ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("costume"))ssp.costume=0;ssp.lit=uint16_t(kv.count("lit")?kv["lit"]:0);   // zn,sea=5,home=0,lit=0,z=2,x=..: 12 区の海（x は区の左端からの px）
+ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("costume"))ssp.costume=uint8_t(kv["costume"]);   // costume=N: 着ている衣装（0〜7）ssp.lit=uint16_t(kv.count("lit")?kv["lit"]:0);   // zn,sea=5,home=0,lit=0,z=2,x=..: 12 区の海（x は区の左端からの px）
  std::unique_ptr<Game> gp(new Game(7,T.cap,znScene?nullptr:sp,1,1,1,nullptr,Wx::Clear,&fxd,znScene?&ssp:nullptr));Game&G=*gp;if(round)G.setView(VIEW_ROUND);G.start();const float DT=1.f/60;const int ox=(G.vs.w-320)/2,oy=(G.vs.h-240)/2;   // 画面の大きさが違うとき、画面の座標で渡す物はずらす
  auto sim=[&](float sec){for(float t=0;t<sec;t+=DT){G.update(DT);G.events.clear();}};
  auto toS=[&](float x,float y){return Pt{x-G.cam.x,y-G.cam.y};};
@@ -61,10 +61,14 @@ ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("costume"))ssp.costume=0
   if(kv.count("result")){for(int i=0;i<1200&&G.state!=State::Result;i++)sim(DT);sim(3.f);}
  }
  else if(dunScene){   // dun,sea=5,room=N(-1=入口の外),x=px,y=px,key=1,power=1,note=N,chest=1,exit=1,dark=0,guard=1: ダンジョンの場面（入口から入って、部屋の始点か x・y へ置く）
-  stop();{DunPlan pl[2];dunPlan(ssp.seed,pl);const int zz=pl[0].zone;
+  if(!kv.count("noreq")){G.fx.lightR=std::max(G.fx.lightR,130.f);G.fx.swimMul=std::max(G.fx.swimMul,1.2f);G.fx.shield=G.fx.posture=true;G.wx=Wx::Storm;}   // 入る条件（D4 ライト 2 段・D7 推進・D8 盾と姿勢制御と嵐）を満たす。noreq=1 で満たさない
+  stop();{DunPlan pl[2];dunPlan(ssp.seed,pl);const int zz=(kv.count("dun")&&int(kv["dun"])==DUN_D8)?dunCoreZone(ssp.seed):pl[0].zone;   // D8 の入口は海ごとに 1 つ（dunCoreZone）
    G.d.x=float(zz)*WW+WW*.5f;G.d.y=400;sim(.3f);stop();Pt ep{0,0};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==int(kv.count("dun")?kv["dun"]:0)+1)ep={G.zoneX(G.sb)+o.c*TILE,(o.r+1.f)*TILE};
    const int room=int(kv.count("room")?kv["room"]:-1);
-   if(room<0){G.d.x=ep.x-130+(kv.count("dx")?kv["dx"]:0);G.d.y=ep.y-40;sim(.2f);stop();}
+   if(room<0){G.d.x=ep.x-130+(kv.count("dx")?kv["dx"]:0);G.d.y=ep.y-40;sim(.2f);stop();
+    if(kv.count("closed")){G.fx.shield=false;}   // closed=1: D8 の入口を閉じた見た目にする（盾が無い）
+    if(kv.count("need")){G.fx.shield=G.fx.posture=false;G.fx.lightR=100;G.fx.swimMul=1.f;G.wx=Wx::Clear;G.d.x=ep.x;G.d.y=ep.y-44;sim(.15f);stop();}   // need=1: 入口へ触れて「入れない」札を出す
+    if(kv.count("sec"))sim(kv["sec"]);}
    else{G.d.x=ep.x;G.d.y=ep.y-24;sim(.15f);stop();
     if(kv.count("key")){G.R().keyTaken=true;G.R().hasKey=kv["key"]==1;}if(kv.count("power")){G.R().power=true;G.R().doors|=2;}if(kv.count("open")){G.R().doors=3;G.R().keyTaken=true;}
     DunRun& rn=G.R();const int did=int(kv.count("dun")?kv["dun"]:0);const Seabed rb=buildDunRoom(did,room,ssp.seed,rn,0);
@@ -73,6 +77,9 @@ ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("costume"))ssp.costume=0
     if(kv.count("chest")){for(auto&o:G.sb.items)if(o.kind==ObjKind::Chest){G.d.x=G.zoneX(G.sb)+o.c*TILE;G.d.y=o.r*TILE;}sim(.1f);}
     if(kv.count("sw")){for(auto&o:G.sb.items)if(o.kind==ObjKind::Switch){G.d.x=G.zoneX(G.sb)+o.c*TILE-(kv["sw"]>1?60:0);G.d.y=o.r*TILE;}sim(.1f);G.d.vx=G.d.vy=0;}
     if(kv.count("sec"))sim(kv["sec"]);
+    if(kv.count("crys"))G.R().lit=uint8_t(kv["crys"]);   // crys=bit: 灯した結晶（bit=tag）
+    if(kv.count("banner")){G.banner=int(kv["banner"]);G.bannerT=30.f;}
+    if(kv.count("lens")){G.fx.lens=true;G.d.aimOn=true;G.d.aim.free=true;G.d.aim.dx=kv.count("aimx")?kv["aimx"]:1.f;G.d.aim.dy=kv.count("aimy")?kv["aimy"]:-.3f;G.d.aim.t=kv.count("aimt")?kv["aimt"]:.9f;}   // lens=1: 結晶の照準器で狙っているところ（aimx・aimy・aimt）
     if(kv.count("lit"))G.fx.lightR=kv["lit"];}}   // lit=N: ライトの半径を N px にして、暗い部屋の絵を見る（見本用）
  }
  else if(znScene){   // 区の連なりの場面。z=区（0..11）x=区の左端からの px・y=px。lamp=1: 灯標のすぐ手前まで泳いで灯す・sec=秒

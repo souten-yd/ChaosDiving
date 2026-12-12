@@ -200,11 +200,11 @@ struct Kelp{float x,y,h,ph;bool gate,deepL;};   // deepL: 深場・星船の域�
 struct View{
  Art art;Scenery sc;std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;
  uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;
- dive3::Tint bt[dive3::BIOMES],ft[12],costumeT[5];bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
+ dive3::Tint bt[dive3::BIOMES],ft[12],costumeT[8];bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
  // 帰り道の見た目だけに使う乱数（決まりの rnd とは別。揺れの向き）
  float frand(){rs=rs*1664525u+1013904223u;return float(rs>>8)/16777216.f;}
  void init(){
-  if(!tintReady){for(int i=0;i<dive3::BIOMES;i++)bt[i].build(dive3::biomeDefs()[size_t(i)].tint);for(int i=0;i<12;i++)ft[i].build(dive3::fishTints()[size_t(i)]);{const dive3::TintSpec cs[5]={{{1,2,0},{26,17,16},{0,0,0}},{{2,1,0},{16,15,13},{0,0,0}},{{0,1,2},{10,11,12},{10,11,11}},{{2,0,1},{14,14,18},{0,0,0}},{{0,1,2},{12,15,16},{12,14,16}}};for(int i=0;i<5;i++)costumeT[i].build(cs[i]);}tintReady=true;}   // 衣装 0 船長服（青緑→金）・1 洞窟探検服（橙＝R と B の入れ替え）・2 白衣スーツ（白く淡い）。tools/make_screen_assets.py の COSTUME_TINT と同じ値。衣装「白鳥丸の船長服」: 青緑のスーツを金へ（G・B・R の入れ替え）
+  if(!tintReady){for(int i=0;i<dive3::BIOMES;i++)bt[i].build(dive3::biomeDefs()[size_t(i)].tint);for(int i=0;i<12;i++)ft[i].build(dive3::fishTints()[size_t(i)]);{const dive3::TintSpec cs[8]={{{1,2,0},{26,17,16},{0,0,0}},{{2,1,0},{16,15,13},{0,0,0}},{{0,1,2},{10,11,12},{10,11,11}},{{2,0,1},{14,14,18},{0,0,0}},{{0,1,2},{12,15,16},{12,14,16}},{{2,0,1},{6,12,30},{0,2,6}},{{0,1,2},{14,11,10},{6,5,3}},{{2,1,0},{26,8,6},{2,0,0}}};for(int i=0;i<8;i++)costumeT[i].build(cs[i]);}tintReady=true;}   // 衣装 0 船長服（青緑→金）・1 洞窟探検服（橙＝R と B の入れ替え）・2 白衣スーツ（白く淡い）。tools/make_screen_assets.py の COSTUME_TINT と同じ値。衣装「白鳥丸の船長服」: 青緑のスーツを金へ（G・B・R の入れ替え）
   kelp.clear();   // 海藻: いま持っている区（連なりでは隣の区も）の床の上。座標は絶対（区 z は x=z*WW から）
   {const dive3::World&w=dive3::world();
    auto build=[&](const dive3::Seabed&z,int col0){
@@ -387,7 +387,7 @@ const Diver&d=G.d;Art&A=V.art;float x=d.x,y=d.y+std::round(std::sin(tm*2.2f)*1.5
  if(!body.ok())body=A.mv[mi];
  float dashS=(bl>90&&!artDash)?1.08f:1.f;
  if(bl>70)for(int i=1;i<=3;i++)spr(g,body,fi,x-cx-d.bx*.016f*i,y-cy-d.by*.016f*i,d.face<0,d.tilt*d.face,1,1,std::max(1u,A16(.22f-i*.05f)));   // 残像
- const dive3::Tint*ctn=(G.sea.costume<5&&V.tintReady)?&V.costumeT[G.sea.costume]:nullptr;   // 着ている衣装（0〜2。255 はふつうの潜水服）
+ const dive3::Tint*ctn=(G.sea.costume<8&&V.tintReady)?&V.costumeT[G.sea.costume]:nullptr;   // 着ている衣装（0〜7。255 はふつうの潜水服。5 結晶の衣＝青白い結晶色・6 軌道の宇宙服＝白灰に橙の温み・7 核の光のスーツ＝暗紫）
  if(!spr(g,body,fi,x-cx,y-cy,d.face<0,d.tilt*d.face,dashS,1/dashS,16,ctn))rect(g,int(x-cx)-6,int(y-cy)-6,12,12,col().g);   // 素材が無いときの四角
  if(artCharge){   // 手先の泡（段ごとに小・中・大）。ぴったりの瞬間の縁・ため過ぎの点滅は従来どおり泡のまわり
   Pt h=handPos(d,int(fi),x-cx,y-cy);const Ref&bs=A.bShot[level-1];Frame bf;
@@ -687,10 +687,18 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  if(d.aimOn&&d.aim.free){
   const Aim&a=d.aim;int lv=G.levelFor(a.t);float L=hyp(a.dx,a.dy);if(L==0)L=1;float ux=a.dx/L,uy=a.dy/L;
   int hx=SX(d.x+ux*24),hy=SY(d.y+uy*14-2);float R=T.reach[lv]*G.fx.reachMul;bool just=a.t-G.lvAt(lv)<=T.perfectWin&&lv>=2;
-  for(float q=14+std::fmod(tm*40,8.f);q<R;q+=8){int ps=q>R-16?2:1;rect(g,int(std::lround(hx+ux*q)),int(std::lround(hy+uy*q)),ps,ps,just?C.w:C.g);}
+  bool lensOn=false;float ex=hx+ux*R,ey=hy+uy*R;   // lens: 結晶の照準器（D6）。あれば直線でなく、壁で跳ね返る道（G.shotPath）を点線で描く
+  if(G.fx.lens){dive3::Pt pts[64];const int np=G.shotPath(a.dx,a.dy,lv,pts,64);
+   if(np>=2){lensOn=true;const uint16_t c1=just?C.w:C.g,c2=just?C.w:rgb565(255,246,176);bool bounced=false;float pdx=0,pdy=0;const float o=std::fmod(tm*40,8.f);float run=0;
+    for(int i=1;i<np;i++){const float x0=float(SX(pts[i-1].x)),y0=float(SY(pts[i-1].y)),x1=float(SX(pts[i].x)),y1=float(SY(pts[i].y));const float L=hyp(x1-x0,y1-y0);if(L<.5f)continue;const float ddx=(x1-x0)/L,ddy=(y1-y0)/L;
+     if(i>1&&ddx*pdx+ddy*pdy<.97f){bounced=true;const int bx=int(std::lround(x0)),by=int(std::lround(y0));circ(g,bx,by,3,C.w);px(g,bx,by,C.w);}   // 跳ね返り点に小さな輪
+     pdx=ddx;pdy=ddy;
+     for(float s2=o;s2<L;s2+=8){if(!bounced&&run+s2<14)continue;rect(g,int(std::lround(x0+ddx*s2)),int(std::lround(y0+ddy*s2)),2,2,bounced?c2:c1);}
+     run+=L;ex=x1;ey=y1;}}}
+  if(!lensOn){for(float q=14+std::fmod(tm*40,8.f);q<R;q+=8){int ps=q>R-16?2:1;rect(g,int(std::lround(hx+ux*q)),int(std::lround(hy+uy*q)),ps,ps,just?C.w:C.g);}}
   if(!artC){int r=3+lv*2+(int(tm*16)%2);int bx=int(std::lround(hx+ux*8)),by=int(std::lround(hy+uy*8));disc(g,bx,by,r,C.s,A16(.3f));circ(g,bx,by,r,just?C.w:C.s);if(just)circ(g,bx,by,r+2,C.g);
    if(a.t>G.ovr()-.45f&&(int(tm*20)%2))circ(g,bx,by,r+3,C.r);}   // 手先の泡・ぴったり・ため過ぎは絵（drawDiver）
-  if(lv>=2)circ(g,SX(d.x+ux*R),SY(d.y+uy*R),int(T.area[lv]*G.fx.areaMul),C.g,2,-tm*10,A16(.55f));
+  if(lv>=2)circ(g,lensOn?int(std::lround(ex)):SX(d.x+ux*R),lensOn?int(std::lround(ey)):SY(d.y+uy*R),int(T.area[lv]*G.fx.areaMul),C.g,2,-tm*10,A16(.55f));
  }
  // 行き先の点線
  if(!d.path.empty()&&d.hasTgt&&G.state==State::Dive&&!d.aimOn){

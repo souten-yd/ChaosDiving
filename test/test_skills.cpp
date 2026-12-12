@@ -118,9 +118,9 @@ int main(){
  // ---- 6. 保存 V22
  Campaign c;c.coins=6000000000ULL;c.seaEarned=123456789012ULL;c.memories=42;c.seasDone=5;c.biomesSeen=0xfff;c.blueprints=3;c.dunCleared=1;
  {Game g(c);tt::own(g,N_S_SELL,7);tt::own(g,N_TANK,3);tt::own(g,N_BGLOW,1);tt::own(g,N_F1_2,1);tt::own(g,N_M_POW,5);tt::own(g,N_HULL0,1);tt::own(g,N_SUB2,2);tt::own(g,N_BL1,3);c=g.permanent;
-  auto r=encode(c,9);Campaign d;uint32_t n=0;CHECK(r.size()==565&&decode(r,d,n)&&n==9,"V22 を往復できる");
+  auto r=encode(c,9);Campaign d;uint32_t n=0;CHECK(r.size()==566&&decode(r,d,n)&&n==9,"V23 を往復できる");
   CHECK(d.coins==c.coins&&d.seaEarned==c.seaEarned&&d.memories==42&&d.seasDone==5&&d.tree==c.tree&&d.fishLine==0&&d.xp==0,"V22 の中身が全部戻る");
-  auto j=encodeJournal(c,3);Campaign e;uint32_t gg=0;CHECK(j.size()==573&&decodeStored(j.data(),j.size(),e,gg)&&e.tree==c.tree&&e.coins==c.coins&&gg==3,"journal V11 を往復できる");
+  auto j=encodeJournal(c,3);Campaign e;uint32_t gg=0;CHECK(j.size()==574&&decodeStored(j.data(),j.size(),e,gg)&&e.tree==c.tree&&e.coins==c.coins&&gg==3,"journal V11 を往復できる");
   CHECK(decodeStored(r.data(),r.size(),e,gg)&&e.tree==c.tree,"V22 の素の記録も読める");
   for(unsigned i=0;i<j.size();i+=5){auto x=j;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal の 1 ビットの壊れを断る");}
   CHECK(!decodeStored(r.data(),r.size()-1,e,gg),"短い記録は断る");}

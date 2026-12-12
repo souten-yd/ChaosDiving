@@ -129,7 +129,7 @@ plate('c_from', 'ここから', 12, 'LT'); plate('c_dive', '潜る', 14, 'LT'); 
 # 図鑑
 plate('j_title', '図鑑', 13, 'CR'); plate('j_species', '種', 12, 'LT'); plate('j_unk', '？？？', 11, 'H3')
 plate('j_map', '海図', 12, 'WH'); plate('j_rec', '記録', 12, 'WH'); plate('j_help', '遊び方', 12, 'WH'); plate('j_goal', '目標', 12, 'WH')
-plate('j_prev', '◀', 12, 'LT'); plate('j_next', '▶', 12, 'LT'); plate('j_none', 'まだ 見つけていない', 12, 'GY')
+plate('jx_find', 'ダンジョンの中で そっと見つける', 10, 'LT'); plate('j_prev', '◀', 12, 'LT'); plate('j_next', '▶', 12, 'LT'); plate('j_none', 'まだ 見つけていない', 12, 'GY')
 KIND = ['アジの仲間', 'イカの仲間', 'タコの仲間', '星もの']
 for i, n in enumerate(KIND): plate(f'jk{i}', n, 10, 'WH')
 for i, n in enumerate(['小さい', 'ふつう', '大きい']): plate(f'jz{i}', '大きさ ' + n, 10, 'GY')
@@ -138,13 +138,15 @@ NAMES = ['アジ', 'イカ', 'タコ', 'アカリウオ', 'マグロ', 'ヤリ�
          'コンブウオ', 'カイコウウオ', 'ジセキウオ', 'ホシエイ', 'コアウオ', 'ダクトガニ', 'イワシ', 'ヒラメ', 'サンゴベラ', 'コンブウナギ',
          'リーフドラゴン', 'ランタンイカ', 'ナンパハゼ', 'ギアエビ', 'プリズムクラゲ', 'ガラステトラ', 'コオリエイ', 'コオリガニ', 'フンシュツワーム', 'ほのおウオ',
          'カセキウナギ', 'ホネエイ', 'シタビラメ', 'スナエビ', 'フラックスクラゲ', 'コンパスウオ', 'ダクトエビ', 'サーキットウナギ', 'アビスアンコウ', 'ゴーストイカ',
-         'コアクラゲ', 'ソーラーエイ', 'ツキウオ', 'スターオウムガイ', 'ハーバーエビ', 'サンゴダイ', 'ミラーコイ', 'ふかみの輪', '金のキス', '輪のタイ']
-assert len(NAMES) == 50
+         'コアクラゲ', 'ソーラーエイ', 'ツキウオ', 'スターオウムガイ', 'ハーバーエビ', 'サンゴダイ', 'ミラーコイ', 'ふかみの輪', '金のキス', '輪のタイ',
+         'ゆりかごクラゲ', 'ねむりの深海魚', '核のおさな子', '信号のこ']   # 50〜53＝図鑑の特別枠（異星の生き物。D5 冬眠区画の 2 種・D8 核への回廊の 2 種）
+assert len(NAMES) == 54
 # 魚の種類（species.hpp の kind と同じ並び。表示の色と絵の選び）。C++ は species[].kind を読む。ここは名前の色だけに使う
-KIND_OF = [0, 1, 2, 3, 0, 2, 0, 2, 1, 1, 0, 1, 3, 3, 3, 2, 0, 1, 1, 0, 1, 2, 0, 2, 3, 0, 1, 2, 2, 1, 0, 1, 1, 2, 3, 3, 2, 3, 1, 2, 3, 3, 1, 3, 2, 1, 0, 3, 0, 1]
+KIND_OF = [0, 1, 2, 3, 0, 2, 0, 2, 1, 1, 0, 1, 3, 3, 3, 2, 0, 1, 1, 0, 1, 2, 0, 2, 3, 0, 1, 2, 2, 1, 0, 1, 1, 2, 3, 3, 2, 3, 1, 2, 3, 3, 1, 3, 2, 1, 0, 3, 0, 1, 3, 3, 3, 3]
+assert len(KIND_OF) == len(NAMES)
 for i, n in enumerate(NAMES):
     col = 'C2' if KIND_OF[i] == 3 else 'WH'
-    plate(f'sn{i:02d}', n, 11, col); plate(f'sb{i:02d}', n, 14, 'WH')
+    plate(f'sn{i:02d}', n, 10 if i >= 50 and len(n) >= 7 else 11, col); plate(f'sb{i:02d}', n, 14, 'WH')   # 特別枠の 7 文字の名前は 10 で（札の幅 74 に収める。既存の 8 文字の名前は幅 78〜90 で札からはみ出す＝既知）
 plate('nf_first', 'はじめての 魚!', 16, 'C2'); plate('nf_star', 'はじめての 星もの!', 16, 'C2'); plate('nf_reg', '図鑑に登録', 11, 'GY'); plate('nf_dot', '・', 12, 'LT')
 for i, n in enumerate(KIND): plate(f'nk{i}', n, 12, 'LT')
 for i, n in enumerate(['小さい', 'ふつう', '大きい']): plate(f'nz{i}', '大きさ ' + n, 12, 'LT')
@@ -216,12 +218,13 @@ def icons():
     for k, fr in (('aji', 'aji_0'), ('ika', 'ika_0'), ('tako', 'tako_0'), ('star', 'star_1')):   # 新しい魚の画面（2 倍）
         s = crop(M.spr(fr)); out['ix_' + k] = s.resize((s.width * 2, s.height * 2), Image.NEAREST)
     out['i_diver'] = crop(M.diver('idle_0'))
-    for _k in range(5): out[f'i_diver_c{_k}'] = costume_tint(out['i_diver'], _k)   # 衣装 0（白鳥丸の船長服）: 潜水の色替え（src/dive3_view.h の costumeT＝sw{1,2,0}・gain{26,17,16}）と同じ式
+    for _k in range(len(COSTUME_TINT)): out[f'i_diver_c{_k}'] = costume_tint(out['i_diver'], _k)   # 衣装 0（白鳥丸の船長服）: 潜水の色替え（src/dive3_view.h の costumeT＝sw{1,2,0}・gain{26,17,16}）と同じ式
     out['i_uki2'] = crop(M.spr('uki_0')); out['i_buoy'] = half(M.spr('beacon_on_0')); out['i_pier'] = pier_icon()   # 画面の作り直し 2
     return out
 
 
-COSTUME_TINT = [((1, 2, 0), (26, 17, 16), (0, 0, 0)), ((2, 1, 0), (16, 15, 13), (0, 0, 0)), ((0, 1, 2), (10, 11, 12), (10, 11, 11)), ((2, 0, 1), (14, 14, 18), (0, 0, 0)), ((0, 1, 2), (12, 15, 16), (12, 14, 16))]   # 3 星船の操縦士服（紫がかった赤）・4 氷の繭スーツ（霜の白）。src/dive3_view.h の costumeT と同じ
+TINT5 = ((2, 0, 1), (6, 12, 30), (0, 2, 6)); TINT6 = ((0, 1, 2), (14, 11, 10), (6, 5, 3)); TINT7 = ((2, 1, 0), (26, 8, 6), (2, 0, 0))   # 結晶の衣＝鮮やかな青・軌道の宇宙服＝くすんだ灰に橙・核の光＝橙の赤（既存の金・茶・淡青・紫・氷の白と見分けが付く）
+COSTUME_TINT = [((1, 2, 0), (26, 17, 16), (0, 0, 0)), ((2, 1, 0), (16, 15, 13), (0, 0, 0)), ((0, 1, 2), (10, 11, 12), (10, 11, 11)), ((2, 0, 1), (14, 14, 18), (0, 0, 0)), ((0, 1, 2), (12, 15, 16), (12, 14, 16)), TINT5, TINT6, TINT7]   # 5 結晶の衣・6 軌道の宇宙服・7 核の光のスーツ（src/dive3_view.h の costumeT も同じ値にする）。3 星船の操縦士服（紫がかった赤）・4 氷の繭スーツ（霜の白）。src/dive3_view.h の costumeT と同じ
 def costume_tint(im, i=0):
     """dive3::Tint と同じ式（5 ビット段・入れ替え・倍率・足し）で潜水士の絵に衣装の色を掛ける。"""
     a = np.asarray(im.convert('RGBA')).astype(int).copy(); sw, gain, add = COSTUME_TINT[i]
@@ -238,7 +241,19 @@ plate('dn_t0', '遺棄船「白鳥丸」', 12, 'LT'); plate('dn_first', '初踏�
 plate('dn_t1', '鳴き洞', 12, 'LT'); plate('dn_t2', '旧・海洋研究所', 12, 'LT'); plate('dn_xc1', '洞窟探検服', 12, 'WH'); plate('dn_xs1', '反響ソナーの兜', 12, 'WH'); plate('dn_xc2', '研究所の白衣スーツ', 12, 'WH'); plate('dn_xb1', 'エビ型探査艇の設計図', 12, 'WH')
 plate('dn_t3', '星船の格納庫', 12, 'LT'); plate('dn_t4', '冬眠区画', 12, 'LT'); plate('dn_xc3', '星船の操縦士服', 12, 'WH'); plate('dn_xc4', '氷の繭スーツ', 12, 'WH')
 plate('dn_xb3', '深海の鐘の設計図', 12, 'WH'); plate('dn_xb4', '星船の脱出艇の設計図', 12, 'WH'); plate('dn_xs2', '防衛の盾', 12, 'WH'); plate('dn_xs3', '冷却材の被膜', 12, 'WH')
-plate('dn_xs0', '船長の手袋', 12, 'WH'); plate('dn_rep', '素材と お金', 12, 'WH'); plate('dn_side', '脇の宝箱: 素材', 12, 'WH'); plate('dn_h', '踏破', 10, 'LT')
+plate('dn_xs0', '船長の手袋', 12, 'WH');
+plate('dn_t5', '結晶の書庫', 12, 'LT'); plate('dn_t6', '落ちた軌道塔', 12, 'LT'); plate('dn_t7', '核への回廊', 12, 'LT')
+plate('dn_xc5', '結晶の衣', 12, 'WH'); plate('dn_xc6', '軌道の宇宙服', 12, 'WH'); plate('dn_xc7', '核の光のスーツ', 12, 'WH'); plate('dn_xb2', 'マンタ型高速艇の設計図', 12, 'WH')
+# スーツの改良部品（include/chaos/dungeon_loot.hpp の kSuitParts が正本。名前と短い効果文をそのまま読む）。工房の「スーツの改良」の頁（sx=名前・sf=効果・sw=手に入る場所）と結果の札（dn_xs）
+_loot = (ROOT / 'include/chaos/dungeon_loot.hpp').read_text(encoding='utf-8')
+SUIT_PARTS = __import__('re').findall(r'\{"([^"]+)","([^"]+)"\}', _loot.split('kSuitParts[]=')[1].split(';')[0])
+assert len(SUIT_PARTS) == 8, SUIT_PARTS
+SUIT_WHERE = {2: '星船の格納庫', 3: '冬眠区画', 4: '結晶の書庫', 5: '落ちた軌道塔', 6: '落ちた軌道塔', 7: '核への回廊'}   # 部品の番号 → 手に入るダンジョン（kDunLoot）。0・1 は工房のスーツの頁
+for _i in range(4, 8): plate(f'dn_xs{_i}', SUIT_PARTS[_i][0], 12, 'WH')
+for _i, _w in SUIT_WHERE.items():
+    plate(f'sx{_i}', SUIT_PARTS[_i][0], 12, 'WH'); plate(f'sx{_i}h', SUIT_PARTS[_i][0], 12, 'LT'); plate(f'sf{_i}', SUIT_PARTS[_i][1], 10, 'GY'); plate(f'sw{_i}', _w + 'で 手に入る', 10, 'GY')
+plate('hs_part', '改良部品', 10, 'C1'); plate('hs_partn', '持つだけで 効く', 10, 'GY'); plate('g_have', '持っています', 12, 'GY')
+plate('dn_rep', '素材と お金', 12, 'WH'); plate('dn_side', '脇の宝箱: 素材', 12, 'WH'); plate('dn_h', '踏破', 10, 'LT')
 # 工房の「潜水艇」「艇の部品」「スーツ」「衣装」の頁（P4b・include/chaos/submarine.hpp・workshop_rows.hpp）。名前は 28 文字まで・行の効果は 13 文字ほど
 HULLS = [('小舟', '付いて来て 近くの 1 匹'), ('漁船改・はくちょう', '群れを 網で まとめる'), ('エビ型探査艇', '岩の隙間・穴と 宝箱'), ('マンタ型高速艇', '画面を 速く 往復'), ('深海の鐘', '止まって 光で 吸い寄せる'), ('星船の脱出艇', '光線で 群れを 吸い上げる')]
 HULL_MOVE = [('付いて来て', '近くの 1 匹'), ('群れを 横切り', '網で まとめる'), ('岩の隙間・穴', '宝箱も 拾う'), ('画面を 往復', '速く 広く'), ('止まって 光で', '吸い寄せる'), ('光線で 群れを', '吸い上げる')]
@@ -246,8 +261,8 @@ PARTS = [('推進', '艇の速さが 上がる'), ('灯り', '艇の灯り・夜
 SUITS = [('兜', 'ライト・放射の盾'), ('空気筒', 'ボンベ・熱水の冷却'), ('足ひれ', '速さ・氷と海溝の備え'), ('手袋', '泡の力・磁石の遮り'), ('背負い', 'かご・重力と時の錨')]
 SUIT_PERK = ['ライトが 明るい', '空気が 増える', '泳ぎが 速い', '泡の力が 増す', 'かごが 広がる']
 SUIT_GUARD = ['放射の盾（墜落痕）', '冷却の被膜（熱水）', '氷のグリップ・海溝', '磁石の遮り', '重力の錨・時の錨']
-COSTUMES = [('ふつうの潜水服', '特典は なし'), ('白鳥丸の船長服', '売値 +5%'), ('洞窟探検服', '空気 +12'), ('研究所の白衣スーツ', 'ライト +半段'), ('星船の操縦士服', 'ダッシュの空気 -1'), ('氷の繭スーツ', '氷と熱水に 強い')]
-for _i, _t in enumerate(['工房・潜水艇', '工房・艇の部品', '工房・スーツ', '工房・衣装']): plate(f'g_tp{_i + 2}', _t, 13, 'CR')
+COSTUMES = [('ふつうの潜水服', '特典は なし'), ('白鳥丸の船長服', '売値 +5%'), ('洞窟探検服', '空気 +12'), ('研究所の白衣スーツ', 'ライト +半段'), ('星船の操縦士服', 'ダッシュの空気 -1'), ('氷の繭スーツ', '氷と熱水に 強い'), ('結晶の衣', '泡の反射が 長持ち'), ('軌道の宇宙服', '重力の乱れに 強い'), ('核の光のスーツ', '売値 +8%')]
+for _i, _t in enumerate(['工房・潜水艇', '工房・艇の部品', '工房・スーツ', '工房・衣装', '工房・衣装（続き）', '工房・スーツの改良']): plate(f'g_tp{_i + 2}', _t, 13, 'CR')
 for _i, (_n, _e) in enumerate(HULLS): plate(f'hn{_i}', _n, 12, 'WH'); plate(f'hn{_i}h', _n, 12, 'LT'); plate(f'he{_i}', _e, 10, 'GY')
 for _i, (_a, _b) in enumerate(HULL_MOVE): plate(f'hm{_i}a', _a, 10, 'C1'); plate(f'hm{_i}b', _b, 10, 'C1')
 for _i, (_n, _e) in enumerate(PARTS): plate(f'pk{_i}', _n, 12, 'WH'); plate(f'pk{_i}h', _n, 12, 'LT'); plate(f'pe{_i}', _e, 10, 'GY')
@@ -260,7 +275,7 @@ plate('hs_slot', '部品の枠', 10, 'C1'); plate('hs_cap2', '部品の段 〜',
 plate('hs_cos', '衣装', 10, 'C1'); plate('hs_cosn', '見た目だけ・特典あり', 10, 'GY')
 plate('ws_own', '建造済み', 10, 'C1'); plate('ws_ride', '乗船中', 10, 'LT'); plate('ws_worn', '着用中', 10, 'LT'); plate('ws_has', '持っている', 10, 'C1')
 plate('g_build', 'つくる', 13, 'LT'); plate('g_ride', 'のる', 13, 'LT'); plate('g_riding', '乗っています', 12, 'GY'); plate('g_unk', 'まだ ない', 13, 'GY'); plate('g_noslot', '枠が ない', 13, 'GY'); plate('g_wear', '着る', 13, 'LT'); plate('g_worn', '着ています', 12, 'GY')
-plate('z_sonar', '入口', 10, 'LT'); plate('h_sub', '潜水艇', 10, 'LT')
+plate('z_sonar', '入口', 10, 'LT'); plate('z_sonar8', '入口・嵐の日だけ', 10, 'P3'); plate('h_sub', '潜水艇', 10, 'LT')
 def dive_labels():
     from PIL import ImageFilter
     for name, (text, size, col) in DIVE_LABELS.items():

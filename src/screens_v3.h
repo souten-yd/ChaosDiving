@@ -204,11 +204,12 @@ inline void harborSub(Surface&g,const chaos::Game&gm,int cx,int cy){
  drawHull(g,h,cx,cy,1);
  v3::rect(g,cx-34,cy+9,22,1,P.B3);v3::rect(g,cx+10,cy+11,26,1,P.B3);v3::rect(g,cx-20,cy+13,14,1,P.C1);v3::rect(g,cx+16,cy+14,12,1,P.C1);
 }
-// スペシャルダンジョンの踏破の印（D1 白鳥丸・D2 鳴き洞・D3 旧・海洋研究所・D4 星船の格納庫・D5 冬眠区画の 5 つのひし形）。1 つでも集めたときだけ。初踏破したダンジョンのひし形が点く
+// スペシャルダンジョンの踏破の印（D1〜D8 の 8 つのひし形。D1 白鳥丸・D2 鳴き洞・D3 旧・海洋研究所・D4 星船の格納庫・D5 冬眠区画・D6 結晶の書庫・D7 落ちた軌道塔・D8 核への回廊）。1 つでも集めたときだけ。初踏破したダンジョンのひし形が点く。幅 kDunChipW
+constexpr int kDunChipW=100;
 inline void dunChip(Surface&g,const Ctx&c,const chaos::Game&gm,int x,int y){
  const auto&p=gm.permanent;if(!p.dunCleared&&!p.costumes&&!p.blueprints&&!p.suitParts)return;const Pal&P=pal();
- box(g,x,y,x+78,y+18,P.CR,P.K1);T(g,c,"dn_h",x+6,y+3);
- for(int i=0;i<5;i++){const bool own=(p.dunCleared>>i&1)!=0;const int cx=x+42+i*9;v3::diamond(g,cx,y+9,3,own?P.LT:P.H2);if(own)v3::diamond(g,cx,y+9,1,P.WH);}
+ box(g,x,y,x+kDunChipW,y+18,P.CR,P.K1);T(g,c,"dn_h",x+6,y+3);
+ for(int i=0;i<chaos::DunLootCount;i++){const bool own=(p.dunCleared>>i&1)!=0;const int cx=x+34+i*8;v3::diamond(g,cx,y+9,3,own?P.LT:P.H2);if(own)v3::diamond(g,cx,y+9,1,P.WH);}
 }
 inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_HARBOR,P.K1);harborSub(g,gm,62,174);
@@ -277,6 +278,7 @@ inline const char* wsName(int page,const chaos::WsRow&r,bool hot,char*b,size_t n
  if(page==2)snprintf(b,n,r.st==chaos::WsState::Unknown?"hn_u":hot?"hn%dh":"hn%d",r.id);
  else if(page==3)snprintf(b,n,hot?"pk%dh":"pk%d",r.id);
  else if(page==4)snprintf(b,n,hot?"su%dh":"su%d",r.id);
+ else if(page==7)snprintf(b,n,r.st==chaos::WsState::Unknown?"cw_u":hot?"sx%dh":"sx%d",r.id);   // スーツの改良: 持っていれば部品の名前・無ければ「？？？」
  else if(r.st==chaos::WsState::Unknown)snprintf(b,n,"cw_u");
  else snprintf(b,n,hot?"cw%dh":"cw%d",r.id==255?0:r.id+1);
  return b;
@@ -285,6 +287,7 @@ inline const char* wsEff(int page,const chaos::WsRow&r,char*b,size_t n){
  if(page==2)snprintf(b,n,r.st==chaos::WsState::Unknown?"he_u":"he%d",r.id);
  else if(page==3)snprintf(b,n,r.st==chaos::WsState::NoSlot?"pk_no":"pe%d",r.id);
  else if(page==4)snprintf(b,n,"ue%d",r.id);
+ else if(page==7)snprintf(b,n,r.st==chaos::WsState::Unknown?"sw%d":"sf%d",r.id);   // 持っていれば効果・無ければどのダンジョンで手に入るか
  else snprintf(b,n,r.st==chaos::WsState::Unknown?"ce_u":"ce%d",r.id==255?0:r.id+1);
  return b;
 }
@@ -292,10 +295,11 @@ inline const char* wsButton(int page,const chaos::WsRow&r){
  using chaos::WsState;
  if(r.st==WsState::Unknown)return "g_unk";if(r.st==WsState::NoSlot)return "g_noslot";if(r.st==WsState::Maxed)return "g_mx2";
  if(page==2)return r.st==WsState::Ready?"g_build":r.st==WsState::Short?"g_short":r.st==WsState::Own?"g_ride":"g_riding";
- if(page==5)return r.st==WsState::Own?"g_wear":"g_worn";
+ if(page==7)return "g_have";   // スーツの改良は見せるだけ（持っていれば「持っています」）
+ if(page==5||page==6)return r.st==WsState::Own?"g_wear":"g_worn";
  return r.st==WsState::Ready?"g_up":"g_short";
 }
-inline bool wsCan(const chaos::WsRow&r){using chaos::WsState;return r.st==WsState::Ready||r.st==WsState::Own;}   // 押して働く
+inline bool wsCan(const chaos::WsRow&r){using chaos::WsState;return !r.passive&&(r.st==WsState::Ready||r.st==WsState::Own);}   // 押して働く（頁 7 の「持っている」は見せるだけ）
 // 工房の頁送り（◀ n/6 ▶。触りは図鑑と同じ jPrev・jNext）
 inline void gearPager(Surface&g,const Ctx&c,int page){
  char b[24];snprintf(b,sizeof b,"%d/%d",page-chaos::WsFirst+1,chaos::WsPages-chaos::WsFirst);int wl=pw(c,"j_prev"),wr=pw(c,"j_next"),wn=numW(b);int x=160-(wl+6+wn+6+wr)/2;
@@ -314,7 +318,7 @@ inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiS
  // 左: 絵（選んだ行）・数 2 行・要る物
  box(g,8,26,118,86,P.CR,P.K1);
  if(page==2||page==3){const int h=page==2?rs.id:gm.outfit().hull;drawHull(g,h,63,52,1,page==2&&rs.st==WsState::Unknown);v3::rect(g,16,72,94,1,P.H2);}
- else if(page==4)put(g,c,"i_diver",63,56);
+ else if(page==4||page==7)put(g,c,"i_diver",63,56);
  else{char dv[12];snprintf(dv,sizeof dv,"i_diver_c%d",rs.id);put(g,c,rs.id>=0&&rs.id<chaos::CostumeCount?dv:"i_diver",63,56);}
  box(g,8,90,118,122,P.CR,P.K1);
  if(page==2){
@@ -326,6 +330,9 @@ inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiS
   snprintf(nm,sizeof nm,"pt%d",rs.lv);x=14;x+=T(g,c,"hs_now",x,106)+4;T(g,c,nm,x,106);
  }else if(page==4){
   snprintf(nm,sizeof nm,"sp%d",rs.id);T(g,c,nm,14,92);snprintf(nm,sizeof nm,"sg%d",rs.id);T(g,c,nm,14,106);
+ }else if(page==7){
+  char b[12];int x=14;x+=T(g,c,"hs_part",x,92)+4;int own=0;for(int k=0;k<WsSuitPartRows;k++)if((gm.permanent.suitParts>>wsSuitPartOf(k))&1u)++own;snprintf(b,sizeof b,"%d/%d",own,WsSuitPartRows);snum(g,c,b,x,93,'g');
+  T(g,c,"hs_partn",14,106);
  }else{
   char b[12];int x=14;x+=T(g,c,"hs_cos",x,92)+4;int own=0;for(int k=0;k<CostumeCount;k++)if((gm.permanent.costumes>>k)&1u)++own;snprintf(b,sizeof b,"%d/%d",own,CostumePlanned);snum(g,c,b,x,93,'g');
   T(g,c,"hs_cosn",14,106);
@@ -340,7 +347,7 @@ inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiS
   const int rx=b.x+b.w-5;
   switch(r.st){
    case WsState::Ready:case WsState::Short:{const uint64_t cc=gm.needCoinsNow(r.need);snumBig(g,c,"Y",cc,rx,b.y+5,gm.permanent.coins>=cc?'g':'r',2);break;}
-   case WsState::Own:T(g,c,page==5?"ws_has":"ws_own",rx,b.y+6,2);break;
+   case WsState::Own:T(g,c,page>=5?"ws_has":"ws_own",rx,b.y+6,2);break;
    case WsState::Ride:T(g,c,"ws_ride",rx,b.y+6,2);break;
    case WsState::Worn:T(g,c,"ws_worn",rx,b.y+6,2);break;
    case WsState::Maxed:T(g,c,"g_mx",rx,b.y+6,2);break;
@@ -377,11 +384,17 @@ inline bool drawZoneMini(Surface&g,const Pal&P,const chaos::Game&gm,int zone,int
   v3::rect(g,ox+(sb.shaftCol-1)*cw,oy,2*cw,y-oy-6,lit?P.C2:P.H2);}   // 浮上口（灯標の真上へ水面まで）
  return true;
 }
-// ソナー（艇の部品）が付いていれば、ダンジョンの入口がある区が海図に出る（訪れていなくても）
-inline bool sonarEntrance(const chaos::Game&gm,int zone){
- if(chaos::partTierEff(gm.outfit(),chaos::PK_SONAR)<1)return false;dive3::DunPlan pl[2];const int n=dive3::dunPlan(chaos::seaSeedOf(gm.permanent),pl);
- for(int k=0;k<n;k++)if(pl[k].zone==zone)return true;return false;
+// ソナー（艇の部品）が付いていれば、ダンジョンの入口がある区が海図に出る（訪れていなくても）。D1〜D7 の入口（海ごとに 1〜2 つ）と、どの海にも 1 つある D8（核への回廊・dunAll）まで
+// 戻りはその区の入口のダンジョンの番号（無ければ -1。D1〜D7 を先に返す）
+inline int sonarDun(const chaos::Game&gm,int zone){
+ if(chaos::partTierEff(gm.outfit(),chaos::PK_SONAR)<1)return -1;dive3::DunPlan pl[3];const int n=dive3::dunAll(chaos::seaSeedOf(gm.permanent),pl);
+ for(int k=0;k<n;k++)if(pl[k].zone==zone&&pl[k].id<dive3::DUN_D8)return pl[k].id;
+ for(int k=0;k<n;k++)if(pl[k].zone==zone)return pl[k].id;
+ return -1;
 }
+inline bool sonarEntrance(const chaos::Game&gm,int zone){return sonarDun(gm,zone)>=0;}
+// 入口の印（海図の帯の下）。D8 は嵐の日だけ開く別の入口なので色を変える（紫の縁に暗い芯）
+inline void sonarMark(Surface&g,int cx,int cy,int dun){const Pal&P=pal();if(dun==dive3::DUN_D8){v3::diamond(g,cx,cy,4,P.P3);v3::diamond(g,cx,cy,2,P.P1);}else v3::diamond(g,cx,cy,3,P.WA);}
 inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u=UiState()){
  using namespace chaos::scr;using namespace chaos;const Pal&P=pal();drawBg(g,c,BG_CHART,P.K1);
  const int zone=int(chartClamp(gm,u.chartIdx));char nm[16];const bool seenZ=(gm.permanent.seaVisited>>zone)&1u;
@@ -392,10 +405,10 @@ inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u
  const bool real=drawZoneMini(g,P,gm,zone,OX,OY,CW,CH);if(!real)T(g,c,"z_unv",160,72,1);
  for(int i=0;i<SeaZones;i++){const int x=22+i*23;const bool vis=(gm.permanent.seaVisited>>i)&1u;   // 12 区の帯
   v3::rect(g,x,121,19,5,i==zone?P.LT:vis?P.CR:P.H2);
-  if(sonarEntrance(gm,i))v3::diamond(g,x+9,131,3,P.WA);   // ソナーが見つけたダンジョンの入口
+  {const int sd=sonarDun(gm,i);if(sd>=0)sonarMark(g,x+9,131,sd);}   // ソナーが見つけたダンジョンの入口（D8 は紫）
   if(chaos::lampLit(gm.permanent,i))v3::diamond(g,x+9,119,2,P.LT);
   if(i==chaos::startZone(gm.permanent))v3::rect(g,x,127-1,19,1,P.C2);}
- {char bn[12];const int w=T(g,c,chartBioPlate(gm,zone,bn,sizeof bn),24,134);if(sonarEntrance(gm,zone))T(g,c,"z_sonar",24+w+8,134);}   // ソナー: ダンジョンの入口がある区
+ {char bn[12];const int w=T(g,c,chartBioPlate(gm,zone,bn,sizeof bn),24,134);const int sd=sonarDun(gm,zone);if(sd>=0)T(g,c,sd==dive3::DUN_D8?"z_sonar8":"z_sonar",24+w+8,134);}   // ソナー: ダンジョンの入口がある区
  box(g,18,152,200,200,P.CR,P.K1);
  {int x=24;x+=T(g,c,"c_seen",x,156)+4;char b[16];snprintf(b,sizeof b,"%d/%d",chaos::bitCount(gm.permanent.speciesSeen&chaos::DiveSpeciesMask),chaos::DiveSpeciesCount);x+=snum(g,c,b,x,156,'w')+4;T(g,c,"c_species",x,156);}
  {int x=24;x+=T(g,c,"z_lamp",x,172)+4;char b[16];snprintf(b,sizeof b,"%d/3",chaos::bitCount(gm.permanent.seaLamps));x+=snum(g,c,b,x,172,'g')+10;
@@ -421,6 +434,11 @@ inline void journalBiomes(Surface&g,const Ctx&c,int sp,int x,int y,int xmax){
  const uint32_t m=dive3::speciesBiomes(sp);char nm[12];
  for(int b=0;b<dive3::BIOMES;b++)if(m>>b&1u){snprintf(nm,sizeof nm,"z_b%d",b);const int w=pw(c,nm);if(x+w>xmax)break;T(g,c,nm,x,y);x+=w+4;}
 }
+// 特別枠（異星の生き物 50〜53）の印: 4 方向に尖る小さな星（9x9）。図鑑の札の隅・詳細の隅に置く。col=縁の光・core=芯
+inline bool isAlien(int id){return id>=int(chaos::AlienFirst)&&id<int(chaos::AlienFirst+chaos::AlienCount);}
+inline void alienStar(Surface&g,int cx,int cy,uint16_t col,uint16_t core){
+ v3::rect(g,cx,cy-4,1,9,col);v3::rect(g,cx-4,cy,9,1,col);v3::diamond(g,cx,cy,2,col);v3::rect(g,cx,cy,1,1,core);
+}
 inline void drawJournal(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_JOURNAL,P.K1);
  header(g);T(g,c,"j_title",8,4);chipHit(g,c,jMap,"j_map",P.CR);chipHit(g,c,jRec,"j_rec",P.CR);chipHit(g,c,jHelp,"j_help",P.CR);
@@ -431,11 +449,12 @@ inline void drawJournal(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState
   box(g,b.x,b.y,b.x+b.w,b.y+b.h,hot?P.LT:known?P.CR:P.H2,hot?P.NV:P.K1);
   char ic[16];snprintf(ic,sizeof ic,"%s_%s",known?"if":"ig",kindKey(kind));put(g,c,ic,b.x+37,b.y+24);
   char nm[16];snprintf(nm,sizeof nm,"sn%02d",id);if(known)T(g,c,nm,b.x+37,b.y+41,1);else T(g,c,"j_unk",b.x+37,b.y+41,1);
+  if(isAlien(id))alienStar(g,b.x+b.w-7,b.y+7,known?P.C2:P.H3,known?P.WH:P.H2);   // 特別枠の印（未発見でも出す）
  }
  box(g,6,156,314,202,P.P2,P.K1);
  if(sel<chaos::SpeciesCount&&seen(gm,sel)){
   int kind=chaos::species[sel].kind;char nm[16];put(g,c,kind==3?"if_star1":(snprintf(nm,sizeof nm,"if_%s",kindKey(kind)),nm),40,179);
-  snprintf(nm,sizeof nm,"sn%02d",sel);T(g,c,nm,76,159);snprintf(nm,sizeof nm,"jk%d",kind);{int wk=T(g,c,nm,76,174);journalBiomes(g,c,sel,76+wk+8,174,312);}
+  snprintf(nm,sizeof nm,"sn%02d",sel);T(g,c,nm,76,159);snprintf(nm,sizeof nm,"jk%d",kind);{int wk=T(g,c,nm,76,174);if(isAlien(sel)){T(g,c,"jx_find",76+wk+8,174);alienStar(g,306,164,P.C2,P.WH);}else journalBiomes(g,c,sel,76+wk+8,174,312);}
   snprintf(nm,sizeof nm,"jz%d",std::clamp(int(chaos::species[sel].size)-1,0,2));int w=T(g,c,nm,76,187);
   if(sel<chaos::DiveSpeciesCount){snprintf(nm,sizeof nm,"jw%d",int(chaos::swimStyle(unsigned(sel))));T(g,c,nm,76+w+8,187);}
  }else T(g,c,"j_none",76,174);

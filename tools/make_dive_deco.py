@@ -1962,6 +1962,838 @@ def build_d45():
     Ce('hx_light', [hx_light(i) for i in range(2)], 900); Ce('hx_conduit', [hx_conduit()]); Ce('hx_cables', [hx_cables(i) for i in range(2)], 700); Ce('hx_crane', [hx_crane(i) for i in range(2)], 1100); Ce('hx_arm', [hx_arm()])
     Ce('cy_icicle', [cy_icicle(14, 34, 1)]); Ce('cy_icicle_s', [cy_icicle(8, 16, 2)]); Ce('cy_pipe', [cy_pipe()]); Ce('cy_light', [cy_light(i) for i in range(2)], 700); Ce('cy_drip', [cy_drip(i) for i in range(4)], 300)
 # <<D45 END>>
+# <<D678 BEGIN>>
+# ================= D6 結晶の書庫・D7 落ちた軌道塔・D8 核への回廊（dungeon 番号 5・6・7）。仕掛け・入口・番人・飾り。表と配線は src/dive3_dun.h・kDeco =================
+QB = [hexc(c) for c in ('#080C26', '#16205A', '#2F48A0', '#6C92E0', '#B4D2FF', '#F2F8FF')]   # 結晶の青白（暗→明）
+VI = [hexc(c) for c in ('#1E1040', '#3E2A86', '#6E52C8', '#A890F0', '#DCCFFF')]               # 結晶の紫
+GB = [hexc(c) for c in ('#0C101E', '#222A3E', '#414C66', '#66728C', '#8E9AB4')]               # 灯っていない結晶のくすんだ灰青
+WW = [hexc(c) for c in ('#160C08', '#331E12', '#5C3A20', '#8A5A32', '#B88450')]               # 古い木
+LE = [hexc(c) for c in ('#220E0E', '#4A1C1A', '#7A3228', '#B05A44')]                          # 革の背表紙
+BR = [hexc(c) for c in ('#1C1410', '#4A3822', '#8A6A3A', '#C8A460', '#F0DCA0')]               # 真鍮
+PN = [hexc(c) for c in ('#12161E', '#2C323E', '#4E5866', '#7C8896', '#B0BAC6', '#E6ECF0')]   # 塔の白灰のパネル
+WM = [hexc(c) for c in ('#5A280C', '#B85A18', '#F0A24C', '#FFDC98')]                          # 窓の暖色
+WR = [hexc(c) for c in ('#4A1006', '#A82810', '#E85A20', '#FF9C50')]                          # 警告の赤橙
+EL = [hexc(c) for c in ('#7A5A00', '#E8BC18', '#FFF058', '#FFFFD8')]                          # 電光の黄
+FL = [hexc(c) for c in ('#10050E', '#260A24', '#46123E', '#6C1E5C', '#94307A', '#BE4E9A')]   # 核の肉（暗→明）
+CY = [hexc(c) for c in ('#083A44', '#16888E', '#3CD4DA', '#B4FFF8')]                          # 核のシアン
+NG = [hexc(c) for c in ('#6A4806', '#C48E14', '#F8D048', '#FFF4B8')]                          # 核の金
+BO = [hexc(c) for c in ('#3A2A30', '#7A6468', '#B8A49C', '#E6D8C8')]                          # 骨
+KF = hexc('#06020A')                                                                           # 肉の輪郭
+def bx(cv, x, y, w, h, r):
+    """光が左上から当たる平らな箱（r は 5 段）"""
+    cv.rect(x, y, w, h, r[2]); cv.hl(x, x + w - 1, y, r[4]); cv.vl(x, y, y + h - 1, r[3]); cv.hl(x, x + w - 1, y + h - 1, r[0]); cv.vl(x + w - 1, y, y + h - 1, r[1])
+def poly(cv, pts, c):
+    from PIL import ImageDraw
+    m = Image.new('L', (cv.w, cv.h), 0); ImageDraw.Draw(m).polygon([(float(a), float(b)) for a, b in pts], fill=255); cv.a[np.array(m) > 0] = (*c, 255)
+def flipv(cv): o = Cv(cv.w, cv.h); o.a = cv.a[::-1].copy(); return o
+def glint(cv, x, y, c=None):
+    c = c or C['WH']; cv.p(x, y, c)
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)): cv.p(x + dx, y + dy, QB[4] if c == C['WH'] or c == QB[5] else c)
+def cryst(cv, cx, by, w, h, R, lean=0, ridge=True, edge=None, sho=.7):
+    """多面の結晶 1 本: 左の面が明るく右が暗い。先は尖る。足元 by・中心 cx。R は 6 段（暗→明）"""
+    hw = w / 2; sh = by - h * sho; tip = (cx + lean, by - h); xl = cx - hw * .3; xr = cx + hw * .3
+    L = (cx - hw, by); Ls = (cx - hw, sh); Rs = (cx + hw, by - h * .64); Rb = (cx + hw, by)
+    poly(cv, [L, Ls, tip, Rs, Rb], R[3])
+    poly(cv, [L, Ls, tip, (xl + lean * .2, by)], R[4])
+    poly(cv, [(xr, by), tip, Rs, Rb], R[2])
+    poly(cv, [Ls, tip, (cx - hw * .15 + lean * .5, sh + (by - sh) * .08)], R[5])
+    if ridge:
+        cv.line(round(xl), round(by), round(tip[0]), round(tip[1]), R[1]); cv.line(round(xr), round(by), round(tip[0]), round(tip[1]), R[1])
+        cv.line(round(cx - hw), round(sh), round(tip[0]), round(tip[1]), R[5])
+        cv.line(round(cx - hw) + 1, round(by) - 1, round(cx - hw) + 1, round(sh) + 2, R[5])
+    if edge is not None:
+        for (p, q) in ((L, Ls), (Ls, tip), (tip, Rs), (Rs, Rb), (Rb, L)): cv.line(round(p[0]), round(p[1]), round(q[0]), round(q[1]), edge)
+def dcryst(cv, cx, cy, w, h, R, edge=None):
+    """両端が尖った浮かぶ結晶: 左の面が明るく右が暗い。上と下の三角の面で多面に見せる"""
+    hw = w / 2; t = (cx, cy - h / 2); b = (cx + 1, cy + h / 2); yu = cy - h / 2 + h * .3; yl = cy + h / 2 - h * .3
+    UL = (cx - hw, yu + 1); UR = (cx + hw, yu - 1); LL = (cx - hw * .85, yl); LR = (cx + hw * .9, yl + 1); xl = cx - hw * .32; xr = cx + hw * .3
+    poly(cv, [t, UR, LR, b, LL, UL], R[3])
+    poly(cv, [UL, (xl, yu - .5), (xl, yl), LL], R[4]); poly(cv, [(xr, yu - .5), UR, LR, (xr, yl)], R[2])
+    poly(cv, [t, UL, (xl, yu - .5)], R[5]); poly(cv, [t, (xl, yu - .5), (xr, yu - .5)], R[4]); poly(cv, [t, (xr, yu - .5), UR], R[3])
+    poly(cv, [LL, (xl, yl), b], R[2]); poly(cv, [(xl, yl), (xr, yl), b], R[1]); poly(cv, [(xr, yl), LR, b], R[0])
+    for (p, q) in (((xl, yu - .5), (xl, yl)), ((xr, yu - .5), (xr, yl)), ((xl, yu - .5), (xr, yu - .5)), ((xl, yl), (xr, yl))): cv.line(round(p[0]), round(p[1]), round(q[0]), round(q[1]), R[1])
+    cv.line(round(t[0]), round(t[1]), round(UL[0]), round(UL[1]), R[5]); cv.line(round(UL[0]), round(UL[1]), round(LL[0]), round(LL[1]), R[5])
+    if edge is not None:
+        for (p, q) in ((t, UL), (UL, LL), (LL, b), (b, LR), (LR, UR), (UR, t)): cv.line(round(p[0]), round(p[1]), round(q[0]), round(q[1]), edge)
+BKC = [(LE[2], LE[3]), (LE[1], LE[2]), (WW[3], WW[4]), (WW[2], WW[3]), (VI[1], VI[3]), (QB[2], QB[4]), (LE[3], BR[3]), (BR[1], BR[3])]
+def book_row(cv, x0, x1, yb, r, hmin=6, hmax=9):
+    """棚に並ぶ本の列（足元 yb）。背に金の帯"""
+    x = x0
+    while x < x1 - 1:
+        w = int(r.randint(2, 4)); h = int(r.randint(hmin, hmax + 1)); c, hi = BKC[r.randint(0, len(BKC))]; w = min(w, x1 - x)
+        lean = 1 if r.rand() < .08 else 0
+        cv.rect(x, yb - h - lean, w, h + lean, c); cv.vl(x, yb - h - lean, yb - 1, hi)
+        if w > 2 and r.rand() < .6: cv.hl(x, x + w - 1, yb - h + 1, BR[3])
+        if r.rand() < .4: cv.hl(x, x + w - 1, yb - 2, BR[2])
+        x += w + (1 if r.rand() < .25 else 0)
+
+# ---- 入口・出口（48x56 / 44x44）
+def d_ent_lib(frame):
+    """D6 書庫の塔の戸口（48x56・原点は下の中央）: 結晶の棚が立つ戸口・左右の書架と本・梁から生える結晶が脈打つ・暗い奥には棚の影"""
+    cv = Cv(48, 56); r = rng(61); f = frame
+    cv.rect(1, 12, 46, 43, WW[1]); cv.rect(3, 14, 42, 41, WW[2]); cv.hl(1, 46, 12, WW[4]); cv.hl(1, 46, 13, WW[3]); cv.vl(1, 12, 54, WW[3]); cv.vl(46, 14, 54, WW[0]); cv.vl(45, 14, 54, WW[1])
+    cv.rect(12, 20, 24, 35, QB[0]); cv.ell(24, 22, 12, 6, QB[0])
+    for y in range(21, 55):
+        t = (y - 21) / 33; cv.hl(13, 34, y, (int(8 + 26 * t), int(12 + 36 * t), int(38 + 78 * t)))
+    for (x, y0, h) in ((16, 30, 22), (24, 34, 18), (31, 28, 24)): cv.vl(x, y0, y0 + h, QB[1]); cv.vl(x + 1, y0, y0 + h, QB[0])
+    for y in (34, 42, 50): cv.hl(14, 33, y, QB[1])
+    cv.ell(24, 53, 9, 2, QB[3]); cv.ell(24, 53, 5, 1, QB[4])
+    cv.vl(12, 22, 54, WW[4]); cv.vl(35, 22, 54, WW[0])
+    for (x0, x1) in ((4, 11), (37, 44)):
+        for yb in (26, 34, 42, 50): book_row(cv, x0, x1, yb, r, 5, 7); cv.hl(x0, x1 - 1, yb, WW[4]); cv.hl(x0, x1 - 1, yb + 1, WW[0])
+    cv.rect(2, 4, 44, 9, WW[3]); cv.hl(2, 45, 4, WW[4]); cv.hl(2, 45, 5, WW[3]); cv.hl(2, 45, 12, WW[0]); cv.rect(4, 6, 40, 4, WW[1])
+    for k in range(5): cv.p(5 + k * 9, 7, BR[3]); cv.p(6 + k * 9, 7, BR[1])
+    g = QB[5] if f == 0 else QB[4]; g2 = QB[4] if f == 0 else QB[3]; R = [QB[0], QB[1], QB[2], g2, g, C['WH']]
+    cryst(cv, 8, 6, 8, 13, R, -1); cryst(cv, 24, 8, 12, 18, R, 0); cryst(cv, 40, 6, 8, 12, R, 1)
+    for (x, y) in ((3, 3), (14, 1), (33, 2), (44, 4)): glint(cv, x, y, g) if (x + f) % 2 == 0 else cv.p(x, y, QB[4])
+    for x in (6, 41):
+        cv.rect(x, 51, 2, 3, BR[2]); cv.p(x, 51, BR[4]); cv.rect(x - 1, 54, 4, 1, BR[1]); cv.p(x, 49, WM[3] if f == 0 else WM[2]); cv.p(x, 48, WM[2] if f == 0 else WM[1]); cv.p(x + f, 50, WM[3])
+    cv.outline(C['K1']); return cv
+def d_ent_tw(frame):
+    """D7 裂けた円筒の口（48x56・原点は下の中央）: 裂けた塔の断面・曲がったパネル・奥の居住区の窓・上の警告灯が点滅・垂れるケーブルの火花"""
+    cv = Cv(48, 56); f = frame
+    cv.rect(2, 10, 44, 45, PN[2]); cv.rect(4, 12, 40, 43, PN[3]); cv.hl(2, 45, 10, PN[5]); cv.hl(3, 44, 11, PN[4]); cv.vl(2, 10, 54, PN[5]); cv.vl(3, 10, 54, PN[4]); cv.vl(45, 10, 54, PN[0]); cv.vl(44, 12, 54, PN[1])
+    for y in range(14, 54, 8): cv.hl(4, 43, y, PN[1]); cv.hl(4, 43, y + 1, PN[4])
+    cv.rect(9, 18, 30, 37, PN[0]); cv.rect(10, 19, 28, 36, hexc('#0C1018'))
+    for k in range(5): cv.hl(10 + k, 37 - k, 19 + k, hexc('#161C28'))
+    for x in (12, 17, 22, 27, 32):
+        cv.rect(x - 1, 24, 6, 9, PN[1]); cv.rect(x, 25, 4, 7, WM[1]); cv.rect(x, 25, 3, 5, WM[2]); cv.vl(x, 25, 29, WM[3]); cv.hl(x, x + 3, 28, WM[1]); cv.hl(x - 1, x + 4, 24, PN[3])
+        cv.rect(x, 36, 4, 3, WM[0]); cv.hl(x, x + 3, 36, WM[1])
+    for y in range(40, 54): t = (y - 40) / 13; cv.hl(11, 36, y, (int(16 + 30 * t), int(18 + 24 * t), int(28 + 16 * t)))
+    cv.hl(11, 36, 54, PN[2])
+    for (x, h, d) in ((9, 9, 1), (13, 5, 1), (35, 7, -1), (38, 11, -1), (32, 4, -1)):
+        for k in range(h): cv.p(x + d * (k // 3), 19 + k, PN[4] if k < 2 else PN[3]); cv.p(x + d * (k // 3) + d, 19 + k, PN[1])
+    cv.rect(6, 3, 36, 8, PN[3]); cv.hl(6, 41, 3, PN[5]); cv.hl(6, 41, 4, PN[4]); cv.hl(6, 41, 10, PN[0]); cv.rect(8, 5, 32, 4, C['K0'])
+    for k in range(4):
+        on = (k + f) % 2 == 0
+        for i, (dx, dy) in enumerate(((0, 0), (1, 1), (2, 2), (1, 3), (0, 4))):
+            cv.p(11 + k * 7 + dx, 5 + dy, (WR[3] if i != 2 else C['CR']) if on else PN[2])
+            if on: cv.p(12 + k * 7 + dx, 5 + dy, WR[2])
+    cv.rect(21, 0, 6, 3, WR[2] if f == 0 else WR[1]); cv.p(22, 0, C['CR'] if f == 0 else WR[2])
+    if f == 0: cv.p(19, 1, WR[1]); cv.p(28, 1, WR[1])
+    for yy in range(52, 55):
+        for xx in range(4, 44): cv.p(xx, yy, WR[2] if ((xx - yy) // 3) % 2 == 0 else C['K1'])
+    for (x, y) in ((5, 14), (42, 14), (5, 48), (42, 48), (5, 30), (42, 30)): cv.p(x, y, PN[5]); cv.p(x + 1, y, PN[2])
+    for q in range(8): cv.p(40 + round(math.sin(q * .6 + f * 1.4)), 20 + q, PN[3] if q % 2 else PN[1])
+    cv.p(40, 28, EL[3] if f == 0 else EL[1]); cv.p(41, 29, EL[2] if f == 0 else C['K0']); cv.p(39, 29, EL[2] if f else C['K0'])
+    cv.outline(C['K1']); return cv
+def d_ent_co(frame):
+    """D8 脈打つ肉の洞の口（48x56・原点は下の中央）: 厚い肉の唇・血管の発光（シアンと金）が脈で明滅・奥は深い赤紫"""
+    cv = Cv(48, 56); f = frame
+    cv.ell(24, 36, 23, 20, FL[0]); cv.rect(1, 34, 46, 21, FL[0])
+    sph(cv, 24, 34, 22, 20, FL[1:]); cv.rect(2, 40, 44, 15, FL[2])
+    for y in range(40, 55):
+        for x in range(2, 46):
+            if (x * 3 + y * 5) % 11 == 0: cv.p(x, y, FL[1])
+            if (x * 7 + y * 3) % 17 == 0: cv.p(x, y, FL[3])
+    cv.ell(24, 36, 14, 16, FL[0]); cv.rect(10, 36, 28, 19, FL[0])
+    cv.ell(24, 37, 12, 14, hexc('#18061A')); cv.rect(12, 37, 24, 18, hexc('#18061A')); cv.ell(24, 42, 9, 11, hexc('#260C26')); cv.ell(24, 47, 6, 7, hexc('#3C1236'))
+    cv.hl(8, 40, 54, FL[2])
+    for k in range(40):
+        a = math.pi * (1.04 + k / 40 * .92); x = 24 + 14.5 * math.cos(a); y = 38 + 17 * math.sin(a)
+        cv.p(x, y, FL[5] if k < 14 else FL[4] if k < 28 else FL[3]); cv.p(x + 1, y + 1, FL[3] if k < 28 else FL[2])
+    pulse = CY[3] if f == 0 else CY[2]; pulse2 = NG[3] if f == 0 else NG[2]
+    for (x0, y0, dx) in ((6, 40, 1), (4, 28, 1), (42, 38, -1), (44, 26, -1), (14, 52, 1), (34, 52, -1)):
+        cy_ = (x0 // 2) % 2 == 0
+        for q in range(16):
+            x = x0 + dx * (round(math.sin(q * .55 + x0) * 2) + q // 4); y = y0 - q
+            cv.p(x, y, pulse if (q + f * 2) % 6 < 4 else (CY[2] if cy_ else NG[2])) if cy_ else cv.p(x, y, pulse2 if (q + f * 2) % 6 < 4 else NG[2]); cv.p(x + dx, y, CY[1] if cy_ else NG[1])
+    for (x, y) in ((8, 20), (40, 18), (24, 12), (16, 14), (33, 14)):
+        cv.p(x, y, pulse2)
+        if f == 0: cv.p(x, y + 1, NG[1])
+    for x in (12, 20, 28, 36): cv.vl(x, 24, 24 + (3 if (x // 4 + f) % 2 else 5), FL[3]); cv.p(x, 24 + (4 if (x // 4 + f) % 2 else 6), CY[2])
+    cv.outline(KF); return cv
+def d_exit_lib(frame):
+    """D6 出口（44x44・原点は中心）: 木枠の丸窓。真鍮の輪・青白い結晶の光の環が脈打つ"""
+    cv = Cv(44, 44); f = frame
+    cv.ell(22, 22, 21, 21, C['K1']); cv.ell(22, 22, 20, 20, WW[2]); cv.ell(22, 22, 17, 17, WW[3]); cv.ell(22, 22, 15, 15, BR[1]); cv.ell(22, 22, 14, 14, BR[2]); cv.ell(22, 22, 12, 12, QB[0])
+    for k in range(16): a = k * math.pi / 8; x = 22 + 18.5 * math.cos(a); y = 22 + 18.5 * math.sin(a); cv.p(x, y, WW[4]); cv.p(x + 1, y, WW[1])
+    for k in range(40): a = k * math.pi / 20; cv.p(22 + 14.5 * math.cos(a), 22 + 14.5 * math.sin(a), BR[4] if math.cos(a) + math.sin(a) < 0 else BR[1])
+    col = QB[5] if f == 0 else QB[4]; col2 = QB[4] if f == 0 else QB[3]
+    for y in range(11, 34):
+        for x in range(11, 34):
+            if (x - 22) ** 2 + (y - 22) ** 2 <= 100: cv.p(x, y, (int(10 + 14 * (y - 11) / 22), int(16 + 26 * (y - 11) / 22), int(48 + 60 * (y - 11) / 22)))
+    for k in range(72): a = k * math.pi / 36; cv.p(22 + 11.4 * math.cos(a), 22 + 11.4 * math.sin(a), col if k % 8 < 5 else col2)
+    cv.vl(22, 12, 32, BR[2]); cv.hl(12, 32, 22, BR[2])
+    cryst(cv, 22, 29, 8, 12, [QB[0], QB[1], QB[2], col2, col, C['WH']], 0); glint(cv, 16, 16, col)
+    cv.outline(C['K1']); return cv
+def d_exit_tw(frame):
+    """D7 出口（44x44・原点は中心）: 円い装甲ハッチ。白灰のパネル・赤橙の警告縞の輪・ハンドル・赤い灯が交互に点滅"""
+    cv = Cv(44, 44); f = frame
+    cv.ell(22, 22, 21, 21, C['K1']); cv.ell(22, 22, 20, 20, PN[2]); cv.ell(22, 22, 19, 19, PN[3])
+    for k in range(60):
+        a = k * math.pi / 30
+        for rr in (16, 17): cv.p(22 + rr * math.cos(a), 22 + rr * math.sin(a), WR[2] if (k // 3) % 2 == 0 else C['K1'])
+    cv.ell(22, 22, 15, 15, PN[1]); cv.ell(22, 22, 13, 13, PN[2]); cv.ell(22, 22, 11, 11, PN[3]); cv.ell(21, 21, 8, 8, PN[4])
+    for k in range(10): a = k * math.pi / 5; x = 22 + 19 * math.cos(a); y = 22 + 19 * math.sin(a); cv.p(x, y, PN[5]); cv.p(x + 1, y, PN[1])
+    for k in range(3):
+        a = k * 2.094 - .3 + f * .1; cv.line(22, 22, 22 + 10 * math.cos(a), 22 + 10 * math.sin(a), PN[1]); cv.line(21, 21, 21 + 10 * math.cos(a), 21 + 10 * math.sin(a), PN[5])
+    cv.ell(22, 22, 4, 4, PN[2]); cv.ell(21, 21, 2, 2, PN[5]); cv.p(23, 23, PN[0])
+    cv.rect(19, 2, 6, 3, WR[2] if f == 0 else WR[0]); cv.p(20, 2, C['CR'] if f == 0 else WR[1])
+    cv.rect(19, 39, 6, 3, WR[0] if f == 0 else WR[2]); cv.p(20, 39, WR[1] if f == 0 else C['CR'])
+    cv.line(10, 12, 15, 9, PN[1]); cv.line(30, 33, 34, 27, PN[0])
+    cv.outline(C['K1']); return cv
+def d_exit_co(frame):
+    """D8 出口（44x44・原点は中心）: 肉の環の瞳孔。シアンと金の光が脈で開閉する"""
+    cv = Cv(44, 44); f = frame
+    cv.ell(22, 22, 21, 21, FL[0]); sph(cv, 22, 22, 20, 20, FL[1:]); cv.ell(22, 22, 14, 14, FL[1]); sph(cv, 22, 22, 13, 13, FL[1:5])
+    rr0 = 7 if f == 0 else 6
+    for k in range(10):
+        a = k * math.pi / 5 + .2
+        for rr in range(rr0 + 3, 17): cv.p(22 + rr * math.cos(a), 22 + rr * math.sin(a), (CY[2] if k % 2 else NG[2]) if (rr + f + k) % 3 else (CY[1] if k % 2 else NG[1]))
+    cv.ell(22, 22, rr0 + 2, rr0 + 2, NG[1]); cv.ell(22, 22, rr0 + 1, rr0 + 1, NG[2]); cv.ell(22, 22, rr0, rr0, CY[1]); cv.ell(22, 22, rr0 - 2, rr0 - 2, CY[2]); cv.ell(22, 22, rr0 - 4, rr0 - 4, CY[3]); cv.p(20, 20, C['WH'])
+    for k in range(20): a = math.pi * (1.0 + k / 20 * .7); cv.p(22 + 19.5 * math.cos(a), 22 + 19.5 * math.sin(a), FL[5])
+    cv.outline(KF); return cv
+
+# ---- 扉（48x48・縦に並べて上下がつながる。y は 48 で一巡）
+def d_door_lib():
+    """D6 結晶の扉: 古い木と書架の板に結晶の脈が走る。中央に多面の結晶の錠。縦に 48 で一巡する"""
+    cv = Cv(48, 48); cv.rect(0, 0, 48, 48, WW[2])
+    for x in range(5, 43, 7): cv.vl(x, 0, 47, WW[1]); cv.vl(x + 1, 0, 47, WW[3])
+    cv.rect(0, 0, 5, 48, WW[1]); cv.rect(43, 0, 5, 48, WW[0]); cv.vl(0, 0, 47, WW[4]); cv.vl(1, 0, 47, WW[3]); cv.vl(4, 0, 47, WW[0]); cv.vl(43, 0, 47, WW[0]); cv.vl(47, 0, 47, WW[0])
+    for y in (0, 16, 32): cv.hl(5, 42, y, WW[0]); cv.hl(5, 42, y + 1, WW[4]); cv.hl(5, 42, y + 2, WW[3]); cv.hl(5, 42, y + 3, WW[1])
+    for y in range(8, 48, 16):
+        for x in (8, 38): cv.p(x, y, BR[4]); cv.p(x + 1, y, BR[1]); cv.p(x, y + 1, BR[2])
+    for x0 in (10, 33):
+        for q in range(48):
+            xx = x0 + round(math.sin(q * math.pi / 12 + x0) * 2); cv.p(xx, q, QB[4] if q % 6 < 4 else QB[3]); cv.p(xx + 1, q, QB[2])
+            if q % 2: cv.p(xx - 1, q, QB[1])
+    for (x, y) in ((14, 9), (30, 41), (36, 14), (12, 36)): cv.p(x, y, C['WH']); cv.p(x + 1, y, QB[4])
+    cv.rect(15, 14, 18, 20, WW[0]); cv.rect(16, 15, 16, 18, QB[0])
+    cryst(cv, 24, 32, 12, 17, [QB[0], QB[1], QB[2], QB[3], QB[4], C['WH']], 0)
+    cv.hl(16, 31, 15, WW[4]); cv.vl(16, 15, 32, WW[3]); cv.hl(16, 31, 32, WW[0]); glint(cv, 20, 21, QB[5])
+    for (x, y) in ((17, 16), (30, 16), (17, 31), (30, 31)): cv.p(x, y, BR[4])
+    cv.outline(C['K1']); return cv
+def d_door_bulk():
+    """D7 隔壁: 白灰の厚いパネル・リブ・リベット・赤橙の警告縞の帯。縦に 48 で一巡する"""
+    cv = Cv(48, 48); cv.rect(0, 0, 48, 48, PN[3])
+    cv.rect(0, 0, 5, 48, PN[2]); cv.rect(43, 0, 5, 48, PN[1]); cv.vl(0, 0, 47, PN[5]); cv.vl(1, 0, 47, PN[4]); cv.vl(47, 0, 47, PN[0]); cv.vl(4, 0, 47, PN[0]); cv.vl(43, 0, 47, PN[0])
+    for y in (0, 24): cv.hl(5, 42, y, PN[0]); cv.hl(5, 42, y + 1, PN[5]); cv.hl(5, 42, y + 2, PN[2])
+    for y in (5, 29): bx(cv, 8, y, 32, 13, [PN[1], PN[4], PN[3], PN[4], PN[4]]); cv.rect(9, y + 1, 30, 11, PN[3])
+    for y in range(48): cv.p(23, y, PN[1]); cv.p(24, y, PN[5]) if y % 24 > 2 else None
+    for y in (4, 12, 20, 28, 36, 44):
+        for x in (2, 45): cv.p(x, y, PN[5]); cv.p(x + 1, y, PN[1])
+    for y0 in (19, 43):
+        for yy in range(y0, y0 + 5 if y0 == 19 else 48):
+            for xx in range(5, 43): cv.p(xx, yy, WR[2] if ((xx - yy + 24) // 4) % 2 == 0 else C['K1'])
+        cv.hl(5, 42, y0, WR[3])
+    for y in (12, 36): cv.rect(19, y - 2, 10, 10, C['K1']); cv.rect(20, y - 1, 8, 8, PN[1]); cv.ell(24, y + 3, 3, 3, WR[1]); cv.ell(24, y + 3, 2, 2, WR[2]); cv.p(23, y + 2, WR[3]); cv.p(24, y + 3, C['CR'])
+    for (x, y) in ((10, 8), (36, 8), (10, 32), (36, 32), (10, 16), (36, 16), (10, 40), (36, 40)): cv.p(x, y, PN[5]); cv.p(x + 1, y, PN[1])
+    cv.outline(C['K1']); return cv
+def d_door_core():
+    """D8 核の扉: 脈打つ肉の膜。縦に走る血管がシアンと金に光る。中央で肉が合わさる。縦に 48 で一巡する"""
+    cv = Cv(48, 48)
+    for y in range(48):
+        for x in range(48):
+            dx = (x - 23.5) / 24; i = 3 if abs(dx) < .3 else 2 if abs(dx) < .7 else 1
+            n = math.sin(y * 2 * math.pi / 48 * 2 + x * .35) + math.sin(y * 2 * math.pi / 48 * 3 - x * .5)
+            if n > 1.1: i += 1
+            elif n < -1.2: i -= 1
+            cv.p(x, y, FL[max(0, min(5, i))])
+    cv.rect(0, 0, 5, 48, FL[1]); cv.rect(43, 0, 5, 48, FL[0]); cv.vl(0, 0, 47, FL[4]); cv.vl(1, 0, 47, FL[3]); cv.vl(4, 0, 47, FL[0]); cv.vl(43, 0, 47, FL[0]); cv.vl(47, 0, 47, FL[0])
+    for y in range(48):
+        s = round(math.sin(y * 2 * math.pi / 24) * 1.5); cv.p(23 + s, y, FL[0]); cv.p(24 + s, y, FL[0]); cv.p(22 + s, y, FL[4]); cv.p(25 + s, y, FL[1])
+    for (x0, ph, c1, c2, hi) in ((9, 0, CY[2], CY[1], CY[3]), (15, 6, NG[2], NG[1], NG[3]), (32, 3, NG[2], NG[1], NG[3]), (38, 9, CY[2], CY[1], CY[3])):
+        for y in range(48):
+            x = x0 + round(math.sin((y + ph) * 2 * math.pi / 24) * 2); lit = ((y + ph * 2) % 12) < 7
+            cv.p(x, y, c1 if lit else c2); cv.p(x + 1, y, c2 if lit else FL[1])
+            if (y + ph * 2) % 12 == 3: cv.p(x, y, hi)
+    cv.ell(24, 24, 7, 9, FL[0]); sph(cv, 24, 24, 6, 8, FL[1:]); cv.ell(24, 24, 3, 5, CY[1]); cv.ell(24, 24, 2, 4, CY[2]); cv.vl(24, 21, 27, CY[3]); cv.p(23, 22, C['WH'])
+    cv.outline(KF); return cv
+
+# ---- 仕掛けの盤（32x40・原点 [16,38]）
+def d_gen_tw(on, frame):
+    """D7 発電機（止まっている / 回っている）: 横置きの円筒の発電機・警告縞の台・赤い灯。回っている: ローターが回り黄の電光が走る"""
+    cv = Cv(32, 40); f = frame
+    cv.rect(2, 34, 28, 4, PN[1]); cv.hl(2, 29, 34, PN[4]); cv.hl(2, 29, 37, PN[0])
+    for yy in range(35, 37):
+        for xx in range(3, 29): cv.p(xx, yy, WR[2] if ((xx - yy) // 3) % 2 == 0 else C['K1'])
+    cv.rect(2, 14, 28, 19, PN[2]); cv.rect(2, 14, 28, 3, PN[4]); cv.hl(2, 29, 14, PN[5]); cv.rect(2, 30, 28, 3, PN[0]); cv.vl(2, 14, 32, PN[4]); cv.vl(29, 14, 32, PN[0])
+    cv.rect(3, 20, 26, 6, PN[3]); cv.hl(3, 28, 20, PN[5])
+    for x in (7, 24): cv.vl(x, 14, 32, PN[1]); cv.vl(x + 1, 14, 32, PN[4])
+    cv.rect(10, 17, 12, 11, C['K1']); cv.rect(11, 18, 10, 9, C['K0'])
+    if on:
+        cx, cy = 16, 22
+        for k in range(3):
+            a = k * 2.094 + f * .7; cv.line(cx, cy, cx + 4 * math.cos(a), cy + 4 * math.sin(a), EL[2]); cv.line(cx + 1, cy, cx + 1 + 4 * math.cos(a), cy + 4 * math.sin(a), EL[1])
+        cv.ell(cx, cy, 1.5, 1.5, EL[3])
+        for k in range(8): cv.p(11 + (k * 3 + f * 5) % 10, 19 + (k * 5) % 7, EL[3] if k % 2 else EL[2])
+        r = rng(80 + f)
+        for _ in range(5): cv.p(r.randint(3, 29), r.randint(2, 12), EL[3] if r.rand() < .5 else EL[2])
+        cv.rect(14, 9, 4, 5, PN[2]); cv.vl(16, 5, 9, EL[2]); cv.p(15, 4 - f % 2, EL[3]); cv.p(17, 3 + f % 2, EL[2])
+    else:
+        for k in range(3): a = k * 2.094 + .5; cv.line(16, 22, 16 + 4 * math.cos(a), 22 + 4 * math.sin(a), PN[2])
+        cv.ell(16, 22, 1.5, 1.5, PN[1])
+    cv.rect(24, 7, 5, 6, PN[3]); cv.hl(24, 28, 7, PN[5]); cv.rect(25, 9, 3, 3, WR[0] if on else WR[2]); cv.p(25, 9, WR[1] if on else WR[3])
+    cv.rect(5, 7, 12, 7, PN[2]); cv.hl(5, 16, 7, PN[4]); cv.vl(5, 7, 13, PN[4]); cv.rect(6, 9, 10, 3, C['K0']); cv.hl(7, 14, 10, EL[1] if on else WR[0])
+    cv.outline(C['K1']); return cv
+def d_res_co(on, frame):
+    """D8 共鳴の盤（止まっている / 鳴っている）: 地面から生えた肉の台に、円盤の器官。鳴っている: 同心の輪がシアンと金で広がる"""
+    cv = Cv(32, 40); f = frame
+    cv.ell(16, 36, 14, 3, FL[0]); cv.ell(16, 35, 12, 3, FL[2]); cv.hl(8, 24, 33, FL[3])
+    cv.rect(11, 22, 10, 14, FL[2]); cv.vl(11, 22, 35, FL[4]); cv.vl(12, 22, 35, FL[3]); cv.vl(20, 22, 35, FL[0]); cv.vl(19, 22, 35, FL[1])
+    for y in (26, 31): cv.hl(12, 19, y, FL[1])
+    cv.ell(16, 14, 14, 12, FL[0]); sph(cv, 16, 14, 13, 11, FL[1:]); cv.ell(16, 14, 9, 8, FL[0])
+    if on:
+        cols = ((CY[3], CY[2]), (NG[3], NG[2]), (CY[2], CY[1]))
+        for k in range(3):
+            rr = (k * 3 + f * 3) % 9 + 1
+            for i in range(40): a = i * math.pi / 20; cv.p(16 + rr * math.cos(a), 14 + rr * .85 * math.sin(a), cols[k][0] if i % 5 < 3 else cols[k][1])
+        cv.ell(16, 14, 2, 2, NG[3]); cv.p(15, 13, C['WH'])
+        for (x, y) in ((3, 4), (29, 5), (2, 20), (30, 20)): cv.p(x, y, CY[3] if (x + f) % 2 else NG[3])
+    else:
+        cv.ell(16, 14, 6, 5, FL[1]); cv.ell(16, 14, 4, 3, FL[3]); cv.ell(16, 14, 2, 1.5, FL[2]); cv.p(15, 13, FL[5])
+        for i in range(8): a = i * math.pi / 4; cv.p(16 + 8 * math.cos(a), 14 + 7 * math.sin(a), CY[0])
+    for (x, y) in ((6, 22), (26, 24)): cv.p(x, y, FL[5]); cv.p(x + 1, y + 1, FL[3])
+    cv.outline(KF); return cv
+
+# ---- 結晶（D6 の主役）。約 26x34・原点は中心 [13,17]
+def d_crystal(on, frame):
+    """割れた多面の結晶が台座の上に浮く。灯っていない: くすんだ灰青。灯った: 明るい青白・内側の核が脈動し、周囲に小さな光点が漂う"""
+    cv = Cv(26, 34); f = frame
+    cv.rect(5, 28, 16, 5, WW[2]); cv.hl(5, 20, 28, WW[4]); cv.vl(5, 28, 32, WW[3]); cv.hl(5, 20, 32, WW[0]); cv.vl(20, 28, 32, WW[1]); cv.rect(8, 26, 10, 2, WW[3]); cv.hl(8, 17, 26, WW[4])
+    cv.hl(5, 20, 29, BR[2] if on else BR[1]); cv.p(5, 29, BR[4] if on else BR[2])
+    R = [QB[0], QB[1], QB[2], QB[3], QB[4], C['WH']] if on else [GB[0], GB[1], GB[2], GB[3], GB[4], GB[4]]
+    dcryst(cv, 13, 13, 17, 24, R, R[0])
+    cv.line(5, 15, 20, 10, R[0]); cv.line(6, 16, 21, 11, R[1]); cv.line(11, 20, 16, 22, R[0]); cv.line(14, 11, 17, 7, R[0])
+    for x in range(6, 12): cv.p(x, 15 if x > 8 else 16, R[4])
+    dcryst(cv, 3, 21, 4, 8, R, R[0]); dcryst(cv, 23, 22, 4, 9, R, R[0])
+    if on:
+        pul = f % 3
+        cv.ell(13, 15, 2 + pul * .8, 3 + pul * .8, QB[4]); cv.ell(13, 15, 1 + pul * .5, 2 + pul * .5, C['WH'])
+        for (x, y, ph) in ((3, 6, 0), (23, 8, 1), (9, 2, 2), (18, 3, 0), (2, 15, 1), (24, 17, 2), (6, 26, 1), (21, 27, 0)):
+            if (ph + f) % 3 == 0: glint(cv, x, y, QB[5])
+            elif (ph + f) % 3 == 1: cv.p(x, y, QB[4])
+        for x in range(7, 20): cv.p(x, 25, QB[3] if (x + f) % 3 else QB[5])
+    else:
+        cv.ell(13, 15, 2, 3, GB[1]); cv.p(12, 13, GB[4]); cv.p(13, 14, GB[3])
+    cv.outline(C['K1']); return cv
+
+# ---- 宝箱（36x28・原点 [18,26]）
+def d_chest_lib(frame):
+    """D6 結晶の櫃: 古い木と革で作られた箱の蓋から結晶が生える。縁の真鍮と、結晶の光が脈打つ"""
+    cv = Cv(36, 28); f = frame
+    cv.rect(2, 12, 32, 14, WW[2]); cv.hl(2, 33, 12, WW[4]); cv.vl(2, 12, 25, WW[3]); cv.vl(33, 12, 25, WW[0]); cv.hl(2, 33, 25, WW[0])
+    for x in range(7, 31, 6): cv.vl(x, 13, 24, WW[1]); cv.vl(x + 1, 13, 24, WW[3])
+    cv.rect(2, 17, 32, 3, LE[2]); cv.hl(2, 33, 17, LE[3]); cv.hl(2, 33, 19, LE[0])
+    for x in range(4, 33, 4): cv.p(x, 18, BR[3])
+    cv.rect(2, 8, 32, 5, WW[3]); cv.hl(2, 33, 8, WW[4]); cv.hl(2, 33, 12, WW[0])
+    for x in (2, 31): cv.rect(x, 8, 3, 18, BR[2]); cv.vl(x, 8, 25, BR[4]); cv.vl(x + 2, 8, 25, BR[0]); cv.p(x + 1, 11, BR[4]); cv.p(x + 1, 21, BR[4])
+    cv.rect(15, 14, 6, 8, BR[1]); cv.rect(16, 15, 4, 6, BR[3]); cv.rect(17, 17, 2, 3, C['K1']); cv.hl(15, 20, 14, BR[4])
+    g = QB[5] if f == 0 else QB[4]; g2 = QB[4] if f == 0 else QB[3]; R = [QB[0], QB[1], QB[2], g2, g, C['WH']]
+    cryst(cv, 9, 9, 8, 14, R, -2, True, QB[0]); cryst(cv, 19, 9, 11, 20, R, 1, True, QB[0]); cryst(cv, 28, 9, 6, 11, [QB[0], VI[1], VI[2], VI[3], VI[4], C['WH']], 2, True, QB[0])
+    for (x, y) in ((6, 3), (18, 1), (31, 2), (14, 5)): glint(cv, x, y, g) if (x + f) % 2 == 0 else cv.p(x, y, g2)
+    cv.outline(C['K1']); return cv
+def d_chest_tw(frame):
+    """D7 工具箱兼ケース: 白灰の硬いケース。赤橙の把手・留め金・黄の荷札・稲妻の印"""
+    cv = Cv(36, 28); f = frame
+    cv.rect(2, 9, 32, 17, PN[3]); cv.hl(2, 33, 9, PN[5]); cv.vl(2, 9, 25, PN[4]); cv.vl(33, 9, 25, PN[1]); cv.hl(2, 33, 25, PN[0]); cv.rect(2, 22, 32, 3, PN[2])
+    cv.rect(2, 3, 32, 7, PN[2]); cv.hl(2, 33, 3, PN[5]); cv.hl(2, 33, 4, PN[4]); cv.hl(2, 33, 9, PN[0])
+    for x in (7, 14, 21, 28): cv.vl(x, 12, 21, PN[2]); cv.vl(x + 1, 12, 21, PN[4])
+    for x in (2, 31): cv.rect(x, 3, 3, 23, PN[4]); cv.vl(x, 3, 25, PN[5]); cv.vl(x + 2, 3, 25, PN[1]); cv.p(x + 1, 6, PN[0]); cv.p(x + 1, 20, PN[0])
+    cv.rect(11, 0, 14, 4, C['K1']); cv.rect(12, 1, 12, 3, WR[1]); cv.hl(12, 23, 1, WR[3]); cv.hl(12, 23, 3, WR[0])
+    cv.rect(14, 12, 8, 8, C['K1']); cv.rect(15, 13, 6, 6, PN[1]); cv.rect(16, 14, 4, 4, WR[2] if f == 0 else WR[1]); cv.p(16, 14, WR[3] if f == 0 else WR[2])
+    cv.rect(5, 13, 6, 7, EL[1]); cv.hl(5, 10, 13, EL[3]); cv.line(8, 14, 6, 17, C['K1']); cv.line(6, 17, 9, 17, C['K1']); cv.line(9, 17, 7, 20, C['K1'])
+    cv.rect(26, 13, 5, 3, WR[2]); cv.hl(26, 30, 13, WR[3])
+    if f: cv.p(5, 1, C['WH']); cv.p(4, 2, EL[3]); cv.p(6, 2, EL[3]); cv.p(5, 3, C['WH']); cv.p(30, 7, C['WH'])
+    cv.outline(C['K1']); return cv
+def d_chest_co(frame):
+    """D8 脈打つ殻の卵: 肉の巣に立つ大きな卵。亀裂から金の光が漏れ、殻の上半分がゆっくり持ち上がる。脇に小さな卵"""
+    cv = Cv(36, 28); f = frame % 2; lift = 2 * f
+    cv.ell(18, 25, 17, 3, FL[0]); cv.ell(18, 24, 15, 3, FL[2]); cv.hl(6, 28, 22, FL[4]); cv.hl(9, 25, 23, FL[3])
+    for (x, y, r) in ((5, 21, 3.5), (31, 22, 3)): sph(cv, x, y, r, r + 1.5, FL[1:]); cv.p(x - 1, y - 2, FL[5])
+    e = Cv(36, 28); sph(e, 18, 14, 10, 12, FL[1:])
+    for (x, y) in ((12, 7), (15, 4), (22, 5), (14, 11), (24, 12), (13, 18), (23, 19), (18, 21)): e.p(x, y, FL[5] if x < 16 else FL[3]); e.p(x + 1, y + 1, FL[3] if x < 16 else FL[1])
+    cut = 11
+    for y in range(28):
+        for x in range(36):
+            if e.a[y, x, 3] == 0: continue
+            if y < cut: cv.p(x, y - lift, tuple(e.a[y, x, :3]))
+            else: cv.p(x, y, tuple(e.a[y, x, :3]))
+    for x in range(9, 28):
+        if e.a[cut, x, 3] or e.a[cut - 1, x, 3]:
+            yy = cut - 1 + round(math.sin(x * 1.1) * .8)
+            for y in range(cut - lift - 1, cut + 1): cv.p(x, y, NG[2] if y == cut - lift - 1 + (x % 2) * 0 else NG[3] if (x + y) % 3 == 0 else NG[1])
+            cv.p(x, yy - lift, NG[3]); cv.p(x, cut, NG[1] if f else FL[1])
+    for (x, y, d) in ((16, 12, 1), (22, 18, -1)):
+        for q in range(6): cv.p(x + d * (q % 2), y + q, CY[2] if q % 2 else CY[3]); cv.p(x + d * (q % 2) + d, y + q, CY[1])
+    for (x, y) in ((7, 3), (28, 5), (18, 0)):
+        if f: cv.p(x, y, NG[3]); cv.p(x + 1, y + 1, CY[3])
+    cv.outline(KF); return cv
+# ---- 記録の端末（28x36・原点 [14,34]）
+def d_note_lib(frame):
+    """D6 書見台の結晶板: 木の書見台に斜めの結晶の板が載り、青白い文字の光が流れる。足元に本"""
+    cv = Cv(28, 36); f = frame
+    cv.rect(11, 20, 6, 14, WW[2]); cv.vl(11, 20, 33, WW[3]); cv.vl(16, 20, 33, WW[0]); cv.rect(4, 32, 20, 3, WW[2]); cv.hl(4, 23, 32, WW[4]); cv.hl(4, 23, 34, WW[0])
+    cv.rect(7, 29, 14, 3, WW[3]); cv.hl(7, 20, 29, WW[4])
+    poly(cv, [(3, 20), (25, 20), (23, 5), (5, 3)], QB[0]); poly(cv, [(4, 19), (24, 19), (22, 6), (6, 4)], QB[2]); poly(cv, [(5, 18), (13, 18), (12, 6), (7, 5)], QB[3])
+    cv.hl(3, 24, 20, BR[3]); cv.hl(3, 24, 21, BR[1]); cv.line(3, 20, 5, 3, BR[3]); cv.line(25, 20, 23, 5, BR[1])
+    for k in range(4):
+        L = 13 if (k + f) % 3 else 8; cv.hl(7 + k % 2, 4 + L + k % 2, 8 + k * 3, QB[5] if k % 2 == 0 else QB[4])
+    cv.hl(7, 20, 18, QB[5] if f else QB[4])
+    cryst(cv, 22, 14, 4, 7, [QB[0], QB[1], QB[2], QB[3], QB[4], C['WH']], 1, False)
+    cv.rect(5, 27, 5, 2, LE[2]); cv.hl(5, 9, 27, LE[3])
+    if f: glint(cv, 6, 4, QB[5])
+    cv.outline(C['K1']); return cv
+def d_note_tw(frame):
+    """D7 壁面端末: 白灰の壁に付く暖色の画面と警告の灯・ボタン列"""
+    cv = Cv(28, 36); f = frame
+    cv.rect(3, 4, 22, 30, C['K1']); cv.rect(4, 5, 20, 28, PN[3]); cv.hl(4, 23, 5, PN[5]); cv.vl(4, 5, 32, PN[4]); cv.vl(23, 5, 32, PN[1]); cv.hl(4, 23, 32, PN[0])
+    cv.rect(6, 8, 16, 13, C['K0']); cv.rect(7, 9, 14, 11, WM[0])
+    for k in range(4): L = 11 if (k + f) % 3 else 6; cv.hl(8, 7 + L, 10 + k * 2 + (k > 1), WM[3] if k % 2 == 0 else WM[2])
+    cv.hl(8, 19, 19, WM[3] if f else WM[2])
+    for k in range(4): cv.rect(6 + k * 4, 24, 3, 2, [PN[1], WR[2], PN[1], EL[1]][k]); cv.p(6 + k * 4, 24, [PN[4], WR[3], PN[4], EL[3]][k])
+    cv.rect(6, 28, 8, 3, PN[1]); cv.hl(6, 13, 28, PN[4]); cv.rect(17, 28, 5, 3, WR[1] if f else WR[2]); cv.p(17, 28, WR[3])
+    cv.rect(2, 33, 24, 2, PN[0]); cv.line(23, 4, 26, 0, PN[3]); cv.p(26, 0, EL[2] if f else EL[0])
+    for (x, y) in ((5, 6), (22, 6), (5, 31), (22, 31)): cv.p(x, y, PN[5])
+    cv.outline(C['K1']); return cv
+def d_note_co(frame):
+    """D8 核の信号を映す結節: 床から立つ肉の茎の先に光る瘤。内側に信号の波形がシアンと金で流れる"""
+    cv = Cv(28, 36); f = frame
+    cv.ell(14, 33, 12, 3, FL[0]); cv.ell(14, 32, 10, 2, FL[2])
+    for y in range(18, 33):
+        w = 3 + (y - 18) // 4; cv.hl(14 - w, 14 + w, y, FL[2]); cv.p(14 - w, y, FL[4]); cv.p(15 - w, y, FL[3]); cv.p(14 + w, y, FL[0]); cv.p(13 + w, y, FL[1])
+    for (x, y) in ((9, 24), (18, 27), (12, 30)): cv.p(x, y, CY[2] if (x + f) % 2 else NG[2])
+    cv.ell(14, 11, 12, 11, FL[0]); sph(cv, 14, 11, 11, 10, FL[1:]); cv.ell(14, 11, 8, 7, FL[0]); cv.ell(14, 11, 7, 6, hexc('#1A0818'))
+    for x in range(8, 21):
+        k = (x - 8 + f * 4) % 13; y = 11 - (4 if k == 4 else -3 if k == 5 else 2 if k == 3 else 0)
+        cv.p(x, y, CY[3] if k < 7 else CY[2])
+        if k in (4, 5): cv.p(x, y + 1, CY[1])
+    for x in range(8, 21): cv.p(x, 14, NG[1] if (x + f) % 3 else NG[2])
+    cv.hl(9, 11, 8, NG[3] if f else NG[2])
+    for (x, y) in ((6, 4), (22, 5), (3, 13)): cv.p(x, y, FL[5])
+    cv.outline(KF); return cv
+
+# ---- 番人（原点は中心。暗い海でも見分けが付くよう縁を明るい光で囲う）
+def rotpts(pts, cx, cy, a):
+    ca, sa = math.cos(a), math.sin(a); return [(cx + (x - cx) * ca - (y - cy) * sa, cy + (x - cx) * sa + (y - cy) * ca) for x, y in pts]
+def d_guard_lib(frame):
+    """書庫の司書機（D6）: 真鍮の浮かぶ学者。胸に開いた光る本・結晶の眼・背に結晶。36x32・原点は中心"""
+    cv = Cv(36, 32); b = frame % 2; R = [QB[0], QB[1], QB[2], QB[4] if b else QB[3], QB[5] if b else QB[4], C['WH']]
+    for k in range(5): cv.p(15 + k, 27 + (k + b) % 2, QB[4]); cv.p(16 + k % 3, 29 + b, QB[3])
+    cryst(cv, 8, 16, 6, 13, R, -1, False); cryst(cv, 28, 16, 6, 11, R, 1, False)
+    for k, (sx, dx) in enumerate(((9, -1), (27, 1))):   # 腕
+        o = b if k == 0 else 1 - b
+        cv.line(sx, 14, sx + dx * 2, 21 + o, BR[1]); cv.line(sx + 1, 14, sx + dx * 2 + 1, 21 + o, BR[3]); cv.rect(sx + dx * 2 - 2, 21 + o, 5, 4, LE[2]); cv.hl(sx + dx * 2 - 2, sx + dx * 2 + 2, 21 + o, LE[3]); cv.hl(sx + dx * 2 - 2, sx + dx * 2 + 2, 23 + o, BR[3])
+    sph(cv, 18, 17, 9, 11, [BR[0], BR[1], BR[2], BR[3], BR[4]])
+    for y in (11, 24): cv.hl(10, 26, y, BR[1]); cv.hl(10, 18, y + 1, BR[4])
+    cv.rect(13, 14, 10, 8, C['K1']); cv.rect(14, 15, 4, 6, C['CR']); cv.rect(19, 15, 4, 6, C['BN']); cv.vl(18, 14, 21, BR[1])
+    for y in (16, 18, 20): cv.hl(14, 16, y, QB[2]); cv.hl(20, 22, y, QB[3] if b else QB[2])
+    cv.hl(14, 22, 14, QB[5] if b else QB[4])
+    sph(cv, 18, 6, 6, 5, [BR[0], BR[1], BR[2], BR[3], BR[4]]); cv.ell(18, 6, 4, 3, C['K0']); cv.ell(19, 6, 3, 2, QB[4]); cv.ell(19, 6, 1.5, 1.5, C['WH']); cv.p(17, 5, QB[3])
+    for x in (13, 18, 23): cryst(cv, x, 2, 3, 5, R, 0, False)
+    cv.outline(C['K1']); 
+    for (x, y) in ((3, 4), (33, 6), (2, 20), (34, 22), (18, 0)): glint(cv, x, y, QB[5]) if (x + b) % 2 else cv.p(x, y, QB[3])
+    return cv
+def d_guard_debris(frame):
+    """漂う破片（D7）: 折れた梁と装甲板が回りながら漂う。割れ口が熱で赤橙に光る。32x24・原点は中心"""
+    cv = Cv(32, 24); a = -.28 if frame % 2 == 0 else .22
+    beam = rotpts([(3, 9), (20, 7), (24, 9), (27, 12), (23, 15), (19, 14), (3, 15)], 16, 12, a)
+    poly(cv, beam, PN[2]); poly(cv, rotpts([(3, 9), (20, 7), (22, 9), (3, 11)], 16, 12, a), PN[4])
+    poly(cv, rotpts([(4, 14), (18, 13), (3, 15)], 16, 12, a), PN[1])
+    for k in range(4): x, y = rotpts([(6 + k * 4, 12)], 16, 12, a)[0]; cv.p(x, y, PN[5]); cv.p(x + 1, y, PN[1])
+    for pts in (rotpts([(23, 9), (27, 12), (23, 15), (24, 12)], 16, 12, a),):
+        for (x, y) in pts: cv.p(x, y, WR[3]); cv.p(x - 1, y, WR[2])
+    plate = rotpts([(18, 15), (29, 17), (25, 22), (17, 20)], 16, 12, -a * 1.6)
+    poly(cv, plate, PN[3]); poly(cv, [plate[0], plate[1], ((plate[0][0] + plate[1][0]) / 2, (plate[0][1] + plate[1][1]) / 2 + 2)], PN[5])
+    for (x, y) in plate[1:3]: cv.p(x, y, WR[3])
+    for i, (x, y) in enumerate(((5, 4), (28, 6), (2, 17), (30, 14), (10, 21))):
+        if (i + frame) % 2: cv.p(x, y, WR[3]); cv.p(x + 1, y, WR[2])
+        else: cv.p(x, y, EL[2])
+    cv.outline(C['K1']); return cv
+def d_guard_cable(frame):
+    """ケーブルの蛇（D7）: 千切れたケーブルが身をくねらせる。先の端子から黄の火花が飛ぶ。40x26・原点は中心"""
+    cv = Cv(40, 26); b = frame % 2; pts = []
+    for i in range(14):
+        t = i / 13; x = 33 - t * 27; y = 13 + math.sin(t * 6.2 + b * 1.6) * 6 * (.4 + t * .6); pts.append((x, y))
+    for i, (x, y) in enumerate(pts):
+        rr = 3 if i > 1 else 2.5
+        cv.ell(x, y, rr, rr, C['K0']); cv.ell(x - .3, y - .3, rr - .8, rr - .8, PN[1] if i % 3 else WR[1]); cv.p(x - 1, y - 1, PN[3] if i % 3 else WR[3])
+    for i in range(0, 14, 3): x, y = pts[i]; cv.p(x, y - 2, EL[2]); cv.p(x + 1, y - 2, EL[1])
+    hx, hy = pts[0]
+    cv.rect(int(hx) + 1, int(hy) - 4, 6, 8, PN[2]); cv.vl(int(hx) + 1, int(hy) - 4, int(hy) + 3, PN[4]); cv.hl(int(hx) + 1, int(hx) + 6, int(hy) - 4, PN[5]); cv.rect(int(hx) + 2, int(hy) - 2, 4, 4, C['K0']); cv.p(int(hx) + 3, int(hy) - 1, WR[3]) ; cv.p(int(hx) + 4, int(hy), WR[2])
+    for k in (-3, 3): cv.rect(int(hx) + 7, int(hy) + k - 1, 3, 2, EL[1]); cv.p(int(hx) + 9, int(hy) + k - 1, EL[3])
+    tx, ty = pts[-1]
+    for k in range(4): cv.line(tx, ty, tx - 3 - k + b, ty + (k - 2) * 2, [EL[1], WR[2], PN[3], EL[2]][k])
+    r = rng(100 + b)
+    for _ in range(6): cv.p(r.randint(0, 39), r.randint(1, 24), EL[3] if r.rand() < .5 else EL[2])
+    for (dx, dy) in ((11, -3), (12, 2), (12, -1)): cv.p(int(hx) + dx - 1 + b, int(hy) + dy, EL[3])
+    cv.outline(C['K1']); return cv
+def d_guard_core(frame):
+    """核の守り手（D8）: 肉質の殻をかぶった丸い体。前が開いて光る核が見える。骨の棘・脚の触手・光る眼。40x36・原点は中心"""
+    cv = Cv(40, 36); b = frame % 2
+    for k, x in enumerate((8, 15, 25, 32)):   # 脚（触手）
+        for q in range(9): cv.p(x + round(math.sin(q * .7 + b * 1.7 + k) * 2), 26 + q, FL[4] if q % 3 else CY[2]); cv.p(x + 1 + round(math.sin(q * .7 + b * 1.7 + k) * 2), 26 + q, FL[2])
+    for (x, h) in ((8, 6), (14, 9), (20, 10), (26, 9), (32, 6)):   # 背の骨の棘
+        for q in range(h): cv.p(x - (q < 2) , 5 - q + (4 if x in (8, 32) else 0), BO[3] if q < h - 3 else BO[2]); cv.p(x + 1, 5 - q + (4 if x in (8, 32) else 0), BO[1]) if q < h - 2 else None
+    sph(cv, 20, 18, 17, 13, FL[1:]); cv.ell(20, 21, 11, 9, FL[0])
+    for k in range(7): a = math.pi * (1.1 + k * .13); cv.p(20 + 15 * math.cos(a), 18 + 11.5 * math.sin(a), BO[2]); cv.p(20 + 14 * math.cos(a), 18 + 10.5 * math.sin(a), BO[1])
+    r = 6 + b; cv.ell(20, 21, r + 3, r + 2, CY[0]); cv.ell(20, 21, r + 1, r, NG[1]); cv.ell(20, 21, r - 1, r - 2, NG[2]); cv.ell(20, 21, r - 3, r - 3, NG[3]); cv.ell(20, 21, max(1, r - 5), max(1, r - 5), C['WH'])
+    for k in range(8): a = k * math.pi / 4 + b * .4; cv.p(20 + (r + 4) * math.cos(a), 21 + (r + 3) * math.sin(a), CY[3] if k % 2 else CY[2])
+    for x in (9, 31): cv.ell(x, 12, 2, 2, C['K0']); cv.p(x, 12, CY[3]); cv.p(x - 1 if x < 20 else x + 1, 11, C['WH'])
+    for x in range(8, 33, 4): cv.p(x, 7 + abs(x - 20) // 5, FL[5])
+    cv.outline(C['K1']); return cv
+def d_guard_larva(frame):
+    """信号の子（D13・異星の生き物）: 渦を巻く半透明の幼生。大きな金の眼・透けるひれ・体を囲んで回る光の輪（シアンと金）と光の粒。44x44・原点は中心"""
+    f = frame % 2
+    VB = [hexc(c) for c in ('#140C40', '#2C1C78', '#5C3CBC', '#9C80F0', '#D8CCFF')]
+    body = Cv(44, 44); pts = []
+    for i in range(24): a = -.7 - i * .22; r = 13.5 - i * .38; pts.append((21 + r * math.cos(a), 24 + r * .85 * math.sin(a)))
+    for i in range(23, -1, -1):   # 尾の先から描く
+        x, y = pts[i]; rr = max(1.3, 6.2 - i * .2)
+        if i % 3 == 0 and i > 2:   # 透けるひれ（体の外側へ）
+            dx, dy = x - 21, y - 24; n = math.hypot(dx, dy) or 1; L = 5 + (i % 2) * 2 + f
+            for q in range(1, L + 1): body.p(x + dx / n * (rr + q * .8), y + dy / n * (rr + q * .8), CY[3] if q > L - 2 else CY[2]); body.p(x + dx / n * (rr + q * .8) + 1, y + dy / n * (rr + q * .8), VB[3]) if q % 2 == 0 else None
+        sph(body, x, y, rr, rr, VB)
+        body.p(x - rr * .4, y - rr * .5, VB[4])
+        if i % 4 == 1: body.p(x + rr * .3, y + rr * .3, CY[2])
+    hx, hy = pts[0]; sph(body, hx, hy, 8.5, 8, VB); body.p(hx - 4, hy - 5, VB[4]); body.p(hx - 3, hy - 5, VB[4]); body.p(hx - 5, hy - 4, VB[4])
+    body.ell(hx + 1.5, hy - .5, 5.5, 5, C['K0']); body.ell(hx + 1.5, hy - .5, 4.8, 4.3, NG[1]); body.ell(hx + 1.5, hy - .5, 3.8, 3.3, NG[2]); body.ell(hx + 2, hy - .5, 2.4, 2.4, CY[3]); body.ell(hx + 2, hy - .5, 1.2, 1.2, C['K0']); body.p(hx, hy - 2, C['WH']); body.p(hx + 4, hy + 1, NG[3])
+    for k in range(3): body.line(hx - 5 - k, hy - 7 + k, hx - 9 - k * 2, hy - 11 + k * 2, CY[2] if k % 2 else VB[4]); body.p(hx - 9 - k * 2, hy - 11 + k * 2, CY[3])
+    body.outline(hexc('#0A0624'))
+    cv = Cv(44, 44); ph = f * math.pi / 2
+    rings = ((20, 6, -.5, (CY[1], CY[2], CY[3]), CY[3]), (18, 5, .6, (NG[0], NG[1], NG[3]), NG[3]))
+    def ring(front):
+        for (rx, ry, tilt, cols, bead) in rings:
+            for i in range(120):
+                a = i * math.pi / 60; s = math.sin(a)
+                if (s > 0) != front: continue
+                x = rx * math.cos(a); y = ry * s; X = 22 + x * math.cos(tilt) - y * math.sin(tilt); Y = 23 + x * math.sin(tilt) + y * math.cos(tilt)
+                cv.p(X, Y, cols[2] if front and abs(s) > .35 else cols[1] if front else cols[0])
+                if front: cv.p(X, Y + 1, cols[1])
+            a = ph + (0 if rx == 20 else 2.3); s = math.sin(a)
+            if (s > 0) == front:
+                x = rx * math.cos(a); y = ry * s; X = 22 + x * math.cos(tilt) - y * math.sin(tilt); Y = 23 + x * math.sin(tilt) + y * math.cos(tilt)
+                cv.ell(X, Y, 1.6, 1.6, bead); cv.p(X, Y, C['WH'])
+    ring(False)
+    m = body.a[..., 3] > 0; cv.a[m] = body.a[m]
+    ring(True)
+    for (x, y, k) in ((3, 5, 0), (40, 6, 1), (4, 38, 1), (39, 39, 0), (22, 1, 1)):
+        if (k + f) % 2: glint(cv, x, y, CY[3])
+        else: cv.p(x, y, NG[3])
+    return cv
+def d_guard_fry(frame):
+    """回廊の稚魚（D14・異星の生き物）: 小さな発光する魚。シアンから金へ変わる体・透ける尾びれ。22x14・原点は中心"""
+    cv = Cv(22, 14); b = frame % 2
+    for x in range(14, 21):   # 尾びれ
+        h = int((x - 12) * .6); cv.vl(x, 7 - h + (b if x > 17 else 0), 7 + h + (b if x > 17 else 0), CY[2] if (x + b) % 2 else NG[2]); cv.p(x, 7 - h, CY[3])
+    for y in range(2, 12):   # 体
+        for x in range(2, 16):
+            e = ((x - 8.5) / 7) ** 2 + ((y - 6.5) / 4.3) ** 2
+            if e <= 1: t = (x - 2) / 13; cv.p(x, y, CY[2] if t < .35 else (CY[1] if y > 7 else CY[2]) if t < .7 else NG[2] if y < 7 else NG[1])
+    for x in range(3, 12): cv.p(x, 3 + (x > 8), CY[3]) 
+    cv.ell(5, 6, 1.7, 1.7, C['K0']); cv.p(4, 5, C['WH']); cv.p(5, 6, CY[3])
+    cv.line(9, 3, 11, 0 + b, NG[3]); cv.line(8, 10, 10, 12 - b, NG[2]); cv.p(11, 0 + b, C['WH'])
+    for k in range(3): cv.p(8 + k * 2, 6 + k % 2, CY[3] if (k + b) % 2 else NG[3])
+    cv.outline(hexc('#06141C')); return cv
+
+# ---- 床の飾り（原点は下の中央・2px 沈める）: D6 lib_・D7 tw_・D8 co_
+LBR = [QB[0], QB[1], QB[2], QB[3], QB[4], C['WH']]
+def tmp_blit(cv, t, x, y):
+    m = t.a[..., 3] > 0; h, w = m.shape
+    for yy in range(h):
+        for xx in range(w):
+            if m[yy, xx]: cv.p(x + xx, y + yy, tuple(t.a[yy, xx, :3]))
+def cdrop(cv, cx, top, w, h, R, sho=.7):
+    """天井から垂れる結晶（先が下）"""
+    t = Cv(w + 4, h + 2); cryst(t, (w + 4) / 2, h + 1, w, h, R, 0, True, QB[0], sho); tmp_blit(cv, flipv(t), int(cx - (w + 4) // 2), top - 1)
+def lib_shelf():
+    cv = Cv(26, 60); r = rng(91)
+    cv.rect(0, 2, 26, 58, WW[2]); cv.rect(3, 4, 20, 54, WW[0])
+    for yb in (14, 26, 38, 50):
+        cv.rect(3, yb - 9, 20, 9, WW[1]); book_row(cv, 4, 22, yb, r, 6, 9)
+        cv.hl(3, 22, yb, WW[4]); cv.hl(3, 22, yb + 1, WW[2]); cv.hl(3, 22, yb + 2, WW[0])
+    cv.rect(3, 51, 20, 5, WW[1]); book_row(cv, 4, 13, 56, r, 3, 4); cv.hl(3, 22, 56, WW[3])
+    for y in range(2, 60): cv.p(0, y, WW[4]); cv.p(1, y, WW[3]); cv.p(24, y, WW[1]); cv.p(25, y, WW[0]); cv.p(23, y, WW[0]) if y > 3 else None
+    cv.rect(0, 0, 26, 4, WW[3]); cv.hl(0, 25, 0, WW[4]); cv.hl(0, 25, 3, WW[0]); cv.hl(1, 24, 1, WW[4]); cv.rect(0, 57, 26, 3, WW[1]); cv.hl(0, 25, 57, WW[3])
+    for (x, y) in ((2, 10), (23, 10), (2, 34), (23, 34)): cv.p(x, y, BR[4]); cv.p(x + 1, y, BR[1])
+    cryst(cv, 19, 38, 8, 15, LBR, 1); cryst(cv, 22, 26, 5, 9, [QB[0], VI[1], VI[2], VI[3], VI[4], C['WH']], 1); cryst(cv, 8, 56, 6, 8, LBR, -1)
+    glint(cv, 18, 24, QB[5]); glint(cv, 6, 46, QB[4])
+    cv.outline(C['K1']); return cv
+def lib_shelf_b():
+    cv = Cv(40, 26); r = rng(92)
+    cv.rect(2, 4, 36, 17, WW[2]); cv.hl(2, 37, 4, WW[4]); cv.vl(2, 4, 20, WW[3]); cv.hl(2, 37, 20, WW[0]); cv.vl(37, 4, 20, WW[1])
+    for (x0, x1) in ((5, 14), (16, 25), (27, 36)):
+        cv.rect(x0, 6, x1 - x0, 13, WW[0]); y = 7
+        while y < 18:
+            h = int(r.randint(2, 4)); c, hi = BKC[r.randint(0, len(BKC))]; cv.rect(x0, y, x1 - x0, h, c); cv.hl(x0, x1 - 1, y, hi); y += h
+    for x in (14, 25): cv.vl(x, 4, 20, WW[3]); cv.vl(x + 1, 4, 20, WW[1])
+    for (x, y, w) in ((26, 20, 8), (31, 22, 7), (22, 22, 6)): bx(cv, x, y, w, 3, [LE[0], LE[1], LE[2], LE[3], LE[3]]); cv.hl(x + 1, x + w - 2, y + 1, BR[3])
+    for (x, h) in ((0, 7), (3, 5), (36, 3)): cv.vl(x, 4 + (3 - h // 2) , 4 + h, WW[3])
+    cv.line(0, 6, 3, 2, WW[3]); cv.line(1, 7, 4, 3, WW[4]); cryst(cv, 13, 6, 6, 9, LBR, 1); cv.p(11, 0, QB[5]) if False else None
+    glint(cv, 9, 1, QB[5]); cv.hl(1, 38, 23, WW[0])
+    cv.outline(C['K1']); return cv
+def lib_table():
+    cv = Cv(36, 22)
+    bx(cv, 0, 6, 36, 5, [WW[0], WW[1], WW[3], WW[4], WW[4]]); cv.hl(0, 35, 7, WW[4]); cv.rect(2, 11, 32, 3, WW[1]); cv.hl(2, 33, 11, WW[2])
+    for x in (3, 29): bx(cv, x, 11, 4, 11, [WW[0], WW[1], WW[2], WW[3], WW[4]])
+    cv.rect(4, 14, 28, 2, WW[0]); cv.hl(8, 28, 14, WW[2])
+    cv.rect(5, 2, 8, 4, C['CR']); cv.hl(5, 12, 2, C['WH']); cv.rect(13, 3, 8, 3, C['CR']); cv.vl(13, 2, 5, WW[2]); cv.hl(6, 11, 3, QB[3]); cv.hl(15, 19, 4, QB[3]) ; cv.p(5, 6, LE[2])
+    cv.rect(25, 3, 3, 3, BR[2]); cv.hl(25, 27, 3, BR[4]); cryst(cv, 28, 6, 6, 10, LBR, 1); cv.vl(31, 4, 5, BR[1]); cv.p(31, 3, WM[3])
+    for x in (2, 34): cv.p(x, 7, BR[4])
+    glint(cv, 26, 0, QB[5]); cv.outline(C['K1']); return cv
+def lib_crystal():
+    cv = Cv(30, 44)
+    cv.ell(15, 43, 14, 2, QB[1]); cv.ell(15, 43, 10, 1, QB[3])
+    VR = [QB[0], VI[1], VI[2], VI[3], VI[4], C['WH']]
+    for (x, w, h, l, R) in ((6, 8, 15, -1, LBR), (24, 9, 21, 1, VR), (11, 7, 25, -1, LBR), (19, 8, 30, 1, LBR), (15, 11, 39, 0, LBR), (27, 5, 11, 1, LBR), (3, 5, 9, -1, VR)):
+        cryst(cv, x, 42, w, h, R, l, True, QB[0])
+    for (x, y) in ((8, 8), (22, 10), (15, 2), (4, 26), (26, 28)): glint(cv, x, y, QB[5]) if (x + y) % 3 else cv.p(x, y, QB[4])
+    cv.outline(C['K1']); return cv
+def lib_crystal_s():
+    cv = Cv(16, 22); cv.ell(8, 21, 7, 1.5, QB[1])
+    for (x, w, h, l, R) in ((4, 5, 9, -1, LBR), (12, 5, 12, 1, [QB[0], VI[1], VI[2], VI[3], VI[4], C['WH']]), (8, 7, 17, 0, LBR)): cryst(cv, x, 20, w, h, R, l, True, QB[0])
+    glint(cv, 7, 5, QB[5]); cv.outline(C['K1']); return cv
+def lib_books():
+    cv = Cv(22, 12)
+    for (x, y, w, i) in ((0, 8, 20, 0), (2, 5, 17, 3), (4, 2, 12, 5)):
+        c, hi = BKC[i]; bx(cv, x, y, w, 4, [LE[0], c, c, hi, hi]); cv.vl(x + w - 2, y + 1, y + 2, C['CR']); cv.hl(x + 3, x + w - 4, y + 1, BR[3]); cv.hl(x + 3, x + w - 4, y + 2, BR[1]) if False else None
+    cv.rect(18, 9, 4, 3, C['CR']); cv.hl(18, 21, 9, C['WH']); cv.p(10, 1, QB[4]); cv.p(11, 0, QB[5]); cv.vl(8, 0, 1, LE[3])
+    cv.outline(C['K1']); return cv
+def lib_globe():
+    cv = Cv(20, 30)
+    for (x0, d) in ((10, -1), (10, 1), (10, 0)): cv.line(x0, 21, x0 + d * 6, 29, WW[2]); cv.line(x0 + 1, 21, x0 + d * 6 + 1, 29, WW[1])
+    cv.line(10, 21, 7, 29, WW[3]); cv.rect(8, 20, 5, 3, WW[3]); cv.hl(8, 12, 20, WW[4])
+    sph(cv, 10, 11, 8, 8, [QB[0], QB[1], QB[2], QB[3], QB[4]])
+    for k in range(3): cv.ell(10, 11, 8, 2 + k * 2.5, QB[0]) if False else None
+    for y in (7, 11, 15): cv.hl(4 + (y == 11) * -1 , 16 + (y == 11), y, QB[1] if y != 7 else QB[2])
+    for x in (7, 13): cv.vl(x, 4, 18, QB[1])
+    r = rng(93)
+    for _ in range(9):
+        x, y = r.randint(4, 17), r.randint(4, 18)
+        if (x - 10) ** 2 + (y - 11) ** 2 < 49: cv.p(x, y, C['WH']); cv.p(x + 1, y, QB[4]) if r.rand() < .4 else None
+    for k in range(30): a = k * math.pi / 15; cv.p(10 + 10 * math.cos(a), 11 + 3.5 * math.sin(a) + (a > 0) * 0, BR[3] if math.sin(a) < 0 else BR[1])
+    cv.vl(10, 2, 3, BR[3]); cv.p(10, 1, BR[4]); cv.outline(C['K1']); return cv
+def lib_chair():
+    cv = Cv(14, 22)
+    bx(cv, 1, 0, 3, 14, [WW[0], WW[1], WW[2], WW[3], WW[4]]); bx(cv, 10, 3, 3, 11, [WW[0], WW[1], WW[2], WW[3], WW[3]]); bx(cv, 1, 3, 11, 3, [WW[0], WW[1], WW[2], WW[3], WW[4]]); cv.rect(5, 6, 6, 7, LE[1]) if False else None
+    cv.rect(4, 6, 7, 6, LE[2]); cv.vl(4, 6, 11, LE[3]); cv.p(6, 8, BR[3]); cv.p(9, 9, BR[3])
+    bx(cv, 0, 13, 14, 3, [WW[0], WW[1], LE[2], LE[3], LE[3]]); cv.rect(1, 16, 12, 1, WW[1])
+    for x in (1, 11): bx(cv, x, 16, 2, 6, [WW[0], WW[1], WW[2], WW[3], WW[4]])
+    cv.outline(C['K1']); return cv
+def lib_chandelier(frame):
+    cv = Cv(24, 30); f = frame % 2; g = QB[5] if f else QB[4]; g2 = QB[4] if f else QB[3]; R = [QB[0], QB[1], QB[2], g2, g, C['WH']]
+    for y in range(0, 5): cv.p(12, y, BR[3] if y % 2 else BR[1]); cv.p(13, y, BR[1])
+    cv.rect(10, 4, 5, 4, BR[2]); cv.hl(10, 14, 4, BR[4]); cv.hl(10, 14, 7, BR[0])
+    for k in range(30): a = k * math.pi / 15; cv.p(12 + 10 * math.cos(a), 11 + 3 * math.sin(a), BR[3] if math.sin(a) > 0 else BR[1])
+    cv.line(12, 8, 3, 11, BR[1]); cv.line(13, 8, 22, 11, BR[1])
+    for (x, h, w) in ((3, 8, 4), (8, 12, 5), (12, 15, 6), (17, 11, 5), (22, 7, 4)): cdrop(cv, x, 12, w, h, R)
+    cv.p(12, 12, C['WH']); 
+    for (x, y) in ((3, 24), (20, 24), (12, 29), (6, 5), (19, 6)): glint(cv, x, y, g) if (x + f) % 2 else cv.p(x, y, g2)
+    cv.outline(C['K1']); return cv
+def lib_lantern(frame):
+    cv = Cv(10, 26); f = frame % 2
+    for y in range(0, 9): cv.p(5, y, BR[3] if y % 2 else BR[1])
+    cv.rect(2, 8, 6, 2, BR[2]); cv.hl(2, 7, 8, BR[4]); cv.rect(3, 10, 4, 10, WM[1] if f else WM[0]); cv.rect(4, 11, 2, 7, WM[3] if f else WM[2]); cv.vl(3, 10, 19, BR[3]); cv.vl(6, 10, 19, BR[0])
+    cv.rect(5, 15, 1, 3, C['CR']) if f else cv.rect(5, 16, 1, 2, WM[3]); cv.rect(2, 20, 6, 2, BR[1]); cv.hl(2, 7, 20, BR[3]); cv.p(5, 22, BR[2])
+    for (x, y) in ((1, 13), (8, 15), (2, 24), (7, 24)): cv.p(x, y, WM[2] if f else WM[1])
+    cv.outline(C['K1']); return cv
+def lib_stal():
+    cv = Cv(14, 32); cdrop(cv, 6, 1, 11, 30, LBR, .4); cdrop(cv, 11, 1, 5, 14, [QB[0], VI[1], VI[2], VI[3], VI[4], C['WH']]); cv.rect(0, 0, 14, 2, WW[1]); cv.hl(0, 13, 0, WW[3])
+    glint(cv, 4, 8, QB[5]); cv.outline(C['K1']); return cv
+def lib_roots():
+    cv = Cv(22, 26); r = rng(94)
+    for k, x0 in enumerate((3, 8, 13, 18)):
+        L = 12 + (k * 5) % 12
+        for q in range(L):
+            x = x0 + round(math.sin(q * .45 + k * 1.3) * (1 + q / 8)); w = 3 if q < L * .4 else 2 if q < L * .75 else 1
+            for i in range(w): cv.p(x + i, q, WW[3] if i == 0 else WW[1] if i == w - 1 and w > 1 else WW[2])
+        if k % 2 == 0:
+            xe = x0 + round(math.sin((L - 1) * .45 + k * 1.3) * (1 + (L - 1) / 8)); cryst(cv, xe, L + 5, 3, 5, LBR, 0, False) if False else cv.p(xe, L, QB[4])
+    cv.rect(0, 0, 22, 2, WW[1]); cv.hl(0, 21, 0, WW[3])
+    for (x, y) in ((6, 12), (16, 14), (11, 20)): cv.p(x, y, QB[4]); cv.p(x, y + 1, QB[3])
+    cv.outline(C['K1']); return cv
+# D7
+def tw_panel():
+    cv = Cv(30, 20)
+    poly(cv, [(3, 19), (9, 1), (28, 4), (27, 19)], PN[2]); poly(cv, [(3, 19), (9, 1), (14, 2), (10, 19)], PN[3]); poly(cv, [(9, 1), (28, 4), (27, 6), (8, 3)], PN[5])
+    cv.line(3, 19, 9, 1, PN[5]); cv.hl(3, 27, 19, PN[0]); cv.vl(27, 5, 19, PN[1]); cv.vl(26, 6, 19, PN[1])
+    for y in range(8, 15):
+        for x in range(8, 26):
+            if ((x - y * 1) // 3) % 2 == 0 and y < 13 and y > 8: cv.p(x, y, WR[2])
+            elif y in (9, 12): cv.p(x, y, C['K1']) if False else None
+    for yy in range(9, 12):
+        for xx in range(8, 26): cv.p(xx, yy, WR[2] if ((xx - yy) // 3) % 2 == 0 else C['K1'])
+    cv.hl(8, 25, 9, WR[3])
+    for (x, y) in ((11, 5), (23, 6), (11, 17), (25, 17)): cv.p(x, y, PN[5]); cv.p(x + 1, y, PN[1])
+    for (x, y) in ((17, 14), (18, 14), (19, 15), (16, 15), (18, 16)): cv.p(x, y, PN[0])
+    cv.line(4, 14, 9, 12, PN[0]); cv.outline(C['K1']); return cv
+def tw_seat():
+    cv = Cv(20, 24)
+    bx(cv, 3, 1, 12, 12, [PN[0], PN[1], PN[2], PN[3], PN[4]]); cv.rect(5, 3, 8, 7, PN[1]); cv.hl(5, 12, 3, PN[3]); cv.rect(6, 0, 6, 3, PN[3]); cv.hl(6, 11, 0, PN[5])
+    cv.line(5, 4, 11, 12, WR[2]); cv.line(13, 4, 7, 12, WR[1]); cv.p(9, 8, PN[5])
+    bx(cv, 2, 13, 16, 4, [PN[0], PN[1], PN[2], PN[3], PN[4]]); cv.rect(4, 14, 12, 2, PN[1]); cv.hl(4, 15, 14, PN[3])
+    cv.rect(8, 17, 4, 5, PN[2]); cv.vl(8, 17, 21, PN[4]); bx(cv, 3, 21, 14, 3, [PN[0], PN[1], PN[2], PN[3], PN[4]])
+    cv.p(2, 15, WR[3]); cv.outline(C['K1']); return cv
+def tw_locker():
+    cv = Cv(14, 32)
+    bx(cv, 0, 0, 14, 32, [PN[0], PN[1], PN[3], PN[4], PN[5]]); cv.rect(2, 2, 7, 28, PN[3]); cv.vl(2, 2, 29, PN[5]); cv.hl(2, 8, 2, PN[5]); cv.hl(2, 8, 29, PN[1])
+    for y in (4, 6, 8): cv.hl(3, 7, y, PN[0])
+    cv.rect(9, 2, 3, 28, C['K0']); cv.vl(10, 3, 28, WM[2]); cv.vl(11, 3, 28, WM[1]); cv.vl(10, 4, 8, WM[3])
+    cv.rect(6, 16, 2, 4, PN[1]); cv.p(6, 16, PN[5]); cv.rect(3, 12, 4, 2, EL[1]); cv.hl(3, 6, 12, EL[3]); cv.rect(1, 30, 12, 2, PN[0])
+    cv.outline(C['K1']); return cv
+def tw_cabinet():
+    cv = Cv(20, 28); bx(cv, 0, 4, 20, 24, [PN[0], PN[1], PN[2], PN[3], PN[5]]); cv.rect(2, 6, 16, 8, PN[0]); cv.rect(3, 7, 14, 6, WM[0])
+    cv.vl(3, 7, 12, WM[2]); cv.rect(5, 9, 3, 4, C['CR']); cv.rect(10, 8, 2, 5, LE[2]); cv.rect(13, 10, 3, 3, WM[2]); cv.hl(3, 16, 7, WM[3]); cv.hl(3, 16, 13, PN[3])
+    for y in (16, 22): bx(cv, 2, y, 16, 5, [PN[0], PN[1], PN[2], PN[3], PN[4]]); cv.rect(8, y + 2, 4, 1, PN[5])
+    cv.rect(14, 1, 4, 4, WM[1]); cv.rect(15, 0, 2, 2, WM[3]); cv.p(14, 1, WM[3]); cv.rect(2, 27, 16, 1, PN[0]); cv.outline(C['K1']); return cv
+def tw_turbine(frame):
+    cv = Cv(22, 22); f = frame % 2
+    cv.rect(2, 18, 18, 4, PN[1]); cv.hl(2, 19, 18, PN[4]); sph(cv, 11, 10, 10, 10, PN[1:]); cv.ell(11, 10, 8, 8, PN[0]); cv.ell(11, 10, 7, 7, hexc('#0C1018'))
+    for k in range(6):
+        a = k * math.pi / 3 + f * .5; x1 = 11 + 7 * math.cos(a); y1 = 10 + 7 * math.sin(a); x2 = 11 + 7 * math.cos(a + .45); y2 = 10 + 7 * math.sin(a + .45)
+        poly(cv, [(11, 10), (x1, y1), (x2, y2)], PN[3] if k % 2 else PN[4]); cv.line(11, 10, x1, y1, PN[5])
+    cv.ell(11, 10, 2, 2, PN[2]); cv.p(10, 9, PN[5])
+    for k in range(10): a = k * math.pi / 5; cv.p(11 + 9.3 * math.cos(a), 10 + 9.3 * math.sin(a), PN[5] if k % 2 else PN[1])
+    for (x, y) in ((3, 2), (19, 5), (2, 12)) if f else ((19, 14), (4, 4), (9, 1)): cv.p(x, y, EL[3]); cv.p(x + 1, y, EL[2])
+    cv.outline(C['K1']); return cv
+def tw_pipe():
+    cv = Cv(28, 14); bx(cv, 0, 6, 28, 7, [PN[0], PN[1], PN[2], PN[3], PN[5]]); cv.hl(1, 26, 7, PN[4])
+    for x in (4, 20): bx(cv, x, 4, 4, 10, [PN[0], PN[1], PN[2], PN[4], PN[5]]); cv.p(x + 1, 6, PN[0]); cv.p(x + 1, 11, PN[0])
+    cv.rect(12, 2, 4, 5, PN[2]); cv.vl(12, 2, 6, PN[4]); cv.ell(14, 1, 5, 1.5, WR[2]); cv.hl(10, 17, 1, WR[3]); cv.p(14, 0, WR[1])
+    cv.rect(24, 8, 3, 2, EL[1]); cv.hl(24, 26, 8, EL[3]); cv.rect(0, 13, 28, 1, PN[0]); cv.outline(C['K1']); return cv
+def tw_beacon(frame):
+    cv = Cv(10, 8); on = frame % 2 == 0
+    cv.rect(1, 5, 8, 3, PN[2]); cv.hl(1, 8, 5, PN[5]); cv.hl(1, 8, 7, PN[0]); cv.rect(2, 1, 6, 4, WR[2] if on else WR[0]); cv.hl(3, 6, 1, WR[3] if on else WR[1])
+    if on: cv.rect(3, 2, 3, 2, C['CR']); cv.p(1, 0, WR[3]); cv.p(8, 0, WR[3]); cv.p(0, 3, WR[2]); cv.p(9, 3, WR[2]); cv.p(4, 0, WR[2])
+    cv.outline(C['K1']); return cv
+def tw_bed():
+    cv = Cv(30, 16)
+    cv.rect(0, 1, 3, 15, PN[2]); cv.vl(0, 1, 15, PN[5]); cv.rect(27, 4, 3, 12, PN[1]); cv.vl(27, 4, 15, PN[3])
+    cv.rect(3, 8, 24, 3, PN[3]); cv.hl(3, 26, 8, PN[5]); cv.hl(3, 26, 10, PN[0])
+    cv.rect(4, 4, 7, 4, C['CR']); cv.hl(4, 10, 4, C['WH']); cv.hl(4, 10, 7, WM[2])
+    cv.rect(11, 5, 16, 4, WM[1]); cv.hl(11, 26, 5, WM[2]); cv.hl(11, 26, 8, WM[0]); cv.vl(15, 5, 8, WM[0]); cv.vl(21, 5, 8, WM[0]); cv.p(12, 6, WM[3])
+    cv.rect(2, 11, 26, 2, PN[1]); cv.rect(2, 14, 4, 2, PN[0]); cv.rect(23, 14, 4, 2, PN[0]); cv.outline(C['K1']); return cv
+def tw_cable(frame):
+    cv = Cv(16, 24); f = frame % 2
+    cv.rect(0, 0, 16, 3, PN[2]); cv.hl(0, 15, 0, PN[4]); cv.hl(0, 15, 2, PN[0])
+    for k, x in enumerate((3, 7, 12)):
+        L = 10 + k * 3
+        for q in range(L):
+            xx = x + round(math.sin(q * .4 + k + f * 1.1) * (q / 8)); cv.p(xx, 3 + q, [PN[3], WR[2], PN[3]][k] if q % 4 < 3 else PN[1]); cv.p(xx + 1, 3 + q, PN[1] if q % 2 else PN[0])
+        xe = x + round(math.sin((L - 1) * .4 + k + f * 1.1) * ((L - 1) / 8)); cv.p(xe, 3 + L, EL[1]); cv.p(xe + 1, 3 + L, PN[2])
+        if (k + f) % 2 == 0: cv.p(xe - 1, 4 + L, EL[3]); cv.p(xe + 2, 5 + L, EL[2]); cv.p(xe, 6 + L, EL[3]) if L < 17 else None
+        else: cv.p(xe + 1, 4 + L, EL[2]); cv.p(xe - 2, 5 + L, EL[3])
+    cv.outline(C['K1']); return cv
+def tw_light(frame):
+    cv = Cv(28, 8); f = frame % 2
+    cv.rect(1, 0, 26, 2, PN[3]); cv.hl(1, 26, 0, PN[5]); cv.rect(3, 2, 22, 4, PN[1]); col = hexc('#F4F8FF') if f == 0 else hexc('#7C8CA0'); cv.rect(4, 3, 20, 3, col)
+    if f == 0: cv.hl(5, 22, 3, C['WH'])
+    else:
+        for x in (9, 10, 16, 17, 18): cv.vl(x, 3, 5, PN[1])
+    cv.line(13, 3, 15, 5, PN[0]); cv.line(15, 5, 12, 5, PN[0]); cv.rect(0, 2, 2, 3, PN[2]); cv.rect(26, 2, 2, 3, PN[2])
+    if f == 0: cv.p(2, 6, EL[3]); cv.p(26, 6, EL[3])
+    cv.outline(C['K1']); return cv
+def tw_duct():
+    cv = Cv(32, 14); cv.rect(0, 0, 32, 2, PN[2]); cv.hl(0, 31, 0, PN[4])
+    for x in (4, 26): cv.rect(x, 1, 3, 4, PN[3]); cv.hl(x, x + 2, 1, PN[5])
+    bx(cv, 1, 4, 30, 9, [PN[0], PN[1], PN[2], PN[3], PN[5]])
+    for x in (8, 22): cv.vl(x, 4, 12, PN[1]); cv.vl(x + 1, 4, 12, PN[4])
+    for k in range(5): cv.hl(12, 19, 6 + k * 1.5, PN[1]) if False else cv.hl(12, 19, 6 + k, PN[1] if k % 2 == 0 else PN[3])
+    cv.rect(2, 12, 28, 1, PN[0]); cv.rect(24, 6, 5, 3, WR[1]); cv.hl(24, 28, 6, WR[3]); cv.outline(C['K1']); return cv
+def tw_strut():
+    cv = Cv(30, 22)
+    poly(cv, [(0, 0), (8, 0), (29, 15), (25, 21)], PN[2]); poly(cv, [(0, 0), (8, 0), (27, 14), (23, 15)], PN[3]); poly(cv, [(2, 0), (4, 0), (25, 15), (23, 15)], PN[5])
+    cv.line(1, 0, 24, 17, PN[0])
+    for k in range(4): x = 5 + k * 5; cv.p(x, 3 + k * 3, PN[5]); cv.p(x + 1, 3 + k * 3, PN[1])
+    for (x, y) in ((24, 20), (27, 18), (28, 16), (26, 21)): cv.p(x, y, WR[3]); cv.p(x - 1, y, WR[2])
+    cv.rect(0, 0, 10, 2, PN[1]); cv.hl(0, 9, 0, PN[4]); cv.outline(C['K1']); return cv
+# D8
+def co_polyp(frame):
+    cv = Cv(16, 20); f = frame % 3; s = (0, 1, 0)[f]; g = (CY[2], CY[3], CY[2])[f]
+    for y in range(8, 20): w = 2 + (y - 8) // 3; cv.hl(8 - w, 8 + w - 1, y, FL[2]); cv.p(8 - w, y, FL[4]); cv.p(9 - w, y, FL[3]); cv.p(8 + w - 1, y, FL[0]); cv.p(8 + w - 2, y, FL[1])
+    cv.ell(8, 8, 5 + s, 5 + s, FL[0]); sph(cv, 8, 8, 4 + s, 4 + s, FL[1:]); cv.ell(8, 5, 3, 1.5, FL[0]); cv.ell(8, 5, 2, 1, g)
+    cv.p(8, 4 - s, CY[3] if f == 1 else NG[3]); cv.p(7, 4, g)
+    for (x, y) in ((6, 12), (10, 14), (7, 16)): cv.p(x, y, NG[2] if (x + f) % 2 else CY[1])
+    cv.p(8 - 5 - s, 9, FL[5]) if False else None; cv.outline(KF); return cv
+def co_vein(frame):
+    cv = Cv(28, 6); f = frame % 2
+    for x in range(28):
+        y = 3 + round(math.sin(x * .5) * 1.2); cv.vl(x, y - 1, y + 1, FL[3]); cv.p(x, y - 1, FL[5]); cv.p(x, y + 1, FL[1])
+        k = (x + f * 5) % 10
+        if k < 5: cv.p(x, y, CY[3] if k in (1, 2) else CY[2]) if (x // 10) % 2 == 0 else cv.p(x, y, NG[3] if k in (1, 2) else NG[2])
+        else: cv.p(x, y, FL[1])
+    cv.outline(KF); return cv
+def co_egg(frame):
+    cv = Cv(18, 20); f = frame % 2
+    cv.ell(9, 11, 8, 9, FL[0]); sph(cv, 9, 11, 7, 8, FL[1:]); cv.ell(9, 13, 4, 5, hexc('#1C0818')); cv.ell(9, 13, 3 + f * .4, 4 + f * .4, NG[1]); cv.ell(9, 13, 2, 3, NG[2]); cv.ell(9, 13, 1, 1.5, NG[3]); cv.p(8, 11, C['WH'])
+    cv.p(5, 6, FL[5]); cv.p(6, 5, FL[5]); cv.p(6, 6, FL[4])
+    for (x, y) in ((3, 12), (14, 10), (5, 17), (13, 16)): cv.p(x, y, FL[4]); cv.p(x + 1, y + 1, FL[3])
+    cv.vl(9, 18, 19, FL[2]); cv.outline(KF); return cv
+def co_node(frame):
+    cv = Cv(18, 24); f = frame % 3
+    for y in range(14, 24): w = 2 + (y - 14) // 3; cv.hl(9 - w, 9 + w - 1, y, FL[2]); cv.p(9 - w, y, FL[4]); cv.p(8 + w, y, FL[0])
+    cv.ell(9, 9, 8, 8, FL[0]); sph(cv, 9, 9, 7, 7, FL[1:]); cv.ell(9, 9, 4, 4, hexc('#1C0818'))
+    syn = ((5, 6), (13, 7), (9, 12))
+    for i, (x, y) in enumerate(syn):
+        cv.line(9, 9, x, y, CY[1] if i != f else CY[2])
+        cv.ell(x, y, 1.4, 1.4, CY[2] if i != f else NG[3]); cv.p(x, y, CY[3] if i != f else C['WH'])
+    cv.ell(9, 9, 1.5, 1.5, NG[2]); cv.p(9, 9, NG[3])
+    for (x, y) in ((1, 4), (17, 3), (0, 11), (17, 12)): cv.line(9, 9, x, y, FL[4]) if False else cv.p(x, y, FL[4])
+    cv.outline(KF); return cv
+def co_spine():
+    cv = Cv(12, 26)
+    for y in range(0, 26):
+        w = max(1, round(1 + y * .25)); x0 = 6 - w // 2
+        for i in range(w): cv.p(x0 + i, y, BO[3] if i == 0 else BO[2] if i < w * .45 else BO[1] if i < w - 1 else BO[0])
+        if y > 14 and y % 4 == 0: cv.hl(x0, x0 + w - 1, y, BO[1])
+    cv.ell(6, 24, 6, 2, FL[2]); cv.hl(2, 9, 22, FL[4]); cv.hl(1, 10, 23, FL[3]); cv.rect(0, 24, 12, 2, FL[1])
+    for (x, y) in ((2, 22), (10, 22)): cv.p(x, y, FL[5])
+    cv.p(5, 1, C['WH']); cv.outline(KF); return cv
+def co_pool(frame):
+    cv = Cv(26, 6); f = frame % 3
+    cv.ell(13, 3, 12.5, 2.8, FL[0]); cv.ell(13, 3, 11, 2.2, FL[2]); cv.ell(12, 3, 8, 1.5, FL[3]); cv.ell(11, 2, 4, .8, FL[4])
+    for k in range(3): x = 5 + k * 7 + (f * 2 + k) % 4; cv.hl(x, x + 2, 3 - (k % 2), CY[3] if (k + f) % 2 else CY[2])
+    cv.p(18 + f, 2, NG[3]); cv.p(7, 4, FL[0]); cv.outline(KF); return cv
+def co_tendril(frame):
+    cv = Cv(14, 36); f = frame % 4; ph = f * math.pi / 2
+    cv.rect(3, 0, 8, 3, FL[3]); cv.hl(3, 10, 0, FL[5]); cv.hl(3, 10, 2, FL[1]); cv.rect(5, 3, 4, 2, FL[2])
+    for q in range(5, 33):
+        sw = math.sin(q * .26 + ph) * (q / 12); x = 7 + sw; w = max(2, round(5 - q * .1))
+        for i in range(w): cv.p(x - w // 2 + i, q, FL[5] if i == 0 else FL[4] if i < w - 1 else FL[2])
+        if q % 4 == 1 and w > 1: cv.p(x + w // 2, q, CY[1])
+    xt = 7 + math.sin(32 * .26 + ph) * (32 / 12); cv.ell(xt, 33, 2, 2, NG[1]); cv.ell(xt, 33, 1, 1, NG[3] if f % 2 else CY[3]); cv.p(xt, 35, NG[2])
+    cv.outline(KF); return cv
+def co_glow(frame):
+    cv = Cv(14, 18); f = frame % 3
+    cv.rect(4, 0, 6, 3, FL[3]); cv.hl(4, 9, 0, FL[5]); cv.vl(7, 3, 8, FL[2]); cv.vl(5, 3, 6, FL[2]); cv.vl(9, 3, 7, FL[2])
+    for i, (x, y, r) in enumerate(((4, 9, 2.4), (10, 8, 2.2), (7, 12, 3))):
+        k = (i + f) % 3; c = (NG[1], NG[2], NG[3])[k]; cv.ell(x, y, r + 1, r + 1, NG[0]); cv.ell(x, y, r, r, c); cv.ell(x, y, r - 1.2, r - 1.2, NG[3] if k == 2 else NG[2]); cv.p(x - 1, y - 1, C['WH'] if k == 2 else NG[3])
+        if k == 2: cv.p(x, y + 4 if y + 4 < 18 else 17, NG[2])
+    cv.p(2, 14, CY[2]); cv.p(12, 13, CY[2]) if f % 2 else None
+    cv.outline(KF); return cv
+def co_drip(frame):
+    cv = Cv(8, 22); f = frame % 4
+    cv.rect(1, 0, 6, 3, FL[3]); cv.hl(1, 6, 0, FL[5]); cv.rect(2, 3, 4, 2, FL[2]); cv.rect(3, 5, 2, 1, CY[2])
+    if f == 0: cv.rect(3, 6, 2, 2, CY[2]); cv.p(3, 6, CY[3])
+    elif f == 1: cv.rect(3, 6, 2, 4, CY[2]); cv.p(3, 6, CY[3]); cv.p(3, 10, NG[2]); cv.p(4, 11, NG[1])
+    elif f == 2: cv.rect(3, 12, 2, 3, NG[2]); cv.p(3, 12, NG[3]); cv.p(3, 15, NG[1]); cv.p(3, 6, CY[1]); cv.p(4, 7, CY[1])
+    else: cv.p(1, 19, CY[2]); cv.p(6, 19, NG[2]); cv.p(3, 20, CY[3]); cv.p(4, 20, NG[3]); cv.p(2, 21, CY[1]); cv.p(5, 21, NG[1])
+    cv.outline(KF); return cv
+
+def build_d678():
+    def F(name, frames, ms=1000, sink=2): add(name, frames, [frames[0].w // 2, frames[0].h - 1 - sink], ms)
+    def Ce(name, frames, ms=1000): add(name, frames, [frames[0].w // 2, 1], ms)
+    for n, a, b, c in ((5, d_ent_lib, d_exit_lib, 'g'), (6, d_ent_tw, d_exit_tw, 'b'), (7, d_ent_co, d_exit_co, 'n')):
+        add(f'dn_ent{n}', [a(i) for i in range(2)], [24, 55], 450); add(f'dn_exit{n}', [b(i) for i in range(2)], [22, 22], 500)
+    add('dn_door_g', [d_door_lib()], [0, 0]); add('dn_door_b', [d_door_bulk()], [0, 0]); add('dn_door_n', [d_door_core()], [0, 0])
+    add('dn_sw0_6', [d_gen_tw(False, 0)], [16, 38]); add('dn_sw1_6', [d_gen_tw(True, i) for i in range(3)], [16, 38], 140)
+    add('dn_sw0_7', [d_res_co(False, 0)], [16, 38]); add('dn_sw1_7', [d_res_co(True, i) for i in range(3)], [16, 38], 140)
+    add('dn_crys0', [d_crystal(False, 0)], [13, 17]); add('dn_crys1', [d_crystal(True, i) for i in range(3)], [13, 17], 260)
+    add('dn_chest5', [d_chest_lib(i) for i in range(2)], [18, 26], 520); add('dn_chest6', [d_chest_tw(i) for i in range(2)], [18, 26], 520); add('dn_chest7', [d_chest_co(i) for i in range(2)], [18, 26], 520)
+    add('dn_note5', [d_note_lib(i) for i in range(2)], [14, 34], 380); add('dn_note6', [d_note_tw(i) for i in range(2)], [14, 34], 380); add('dn_note7', [d_note_co(i) for i in range(2)], [14, 34], 380)
+    add('dn_guard9', [d_guard_lib(i) for i in range(2)], [18, 16], 380); add('dn_guard10', [d_guard_debris(i) for i in range(2)], [16, 12], 420); add('dn_guard11', [d_guard_cable(i) for i in range(2)], [20, 13], 320)
+    add('dn_guard12', [d_guard_core(i) for i in range(2)], [20, 18], 400); add('dn_guard13', [d_guard_larva(i) for i in range(2)], [22, 22], 420); add('dn_guard14', [d_guard_fry(i) for i in range(2)], [11, 7], 300)
+    F('lib_shelf', [lib_shelf()]); F('lib_shelf_b', [lib_shelf_b()], sink=1); F('lib_table', [lib_table()], sink=1); F('lib_crystal', [lib_crystal()]); F('lib_crystal_s', [lib_crystal_s()])
+    F('lib_books', [lib_books()], sink=1); F('lib_globe', [lib_globe()]); F('lib_chair', [lib_chair()], sink=1)
+    Ce('lib_chandelier', [lib_chandelier(i) for i in range(2)], 700); Ce('lib_lantern', [lib_lantern(i) for i in range(2)], 450); Ce('lib_stal', [lib_stal()]); Ce('lib_roots', [lib_roots()])
+    F('tw_panel', [tw_panel()], sink=1); F('tw_seat', [tw_seat()], sink=1); F('tw_locker', [tw_locker()]); F('tw_cabinet', [tw_cabinet()]); F('tw_turbine', [tw_turbine(i) for i in range(2)], 160, sink=1)
+    F('tw_pipe', [tw_pipe()], sink=1); F('tw_beacon', [tw_beacon(i) for i in range(2)], 600, sink=0); F('tw_bed', [tw_bed()], sink=1)
+    Ce('tw_cable', [tw_cable(i) for i in range(2)], 420); Ce('tw_light', [tw_light(i) for i in range(2)], 700); Ce('tw_duct', [tw_duct()]); Ce('tw_strut', [tw_strut()])
+    F('co_polyp', [co_polyp(i) for i in range(3)], 420); F('co_vein', [co_vein(i) for i in range(2)], 380, sink=0); F('co_egg', [co_egg(i) for i in range(2)], 600); F('co_node', [co_node(i) for i in range(3)], 360, sink=1)
+    F('co_spine', [co_spine()]); F('co_pool', [co_pool(i) for i in range(3)], 450, sink=0)
+    Ce('co_tendril', [co_tendril(i) for i in range(4)], 360); Ce('co_glow', [co_glow(i) for i in range(3)], 480); Ce('co_drip', [co_drip(i) for i in range(4)], 300)
+# <<D678 END>>
 DN_TEXT = {
  'dn_b0': ('鍵を手に入れた', 12, 'LT'), 'dn_b1': ('扉が開いた', 12, 'WH'), 'dn_b2': ('電源が入った', 12, 'C2'), 'dn_b3': ('電源の扉が開いた', 12, 'WH'),
  'dn_b4': ('最奥の宝を手に入れた', 12, 'LT'), 'dn_b5': ('宝箱を開けた', 12, 'LT'), 'dn_b6': ('鍵が要る', 12, 'WA'), 'dn_b7': ('電源が落ちている', 12, 'WA'),
@@ -1990,6 +2822,19 @@ DN_TEXT = {
  'dn_n12t': ('冬眠者名簿', 12, 'LT'), 'dn_n12a': ('乗員は 眠ったまま 降りた。', 12, 'WH'), 'dn_n12b': ('起こす手順は 失われた。', 12, 'WH'), 'dn_n12c': ('凍てついた 夢を 見ている。', 12, 'WH'),
  'dn_n13t': ('冷凍機の警告', 12, 'LT'), 'dn_n13a': ('冷凍機を 止めれば 水が 荒れる。', 12, 'WH'), 'dn_n13b': ('眠りは 浅くなり 目覚める。', 12, 'WH'), 'dn_n13c': ('止める前に 弁で 温めておけ。', 12, 'WH'),
  'dn_n14t': ('医師の覚え書き', 12, 'LT'), 'dn_n14a': ('異星の生き物も 眠っていた。', 12, 'WH'), 'dn_n14b': ('生体ゲルの中で 夢を 見ている。', 12, 'WH'), 'dn_n14c': ('起こさず そっとして 去れ。', 12, 'WH'),
+ 'dn_b5_3': ('結晶の扉が 開いた', 12, 'WH'), 'dn_b5_4': ('最奥の宝を手に入れた', 12, 'LT'), 'dn_b5_5': ('宝箱を開けた', 12, 'LT'), 'dn_b5_7': ('結晶が 光っていない', 12, 'WA'), 'dn_b5_11': ('結晶が 灯った', 11, 'C2'), 'dn_b5_12': ('順番が 違う', 11, 'WA'),
+ 'dn_b6_2': ('発電機が 回った', 12, 'C2'), 'dn_b6_3': ('隔壁が 開いた', 12, 'WH'), 'dn_b6_4': ('最奥の宝を手に入れた', 12, 'LT'), 'dn_b6_5': ('宝箱を開けた', 12, 'LT'), 'dn_b6_7': ('発電機が 止まっている', 12, 'WA'),
+ 'dn_b7_2': ('共鳴の盤が 鳴った', 12, 'C2'), 'dn_b7_3': ('核の扉が 開いた', 12, 'WH'), 'dn_b7_4': ('最奥の宝を手に入れた', 12, 'LT'), 'dn_b7_5': ('宝箱を開けた', 12, 'LT'), 'dn_b7_7': ('核の扉が 閉じている', 12, 'WA'),
+ 'dn_need_t': ('入れない', 11, 'WA'), 'dn_need0': ('ライトが 2 段 要る', 11, 'WH'), 'dn_need1': ('推進が 2 段 要る', 11, 'WH'), 'dn_need2': ('防衛の盾が 要る', 11, 'WH'), 'dn_need3': ('姿勢制御が 要る', 11, 'WH'), 'dn_need4': ('嵐の日だけ 開く', 11, 'WH'),
+ 'dn_n15t': ('書庫の棚札', 11, 'LT'), 'dn_n15a': ('結晶の棚は 海の記憶を 溜める。', 11, 'WH'), 'dn_n15b': ('昔の海は 青く 静かだった。', 11, 'WH'), 'dn_n15c': ('泡を 結晶へ 映して 起こせ。', 11, 'WH'),
+ 'dn_n16t': ('閲覧の間の覚え', 11, 'LT'), 'dn_n16a': ('頁は 奥から 手前へ 読む。', 11, 'WH'), 'dn_n16b': ('番号の順に 結晶を 灯せ。', 11, 'WH'), 'dn_n16c': ('逆から 触れても 目覚めない。', 11, 'WH'),
+ 'dn_n17t': ('記憶の種の断片', 11, 'LT'), 'dn_n17a': ('温室の結晶は 落ちる前の 海を', 11, 'WH'), 'dn_n17b': ('覚えている。 潮も 魚も 歌も。', 11, 'WH'), 'dn_n17c': ('核は これを つなぎ直している。', 11, 'WH'),
+ 'dn_n18t': ('飛行記録', 11, 'LT'), 'dn_n18a': ('塔は 星船から 切り離され', 11, 'WH'), 'dn_n18b': ('横倒しに 海へ 落ちた。', 11, 'WH'), 'dn_n18c': ('中の重力は 今も 狂っている。', 11, 'WH'),
+ 'dn_n19t': ('居住区の日誌', 11, 'LT'), 'dn_n19a': ('部屋ごとに 床の向きが 変わる。', 11, 'WH'), 'dn_n19b': ('壁に 手を付けて 進め。', 11, 'WH'), 'dn_n19c': ('錨があれば 揺れは 小さい。', 11, 'WH'),
+ 'dn_n20t': ('技師長の遺言', 11, 'LT'), 'dn_n20a': ('姿勢制御の 部品を 残す。', 11, 'WH'), 'dn_n20b': ('核の外郭に 入るには 要る。', 11, 'WH'), 'dn_n20c': ('ケーブルの先に 置いた。 技師長', 11, 'WH'),
+ 'dn_n21t': ('回廊の脈', 11, 'LT'), 'dn_n21a': ('嵐の脈で 回廊が 開く。', 11, 'WH'), 'dn_n21b': ('盾と 姿勢制御が 無ければ', 11, 'WH'), 'dn_n21c': ('核の光に 押し戻される。', 11, 'WH'),
+ 'dn_n22t': ('外郭の記録', 11, 'LT'), 'dn_n22a': ('核は 殻の中で 鼓動している。', 11, 'WH'), 'dn_n22b': ('魚は 光に 集まり 増える。', 11, 'WH'), 'dn_n22c': ('共鳴の盤が 扉を 開く。', 11, 'WH'),
+ 'dn_n23t': ('核の信号', 11, 'LT'), 'dn_n23a': ('信号は 星へ 向けて 続く。', 11, 'WH'), 'dn_n23b': ('宛先は まだ 空白のまま。', 11, 'WH'), 'dn_n23c': ('読み手を 待っている。 核', 11, 'WH'),
  'dn_side': ('脇の宝箱: 素材', 12, 'WH'), 'dn_rep': ('二度目から 素材とお金', 12, 'GY'),
 }
 def dn_plates():
@@ -2039,6 +2884,7 @@ def build():
     build_ship()
     build_d23()
     build_d45()
+    build_d678()
     # 遠景
     add('far_ship', [far_ship()], [52, 49]); add('far_whale', [far_whale(i) for i in range(4)], [36, 13], 500); add('far_manta', [far_manta(i) for i in range(4)], [23, 10], 400)
     add('far_starship', [far_starship()], [60, 63]); add('far_ruin', [far_ruin(4)], [45, 59])

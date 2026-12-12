@@ -494,9 +494,11 @@ inline void drawLabNear(DunWall&D){
   for(int y=-pmod(oyn,128);y<g.h;y+=128){fillRect(g,{x-3,y,19,5},c0);fillRect(g,{x-3,y,19,1},c[2]);for(int q=0;q<13;q+=4)fillRect(g,{x+q,y+12,2,5},rgb565(70,58,20));}}
 }
 #include "dive3_dunwall45.h"   // 星船の格納庫（D4）・冬眠区画（D5）の奥の壁
+#include "dive3_dunwall678.h"   // 結晶の書庫（D6）・落ちた軌道塔（D7）・核への回廊（D8）の奥の壁
 inline void drawDunRoom(Surface&g,Scenery&S,int dun,int room,float tm,float ax,float ay,int W,int H,int xa){
  if(room<0||room>=SHIP_ROOMS)room=room<0?0:SHIP_ROOMS-1;const float p=SHIP_PAR;
  DunWall D{g,S,room,W,H,xa,int(std::floor(ax*p))-W/2+xa,int(std::floor(ay*p))-H/2,tm,coreBeat(tm),ax,ay,{}};
+ if(dun>=5){if(room>2&&dun!=6)room=2;D.room=room;drawLibRoom(D,dun);return;}
  if(dun==3){D.ramp(kHangarRamp[room]);drawHangarWall(D);drawHangarNear(D);return;}
  if(dun==4){if(room>2)room=2;D.room=room;D.ramp(kCryoRamp[room]);drawCryoWall(D);drawCryoNear(D);return;}
  if(dun==1){D.ramp(kCaveRamp[room]);if(room==2)drawCaveLake(D);else drawCave(D);return;}

@@ -61,6 +61,9 @@ float beaconAir=40;      // 空気の灯標・星灯標 1 つで吸える空気�
  int sonar=0;             // ソナーの段（海図にダンジョンの入口を出す）
  Prot prot;               // バイオームの仕掛けへの備え（スーツ）
  float dashSave=0;       // 星船の操縦士服（D4）: ダッシュの空気の節約（空気 −1 のぶん）
+ bool lens=false;         // 結晶の照準器（D6）: 泡の反射の軌跡が見える
+ bool shield=false,posture=false,resonator=false;   // スーツの鍵: 防衛の盾（D4）・姿勢制御（D7）・核の共鳴器（D8。星灯標の空気 +20）。D8 へ入るには盾と姿勢制御が要る
+ float bounceLife=0;      // 結晶の衣（D6）: 泡が跳ね返るたびに飛ぶ時間を足す（秒）
  bool echo=false;         // 反響ソナーの兜（D2 の看板の報酬）: 暗がりの魚と、鳴き洞の反響の壁が見える
 };
 inline Effects effects(const RigLevels&g,const Bonus&b={}){

@@ -188,6 +188,13 @@ constexpr float BTN_X=258,BTN_Y=182,BTN_W=58,BTN_H=54;   // 右下の浮上ボ�
 struct ViewSpec{int w,h;float bx,by,bw,bh;float basketX,basketY;float coinX,coinY;};
 inline constexpr ViewSpec VIEW_CORE{SW,SH,BTN_X,BTN_Y,BTN_W,BTN_H,268,14,250,30};
 inline constexpr ViewSpec VIEW_ROUND{466,466,203,400,60,40,416,119,300,50};
+// ダンジョンへ入る条件（WORLD_PLAN 4）。足りない物の bit を返す（0=入れる）。D4 星船の格納庫はライト 2 段・D7 落ちた軌道塔は推進 2 段・D8 核への回廊は防衛の盾と姿勢制御（スーツの鍵）と嵐の日
+// 段は装備の段にスキル・スーツの補正を足した値（Effects）で見る＝ライト 2 段は半径 124px 以上・推進 2 段は泳ぎ 1.10 倍以上
+inline int dunNeed(int id,const Effects&fx,bool storm){
+ int n=0;if(id==DUN_D4&&fx.lightR<123.9f)n|=NEED_LIGHT;if(id==DUN_D7&&fx.swimMul<1.0999f)n|=NEED_THRUST;
+ if(id==DUN_D8){if(!fx.shield)n|=NEED_SHIELD;if(!fx.posture)n|=NEED_POSTURE;if(!storm)n|=NEED_STORM;}
+ return n;
+}
 // 連なりの海（12 区）の指定。seed=海のシード・home=この潜水の出発の区（0=港・2/5/8=星灯標）・lit=すでに灯っている星灯標の区のビット。home が帰還の出口のある区（港の出口か、灯標の浮上口）
 struct SeaSpec{uint64_t seed=0;int home=0;uint16_t lit=0;uint16_t looted=0;uint8_t costume=255;};   // looted: この海で取った宝箱（bit=dunId*2+Chest の tag。スペシャルダンジョンの宝は海に 1 回）
 class Game{
@@ -237,6 +244,7 @@ public:
  struct DunStash{Seabed sb,nb;bool nbOn=false;std::vector<Fish> fish;std::vector<School> schools;std::vector<Shard> shards;std::vector<Beacon> beacons;std::vector<Lamp> lamps;Pt homeExit,homeSet,startPt,entry;SeaSpec sea;std::array<int8_t,ZONES> zbio{};std::array<float,ZONES> zft{};int nz=ZONES;uint32_t beaconMask=0;};
  std::unique_ptr<DunStash> stash;int dun=-1;std::array<DunRun,DUN_COUNT> runs;DunRun& R(){return runs[size_t(dun<0?0:dun)];}   // runs: ダンジョンごとの仕掛けの状態（潜水の間だけ）
  uint64_t realSea=0;uint16_t seaLooted=0;float dunOutCost=0;uint32_t dunBeaconMask=0;
+ uint8_t needMask=0;int needDun=-1;float needT=0;uint8_t alienSeen=0;int bounceCap=-1;   // needMask: 入口で入れなかった理由（dunNeed）・alienSeen: 図鑑の特別枠（異星の生き物）を見た印（bit 0〜3＝種 50〜53）・bounceCap: 試験用（泡の跳ね返りの上限）
  bool dunArm=true;int pendingEnter=-1;uint8_t dunEnteredNow=0;   // dunArm: 入口・出口の近くから離れるまで、次の出入りをしない
  float hurtT=0,turT=0,bannerT=0,bannerCool=0,noteT=0;int banner=-1,noteId=-1;   // 札（banner: 0 鍵 1 扉 2 電源（D2 は巻き上げ機・D3 は発電機）3 電源の扉 4 最奥の宝 5 脇の宝 6 鍵が要る 7 電源が落ちている 8 反響の壁が開いた 9 反響の壁の合図。札の絵はダンジョンごと）と記録の表示
  bool inDun()const{return dun>=0;}
@@ -391,6 +399,7 @@ private:
   const float off=float(z.zone*COLS);tagZone=z.zone;Fish*base=fish.data();const size_t nf0=fish.size();
   for(auto&o:z.items){
    if(o.kind==ObjKind::School)addSchool(o.c+off,o.r,o.n,o.ax,o.ay);
+   else if(o.kind==ObjKind::Ika)addIka(o.c+off,o.r);else if(o.kind==ObjKind::Tako)addTako(o.c+off,o.r);   // D8: 高い魚（イカ・タコ）
    else if(o.kind==ObjKind::Shard)shards.push_back({(o.c+off)*TILE,o.r*TILE,false,rnd()*6,0,z.zone});
   }
   for(size_t q=nf0;q<fish.size();q++)fish[q].sp=uint8_t(fish[q].kind);
@@ -425,6 +434,20 @@ private:
     const float x0=ox+o.c*TILE-8,x1=ox+(o.c+1.f)*TILE+8,y0=o.r*TILE-8,y1=(o.r+o.h)*TILE+8;
     if(s.x>=x0&&s.x<=x1&&s.y>=y0&&s.y<=y1){ring(s.x,s.y,7,90,.8f,'s');ev("bubble_miss",.5f,.6f);openDoor(2);showBanner(8,2.6f);flash=.25f;return;}}}
  }
+ // 泡の跳ね返りの回数: バイオームの値。D6 結晶の書庫の中は結晶の壁なので 3 回まで（反射で結晶を灯す）
+ int bounceMax()const{int b=bfx.bounces;if(dun==DUN_D6)b=std::max(b,3);if(bounceCap>=0)b=std::min(b,bounceCap);return b;}
+ // 結晶（D6）: 泡が当たると灯る。0＝扉 1・1→2 の順で扉 2（先に 2 を打つと「順番が違う」）・3＝扉 3。灯した結晶は DunRun の lit に残る（作り直しても灯ったまま）
+ void crystalShot(const Shot&s){
+  if(dun!=DUN_D6)return;
+  for(Seabed*z:{&sb,nbOn?&nb:(Seabed*)nullptr}){if(!z)continue;const float ox=zoneX(*z);
+   for(auto&o:z->items)if(o.kind==ObjKind::Crystal){
+    const float cx=ox+o.c*TILE,cy=o.r*TILE;if(hyp(s.x-cx,s.y-cy)>26.f)continue;
+    const int id=o.tag&3;uint8_t&lit=R().lit;if(lit&(1u<<id))continue;
+    if(id==2&&!(lit&2)){if(bannerCool<=0){showBanner(12,2.2f);bannerCool=1.2f;ring(cx,cy,5,60,.6f,'r');ev("bubble_miss",.5f,.6f);}continue;}
+    lit|=uint8_t(1u<<id);ring(cx,cy,7,90,.8f,'s');spawnSpark(cx,cy,14,'s',120);ev("beacon_chime",.8f,1.f+.12f*float(id));showBanner(11,1.8f);flash=.2f;
+    if(id==0)openDoor(1);else if(id==2)openDoor(2);else if(id==3)openDoor(3);
+    return;}}
+ }
  // 入口へ入る・出口から出る。entry は入口の絶対の座標（出るとき、ここへ戻る）
  void enterDungeon(int id,Pt entry){
   if(dun>=0||id<0||id>=DUN_COUNT)return;
@@ -454,14 +477,17 @@ private:
  }
  // 毎コマ: 入口・出口・鍵・扉・盤・宝箱・記録・番人
  void dunStep(float dt){
-  hurtT=std::max(0.f,hurtT-dt);turT=std::max(0.f,turT-dt);noteT=std::max(0.f,noteT-dt);bannerT=std::max(0.f,bannerT-dt);bannerCool=std::max(0.f,bannerCool-dt);
+  needT=std::max(0.f,needT-dt);hurtT=std::max(0.f,hurtT-dt);turT=std::max(0.f,turT-dt);noteT=std::max(0.f,noteT-dt);bannerT=std::max(0.f,bannerT-dt);bannerCool=std::max(0.f,bannerCool-dt);
   if(state!=State::Dive&&state!=State::Auto)return;
   if(dun<0){
    bool near=false;int hit=-1;Pt ep{};
    for(int k=0;k<2;k++){const Seabed*z=k==0?&sb:nbOn?&nb:nullptr;if(!z)continue;const float o=zoneX(*z);
     for(auto&it:z->items)if(it.kind==ObjKind::Entrance&&it.tag>0){const float ex=o+it.c*TILE,ey=it.r*TILE,dd=hyp(d.x-ex,d.y-ey);if(dd<90)near=true;if(dd<34){hit=it.tag-1;ep={ex,ey};}}}
    if(!near)dunArm=true;
-   if(hit>=0&&dunArm&&state==State::Dive&&!returning)enterDungeon(hit,ep);
+   if(hit>=0&&dunArm&&state==State::Dive&&!returning){
+    const int nd=dunNeed(hit,fx,wx==Wx::Storm);
+    if(!nd)enterDungeon(hit,ep);else{needMask=uint8_t(nd);needDun=hit;needT=3.4f;dunArm=false;ev("wall_bump",.6f,.7f);ring(ep.x,ep.y,6,80,.7f,'r');}   // 入れない: 何が足りないかを出す（dive3_dun.h の札）
+   }
    return;
   }
   Seabed*zs[2]={&sb,nbOn?&nb:nullptr};
@@ -490,7 +516,8 @@ private:
     ++i;}
    if(state==State::Dive)for(auto&it:z->items)if(it.kind==ObjKind::Guard){   // 番人: 巡回する作業ロボ。触れると空気が減って弾かれる
     const Pt g=guardPos(it,time,o);const float L=hyp(d.x-g.x,d.y-g.y);
-    if(L<(it.tag==3?40.f:it.tag==4?34.f:it.tag==8?38.f:it.tag==7?26.f:it.tag==6?32.f:30.f)&&hurtT<=0){hurtT=1.4f;air-=6;const float ux=L>1?(d.x-g.x)/L:1.f,uy=L>1?(d.y-g.y)/L:0.f;d.bx+=ux*230;d.by+=uy*230;shake=3.5f;ev("wall_bump",.8f);ev("squid_ink",.5f);spawnSpark(d.x,d.y,10,'r',120);pop(L_miss,d.x,d.y-26);}}
+    if(it.tag==7||it.tag==8||it.tag>=13){const int ab=it.tag==7?0:it.tag==8?1:it.tag==13?2:3;if(!(alienSeen&(1u<<ab))&&L<120.f&&los(g.x,g.y,d.x,d.y,5.f)){alienSeen|=uint8_t(1u<<ab);ev("jingle.discovery",.5f);}}   // 異星の生き物: 近くで見ると図鑑の特別枠に載る（無事に帰ったとき）
+    if(L<(it.tag==3?40.f:it.tag==4?34.f:it.tag==8?38.f:it.tag==7?26.f:it.tag==6?32.f:it.tag==12?36.f:it.tag==11?32.f:it.tag==13?26.f:it.tag==14?24.f:it.tag==10?28.f:30.f)&&hurtT<=0){hurtT=1.4f;air-=6;const float ux=L>1?(d.x-g.x)/L:1.f,uy=L>1?(d.y-g.y)/L:0.f;d.bx+=ux*230;d.by+=uy*230;shake=3.5f;ev("wall_bump",.8f);ev("squid_ink",.5f);spawnSpark(d.x,d.y,10,'r',120);pop(L_miss,d.x,d.y-26);}}
    if(state==State::Dive&&turT<=0)for(auto&it:z->items)if(it.kind==ObjKind::Turret){   // 防衛の砲台（D4）: 見張りの光に当たると、光の向きへ押し返される（空気は 1 だけ減る）
     const float tx=o+it.c*TILE,ty=it.r*TILE;const float aim=dive3::turretAim(it,time);const float dx=d.x-tx,dy=d.y-ty,L=hyp(dx,dy);
     if(L>10.f&&L<it.w*TILE){float da=std::atan2(dy,dx)-aim;while(da>3.1416f)da-=6.2832f;while(da<-3.1416f)da+=6.2832f;
@@ -601,6 +628,18 @@ public:
    if(k.used){if(d.aimOn&&d.aim.free){Aim a=d.aim;d.aimOn=false;int lv=levelFor(a.t);shootFree(a.dx,a.dy,lv,a.t-lvAt(lv)<=T.perfectWin);}}
    else{Pt h=heading();shootFree(h.x,h.y,1,false);}   // 短く放した＝小の泡
   }
+ }
+ // 泡の軌跡（結晶の照準器）: 向き (dx,dy)・段 level で放った泡が壁で跳ね返る道を点で out へ返す（実際の泡と同じ速さ・跳ね返り・寿命。魚と重力の落ちは見ない）。戻りは点の数（折れ点を必ず含む・約 22px おき）
+ int shotPath(float dx,float dy,int level,Pt*out,int maxn)const{
+  float L=hyp(dx,dy);if(L<2){dx=float(d.face);dy=0;L=1;}const float ux=dx/L,uy=dy/L;if(maxn<2||level<1||level>3)return 0;
+  float x=d.x+ux*24,y=d.y+uy*14-2;const float sp=T.shot*fx.shotMul*bfx.shotSpeed,dt=1.f/60;float vx=ux*sp,vy=uy*sp;
+  float life=(T.reach[level]*fx.reachMul)/(T.shot*fx.shotMul),t=0;int b=0,n=0,step=0;const int bm=bounceMax();out[n++]={x,y};
+  while(t<life&&n<maxn-1){
+   const float ox=x,oy=y;x+=vx*dt;y+=vy*dt;t+=dt;
+   if(solidAt(x,y)){if(b>=bm)break;if(!solidAt(x,oy))vy=-vy;else if(!solidAt(ox,y))vx=-vx;else{vx=-vx;vy=-vy;}x=ox;y=oy;++b;life+=.12f+fx.bounceLife;out[n++]={x,y};}
+   else if(++step%4==0)out[n++]={x,y};
+  }
+  out[n++]={x,y};return n;
  }
  float lvAt(int lv)const{return T.lvAt[lv]*fx.chargeMul;}   // 段に届くまでのため時間（泡の力で短くなる）
  float ovr()const{return T.overcharge*fx.chargeMul;}
@@ -1031,7 +1070,7 @@ public:
   float k=1-std::exp(-dt*T.accel*bfx.accel);d.vx+=(dvx-d.vx)*k;d.vy+=(dvy-d.vy)*k;
   float bd=std::exp(-dt*T.dashDecay*bfx.dashDecay);d.bx*=bd;d.by*=bd;
   float cx=0,cy=0;inCurrent=nullptr;
-  {auto chk=[&](const Seabed&z){const float o=zoneX(z);for(auto&C:z.currents)if(d.x>o+C.x0&&d.x<o+C.x1&&d.y>C.y0&&d.y<C.y1){float ex,ey;curNow(C,time,ex,ey);if(C.mode==0)inCurrent=&C;cx=ex;cy=ey;}};chk(sb);if(nbOn)chk(nb);}
+  {auto chk=[&](const Seabed&z){const float o=zoneX(z);for(auto&C:z.currents)if(d.x>o+C.x0&&d.x<o+C.x1&&d.y>C.y0&&d.y<C.y1){float ex,ey;curNow(C,time,ex,ey);if(C.grav){const float gk=std::max(0.f,1.f-fx.prot.grav-(fx.posture?.35f:0.f));ex*=gk;ey*=gk;}if(C.mode==0)inCurrent=&C;cx=ex;cy=ey;}};chk(sb);if(nbOn)chk(nb);}
   if(cy>0)cy*=bfx.down;   // 海溝の下降流（スーツの推進で弱まる）
   if(wx==Wx::Storm&&d.y<StormShallowRows*TILE)cx+=StormWave*std::sin(6.2832f*time/StormWavePeriod);
   if(bfx.swayY!=0)cy+=bfx.swayY*std::sin(6.2832f*time/3.6f);                   // 潮だまりの棚: 波で上下に揺すられる
@@ -1050,16 +1089,16 @@ public:
    if(bfx.shotPull>0){float ax=0,ay=0;for(int k=0;k<8;k++){const float ux=std::cos(k*.7854f),uy=std::sin(k*.7854f);if(solidAt(s.x+ux*44,s.y+uy*44)){ax+=ux;ay+=uy;}}s.vx+=ax*bfx.shotPull*dt;s.vy+=ay*bfx.shotPull*dt;}   // 磁石の岩場: 泡が岩（金属）へ引かれて曲がる
    if(bfx.shotGravity>0&&!(f&&!s.lost&&tappable(*f)))s.vy+=bfx.shotGravity*dt;   // 重力の乱れ: 泡が下へ落ちる（狙いを付けた泡は魚へ寄るので落ちない）
    const float opx=s.x,opy=s.y;s.x+=s.vx*dt;s.y+=s.vy*dt;
-   if(!s.hit&&s.bounces<bfx.bounces&&solidAt(s.x,s.y)){   // 結晶の森: 泡が岩で跳ね返る（反射で当てる）
+   if(!s.hit&&s.bounces<bounceMax()&&solidAt(s.x,s.y)){   // 結晶の森: 泡が岩で跳ね返る（反射で当てる）
     if(!solidAt(s.x,opy))s.vy=-s.vy;else if(!solidAt(opx,s.y))s.vx=-s.vx;else{s.vx=-s.vx;s.vy=-s.vy;}
-    s.x=opx;s.y=opy;s.bounces++;s.life+=.12f;ev("bubble_miss",.25f,1.7f);spawnBub(s.x,s.y,2,30);}
+    s.x=opx;s.y=opy;s.bounces++;s.life+=.12f+fx.bounceLife;ev("bubble_miss",.25f,1.7f);spawnBub(s.x,s.y,2,30);}
    for(auto&g:fish){
     if(!tappable(g))continue;float dd=hyp(g.x-s.x,g.y-s.y);
     if(g.kind==Ika&&g.alert&&(g.state==FS::Idle||g.state==FS::Windup)&&dd<64&&(g.x-s.x)*s.vx+(g.y-s.y)*s.vy>0){Pt a{s.x,s.y};jet(g,&a);s.lost=true;s.dodged=true;s.life=std::min(s.life,s.t+.2f);continue;}
     if(dd<SP[g.kind].r+br&&catchable(g)){s.hit=&g;s.sneak=g.kind==Ika&&!g.alert&&g.state==FS::Idle;break;}
    }
    for(auto&m:mines)if(m.fuse==-1.f&&hyp(m.x-s.x,m.y-s.y)<16+br){m.fuse=.05f;m.chain=1;}   // 泡が爆雷に触れると誘爆
-   if(dun>=0&&!s.hit)echoShot(s);   // 反響の壁（D2）: 泡が当たると開く
+   if(dun>=0&&!s.hit){echoShot(s);crystalShot(s);}   // 反響の壁（D2）: 泡が当たると開く
    if(s.hit||solidAt(s.x,s.y)||s.t>s.life){resolve(s);s.dead=true;}
    if(rnd()<dt*30){Part p{};p.k=PK::Bub;p.x=s.x;p.y=s.y;p.vy=-12;p.max=.35f;p.r=1;addPart(p);}
   }

@@ -77,10 +77,23 @@ int main(int argc,char**argv){
    else if(n=="ws_wear_c5"){p.dunCleared=31;p.costumes=31;p.suitParts=15;p.blueprints=31;p.costumeWorn=4;u.gearPage=5;u.gearSel=5;}                  // 氷の繭スーツを着ている（D5）
    else if(n=="ws_suit_all"){p.dunCleared=31;p.costumes=31;p.suitParts=15;p.blueprints=31;u.gearPage=4;u.gearSel=1;}                              // 5 つのダンジョンの部品がそろったスーツの頁
    else if(n=="ws_helm"){p.dunCleared=7;p.costumes=7;p.suitParts=3;u.gearPage=4;u.gearSel=0;}                                      // 反響ソナーの兜（スーツの兜の行）
+   // D6〜D8（衣装 8 着・スーツの改良 6 つ）。頁 5=ふつう＋衣装 0〜4・頁 6=衣装 5〜7・頁 7=スーツの改良
+   else if(n=="ws_cos1_all"){p.dunCleared=255;p.costumes=255;p.suitParts=255;p.blueprints=31;p.costumeWorn=4;u.gearPage=5;u.gearSel=5;}               // 頁 5（衣装 0〜4 を全部持つ）
+   else if(n=="ws_cos2_all"){p.dunCleared=255;p.costumes=255;p.suitParts=255;p.blueprints=31;p.costumeWorn=6;u.gearPage=6;u.gearSel=1;}              // 頁 6（5〜7 を全部持つ・軌道の宇宙服を着ている）
+   else if(n=="ws_cos2_c5"){p.dunCleared=255;p.costumes=255;p.costumeWorn=255;u.gearPage=6;u.gearSel=0;}                                          // 頁 6 の先頭（結晶の衣・着られる）
+   else if(n=="ws_cos2_c7"){p.dunCleared=255;p.costumes=255;p.costumeWorn=7;u.gearPage=6;u.gearSel=2;}                                            // 核の光のスーツを着ている
+   else if(n=="ws_cos2_some"){p.dunCleared=31;p.costumes=63;p.costumeWorn=5;u.gearPage=6;u.gearSel=1;}                                            // 結晶の衣だけ持つ（残りは「？」）
+   else if(n=="ws_parts_all"){p.dunCleared=255;p.costumes=255;p.suitParts=255;u.gearPage=7;u.gearSel=1;}                                          // 改良部品を全部持つ
+   else if(n=="ws_parts_some"){p.dunCleared=31;p.costumes=31;p.suitParts=0x0F;u.gearPage=7;u.gearSel=1;}                                          // 防衛の盾・冷却材の被膜だけ（D4・D5）
+   else if(n=="ws_parts_unk"){p.dunCleared=31;p.costumes=31;p.suitParts=0x0F;u.gearPage=7;u.gearSel=3;}                                           // 持っていない部品を選ぶ
+   else if(n=="ws_parts_d7"){p.dunCleared=127;p.costumes=127;p.suitParts=0x7F;u.gearPage=7;u.gearSel=2;}                                          // D7 まで（姿勢制御を選ぶ）
    else if(n=="ws_wear_unk"){p.costumeWorn=0;u.gearPage=5;u.gearSel=3;}
    DRAW(drawGear,gm,u);}
   else if(n=="harbor_sub"){p.stock[0]=6;p.blueprints=1;p.subBuilt=2;p.subHull=1;DRAW(drawHarbor,gm,u);}
   else if(n.rfind("chartsub_",0)==0){p.speciesSeen=0xF;p.seaVisited=0x3F;p.seaLamps=1;const bool far=n.find("_far")!=std::string::npos;p.subBuilt=far?8:2;p.subHull=far?3:1;p.blueprints=5;p.subParts={0,0,0,1,0,0};p.dunEntered=0;u.chartIdx=unsigned(atoi(n.c_str()+9));DRAW(drawChart,gm,u);}
+  else if(n=="journal_alien"){p.speciesSeen=(uint64_t(1)<<50)|(uint64_t(1)<<53)|(uint64_t(1)<<49)|1;u.jPage=6;u.jSel=50;DRAW(drawJournal,gm,u);}   // 特別枠を見つけた頁（ゆりかごクラゲ・信号のこ）。未発見の 2 つは「？？？」
+  else if(n=="journal_alien2"){p.speciesSeen=(uint64_t(1)<<50)|(uint64_t(1)<<53);u.jPage=6;u.jSel=53;DRAW(drawJournal,gm,u);}              // 信号のこを選ぶ
+  else if(n=="journal_alien_unk"){p.speciesSeen=(uint64_t(1)<<49)|1;u.jPage=6;u.jSel=51;DRAW(drawJournal,gm,u);}                           // 特別枠が 4 つとも未発見
   else if(n=="journal_p7"){p.speciesSeen=(uint64_t(1)<<49)|(uint64_t(1)<<48)|1;u.jPage=6;DRAW(drawJournal,gm,u);}
   else if(n=="harbor_gain"){p.coins=123456;p.day=7;p.mission.active=false;u.gain=905;u.sound=0;DRAW(drawHarbor,gm,u);}
   else if(n=="newfish_aji"){DRAW(drawNewFish,0);}
@@ -153,6 +166,14 @@ int main(int argc,char**argv){
   else if(n=="dun_reward4"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,3,1,7);gm.dunGrantId=3;DRAW(drawResultPhase,gm,u2);}   // D4 星船の格納庫の初踏破（星船の脱出艇の設計図・操縦士服・防衛の盾）
   else if(n=="dun_reward5"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,4,1,7);gm.dunGrantId=4;DRAW(drawResultPhase,gm,u2);}   // D5 冬眠区画の初踏破（深海の鐘の設計図・氷の繭スーツ・冷却材の被膜）
   else if(n=="dun_reward3"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,2,1,7);gm.dunGrantId=2;DRAW(drawResultPhase,gm,u2);}   // D3 旧・海洋研究所の初踏破（エビ型探査艇の設計図・白衣スーツ）
+  else if(n=="dun_reward6"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,5,1,7);gm.dunGrantId=5;DRAW(drawResultPhase,gm,u2);}   // D6 結晶の書庫の初踏破（結晶の衣・結晶の照準器）
+  else if(n=="dun_reward7"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,6,1,7);gm.dunGrantId=6;DRAW(drawResultPhase,gm,u2);}   // D7 落ちた軌道塔の初踏破（軌道の宇宙服・マンタ型高速艇の設計図・重力の錨・姿勢制御の 4 行）
+  else if(n=="dun_reward7n"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,6,1,7);gm.dunGrantId=6;gm.newRecords=1;gm.newSpecies=0x30;DRAW(drawResultPhase,gm,u2);}   // 4 行の下に「記録・新種」の行が続くとき
+  else if(n=="dun_reward8"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,7,1,7);gm.dunGrantId=7;DRAW(drawResultPhase,gm,u2);}   // D8 核への回廊の初踏破（核の光のスーツ・核の共鳴器）
+  else if(n=="dun_repeat8"){u2.phase=s3::PH_DISC;chaos::Campaign q;chaos::grantDungeon(q,7,1,0);gm.dunGrant=chaos::grantDungeon(q,7,3,0);gm.dunGrantId=7;DRAW(drawResultPhase,gm,u2);}   // D8 の 2 回目（素材とお金・脇の宝箱）
+  else if(n=="harbor_dun8"){p.stock[0]=6;p.dunCleared=255;p.costumes=255;p.suitParts=255;p.blueprints=31;DRAW(drawHarbor,gm,u);}   // 8 つ全部の踏破の印
+  else if(n=="harbor_dun6"){p.stock[0]=6;p.dunCleared=0x2B;p.costumes=0x2B;DRAW(drawHarbor,gm,u);}   // D1・D2・D4・D6 だけ（点く・点かないが混ざる）
+  else if(n.rfind("chartd8_",0)==0){p.speciesSeen=0xF;p.seaVisited=0xFFF;p.seaLamps=1;p.subBuilt=8;p.subHull=3;p.blueprints=5;p.subParts={0,0,0,1,0,0};u.chartIdx=unsigned(atoi(n.c_str()+8));DRAW(drawChart,gm,u);}   // 海図の入口の印（ソナーあり・D8 は紫）
   else if(n=="harbor_dun3"){p.dunCleared=7;p.costumes=7;p.blueprints=3;p.suitParts=3;DRAW(drawHarbor,gm,u);}   // 3 つとも踏破（港の踏破の印）
   else if(n=="harbor_dun"){p.dunCleared=1;p.costumes=1;p.blueprints=1;p.suitParts=0;DRAW(drawHarbor,gm,u);}
   else if(n=="summary"){gm.outcome=chaos::End::Returned;gm.sold={3,1,0,1};gm.specialtySold={1,0};gm.lastValue=905;gm.lastCatch=1250;gm.newRecords=1;p.beacon=3;gm.recoveredCount=1;gm.facilityParts=2;gm.facilityCoins=30;DRAW(drawSummary,gm);}

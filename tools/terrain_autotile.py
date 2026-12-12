@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """地形の autotile（include/chaos/seabed.hpp の autotileIndex と同じ決まり）。
   - 岩のマスごとに、水の向き 4 つ（北1・東2・南4・西8）と、斜めの角の水 4 つ（左上16・右上32・右下64・左下128。両隣が岩のときだけ）で 47 通り。
-  - 帯は 5 つ（浅場・中層・深場・星船の域・遺棄船＝ダンジョンの船体）。1 帯 78 枚（素の岩 8 変種・まっすぐな縁 4 変種ずつ・薄い板と細い柱 3 変種ずつ・角 2 変種ずつ・残り 1 つ）。計 312 枚。
+  - 帯は 12（浅場・中層・深場・星船の域＝層 0〜3 と、ダンジョンの壁 8 帯＝遺棄船・鳴き洞・研究所・格納庫・冬眠区画・結晶の書庫・落ちた軌道塔・核への回廊）。1 帯 78 枚（素の岩 8 変種・まっすぐな縁 4 変種ずつ・薄い板と細い柱 3 変種ずつ・角 2 変種ずつ・残り 1 つ）。計 936 枚。
   - 絵は tools/terrain_art.py が 1 ドットずつ描く（層ごとの岩の質感・上面の帯・陰・切れ込み）。手描きの 1 枚絵（assets/painted）は見比べ用に残す。
-使い方: python tools/terrain_autotile.py   → assets/v2/bg/terrain_tiles.png（tileset）と terrain_map.json（手描きの地図の見た目の地図＝既定）
+使い方: python tools/terrain_autotile.py   → assets/v2/bg/terrain_tiles.png（層 0〜3）・terrain_d1..d8.png（ダンジョンの壁 1 帯ずつ）と terrain_map.json（手描きの地図の見た目の地図＝既定）
 他から: index_map(rows, seed, layer) で '#'/'.' の行から見た目の地図（番号の表。水は -1）、render(rows, seed, layer) で絵（PIL の RGBA）を作る。"""
 import json, pathlib, sys
 import numpy as np
 from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TILE = 48; COLS = 40; ROWS_OLD = 13; SEA_OFF = 15; ROWS = ROWS_OLD + SEA_OFF   # 縦は水面から海底まで 28 行（上の 15 行は開けた水・下が従来の 13 行の海底）
-SLOT = 78; BANDS = 9; TILES = SLOT * BANDS; PLAIN = 8
+SLOT = 78; BANDS = 12; TILES = SLOT * BANDS; PLAIN = 8
 HAND = ["##..####################################", "#.......####......########......########", "#..........#.........####.........######", "#.................................######",
         "###...####....###......######...########", "#......######################....#######", "#..#..........................#...######", "####......####..#####.....##......######",
         "######....######....###...#####..#######", "#######..########.....................##", "####.......####...######....###.......##", "####...........................##.....##",
@@ -42,7 +42,7 @@ def _slot_base():
 SLOT_BASE = _slot_base()
 def band_of_layer(layer): return max(0, min(BANDS - 1, layer))
 def plain_variant(k, band=5):
-    """鳴き洞・研究所（帯 5・6）の素の壁の変種の選び方: 0〜3（面の質感）がほとんどで、4〜7（水晶・鉱脈・札・窓などの目立つ物）はまれ（洞は 1/32 ずつ・研究所は 2/32 ずつ）。C++ の autotilePlainVariant と同じ"""
+    """鳴き洞・研究所・格納庫〜核の回廊（帯 5 以降）の素の壁の変種の選び方: 0〜3（面の質感）がほとんどで、4〜7（水晶・鉱脈・札・窓などの目立つ物）はまれ（洞は 1/32 ずつ・研究所は 2/32 ずつ）。C++ の autotilePlainVariant と同じ"""
     k %= 32
     if band >= 6: return k % 4 if k < 24 else 4 + (k - 24) // 2
     return k % 4 if k < 28 else 4 + (k - 28)
@@ -96,7 +96,7 @@ def render(rows, seed=0, layer=0, bg=(30, 64, 112, 255)):
 if __name__ == '__main__':
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     bank = build_bank()
-    # パックへは分けて入れる: terrain.cdl＝層 0〜3 の 312 枚（常に読む）・terrain_d1..d5.cdl＝ダンジョンの壁 1 帯 78 枚ずつ（その海に入口があるときだけ読む。メモリの予算のため）
+    # パックへは分けて入れる: terrain.cdl＝層 0〜3 の 312 枚（常に読む）・terrain_d1..d8.cdl＝ダンジョンの壁 1 帯 78 枚ずつ（その海に入口があるときだけ読む。メモリの予算のため）
     write_tileset(ROOT / 'assets/v2/bg/terrain_tiles.png', bank[:4 * SLOT])
     for k in range(1, BANDS - 3): write_tileset(ROOT / f'assets/v2/bg/terrain_d{k}.png', bank[(3 + k) * SLOT:(4 + k) * SLOT])
     (ROOT / 'assets/v2/bg/terrain_map.json').write_text(json.dumps({'tile': TILE, 'cols': COLS, 'rows': ROWS, 'tiles': 4 * SLOT, 'map': index_map(HAND_FULL, 0)}))

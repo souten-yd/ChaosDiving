@@ -23,7 +23,7 @@ class T(unittest.TestCase):
             for k in ('aji', 'ika', 'tako', 'star'): self.assertIn(f'{pre}_{k}', names)
         for k in ('aji', 'ika', 'tako', 'star'): self.assertIn(f'is_{k}', names); self.assertIn(f'ix_{k}', names)
     def test_species_plates_cover_all_species(self):
-        for i in range(50): self.assertIn(f'sn{i:02d}', META); self.assertIn(f'sb{i:02d}', META)
+        for i in range(54): self.assertIn(f'sn{i:02d}', META); self.assertIn(f'sb{i:02d}', META)   # 50〜53＝図鑑の特別枠（異星の生き物）。species.hpp の SpeciesCount と同じ数（理由: 54 種に増えたのに札が 50 までだと、特別枠の名前が出ない退行になる）
     def test_pack_has_everything(self):
         pack = json.loads((ROOT / 'assets/v2/pack.json').read_text())
         scr = next(it for it in pack['items'] if it['out'] == 'spr_scr.cds')

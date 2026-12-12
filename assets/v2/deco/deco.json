@@ -1423,6 +1423,470 @@
   "frames": 1,
   "ms": 1000
  },
+ "dn_b5_3": {
+  "origin": [
+   51,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b5_4": {
+  "origin": [
+   61,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b5_5": {
+  "origin": [
+   37,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b5_7": {
+  "origin": [
+   57,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b5_11": {
+  "origin": [
+   36,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b5_12": {
+  "origin": [
+   30,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b6_2": {
+  "origin": [
+   45,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b6_3": {
+  "origin": [
+   39,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b6_4": {
+  "origin": [
+   61,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b6_5": {
+  "origin": [
+   37,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b6_7": {
+  "origin": [
+   62,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b7_2": {
+  "origin": [
+   51,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b7_3": {
+  "origin": [
+   45,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b7_4": {
+  "origin": [
+   61,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b7_5": {
+  "origin": [
+   37,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b7_7": {
+  "origin": [
+   57,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_need_t": {
+  "origin": [
+   24,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_need0": {
+  "origin": [
+   46,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_need1": {
+  "origin": [
+   41,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_need2": {
+  "origin": [
+   41,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_need3": {
+  "origin": [
+   41,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_need4": {
+  "origin": [
+   41,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n15t": {
+  "origin": [
+   29,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n15a": {
+  "origin": [
+   78,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n15b": {
+  "origin": [
+   67,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n15c": {
+  "origin": [
+   68,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n16t": {
+  "origin": [
+   40,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n16a": {
+  "origin": [
+   63,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n16b": {
+  "origin": [
+   61,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n16c": {
+  "origin": [
+   72,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n17t": {
+  "origin": [
+   40,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n17a": {
+  "origin": [
+   75,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n17b": {
+  "origin": [
+   73,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n17c": {
+  "origin": [
+   78,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n18t": {
+  "origin": [
+   24,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n18a": {
+  "origin": [
+   65,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n18b": {
+  "origin": [
+   56,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n18c": {
+  "origin": [
+   72,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n19t": {
+  "origin": [
+   35,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n19a": {
+  "origin": [
+   78,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n19b": {
+  "origin": [
+   56,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n19c": {
+  "origin": [
+   67,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n20t": {
+  "origin": [
+   35,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n20a": {
+  "origin": [
+   61,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n20b": {
+  "origin": [
+   67,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n20c": {
+  "origin": [
+   81,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n21t": {
+  "origin": [
+   24,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n21a": {
+  "origin": [
+   56,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n21b": {
+  "origin": [
+   65,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n21c": {
+  "origin": [
+   60,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n22t": {
+  "origin": [
+   29,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n22a": {
+  "origin": [
+   72,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n22b": {
+  "origin": [
+   62,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n22c": {
+  "origin": [
+   56,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n23t": {
+  "origin": [
+   24,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n23a": {
+  "origin": [
+   63,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n23b": {
+  "origin": [
+   61,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n23c": {
+  "origin": [
+   64,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
  "dn_side": {
   "origin": [
    41,
@@ -2512,6 +2976,486 @@
   "ms": 700
  },
  "cy_drip": {
+  "origin": [
+   4,
+   1
+  ],
+  "frames": 4,
+  "ms": 300
+ },
+ "dn_ent5": {
+  "origin": [
+   24,
+   55
+  ],
+  "frames": 2,
+  "ms": 450
+ },
+ "dn_exit5": {
+  "origin": [
+   22,
+   22
+  ],
+  "frames": 2,
+  "ms": 500
+ },
+ "dn_ent6": {
+  "origin": [
+   24,
+   55
+  ],
+  "frames": 2,
+  "ms": 450
+ },
+ "dn_exit6": {
+  "origin": [
+   22,
+   22
+  ],
+  "frames": 2,
+  "ms": 500
+ },
+ "dn_ent7": {
+  "origin": [
+   24,
+   55
+  ],
+  "frames": 2,
+  "ms": 450
+ },
+ "dn_exit7": {
+  "origin": [
+   22,
+   22
+  ],
+  "frames": 2,
+  "ms": 500
+ },
+ "dn_door_g": {
+  "origin": [
+   0,
+   0
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_door_b": {
+  "origin": [
+   0,
+   0
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_door_n": {
+  "origin": [
+   0,
+   0
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_sw0_6": {
+  "origin": [
+   16,
+   38
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_sw1_6": {
+  "origin": [
+   16,
+   38
+  ],
+  "frames": 3,
+  "ms": 140
+ },
+ "dn_sw0_7": {
+  "origin": [
+   16,
+   38
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_sw1_7": {
+  "origin": [
+   16,
+   38
+  ],
+  "frames": 3,
+  "ms": 140
+ },
+ "dn_crys0": {
+  "origin": [
+   13,
+   17
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_crys1": {
+  "origin": [
+   13,
+   17
+  ],
+  "frames": 3,
+  "ms": 260
+ },
+ "dn_chest5": {
+  "origin": [
+   18,
+   26
+  ],
+  "frames": 2,
+  "ms": 520
+ },
+ "dn_chest6": {
+  "origin": [
+   18,
+   26
+  ],
+  "frames": 2,
+  "ms": 520
+ },
+ "dn_chest7": {
+  "origin": [
+   18,
+   26
+  ],
+  "frames": 2,
+  "ms": 520
+ },
+ "dn_note5": {
+  "origin": [
+   14,
+   34
+  ],
+  "frames": 2,
+  "ms": 380
+ },
+ "dn_note6": {
+  "origin": [
+   14,
+   34
+  ],
+  "frames": 2,
+  "ms": 380
+ },
+ "dn_note7": {
+  "origin": [
+   14,
+   34
+  ],
+  "frames": 2,
+  "ms": 380
+ },
+ "dn_guard9": {
+  "origin": [
+   18,
+   16
+  ],
+  "frames": 2,
+  "ms": 380
+ },
+ "dn_guard10": {
+  "origin": [
+   16,
+   12
+  ],
+  "frames": 2,
+  "ms": 420
+ },
+ "dn_guard11": {
+  "origin": [
+   20,
+   13
+  ],
+  "frames": 2,
+  "ms": 320
+ },
+ "dn_guard12": {
+  "origin": [
+   20,
+   18
+  ],
+  "frames": 2,
+  "ms": 400
+ },
+ "dn_guard13": {
+  "origin": [
+   22,
+   22
+  ],
+  "frames": 2,
+  "ms": 420
+ },
+ "dn_guard14": {
+  "origin": [
+   11,
+   7
+  ],
+  "frames": 2,
+  "ms": 300
+ },
+ "lib_shelf": {
+  "origin": [
+   13,
+   57
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "lib_shelf_b": {
+  "origin": [
+   20,
+   24
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "lib_table": {
+  "origin": [
+   18,
+   20
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "lib_crystal": {
+  "origin": [
+   15,
+   41
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "lib_crystal_s": {
+  "origin": [
+   8,
+   19
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "lib_books": {
+  "origin": [
+   11,
+   10
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "lib_globe": {
+  "origin": [
+   10,
+   27
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "lib_chair": {
+  "origin": [
+   7,
+   20
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "lib_chandelier": {
+  "origin": [
+   12,
+   1
+  ],
+  "frames": 2,
+  "ms": 700
+ },
+ "lib_lantern": {
+  "origin": [
+   5,
+   1
+  ],
+  "frames": 2,
+  "ms": 450
+ },
+ "lib_stal": {
+  "origin": [
+   7,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "lib_roots": {
+  "origin": [
+   11,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "tw_panel": {
+  "origin": [
+   15,
+   18
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "tw_seat": {
+  "origin": [
+   10,
+   22
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "tw_locker": {
+  "origin": [
+   7,
+   29
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "tw_cabinet": {
+  "origin": [
+   10,
+   25
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "tw_turbine": {
+  "origin": [
+   11,
+   20
+  ],
+  "frames": 2,
+  "ms": 160
+ },
+ "tw_pipe": {
+  "origin": [
+   14,
+   12
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "tw_beacon": {
+  "origin": [
+   5,
+   7
+  ],
+  "frames": 2,
+  "ms": 600
+ },
+ "tw_bed": {
+  "origin": [
+   15,
+   14
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "tw_cable": {
+  "origin": [
+   8,
+   1
+  ],
+  "frames": 2,
+  "ms": 420
+ },
+ "tw_light": {
+  "origin": [
+   14,
+   1
+  ],
+  "frames": 2,
+  "ms": 700
+ },
+ "tw_duct": {
+  "origin": [
+   16,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "tw_strut": {
+  "origin": [
+   15,
+   1
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "co_polyp": {
+  "origin": [
+   8,
+   17
+  ],
+  "frames": 3,
+  "ms": 420
+ },
+ "co_vein": {
+  "origin": [
+   14,
+   5
+  ],
+  "frames": 2,
+  "ms": 380
+ },
+ "co_egg": {
+  "origin": [
+   9,
+   17
+  ],
+  "frames": 2,
+  "ms": 600
+ },
+ "co_node": {
+  "origin": [
+   9,
+   22
+  ],
+  "frames": 3,
+  "ms": 360
+ },
+ "co_spine": {
+  "origin": [
+   6,
+   23
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "co_pool": {
+  "origin": [
+   13,
+   5
+  ],
+  "frames": 3,
+  "ms": 450
+ },
+ "co_tendril": {
+  "origin": [
+   7,
+   1
+  ],
+  "frames": 4,
+  "ms": 360
+ },
+ "co_glow": {
+  "origin": [
+   7,
+   1
+  ],
+  "frames": 3,
+  "ms": 480
+ },
+ "co_drip": {
   "origin": [
    4,
    1

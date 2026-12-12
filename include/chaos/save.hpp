@@ -276,7 +276,7 @@ inline bool decode(const RecordV21&r,Campaign&c,uint32_t&gen){
 // 古い保存（V21 以前）は読んだ後に migrateToTree が: 工房の 9 部品と釣りの 4 本の木の段を「同じ効果のマスを買った扱い」にし・使っていた点を相当のお金へ戻し・釣りのお金を所持金へ足し・経験と段を捨てる。
 constexpr int TreeOff=SubEnd,TreeEnd=TreeOff+sk::NodeCount;
 static_assert(TreeEnd+4==565,"V22 の大きさ（マスを足したら Record の大きさと journal を直す。足すのは後ろだけ）");
-using Record=std::array<uint8_t,TreeEnd+4>;
+using RecordV22=std::array<uint8_t,TreeEnd+4>;
 // ---- 移行（V21 以前 → ツリー）。効果が同じマスだけを買った扱いにする（親の「分かれ道」は効果の無いマスなので、同じ値のまま）
 inline void migrateToTree(Campaign&c){
  sk::Levels t{};sk::setRigLevels(t,c.rig);sk::setFishChains(t,c.fishLine,c.fishMarket,c.fishBait,c.fishStar);sk::grantAncestors(t);
@@ -284,15 +284,15 @@ inline void migrateToTree(Campaign&c){
  c.coins=sk::addSat(c.coins,sk::addSat(c.fishGold,sk::legacy::refundCoins(sk::legacy::spent(c.skill),oldLevel)));
  c.tree=t;c.xp=0;c.respecs=0;c.skill={};c.rig={};c.fishLine=c.fishMarket=c.fishBait=c.fishStar=0;c.fishGold=0;
 }
-inline Record encode(const Campaign&c,uint32_t gen){
+inline RecordV22 encodeV22(const Campaign&c,uint32_t gen){
  Campaign t=c;t.xp=0;t.respecs=0;t.skill={};t.rig={};t.fishGold=0;
  const auto fl=sk::computeFx(c.tree).fishLv;t.fishLine=fl.line;t.fishMarket=fl.market;t.fishBait=fl.bait;t.fishStar=fl.star;   // 写し（ツリーから出す）
  if(t.fishEarned<t.fishGold)t.fishEarned=t.fishGold;
- Record r{};auto p=encodeV21(t,gen);std::copy(p.begin(),p.begin()+SubEnd,r.begin());
+ RecordV22 r{};auto p=encodeV21(t,gen);std::copy(p.begin(),p.begin()+SubEnd,r.begin());
  for(int i=0;i<sk::NodeCount;i++)r[size_t(TreeOff+i)]=c.tree[size_t(i)];
  put(r,TreeEnd,checksum(r.data(),TreeEnd),4);return r;
 }
-inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+inline bool decode(const RecordV22&r,Campaign&c,uint32_t&gen){
  if(get(r,TreeEnd,4)!=checksum(r.data(),TreeEnd))return false;
  RecordV21 p{};std::copy_n(r.begin(),SubEnd,p.begin());put(p,SubEnd,checksum(p.data(),SubEnd),4);   // V21 の検査の値を付け直して読む
  Campaign next;uint32_t n;if(!decode(p,next,n))return false;
@@ -302,5 +302,23 @@ inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
  const auto fl=sk::computeFx(t).fishLv;
  if(next.fishLine!=fl.line||next.fishMarket!=fl.market||next.fishBait!=fl.bait||next.fishStar!=fl.star)return false;
  next.fishLine=next.fishMarket=next.fishBait=next.fishStar=0;next.tree=t;c=next;gen=n;return true;
+}
+// V23: ダンジョン 8 つ（D6 結晶の書庫・D7 落ちた軌道塔・D8 核への回廊）。読んだ記録が 24 本（8x3）になり、V20 の 2 バイトに入らない。V22 の本体の後ろに 1 バイト（記録の上位 8 ビット）を足す
+// 図鑑の特別枠（異星の生き物 4 種・番号 50〜53）は V8 以来 8 バイトの speciesSeen の bit 50〜53（形は変わらない）。V22 以前の保存は記録の上位 8 ビットが 0（未読）で読む
+constexpr int NotesHiOff=TreeEnd;
+static_assert(NotesHiOff+1+4==566,"V23 の大きさ（足すのは後ろだけ。journal を直す）");
+using Record=std::array<uint8_t,NotesHiOff+1+4>;
+inline Record encode(const Campaign&c,uint32_t gen){
+ Campaign t=c;t.dunNotes&=0xFFFFu;auto p=encodeV22(t,gen);
+ Record r{};std::copy(p.begin(),p.begin()+TreeEnd,r.begin());r[NotesHiOff]=uint8_t((c.dunNotes>>16)&0xFFu);
+ put(r,NotesHiOff+1,checksum(r.data(),NotesHiOff+1),4);return r;
+}
+inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+ if(get(r,NotesHiOff+1,4)!=checksum(r.data(),NotesHiOff+1))return false;
+ RecordV22 p{};std::copy_n(r.begin(),TreeEnd,p.begin());put(p,TreeEnd,checksum(p.data(),TreeEnd),4);
+ Campaign next;uint32_t n;if(!decode(p,next,n))return false;
+ if(next.dunNotes>>16)return false;next.dunNotes|=uint32_t(r[NotesHiOff])<<16;
+ if(next.dunNotes>=(1u<<DunNoteCount))return false;
+ c=next;gen=n;return true;
 }
 }
