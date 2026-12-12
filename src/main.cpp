@@ -33,7 +33,8 @@ static void printPerf(){
  v2::printStats();
  for(unsigned i=0;i<MetricCount;i++){const auto&t=performance.stats[i];Serial.printf("%s n=%lu avg_us=%lu p95_upper_us=%lu max_us=%lu\n",metricNames[i],(unsigned long)t.count,(unsigned long)t.mean(),(unsigned long)t.p95(),(unsigned long)t.maximum);}
 }
-static void pollPerf(){static char command[48];static unsigned len=0;static bool overflow=false;for(int i=0;i<32&&Serial.available();i++){int c=Serial.read();if(c=='\r'||c=='\n'){if(!overflow){command[len]=0;if(!strcmp(command,"perf"))printPerf();else if(!strcmp(command,"perf reset")){performance.clear();v2::resetStats();Serial.println("PERF RESET");}else v2::command(command);}len=0;overflow=false;}else if(len+1<sizeof(command)&&!overflow)command[len++]=char(c);else overflow=true;}}
+static void testCommand(const char*);
+static void pollPerf(){static char command[48];static unsigned len=0;static bool overflow=false;for(int i=0;i<32&&Serial.available();i++){int c=Serial.read();if(c=='\r'||c=='\n'){if(!overflow){command[len]=0;if(!strcmp(command,"perf"))printPerf();else if(!strcmp(command,"perf reset")){performance.clear();v2::resetStats();Serial.println("PERF RESET");}else if(!strncmp(command,"t ",2))testCommand(command+2);else v2::command(command);}len=0;overflow=false;}else if(len+1<sizeof(command)&&!overflow)command[len++]=char(c);else overflow=true;}}
 static SaveCursor saveCursor;static bool loadBlocked=false;
 static uint32_t boot=0,lastTick=0;
 static bool confirmed=false,saveOK=true;
@@ -684,6 +685,16 @@ static void scrKeys(uint32_t now){
   case Scene::Result:press(hits::kResult);break;
   default:break;
  }
+}
+// 実機の試験の命令（シリアル）: t dive / t dun N / t leave / t stack / t state
+static void testCommand(const char*c){
+ int n=0;
+ if(!strcmp(c,"dive")){guide.skip();if(game.scene!=Scene::Harbor)game.scene=Scene::Harbor;stormConfirm=game.permanent.day==7;bool ok=beginDive();if(ok)lastTick=millis();draw();Serial.printf("T DIVE %s scene=%d\n",ok?"OK":"ERR",int(game.scene));}
+ else if(sscanf(c,"dun %d",&n)==1){auto*g=v3fw::D.g;if(!g||!v3fw::active()){Serial.println("T DUN ERR not diving");return;}g->testEnterDungeon(n);Serial.printf("T DUN %d now=%d\n",n,g->dun);}
+ else if(!strcmp(c,"leave")){auto*g=v3fw::D.g;if(g){g->testLeaveDungeon();Serial.println("T LEAVE OK");}}
+ else if(!strcmp(c,"stack")){Serial.printf("T STACK free_min=%u heap=%u psram=%u\n",unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(ESP.getFreeHeap()),unsigned(ESP.getFreePsram()));}
+ else if(!strcmp(c,"state")){auto*g=v3fw::D.g;Serial.printf("T STATE scene=%d dive3=%d dun=%d day=%d\n",int(game.scene),int(v3fw::active()),g?g->dun:-9,int(game.permanent.day));}
+ else Serial.println("T ERR commands: dive | dun N | leave | stack | state");
 }
 #ifndef M5OS_ELF_APP
 // セーブの読み替え（save.hpp の版ごとの decode）が深いので、loop のスタックを広げる（既定 8KB では足りない）

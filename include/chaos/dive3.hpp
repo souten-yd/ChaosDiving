@@ -277,6 +277,8 @@ public:
  }
  static bool tappable(const Fish&f){return f.state!=FS::Wrap&&f.state!=FS::Fly&&f.state!=FS::Gone&&f.state!=FS::Hidden;}
  // 潜水を始める（試作の「タイトルを押す」と同じ）
+ void testEnterDungeon(int id){enterDungeon(id,{d.x,d.y});}   // 実機の試験の命令（t dun N）だけが使う
+ void testLeaveDungeon(){leaveDungeon();}
  void start(){state=State::Dive;setTarget(startPt.x,startPt.y);ev("surface_start");ev(Ev::Bgm,true);}
  void ev(const char* n,float v=1,float rate=1){events.push_back({Ev::Sfx,n,v,rate,false});}
  void ev(Ev t,bool on){events.push_back({t,nullptr,1,1,on});}
