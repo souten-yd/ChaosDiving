@@ -121,9 +121,10 @@ inline void menuButton(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*la
 }
 inline const char* tidePlate(const chaos::Game&gm,int set){   // set 0=港の札・1=海図の札・2=海図の説明
  static const char* const N[3][3]={{"h_tclear","h_thaze","h_tcur"},{"c_tclear","c_thaze","c_tcur"},{"c_ttclear","c_tthaze","c_ttcur"}};
+ if(set==0&&gm.permanent.day==7)return "h_tstorm";   // 7 日目は嵐（潮でなく）
  return N[set][int(chaos::tide(gm.permanent))];
 }
-inline uint16_t tideColor(const chaos::Game&gm){const Pal&P=pal();auto t=chaos::tide(gm.permanent);return t==chaos::Tide::Clear?P.C1:t==chaos::Tide::Haze?P.P2:P.LT;}
+inline uint16_t tideColor(const chaos::Game&gm){const Pal&P=pal();if(gm.permanent.day==7)return P.WA;auto t=chaos::tide(gm.permanent);return t==chaos::Tide::Clear?P.C1:t==chaos::Tide::Haze?P.P2:P.LT;}
 inline bool anyStock(const chaos::Game&gm){for(int k=0;k<4;k++)if(k!=gm.permanent.excluded&&gm.permanent.stock[k])return true;return false;}
 inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_HARBOR,P.K1);

@@ -83,7 +83,8 @@ plate('rr_star', '星ものの研究が 進んだ!', 12, 'C2'); plate('rr_req', 
 plate('rr_beacon', '星灯標', 11, 'WH'); plate('rr_sec', '第', 11, 'WH'); plate('rr_ku', '区', 11, 'WH'); plate('rr_none', 'まだ 無い', 11, 'GY')
 plate('rr_coast', '沿岸の引き上げ', 11, 'GY'); plate('rr_salv', '引き上げ', 11, 'GY'); plate('rr_part', '部品', 11, 'C2')
 # ---- 嵐の確認（7 日目の最後の潜水）
-plate('st_title', '最後の潜水 ・ 7 日目', 14, 'WA'); plate('st_l0', '帰ると 海が入れ替わる', 12, 'WH'); plate('st_l1', '装備・在庫・記録は 残る', 12, 'WH'); plate('st_l2', 'ウキは 途中の成果で帰る', 12, 'GY')
+plate('st_title', '嵐の海 ・ 7 日目 ・ 最後の潜水', 14, 'WA'); plate('st_l0', '魚が 大群で 押し寄せている', 12, 'WH'); plate('st_l1', '波に流される ・ 空気の減りが速い', 12, 'WH'); plate('st_l2', '帰ると 海が入れ替わる（装備・記録は残る）', 12, 'GY')
+plate('st_go', '潜る（稼ぎ時）', 13, 'LT')
 plate('st_no', 'やめる', 13, 'WH')
 # ---- 遊び方の案内（include/chaos/guide.hpp の 7 ページと同じ並び）と、保存失敗の画面
 GUIDE = [('もぐる', ['水を タップして 泳ぐ', '魚を タップで 泡を 当てる', '引いて離すと その向きへ 泡', 'ちょうどで 離すと 上の等級']),

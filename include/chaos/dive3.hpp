@@ -96,7 +96,7 @@ inline std::vector<Pt> findPath(float ax,float ay,float bx,float by){
 // ---- 状態の型
 enum class State:uint8_t{Dive,Surface,Rescue,Result};
 enum class FS:uint8_t{Swim,Idle,Windup,Jet,Tired,Out,Scare,Hidden,Wrap,Fly,Gone};
-struct School{float hx,hy,cx,cy,ax,ay,ph,scare;};
+struct School{float hx,hy,cx,cy,ax,ay,ph,scare;float flow=0,x0=0,x1=0;};   // flow: 流れに乗る群れ（風雨）の流れる速さ(px/s)・折り返す範囲 x0..x1
 struct Fish{
  Kind kind=Aji;int school=-1,i=0,n=0;float x=0,y=0,vx=0,vy=0;int face=1;FS state=FS::Swim;float st=0,anim=0;
  float turn=0;bool alert=false;float hx=0,hy=0,cx=0,cy=0,out=0,warn=0,ph=0;bool ghost=false;float ghostIn=1;
@@ -147,10 +147,16 @@ public:
  Game(const Game&)=delete;Game& operator=(const Game&)=delete;   // 魚へのポインタを持つので写さない
  // seabed: この潜水の海底（海のシードから generateZone で作ったもの。無ければ手描きの地図）。day: 日（魚の置き場所が日ごとに変わる）。count/size: 魚の数・群れの大きさの倍率（天気など）
  Seabed sb;BiomeParams biome;int day=1;
- explicit Game(uint32_t seed=1,int capacity=T.cap,const Seabed* seabed=nullptr,int dayNo=1,float count=1,float size=1,const BiomeParams* bp=nullptr):cap(capacity),rnd(seed),sb(seabed?*seabed:handmade()),day(dayNo){
-  if(bp)biome=*bp;useSeabed(sb);
+ // weather: 天気（嵐・霧・風雨で魚の置き方と潜水が変わる。docs/redesign/v3/scenefx/SCENEFX.md の 11 章）。晴れは今まで通り
+ Wx wx=Wx::Clear;
+ // 天気の効き（数字はここに集める）。嵐: 群れの大きさ ×1.6・群れ +1・イカ +2・星 +1（spawn）／空気の減り ×1.15／浅場（上から 5 行）で波に ±18px/s・周期 3 秒／まとめ取り（2 匹以上）の加点 +10%/匹（最大 +40%）。
+ // 霧: 星 +1（spawn）／魚が気づく距離 ×0.75（イカの見張り・群れの驚き）／110px より遠い魚は霞んで描く（見た目だけ）。風雨: 流れの筋 +1 と、それに乗る群れ +1
+ static constexpr float StormGroup=1.6f,StormDrain=1.15f,StormWave=18.f,StormWavePeriod=3.f,FogSense=0.75f,FogHaze=110.f;static constexpr int StormShallowRows=5;
+ explicit Game(uint32_t seed=1,int capacity=T.cap,const Seabed* seabed=nullptr,int dayNo=1,float count=1,float size=1,const BiomeParams* bp=nullptr,Wx weather=Wx::Clear):cap(capacity),rnd(seed),sb(seabed?*seabed:handmade()),day(dayNo){
+  if(bp)biome=*bp;useSeabed(sb);wx=weather;
   d.x=sb.exit.x;d.y=34;beacons[0]={sb.beacon[0].x,sb.beacon[0].y,false,0};beacons[1]={sb.beacon[1].x,sb.beacon[1].y,false,0};
-  fish.reserve(64);populate(count,size);camera();
+  fish.reserve(64);populate(count,size);if(wx==Wx::Rain&&!sb.hand){Current cu;if(weatherCurrent(sb,day,cu))sb.currents.push_back(cu);}   // 風雨の流れの筋（spawn の群れはこの流れの上）
+  camera();
  }
  // 魚・群れ・かけらを置き直す（潜る前に、天気で数や群れの大きさの倍率を変えるとき）。決まりの更新が始まった後は呼ばない
  void repopulate(float count,float size){fish.clear();schools.clear();shards.clear();populate(count,size);}
@@ -167,15 +173,20 @@ public:
 private:
  // ---- 生き物の配置（手で置く。種で少しだけゆらす）
  void addSchool(float c,float r,int n,float ax,float ay){
-  School s{c*TILE,r*TILE,c*TILE,r*TILE,ax,ay,rnd()*6,0};schools.push_back(s);int si=int(schools.size())-1;
+  School s{c*TILE,r*TILE,c*TILE,r*TILE,ax,ay,rnd()*6,0,0,0,0};schools.push_back(s);int si=int(schools.size())-1;
   for(int i=0;i<n;i++){Fish f;f.kind=Aji;f.school=si;f.i=i;f.n=n;f.x=s.cx+(rnd()-.5f)*30;f.y=s.cy+(rnd()-.5f)*16;f.anim=rnd()*4;fish.push_back(f);}
  }
  void addIka(float c,float r){Fish f;f.kind=Ika;f.x=c*TILE;f.y=r*TILE;f.hy=r*TILE;f.face=rnd()<.5f?-1:1;f.state=FS::Idle;f.turn=2+rnd()*2;f.anim=rnd()*4;fish.push_back(f);}
  void addTako(float c,float r){Fish f;f.kind=Tako;f.hx=c*TILE;f.hy=r*TILE;f.x=c*TILE;f.y=r*TILE;f.state=FS::Hidden;f.anim=rnd()*4;fish.push_back(f);}
  void populate(float count,float size){
-  for(auto&o:spawn(sb,biome,day,count,size)){
+  if(wx==Wx::Storm)size*=StormGroup;
+  for(auto&o:spawn(sb,biome,day,count,size,wx)){
    switch(o.kind){
-    case ObjKind::School:addSchool(o.c,o.r,o.n,o.ax,o.ay);break;
+    case ObjKind::School:
+     if(o.tag==1){   // 流れに乗る群れ（風雨）: 中心が流れの上を流れ、端で折り返す
+      addSchool(o.c,o.r,o.n,0,o.ay);School&s=schools.back();s.flow=o.vx;s.x0=o.c*TILE-o.ax;s.x1=o.c*TILE+o.ax;
+     }else addSchool(o.c,o.r,o.n,o.ax,o.ay);break;
+    case ObjKind::Star:{Fish f;f.kind=Star;f.cx=o.c*TILE;f.cy=o.r*TILE;f.x=f.cx;f.y=f.cy;f.ph=2.6f;f.state=FS::Swim;fish.push_back(f);break;}   // 足した星（霧・嵐）。もとの星と位相をずらす
     case ObjKind::Ika:addIka(o.c,o.r);break;
     case ObjKind::Tako:addTako(o.c,o.r);break;
     case ObjKind::Shard:shards.push_back({o.c*TILE,o.r*TILE,false,rnd()*6,0});break;
@@ -331,6 +342,7 @@ private:
   const Spec&sp=SP[g.kind];
   chain=chainT>0?chain+1:1;chainT=T.chainWin;bestChain=std::max(bestChain,chain);
   float mult=(g.perfect?1.5f:1.f)*(g.sneak?1.3f:1.f)*(1+.1f*float(std::min(chain-1,5)));
+  if(wx==Wx::Storm&&g.multi>=2)mult*=1+.1f*float(std::min(g.multi,5)-1);   // 嵐: まとめ取りの加点（売値そのものは上げない）
   g.val=int(std::lround(sp.value*mult/5))*5;
   if(g.perfect)perfects++;if(g.sneak)sneaks++;
   freeze=std::max(freeze,T.hitstop[sp.size]+(g.perfect?.03f:0));shake=std::max(shake,1.5f+sp.size*1.3f+(g.perfect?1:0));
@@ -375,7 +387,7 @@ private:
   if(f.state==FS::Gone)return;
   if(f.kind==Aji){
    School&s=schools[f.school];float a=float(f.i)/f.n*6.283f;
-   float tx=s.cx+std::cos(a+s.ph*.9f)*17,ty=s.cy+std::sin(a*1.3f+s.ph*1.2f)*9,sp=46,k=3;
+   float tx=s.cx+std::cos(a+s.ph*.9f)*17,ty=s.cy+std::sin(a*1.3f+s.ph*1.2f)*9,sp=s.flow!=0?std::max(46.f,std::fabs(s.flow)+16.f):46.f,k=3;
    if(s.scare>0){float L=dd?dd:1;tx=f.x+(f.x-d.x)/L*60+std::cos(a)*30;ty=f.y+(f.y-d.y)/L*40+std::sin(a)*30;sp=150;k=7;f.state=FS::Scare;}else f.state=FS::Swim;
    float L=hyp(tx-f.x,ty-f.y);if(L==0)L=1;float v=std::min(sp,L*3);
    f.vx+=((tx-f.x)/L*v-f.vx)*std::min(1.f,dt*k);f.vy+=((ty-f.y)/L*v-f.vy)*std::min(1.f,dt*k);
@@ -384,7 +396,7 @@ private:
    if(f.state==FS::Idle){
     f.turn-=dt;if(f.turn<=0){f.face=-f.face;f.turn=3+rnd()*1.6f;}
     f.vx+=(f.face*7-f.vx)*dt*2;f.vy=std::sin(time*2+f.x)*5+(f.hy-f.y)*.6f;moveFish(f,dt,9);
-    bool front=(d.x-f.x)*f.face>0,see=dd<26||(dd<132&&(front||dashing)&&los(f.x,f.y,d.x,d.y,2));
+    const float se=sense();bool front=(d.x-f.x)*f.face>0,see=dd<26*se||(dd<132*se&&(front||dashing)&&los(f.x,f.y,d.x,d.y,2));   // 霧は気づく距離が短い
     if(see&&state==State::Dive){f.state=FS::Windup;f.st=0;f.alert=true;PopOpt o;o.pre="!";o.max=.5f;o.col='r';pop(L_NONE,f.x,f.y-22,o);ev("fish_bite",.35f,1.4f);}
    }else if(f.state==FS::Windup){f.vx*=.8f;f.vy*=.8f;if(f.st>.34f)jet(f);}
    else if(f.state==FS::Jet){f.vx*=1-dt*3.2f;f.vy*=1-dt*3.2f;moveFish(f,dt,9);if(f.st>.5f){f.state=FS::Tired;f.st=0;}if(rnd()<dt*20){Part p{};p.k=PK::Ink;p.x=f.x;p.y=f.y;p.vy=-4;p.max=.8f;p.r=3;addPart(p);}}
@@ -401,9 +413,14 @@ private:
   }
  }
  void updSchool(School&s,float dt){
-  s.ph+=dt;s.scare=std::max(0.f,s.scare-dt);s.cx=s.hx+std::cos(s.ph*.23f)*s.ax;s.cy=s.hy+std::sin(s.ph*.41f)*s.ay;
-  float dd=hyp(s.cx-d.x,s.cy-d.y);
-  if(state==State::Dive&&s.scare<=0&&(dd<40||(dd<90&&hyp(d.bx,d.by)>70))){s.scare=.75f;ev("bubble_emit",.25f,1.8f);}
+  s.ph+=dt;s.scare=std::max(0.f,s.scare-dt);
+  if(s.flow!=0){   // 流れに乗る群れ: 中心が流れる。端で折り返す（群れの魚も同じだけ運ぶ）
+   s.hx+=s.flow*dt;float shift=0;if(s.flow>0&&s.hx>s.x1)shift=s.x0-s.x1;else if(s.flow<0&&s.hx<s.x0)shift=s.x1-s.x0;
+   if(shift!=0){s.hx+=shift;for(auto&f:fish)if(f.school>=0&&&schools[size_t(f.school)]==&s)f.x+=shift;}
+  }
+  s.cx=s.hx+std::cos(s.ph*.23f)*s.ax;s.cy=s.hy+std::sin(s.ph*.41f)*s.ay;
+  float dd=hyp(s.cx-d.x,s.cy-d.y);const float se=sense();
+  if(state==State::Dive&&s.scare<=0&&(dd<40*se||(dd<90*se&&hyp(d.bx,d.by)>70))){s.scare=.75f;ev("bubble_emit",.25f,1.8f);}
  }
  void updFx(float dt){
   for(auto&p:parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.k==PK::Spark){p.vx*=1-dt*4;p.vy*=1-dt*4;}}
@@ -412,6 +429,9 @@ private:
   for(auto&p:pops)p.t+=dt;pops.erase(std::remove_if(pops.begin(),pops.end(),[](const Pop&p){return p.t>=p.max;}),pops.end());
   for(auto&r:released)r.t+=dt;released.erase(std::remove_if(released.begin(),released.end(),[](const Released&r){return r.t>=.9f;}),released.end());
  }
+public:
+ float sense()const{return wx==Wx::Haze?FogSense:1.f;}   // 魚が気づく距離の倍率
+private:
  void camera(){cam.x=d.x-vs.w/2.f;cam.y=d.y-vs.h/2.f;}   // 潜水士は画面の中央。世界が動く
  void bump(){if(d.bumpT<=0){d.bumpT=.3f;shake=std::max(shake,2.5f);ev("wall_bump",.5f);spawnBub(d.x,d.y,5,50);}}
 public:
@@ -467,6 +487,7 @@ public:
   float k=1-std::exp(-dt*T.accel);d.vx+=(dvx-d.vx)*k;d.vy+=(dvy-d.vy)*k;
   float bd=std::exp(-dt*T.dashDecay);d.bx*=bd;d.by*=bd;
   float cx=0,cy=0;inCurrent=nullptr;for(auto&C:sb.currents)if(d.x>C.x0&&d.x<C.x1&&d.y>C.y0&&d.y<C.y1){inCurrent=&C;cx=C.vx;cy=C.vy;}
+  if(wx==Wx::Storm&&d.y<StormShallowRows*TILE)cx+=StormWave*std::sin(6.2832f*time/StormWavePeriod);   // 嵐: 浅場は波に左右へ流される
   float mx=(d.vx+d.bx+cx)*dt,my=(d.vy+d.by+cy)*dt;
   if(clearBox(d.x+mx,d.y,9))d.x+=mx;else{if(std::fabs(d.bx)>80)bump();d.vx=0;d.bx*=-.3f;}
   if(clearBox(d.x,d.y+my,9))d.y+=my;else{if(std::fabs(d.by)>80)bump();d.vy=0;d.by*=-.3f;}
@@ -502,7 +523,7 @@ public:
   if(!secretFound&&sb.hasSecret&&d.x>sb.secX0&&d.x<sb.secX1-6&&d.y>sb.secY0&&d.y<sb.secY1){secretFound=true;ev("secret_room",.6f);ev("jingle.discovery",.7f);PopOpt o;o.big=true;o.max=1.8f;pop(L_kakushi,d.x+30,d.y-34,o);score+=50;shake=2;}
   // 空気と帰り
   bool hasStar=false;for(auto&c:cargo)if(c.kind==Star)hasStar=true;
-  float drain=T.drain*(hasStar?T.starDrain:1.f);air-=drain*dt;
+  float drain=T.drain*(hasStar?T.starDrain:1.f)*(wx==Wx::Storm?StormDrain:1.f);air-=drain*dt;
   const Field&ef=exitField();float fd=ef.d[int(clampf(std::floor(d.y/TILE),0,ROWS-1))*COLS+int(clampf(std::floor(d.x/TILE),0,COLS-1))];
   need=std::max(0.f,fd)/(T.swim*T.returnSpeed*(1-T.cargoSlow*used()))*drain+3;
   int w=air<need?2:air<need+9?1:0;if(w>warn)ev(w==2?"warn_limit":"warn_near",.7f);if((w>0)!=(warn>0))ev(Ev::Low,w>0);warn=w;

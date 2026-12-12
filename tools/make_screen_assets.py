@@ -89,7 +89,8 @@ def plate(name, text, size, col): P[name] = (text, size, col)
 plate('tl_sub', '落 星 の 海', 12, 'C2'); plate('tl_main', 'ChaosDiving', 24, 'CR'); plate('tl_tap', 'タップで はじめる', 12, 'LT')
 plate('tl_ver', 'v3', 10, 'GY'); plate('tl_day', '日目', 10, 'GY')
 plate('h_exit', '出る', 12, 'WH'); plate('h_book', '図鑑', 12, 'WH'); plate('h_gear', '工房', 12, 'WH')
-plate('h_tclear', '今日は 澄み潮', 12, 'WH'); plate('h_thaze', '今日は 星霞', 12, 'WH'); plate('h_tcur', '今日は 逆流', 12, 'WH')
+# 港の潮の札（天気と遊び: docs/redesign/v3/scenefx/SCENEFX.md 11 章の案の「短い版」。枠は幅 112・左にひし形）。7 日目は潮でなく嵐（h_tstorm・赤）
+plate('h_tclear', '澄み潮 ・ 凪', 12, 'WH'); plate('h_thaze', '星霞 ・ 珍魚', 12, 'WH'); plate('h_tcur', '逆流 ・ 流れ魚', 12, 'WH'); plate('h_tstorm', '嵐 ・ 大漁', 12, 'WA')   # 左に印（ひし形）があるので、枠が足りない時の短い版（「今日は」は枠の外の意味）
 plate('h_shop', '店', 12, 'WH'); plate('h_dive', '潜る', 12, 'LT'); plate('h_fish', '釣り', 12, 'WH'); plate('h_uki', 'ウキ', 12, 'WH')
 plate('h_snd0', '音 切', 12, 'WH'); plate('h_snd1', '音 小', 12, 'WH'); plate('h_snd2', '音 大', 12, 'WH'); plate('h_sndx', '音 なし', 12, 'WH')
 # 店

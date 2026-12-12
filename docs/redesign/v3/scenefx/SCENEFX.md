@@ -12,6 +12,8 @@
 - 見本: `docs/redesign/v3/scenefx/preview/`（`tools/scenefx/make_previews.py`）
 - 試験: `tools/scenefx/test_scenefx.py`（10 件）と、絵の CRC の控え `tools/scenefx/golden.json`
 
+**本体の実装（12/12）**: `include/chaos/scenefx.hpp`（参照描画と同じ整数の式・golden.json の 18 条件と CRC 一致を `test/test_scenefx.cpp` が確かめる）。画面への結線は `src/screens_v3.h`（`drawFxBg`）・`src/screens_round.h`（`bgR`）・`src/screens_fw.h`（`fxPrepare`・`fxDue`）。題・港・店・嵐の確認を CoreS3 約 12fps・丸い画面約 8fps で描き直す。小さな絵の束は `scr_fx.cds`。天気の遊びは `include/chaos/dive3.hpp`（`Wx`・`Game::Storm*`・`Fog*`）と `seabed.hpp`（`spawn` の `wx`・`weatherCurrent`）。沖（`BG_FISH`）は `drawFxBg` が引ける形（`State` を沖で begin して 320x240 の面へ `scenefx::draw`）で用意してあるが、釣りの画面（`src/fishing_view.h`）は空だけを縦にずらして使うため、まだ呼んでいない。
+
 ## 1. 考え方（絵を作り直さず、色の表を引く）
 
 下地の絵は色数が少ない（港 29 色・題 53 色・沖 12 色・嵐 9 色・店 6 色）。そこで、

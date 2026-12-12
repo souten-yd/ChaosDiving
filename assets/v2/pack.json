@@ -4509,6 +4509,17 @@
      ]
     },
     {
+     "name": "h_tstorm",
+     "frames": [
+      "scr/h_tstorm.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
      "name": "h_uki",
      "frames": [
       "scr/h_uki.png"
@@ -8065,6 +8076,17 @@
      "name": "sp_title",
      "frames": [
       "scr/sp_title.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "st_go",
+     "frames": [
+      "scr/st_go.png"
      ],
      "ms": 1000,
      "origin": [

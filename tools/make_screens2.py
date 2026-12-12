@@ -250,7 +250,7 @@ def summary(kind, name):
 def storm_confirm():
     bg('storm'); box(20, 24, 300, 140, WA, K1, None); T('st_title', 160, 36, 1); rect(40, 60, 240, 1, H2)
     T('st_l0', 160, 70, 1); T('st_l1', 160, 92, 1); T('st_l2', 160, 114, 1)
-    button(stGo, 'c_dive', True); button(stNo, 'st_no', False); save('cores3_27_lastdive')
+    button(stGo, 'st_go', True); button(stNo, 'st_no', False); save('cores3_27_lastdive')
 
 
 def guide(page, name):

@@ -248,6 +248,7 @@ const Spec&sp=SP[f.kind];unsigned fr=unsigned(int(f.anim))%4;const Col&C=col();A
  }
  const bool tired=f.state==FS::Tired&&!artTired;
  if(f.kind==Star){float a=starArt?1.f:f.ghost?.28f:.45f+.55f*f.ghostIn;if(!f.ghost||f.state==FS::Wrap)glow(g,SX(f.x),SY(f.y),24+(int(tm*4)%2)*2,C.s,.07f);if(f.state==FS::Wrap)a=1;ga=A16(a);}
+ if(G.wx==dive3::Wx::Haze&&hyp(f.x-G.d.x,f.y-G.d.y)>Game::FogHaze&&f.state!=FS::Wrap)ga=std::min(ga,6u);   // 霧: 遠い魚は霞む（見た目だけ。当たり判定は変えない）
  spr(g,rf,frm,f.x-cx,f.y-cy+(tired?2:0),flip,tired?.35f*(flip?-1:1):0,sx,sy,ga);
  if(tired&&(int(tm*4)%2)){rect(g,SX(f.x)-10,SY(f.y)-12,1,3,C.w);rect(g,SX(f.x)+9,SY(f.y)-14,1,3,C.w);}
  if(f.state==FS::Wrap&&f.st>=0){

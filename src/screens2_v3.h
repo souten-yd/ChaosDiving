@@ -254,6 +254,6 @@ inline void drawSaveFail(Surface&g,const Ctx&c,const Ui2&u){
 inline void drawStormConfirm(Surface&g,const Ctx&c){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_STORM,P.P0);
  box(g,20,24,300,140,P.WA,P.K1);T(g,c,"st_title",160,36,1);v3::rect(g,40,60,240,1,P.H2);T(g,c,"st_l0",160,70,1);T(g,c,"st_l1",160,92,1);T(g,c,"st_l2",160,114,1);
- button(g,c,stGo,"c_dive",true);button(g,c,stNo,"st_no",false);
+ button(g,c,stGo,"st_go",true);button(g,c,stNo,"st_no",false);
 }
 }

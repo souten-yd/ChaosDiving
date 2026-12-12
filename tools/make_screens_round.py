@@ -384,7 +384,7 @@ def summary(kind, name):
 
 def lastdive():
     bgR('storm', 73, 113); box(93, 84, 373, 204, WA); T('st_title', 233, 98, 1); rect(113, 124, 240, 1, H2); T('st_l0', 233, 136, 1); T('st_l1', 233, 158, 1); T('st_l2', 233, 180, 1)
-    button(stGo, 'c_dive', True); button(stNo, 'st_no', False); save('round_27_lastdive')
+    button(stGo, 'st_go', True); button(stNo, 'st_no', False); save('round_27_lastdive')
 
 
 def guide(page, name):

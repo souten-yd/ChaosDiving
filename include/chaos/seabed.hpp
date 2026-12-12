@@ -282,9 +282,25 @@ inline bool seabedSane(const Seabed&sb){
  if(sb.solid(int(sb.start.x/TILE),int(sb.start.y/TILE)))return false;
  return true;
 }
-// ---- 日ごとの置き物（魚・かけら）。terrain は海のシードで決まり、こちらは day を混ぜて日ごとに変える。count/size は魚の数・群れの大きさの倍率（天気で変える）
-inline std::vector<Placed> spawn(const Seabed&sb,const BiomeParams&p,int day,float count=1,float size=1){
- std::vector<Placed> out;
+// ---- 天気（一枚絵の天気 scenefx と同じ番号。潜水への効き方は docs/redesign/v3/scenefx/SCENEFX.md の 11 章）
+enum class Wx:uint8_t{Clear,Haze,Rain,Storm};
+// 風雨の日に足す「流れの筋」。浅い所（上から 8 行まで）の、長く開いた 1 マスの通路を、地形の流れとは別の行から選ぶ（日ごとに決まる）。無ければ false
+inline bool weatherCurrent(const Seabed&sb,int day,Current&out){
+ IRng R(mix64(sb.seed^mix64(uint64_t(day)*0x9E37ULL+0x57)));
+ std::vector<std::array<int,3>> cand;   // 行・始まりの列・長さ
+ for(int r=1;r<=8;r++){
+  bool used=false;for(auto&o:sb.items)if(o.kind==ObjKind::Current&&int(o.r)==r)used=true;if(used)continue;
+  int c=1;while(c<=COLS-2){if(sb.solid(c,r)){c++;continue;}int s=c;while(c<=COLS-2&&!sb.solid(c,r))c++;if(c-s>=12)cand.push_back({r,s,c-s});}
+ }
+ if(cand.empty())return false;
+ auto&k=cand[size_t(R.below(int(cand.size())))];int len=std::min(k[2],22),c0=k[1]+(k[2]-len)/2;
+ out={float(c0*TILE),float((c0+len)*TILE),float(k[0]*TILE),float((k[0]+1)*TILE),R.below(2)?-58.f:58.f,0};return true;
+}
+// ---- 日ごとの置き物（魚・かけら）。terrain は海のシードで決まり、こちらは day を混ぜて日ごとに変える。count/size は魚の数・群れの大きさの倍率（天気で変える）。
+// wx: 嵐＝群れを 1 つ・イカを 2 匹・星の魚を 1 匹足す（群れの大きさ ×1.6 は size で）／霧＝星の魚を 1 匹足す／風雨＝流れに乗る群れを 1 つ足す（tag=1・vx=流れる速さ・ax=流れる幅）。
+// 足した星は tag=1（Placed::kind==Star）。霧・嵐の星は隠し場所の中（無ければ星灯標の上）
+inline std::vector<Placed> spawn(const Seabed&sb,const BiomeParams&p,int day,float count=1,float size=1,Wx wx=Wx::Clear){
+ std::vector<Placed> out;const bool storm=wx==Wx::Storm,rain=wx==Wx::Rain,fog=wx==Wx::Haze;
  auto rn=[&](float v,float mul){int k=int(v*mul+.5f);return k<1?1:k;};
  if(sb.hand){
   struct S{float c,r;int n;float ax,ay;};
@@ -320,7 +336,7 @@ inline std::vector<Placed> spawn(const Seabed&sb,const BiomeParams&p,int day,flo
  auto runLen=[&](int c,int r,int dc,int dr){int n=0;while(open(c+dc*(n+1),r+dr*(n+1))&&n<8)n++;return n;};
  // 群れ: 浅場に 3/4・深場に 1/4。開けた水に置く
  {
-  int total=rn(float(p.schools),count),nShallow=std::max(total>=2?1:0,int(total*3/4.f+.5f)),nDeep=total-nShallow;
+  int total=rn(float(p.schools),count)+(storm?1:0),nShallow=std::max(total>=2?1:0,int(total*3/4.f+.5f)),nDeep=total-nShallow;
   static const int base[4]={6,5,6,5};
   std::vector<Placed> placed;
   for(int i=0;i<total;i++){
@@ -338,7 +354,7 @@ inline std::vector<Placed> spawn(const Seabed&sb,const BiomeParams&p,int day,flo
  }
  // イカ: 開けた所（3x3 が空き）
  {
-  std::vector<Placed> placed;int n=rn(float(p.ika),count);
+  std::vector<Placed> placed;int n=rn(float(p.ika),count)+(storm?2:0);
   for(int i=0;i<n;i++){std::vector<std::array<int,2>> cand;for(int pass=0;pass<2&&cand.empty();pass++)for(int r=2;r<=ROWS-2;r++)for(int c=2;c<=COLS-3;c++)if(pass==0?win(c,r,1,1):open(c,r))cand.push_back({c,r});
    int k=pick(cand,placed,5,8);if(k<0)continue;Placed o;o.kind=ObjKind::Ika;o.c=cand[size_t(k)][0]+.5f;o.r=cand[size_t(k)][1]+.5f;placed.push_back(o);out.push_back(o);}
  }
@@ -365,6 +381,11 @@ inline std::vector<Placed> spawn(const Seabed&sb,const BiomeParams&p,int day,flo
    }
   }
  }
+ // 天気で足す物（ここまでの乱数の並びは変えない＝晴れの日の置き場所は今まで通り）
+ if(rain){Current cu;if(weatherCurrent(sb,day,cu)){Placed o;o.kind=ObjKind::School;o.c=(cu.x0+cu.x1)*.5f/TILE;o.r=(cu.y0+cu.y1)*.5f/TILE;o.n=std::max(2,rn(5,size));o.ax=(cu.x1-cu.x0)*.5f-26;o.ay=3;o.vx=cu.vx*.9f;o.tag=1;out.push_back(o);}}
+ if(fog||storm){Placed o;o.kind=ObjKind::Star;o.tag=1;
+  if(sb.hasSecret){o.c=(sb.secX0+sb.secX1)*.5f/TILE;o.r=(sb.secY0+sb.secY1)*.5f/TILE;}else{o.c=sb.beacon[0].x/TILE;o.r=std::max(1.5f,sb.beacon[0].y/TILE-2.f);}
+  out.push_back(o);}
  return out;
 }
 }

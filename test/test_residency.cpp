@@ -30,12 +30,12 @@ struct Rig{
   assert(ret.pending()==0);   // 鳴り終えたら手放した
  }
  void screens(){
-  sprites("spr_scr.cds");sprites("spr_ui.cds");for(auto s:kScr)layer(s);
+  sprites("spr_scr.cds");sprites("spr_ui.cds");sprites("scr_fx.cds");for(auto s:kScr)layer(s);   // scr_fx.cds: 一枚絵の動き・天気の小さな絵（scenefx。scr_ で始まるので画面の素材と一緒に手放す）
   for(auto m:{"bgm_title","bgm_harbor_day","bgm_shop_dusk","bgm_fishing"})music(m);
  }
  void dive(bool round,bool legacy){
   residency::releaseScreens(st);
-  for(auto s:kScr)assert(!st.holds(s));assert(!st.holds("spr_scr.cds"));
+  for(auto s:kScr)assert(!st.holds(s));assert(!st.holds("spr_scr.cds"));assert(!st.holds("scr_fx.cds"));
   // 従来の潜水: spr_fx・bg_far・bg_mid は pack に無い（本体の予備だけ）
   if(legacy){for(auto s:{"spr_main.cds","spr_diver.cds","spr_fish.cds","spr_props.cds","spr_hazard.cds"})sprites(s);for(auto s:{"tiles.cdl",round?"bg_wide_r.cdl":"bg_wide.cdl"})layer(s);}
   else{for(auto s:{"spr_ui.cds","spr_diver.cds","spr_fish.cds","spr_props.cds","spr_main.cds","spr_bub.cds"})sprites(s);layer("terrain.cdl");layer(round?"bg_sea_r.cdl":"bg_sea.cdl");}

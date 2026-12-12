@@ -14,8 +14,8 @@ struct Opt{float noise=0,react=0;bool careful=false,multi=false,drag=false;};
 struct Run{float time,score,first,perMin,hit;int shots,misses,chain,multi,rescued,wrong;std::string cargo;State state;};
 static std::set<std::string> seenSfx;   // ボットの潜水で鳴った効果音の名前（新しい音のきっかけが決まりから出ることの確認）
 static bool roundV(const ViewSpec&v){return v.w!=SW;}
-static Run play(int seed,Opt opt,const ViewSpec&vw=VIEW_CORE){
- Game G{uint32_t(seed)};G.setView(vw);G.start();const bool rnd=roundV(vw);const float cw=vw.w/2.f,ch=vw.h/2.f;
+static Run play(int seed,Opt opt,const ViewSpec&vw=VIEW_CORE,Wx wx=Wx::Clear){
+ Game G{uint32_t(seed),T.cap,nullptr,1,1,1,nullptr,wx};G.setView(vw);G.start();const bool rnd=roundV(vw);const float cw=vw.w/2.f,ch=vw.h/2.f;
  uint32_t rs=uint32_t(seed)*7919u+13u;auto rand_=[&]{rs=rs*1664525u+1013904223u;return float(rs)/4294967296.f;};
  auto jitter=[&]{return opt.noise*(rand_()*2-1);};
  float t=0,lastWrong=-9,cooldown=0;int wrong=0;auto wrongF=[&]{if(t-lastWrong>1){wrong++;lastWrong=t;}};
@@ -141,5 +141,47 @@ int main(){
   {Game G{1};for(int i=0;i<8;i++)G.cargo.push_back({Aji,30,false,false});G.score=240;G.events.clear();G.makeRoom(SP[Ika]);bool r=false;for(auto&e:G.events)if(e.t==Ev::Sfx&&!std::strcmp(e.n,"fish_release"))r=true;CHECK(r,"かごの入れ替えで逃がすと fish_release が出る");}
   CHECK(bgmBand(100,100)==0&&bgmBand(1500,300)==1&&bgmBand(400,500)==2&&bgmBand(1500,500)==3,"音楽の帯: 浅瀬・岩礁・深み・星船");
   CHECK(std::strcmp(CHAIN_SFX[5],"chain_6")==0,"連鎖の音は 6 まで");}
+
+ // 9) 天気と遊び（docs/redesign/v3/scenefx/SCENEFX.md 11 章）。海底は海のシードから作った物（手描きの地図は天気で変えない）
+ {char m[220];
+  auto count=[&](const Game&G,int&aji,int&ika,int&tako,int&star,int&sch,int&drift,int&pool){aji=ika=tako=star=0;pool=0;for(auto&f:G.fish){if(f.kind==Aji)aji++;else if(f.kind==Ika)ika++;else if(f.kind==Tako)tako++;else star++;pool+=SP[f.kind].value;}sch=int(G.schools.size());drift=0;for(auto&sc:G.schools)if(sc.flow!=0)drift++;};
+  const Wx W4[4]={Wx::Clear,Wx::Haze,Wx::Rain,Wx::Storm};const char*N4[4]={"晴れ","霧","風雨","嵐"};
+  long sumPool[4]={},sumAji[4]={},sumIka[4]={},sumStar[4]={},sumSch[4]={};int curOk=0,driftOk=0,seeds=24;bool noStarLost=true;
+  for(int seed=1;seed<=seeds;seed++){
+   Seabed sb=generateZone(uint64_t(seed)*977,0);
+   for(int w=0;w<4;w++){Game G(uint32_t(seed),8,&sb,3,1,1,nullptr,W4[w]);int a,i,t,st,sc,dr,pl;count(G,a,i,t,st,sc,dr,pl);sumPool[w]+=pl;sumAji[w]+=a;sumIka[w]+=i;sumStar[w]+=st;sumSch[w]+=sc;
+    if(w==2){if(G.sb.currents.size()==sb.currents.size()+1)curOk++;if(dr==1){driftOk++;const School*ds=nullptr;for(auto&q:G.schools)if(q.flow!=0)ds=&q;const Current&cu=G.sb.currents.back();
+      if(!(ds->cy>cu.y0&&ds->cy<cu.y1&&ds->x0>=cu.x0&&ds->x1<=cu.x1))noStarLost=false;}}
+    if(w==0&&st!=1)noStarLost=false;
+   }
+  }
+  printf("   天気ごとの魚（24 の海の平均）: 群れ / 群れの魚 / イカ / 星 / 値の合計（かごに入れられる量の上限ではなく置いた量）\n");
+  for(int w=0;w<4;w++)printf("   %-4s 群れ %.1f  アジ %.1f  イカ %.1f  星 %.2f  値の合計 %.0f\n",N4[w],sumSch[w]/double(seeds),sumAji[w]/double(seeds),sumIka[w]/double(seeds),sumStar[w]/double(seeds),sumPool[w]/double(seeds));
+  CHECK(sumPool[0]>0&&sumStar[0]==seeds,"晴れは今まで通り（星 1）");
+  CHECK(sumStar[1]==2*seeds&&sumStar[3]==2*seeds,"霧と嵐は星の魚が 2 匹");
+  CHECK(sumIka[3]==sumIka[0]+2*seeds,"嵐はイカが 2 匹増える（5→7）");
+  CHECK(sumAji[3]>=sumAji[0]*17/10&&sumAji[3]<=sumAji[0]*22/10,"嵐は群れが ×1.6＋群れ 1 つで魚が約 2 倍（22→約 46 匹）");
+  CHECK(sumSch[3]==sumSch[0]+seeds,"嵐は群れが 1 つ増える");
+  CHECK(sumPool[3]>=sumPool[0]*13/10&&sumPool[3]<=sumPool[0]*18/10,"嵐は置いた魚の値の合計が晴れの 1.3〜1.8 倍（かごが上限なので稼ぎは選び方で決まる）");
+  CHECK(curOk==seeds&&driftOk==seeds&&noStarLost,"風雨は流れの筋が 1 本増え、流れに乗る群れがその筋の中を流れる");
+  CHECK(sumPool[2]>sumPool[0]&&sumStar[2]==seeds,"風雨は群れが 1 つ増えるだけ（星は 1）");
+  // 嵐: 空気の減り ×1.15
+  {Seabed sb=generateZone(5,0);Game A(1,8,&sb,3,1,1,nullptr,Wx::Clear),B(1,8,&sb,3,1,1,nullptr,Wx::Storm);A.start();B.start();for(int i=0;i<600;i++){A.d.y=30;B.d.y=30;A.update(DT);B.update(DT);}
+   float ra=T.airMax-A.air,rb=T.airMax-B.air;printf("   10 秒の空気の減り 晴れ %.2f 嵐 %.2f（比 %.3f）\n",ra,rb,rb/ra);CHECK(rb/ra>1.12f&&rb/ra<1.18f,"嵐は空気の減りが ×1.15");}
+  // 嵐: 浅場（上から 5 行）で波に流される（周期 3 秒・最大 ±18px/s）。深場では流されない
+  {Seabed sb=generateZone(5,0);auto run=[&](Wx w,float y){Game G(1,8,&sb,3,1,1,nullptr,w);G.start();G.d.x=G.sb.start.x;G.d.y=y;float x0=G.d.x,mx=0,v=0;for(int i=0;i<360;i++){G.d.path.clear();G.d.hasTgt=false;G.update(DT);v=std::max(v,std::fabs(G.d.x-x0));mx=std::max(mx,std::fabs(G.d.vx+G.d.bx));}return v;};
+   float calm=run(Wx::Clear,60),storm=run(Wx::Storm,60),deep=run(Wx::Storm,8*TILE);printf("   波での横の流れ（6 秒間の最大の動き）晴れ %.1f 嵐の浅場 %.1f 嵐の深場 %.1f px\n",calm,storm,deep);
+   CHECK(storm>calm+8&&storm<60,"嵐の浅場は波に左右へ流される");CHECK(deep<=calm+0.5f,"嵐でも深場は流されない");}
+  // 嵐: まとめ取りの加点（2 匹以上で +10%/匹・売値そのものは変えない）。単独の取りは晴れと同じ
+  {auto val=[&](Wx w,int multi){Seabed sb=generateZone(5,0);Game G(1,8,&sb,3,1,1,nullptr,w);G.start();Fish*f=nullptr;for(auto&q:G.fish)if(q.kind==Ika){f=&q;break;}
+    f->state=FS::Wrap;f->st=0;f->multi=multi;f->lv=2;G.pending=2;G.update(DT);return f->val;};
+   int c1=val(Wx::Clear,0),s1=val(Wx::Storm,0),c3=val(Wx::Clear,3),s3=val(Wx::Storm,3);printf("   イカ 1 匹の値 晴れ %d 嵐 %d／3 匹まとめ 晴れ %d 嵐 %d\n",c1,s1,c3,s3);
+   CHECK(c1==s1&&c3==c1&&s3>c3&&s3<=c3*13/10,"嵐の加点はまとめ取りだけ（単独は晴れと同じ・3 匹で約 +20%）");}
+  // 霧: 気づく距離 ×0.75（イカが近づいても気づきにくい）
+  {   CHECK(Game(1,8,nullptr,3,1,1,nullptr,Wx::Haze).sense()==0.75f&&Game(1).sense()==1.f,"霧の気づく距離は ×0.75");}
+  // 嵐・霧・風雨でも、手描きの地図をボットが遊べる（空気 ×1.15・波があっても 1 回の潜水が終わる）
+  {Opt H;H.noise=12;H.react=.45f;H.careful=true;float t=0,sc=0;int n=0,res=0;for(int sd=1;sd<=6;sd++){Run r=play(sd,H,VIEW_CORE,Wx::Storm);t+=r.time;sc+=r.score;n++;res+=r.state==State::Result;}
+   printf("   嵐（手描きの地図・人の手）平均 時間 %.1f 売値 %.0f\n",t/n,sc/n);snprintf(m,sizeof m,"嵐でも潜水が結果まで終わり、平均 70〜115 秒");CHECK(res==n&&t/n>=70&&t/n<=115,m);}
+ }
  printf(fails?"FAILED\n":"PASS dive3\n");return fails?1:0;
 }
