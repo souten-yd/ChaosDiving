@@ -74,17 +74,58 @@ inline const int16_t* roundSpan(){
 inline Pt arcPt(float deg,float r){return {RC+std::sin(deg*kPi/180.f)*r,RC-std::cos(deg*kPi/180.f)*r};}
 // ---- 空気の弧: 左の弧（下の端 200 度 → 上の端 339 度）。下から空気が満ちる。帰りに要る分は下から金と青の目盛りの帯
 constexpr float kAirA0=200,kAirA1=339;
-inline void drawAirArc(Surface&g,View&V,const Game&G,float tm){
- const Col&C=col();int warn=G.warn;
- arcBand(g,int(kAirA0),int(kAirA1),221,228,rgb565(0x1a,0x2a,0x52),16);   // 空の溝
- float fa=clampf(G.air/G.fx.airMax,0,1),fn=clampf(G.need/G.fx.airMax,0,1),span=kAirA1-kAirA0;
+// 空気の弧の最終の色を取っておく（2026-12-13 StopWatch: 弧は 1 コマに約 1.35 万画素を書き、HUD の大半）。
+// 弧の画素は必ずどれかの不透明な帯（溝・帰りの目盛り・帰還ライン）に塗られ、半透明のつやは満ちの帯の画素の中だけ（同じ角度・同じ外の半径で、内の半径が大きい）。
+// だから弧を描き終えた色は、下の絵（海・地形）によらず、弧の呼び出しの並び（角度・半径・色・濃さ）だけで決まる。並びが前のコマと同じなら、取っておいた色を 1 画素 1 回だけ書く。
+// 「帰還」の札と 1 割の刻みは弧の上に重なるので、今までどおり後から描く（順も同じ）
+struct ArcFinal{
+ struct Call{int16_t a0,a1,r0,r1;uint16_t c;uint8_t a;bool operator==(const Call&o)const{return a0==o.a0&&a1==o.a1&&r0==o.r0&&r1==o.r1&&c==o.c&&a==o.a;}};
+ static constexpr int kCalls=32,kPix=16384;Call last[kCalls];int nLast=-1;bool sw=false;
+ uint32_t*pos=nullptr;uint16_t*colr=nullptr;int n=0;uint32_t hits=0,builds=0;   // pos・colr は初めて使うときに PSRAM から（静的に置くと本体の版の DRAM を使う）
+};
+inline ArcFinal gArcFinal;
+// 弧だけ（取っておいた色を使う）。fa・fn は 0..1、warn は 0..2。戻り値は帰還ラインの角度
+inline float drawAirArcBands(Surface&g,float fa,float fn,int warn,bool useCache=true){
+ const Col&C=col();
+ ArcFinal::Call calls[ArcFinal::kCalls];int nc=0;
+ auto AB=[&](int a0,int a1,int r0,int r1,uint16_t c,unsigned a=16){if(a1<=a0)return;if(nc<ArcFinal::kCalls)calls[nc]={int16_t(a0),int16_t(a1),int16_t(r0),int16_t(r1),c,uint8_t(a)};++nc;};
+ AB(int(kAirA0),int(kAirA1),221,228,rgb565(0x1a,0x2a,0x52),16);   // 空の溝
+ const float span=kAirA1-kAirA0;
  uint16_t fill=warn==2?C.r:C.t;
- arcBand(g,int(kAirA0),int(kAirA0+span*fa),221,228,fill);
- arcBand(g,int(kAirA0),int(kAirA0+span*fa),226,228,C.w,A16(.45f));   // 外側のつや
+ AB(int(kAirA0),int(kAirA0+span*fa),221,228,fill);
+ AB(int(kAirA0),int(kAirA0+span*fa),226,228,C.w,A16(.45f));   // 外側のつや
  // 帰りに要る分（下から）: 7 度ごとに金と青を交互に（警告の間は赤と金）
  {int n=int(span*fn/7.f+.999f);for(int i=0;i<n;i++){float s0=kAirA0+i*7,s1=std::min(kAirA0+span*fn,s0+7);
-   uint16_t c=(i&1)?(warn?C.r:C.t):C.g;if(s0<kAirA0+span*fa||warn)arcBand(g,int(s0),int(s1),219,230,c);}}
- {float la=kAirA0+span*fn;arcBand(g,int(la)-1,int(la)+1,213,237,C.i);arcBand(g,int(la),int(la)+1,215,235,warn==2?C.r:C.g);Pt lp=arcPt(la,205);lab(g,V,U_kanki,int(lp.x)-24,int(lp.y)-6);}   // 帰還ライン（距離・かご・装備で動く）と「帰還」の札
+   uint16_t c=(i&1)?(warn?C.r:C.t):C.g;if(s0<kAirA0+span*fa||warn)AB(int(s0),int(s1),219,230,c);}}
+ const float la=kAirA0+span*fn;AB(int(la)-1,int(la)+1,213,237,C.i);AB(int(la),int(la)+1,215,235,warn==2?C.r:C.g);   // 帰還ライン（距離・かご・装備で動く）
+ auto&F=gArcFinal;
+ const bool full=useCache&&g.w==RW&&g.h==RH&&g.stride==RW&&g.y0==0&&g.y1==RH&&nc<=ArcFinal::kCalls;
+ bool same=full&&F.nLast==nc&&F.sw==g.swapped&&F.n>0;for(int i=0;same&&i<nc;i++)same=calls[i]==F.last[i];
+ if(same){++F.hits;for(int i=0;i<F.n;i++)g.px[F.pos[i]]=F.colr[i];}
+ else{
+  const int m=std::min(nc,ArcFinal::kCalls);for(int i=0;i<m;i++){const auto&k=calls[i];arcBand(g,k.a0,k.a1,k.r0,k.r1,k.c,k.a);}
+  if(full){F.nLast=-1;F.n=0;   // 描いた画素（並びの和）の色を読んで取っておく。並びが取れない弧があれば取っておかない
+   if(!F.pos){
+#ifdef ESP_PLATFORM
+    F.pos=(uint32_t*)heap_caps_malloc(sizeof(uint32_t)*ArcFinal::kPix,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);F.colr=(uint16_t*)heap_caps_malloc(sizeof(uint16_t)*ArcFinal::kPix,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+#else
+    F.pos=new(std::nothrow) uint32_t[ArcFinal::kPix];F.colr=new(std::nothrow) uint16_t[ArcFinal::kPix];
+#endif
+   }
+   bool ok=F.pos&&F.colr;int n=0;auto&P=gArcPix;
+   for(int i=0;ok&&i<m;i++){const auto&k=calls[i];int slot=-1;for(int e=0;e<ArcPixCache::kEnt;e++){const auto&E=P.e[e];if(E.on&&E.a0==k.a0&&E.a1==k.a1&&E.r0==k.r0&&E.r1==k.r1){slot=e;break;}}
+    if(slot<0||n+P.e[slot].n>ArcFinal::kPix){ok=false;break;}
+    const uint32_t*q=P.pool+P.e[slot].off;for(int t=0;t<P.e[slot].n;t++)F.pos[n++]=q[t]&0x3FFFFu;}
+   if(ok){std::sort(F.pos,F.pos+n);n=int(std::unique(F.pos,F.pos+n)-F.pos);for(int i=0;i<n;i++)F.colr[i]=g.px[F.pos[i]];
+    F.n=n;F.nLast=nc;F.sw=g.swapped;for(int i=0;i<m;i++)F.last[i]=calls[i];++F.builds;}
+  }
+ }
+ return la;
+}
+inline void drawAirArc(Surface&g,View&V,const Game&G,float tm){
+ const Col&C=col();const float span=kAirA1-kAirA0;
+ const float la=drawAirArcBands(g,clampf(G.air/G.fx.airMax,0,1),clampf(G.need/G.fx.airMax,0,1),G.warn);
+ {Pt lp=arcPt(la,205);lab(g,V,U_kanki,int(lp.x)-24,int(lp.y)-6);}   // 「帰還」の札
  for(int i=1;i<10;i++){float ang=kAirA0+span*i/10.f;Pt p=arcPt(ang,225);rect(g,int(p.x)-1,int(p.y)-1,3,3,C.i,A16(.55f));}   // 1 割ごとの刻み
 }
 // ---- かご: 右上の弧（26 度 → 91 度）に枠の数だけ四角。入った分は色つき（アジ＝青・イカとタコ＝桃・星もの＝白）

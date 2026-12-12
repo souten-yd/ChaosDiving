@@ -26,5 +26,21 @@ int main(){
    arcBand(sa,fn-1,fn+1,213,237,0x0001);arcBandRaw(sb,fn-1,fn+1,213,237,0x0001,16);}
   CHECK(!std::memcmp(A.data(),B.data(),A.size()*2),"air arc frames");
  }
+ // 空気の弧の最終の色（ArcFinal・2026-12-13）: (1) 弧の色は下の絵によらない (2) 取っておいた色で描いた絵は、毎回描いた絵と 1 画素も違わない
+ for(int sw=0;sw<2;sw++){
+  std::vector<uint16_t> P(RW*RH),Q(RW*RH),R1(RW*RH),R2(RW*RH);
+  float fa=1.f,fn=.3f;int warn=0;uint64_t dep=0,cmpBad=0;int hitsBefore=int(gArcFinal.hits);
+  for(int f=0;f<400;f++){
+   if(rnd(4)==0){fa=std::max(0.f,fa-float(rnd(30))/1000.f);}if(rnd(3)==0)fn=std::min(1.f,std::max(0.f,fn+float(rnd(21)-10)/1000.f));if(rnd(40)==0)warn=rnd(3);
+   for(size_t i=0;i<P.size();i++){const uint16_t b=uint16_t(rnd(65536));P[i]=Q[i]=b;R1[i]=uint16_t(rnd(65536));R2[i]=R1[i];}
+   Surface sp(P.data(),RW,RH,sw!=0),sq(Q.data(),RW,RH,sw!=0),s1(R1.data(),RW,RH,sw!=0),s2(R2.data(),RW,RH,sw!=0);
+   drawAirArcBands(sp,fa,fn,warn,true);drawAirArcBands(sq,fa,fn,warn,false);   // 取っておいた色（と作り直し）と、毎回描く
+   if(P!=Q)cmpBad++;
+   drawAirArcBands(s1,fa,fn,warn,false);   // 別の下の絵に描いて、取っておいた画素の色が同じか
+   for(int i=0;i<gArcFinal.n;i++){const uint32_t p=gArcFinal.pos[i];if(R1[p]!=gArcFinal.colr[i])dep++;}
+  }
+  CHECK(cmpBad==0,"arc final == uncached");CHECK(dep==0,"arc final independent of background");CHECK(int(gArcFinal.hits)>hitsBefore,"arc final cache hits");
+  printf("arcfinal sw=%d: hits=%u builds=%u n=%d bad=%llu dep=%llu\n",sw,gArcFinal.hits,gArcFinal.builds,gArcFinal.n,(unsigned long long)cmpBad,(unsigned long long)dep);
+ }
  printf("arc: %d/%d\n",checks-fails,checks);return fails?1:0;
 }
