@@ -57,9 +57,9 @@ inline void drawHudRound(Surface&g,View&V,const Game&G,float tm){
  drawAirArc(g,V,G,tm);drawBasketRound(g,V,G,tm);
  lab(g,V,U_air,66,262);
  // 深さ・潮（見本: 中央の少し上に 2 枚並ぶ）
- panel(g,190,26,40,18,C.c);{char b[16];snprintf(b,sizeof b,"%dm",int(d.y/TILE*5+6));num(g,V,b,226,27,'w',2);}
+ panel(g,190,26,40,18,C.c);{char b[16];fmtI(b,sizeof b,"",int(d.y/TILE*5+6),"m");num(g,V,b,226,27,'w',2);}
  panel(g,234,26,52,18,C.c);lab(g,V,d.y>dive3::deepY()?U_tide_haze:U_tide,260,27,1);
- if(G.sea12){panel(g,146,26,40,18,C.c);char b[12];snprintf(b,sizeof b,"%d/%d",G.sb.zone+1,G.nz);num(g,V,b,166,27,'w',1);}
+ if(G.sea12){panel(g,146,26,40,18,C.c);char b[12];fmtII(b,sizeof b,G.sb.zone+1,G.nz);num(g,V,b,166,27,'w',1);}
  drawCountHud(g,V,G,tm,98,52);   // 取った数（勢いのある字）
  // 連鎖（右上）
  if(G.chain>=2){panel(g,300,90,76,18,C.g,.88f);int w=lab(g,V,U_rensa,304,92);numI(g,V,"x",G.chain,304+w+2,91,'g');rect(g,302,106,int(std::lround(72*clampf(G.chainT/T.chainWin,0,1))),2,C.g);}
@@ -83,7 +83,7 @@ inline void drawResultRound(Surface&g,View&V,const Game&G,float tm){
  fillRect(g,g.bounds(),C.i);disc(g,RC,RC,176,rgb565(0x13,0x22,0x4a),A16(.55f));disc(g,RC,RC,110,rgb565(0x1a,0x2e,0x5e),A16(.35f));
  for(int r=228;r<=231;r++)circ(g,RC,RC,r,C.b,12,0);   // ふちの破線
  lab(g,V,R.autoReturned?U_auto:R.rescued?U_rescue:U_result,RC,40,1,K);
- if(R.autoReturned){char b[16];snprintf(b,sizeof b,"%d/%d",R.autoKept,R.autoKept+R.autoLost);num(g,V,b,RC+68,41,'g',1);}   // 上の行は「自動帰還 5/6」だけ
+ if(R.autoReturned){char b[16];fmtII(b,sizeof b,R.autoKept,R.autoKept+R.autoLost);num(g,V,b,RC+68,41,'g',1);}   // 上の行は「自動帰還 5/6」だけ
  int rows=0;for(int k=0;k<4;k++)if(R.n[k])rows++;rows++;   // 魚の種類の行 + かけらの行
  int rowH=rows<=3?50:34,y0=rows<=3?77:76,i=0,shown=0;static const int kU[4]={U_aji,U_ika,U_tako,U_star};
  for(int k=0;k<4;k++)if(R.n[k]){int cy=y0+i*rowH+rowH/2;
@@ -111,7 +111,7 @@ inline void drawDiveRound(Surface&out,View&V,const Game&G){
  if(G.state==State::Dive){drawHudRound(out,V,G,tm);drawDunHud(out,V.art.dun,G);}
  else{drawAirArc(out,V,G,tm);drawBasketRound(out,V,G,tm);}
  if(G.state==State::Rescue){panel(out,RC-64,170,128,26,C.r);lab(out,V,U_rescue,RC,174,1);}
- if(G.state==State::Auto){panel(out,RC-76,160,152,44,C.g);lab(out,V,U_auto,RC,167,1);char b[16];snprintf(b,sizeof b,"%d/%d",G.autoKept,G.autoKept+G.autoLost);num(out,V,b,RC,184,'g',1);
+ if(G.state==State::Auto){panel(out,RC-76,160,152,44,C.g);lab(out,V,U_auto,RC,167,1);char b[16];fmtII(b,sizeof b,G.autoKept,G.autoKept+G.autoLost);num(out,V,b,RC,184,'g',1);
   for(int i=0;i<5;i++)rect(out,int(std::lround(d.x))-cx-d.face*(30+i*7)-2,int(std::lround(d.y))-cy+int(std::lround(std::sin(tm*20+i)*3)),4,2,i&1?C.g:C.w,A16(.9f-i*.15f));}
  drawHomeArrow(out,V,G,tm,RC,RC,170,170,true);
  if(G.state==State::Surface)lab(out,V,U_kikan,RC,200,1);

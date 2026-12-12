@@ -32,7 +32,9 @@ inline void px(Surface&s,int x,int y,uint16_t c,unsigned a=16){
 }
 inline void rect(Surface&s,int x,int y,int w,int h,uint16_t c,unsigned a=16){
  if(a>=16){fillRect(s,{x,y,w,h},c);return;}
- Rect r=Rect::intersect({x,y,w,h},s.bounds());for(int j=r.y;j<r.y+r.h;j++)for(int i=r.x;i<r.x+r.w;i++)px(s,i,j,c,a);
+ if(!a)return;Rect r=Rect::intersect({x,y,w,h},s.bounds());if(r.empty())return;   // 行ごとに直接混ぜる（px を 1 画素ずつ呼ぶと HUD だけで 1 コマ 5ms・2026-12-12 実測）。計算は px と同じ blend565
+ for(int j=r.y;j<r.y+r.h;j++){uint16_t*p=s.row(j)+r.x;
+  if(s.swapped)for(int i=0;i<r.w;i++)p[i]=swap16(blend565(c,swap16(p[i]),a));else for(int i=0;i<r.w;i++)p[i]=blend565(c,p[i],a);}
 }
 inline void disc(Surface&s,int cx,int cy,int r,uint16_t c,unsigned a=16,bool add=false){
  for(int y=std::max(-r,s.y0-cy);y<=std::min(r,s.y1-1-cy);y++){int w=int(std::floor(std::sqrt(float(r*r-y*y))));   // 帯の外の行は計算しない
@@ -321,6 +323,16 @@ inline int numIndex(char c){if(c>='0'&&c<='9')return c-'0';switch(c){case '/':re
 inline int numWidth(const char*s,bool big=false){return int(std::strlen(s))*(big?12:7);}
 // align 0=左 1=中 2=右。戻りは次の x
 // k は拡大（丸い画面の結果の画面だけ 1 より大きい。1 のときは従来と同じ描き方）
+// 整数を文字にする（snprintf の "%s%d%s" と同じ結果）。ESP32 の newlib の snprintf は 1 回数十 µs で、HUD は帯ごとに何度も呼ぶため（2026-12-13）
+inline int fmtI(char*b,size_t n,const char*pre,long long v,const char*post=""){
+ size_t k=0;auto put=[&](char c){if(k+1<n)b[k]=c;k++;};
+ for(const char*q=pre?pre:"";*q;q++)put(*q);
+ char t[24];int m=0;unsigned long long u=v<0?0ull-(unsigned long long)v:(unsigned long long)v;do{t[m++]=char('0'+u%10);u/=10;}while(u);
+ if(v<0)put('-');while(m)put(t[--m]);
+ for(const char*q=post?post:"";*q;q++)put(*q);
+ if(n)b[k<n?k:n-1]=0;return int(k);
+}
+inline int fmtII(char*b,size_t n,long long a,long long c){int k=fmtI(b,n,"",a,"/");return k+fmtI(b+(size_t(k)<n?k:n-1),size_t(k)<n?n-k:1,"",c);}   // "%d/%d"
 inline int num(Surface&g,View&V,const char*s,int x,int y,char colc='w',int align=0,bool big=false,float kk=1){
  const Ref&r=V.art.num[big?3:numCol(colc)];int adv=int(std::lround((big?12:7)*kk));int n=int(std::strlen(s));
  if(!r.ok()){   // 素材が取れないとき: 5x7 の字
@@ -332,7 +344,7 @@ inline int num(Surface&g,View&V,const char*s,int x,int y,char colc='w',int align
   px_+=adv;}
  return px_;
 }
-inline int numI(Surface&g,View&V,const char*pre,int v,int x,int y,char colc='w',int align=0,bool big=false,float kk=1){char b[24];snprintf(b,sizeof b,"%s%d",pre?pre:"",v);return num(g,V,b,x,y,colc,align,big,kk);}
+inline int numI(Surface&g,View&V,const char*pre,int v,int x,int y,char colc='w',int align=0,bool big=false,float kk=1){char b[24];fmtI(b,sizeof b,pre,v);return num(g,V,b,x,y,colc,align,big,kk);}
 // 札（左上が (x,y)）。align 1=中 2=右。素材が無いときは何も描かない（0 を返す）
 static const char* const kUiAscii[]={"","FULL","MATOME","SMALL","MISS","JUST","SNEAK","STAR!","CHAIN","SECRET","AIR","OUT!","CLEAR","HAZE","BAG","UP","BACK","AIR","RESCUE","SURFACE","AJI","IKA","TAKO","STAR","SHARD","TOTAL","BEST","TIME","RESULT","CURRENT","AUTO RETURN","HOME","FEE"};
 inline int labRef(Surface&g,const Ref&r,int u,int x,int y,int align,float k){
@@ -355,7 +367,7 @@ inline void drawPop(Surface&g,View&V,const dive3::Pop&p,float x,float y){
   const bool big=p.big;const int adv=big?12:7;int nd=0;char unit=0;for(int i=0;p.txt[i];i++){if(p.txt[i]>='A'&&p.txt[i]<='Z')unit=p.txt[i];else nd++;}
   const int tw=nd*adv+(unit?7:0),x0=int(std::lround(x-tw/2.f)),iy=int(std::lround(yy));char dg[14];int m=0;for(int i=0;p.txt[i];i++)if(!(p.txt[i]>='A'&&p.txt[i]<='Z'))dg[m++]=p.txt[i];dg[m]=0;
   const int ex=num(g,V,dg,x0,iy,p.col=='g'?'g':'w',0,big);if(unit){const char u[2]={unit,0};text5(g,ex+1,iy+(big?5:1),u,col().g);}return;}
- char buf[24]="";if(p.hasNum)snprintf(buf,sizeof buf,"%s%d",p.pre?p.pre:"",p.num);else if(p.pre)snprintf(buf,sizeof buf,"%s",p.pre);
+ char buf[24]="";if(p.hasNum)fmtI(buf,sizeof buf,p.pre,p.num);else if(p.pre)snprintf(buf,sizeof buf,"%s",p.pre);
  int tw=w+int(std::strlen(buf))*7,x0=int(std::lround(x-tw/2.f));int iy=int(std::lround(yy));
  if(hasLab)lab(g,V,p.label,x0,iy);
  if(buf[0])num(g,V,buf,x0+w+(w?2:0),iy-1,p.col=='g'?'g':p.col=='r'?'r':'w');
@@ -852,7 +864,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  for(auto&p:G.pops)if(p.screen)drawPop(g,V,p,p.sx,p.sy);
  for(auto&r:G.ripples)circ(g,int(r.x),int(r.y),int(3+r.t*50),C.w,0,0,r.t>.18f?A16(.4f):16u);
  if(G.state==State::Rescue){spr(g,A.uki,unsigned(int(tm*8))%4,SX(d.x)+26,SY(d.y)-34+std::sin(tm*6)*2);panel(g,96,100,128,26,C.r);lab(g,V,U_rescue,160,104,1);}
- if(G.state==State::Auto){panel(g,84,92,152,44,C.g);lab(g,V,U_auto,160,99,1);{char b[16];snprintf(b,sizeof b,"%d/%d",G.autoKept,G.autoKept+G.autoLost);num(g,V,b,160,116,'g',1);}   // 自動帰還: 持ち帰る数/かごの数
+ if(G.state==State::Auto){panel(g,84,92,152,44,C.g);lab(g,V,U_auto,160,99,1);{char b[16];fmtII(b,sizeof b,G.autoKept,G.autoKept+G.autoLost);num(g,V,b,160,116,'g',1);}   // 自動帰還: 持ち帰る数/かごの数
   for(int i=0;i<5;i++)rect(g,SX(d.x)-d.face*(30+i*7)-2,SY(d.y)+int(std::lround(std::sin(tm*20+i)*3)),4,2,i&1?C.g:C.w,A16(.9f-i*.15f));}   // 推進器の炎
  if(G.state==State::Surface){rect(g,0,0,SW,SH,C.w,std::min(16u,A16(clampf(G.endT/1.5f,0,1)*.85f)));lab(g,V,U_kikan,160,104,1);}
  if(G.state==State::Result)drawResult(g,V,G,tm);
@@ -867,9 +879,9 @@ inline void drawDive(Surface&g,View&V,const Game&G){beginDiveFrame(V,G,g.w,g.h);
 // ---- HUD（深さ・潮・空気の帯・かご・売値・連鎖・浮上）
 inline void drawHud(Surface&g,View&V,const Game&G,float tm){
 const Col&C=col();const Diver&d=G.d;int warn=G.warn;
- panel(g,24,4,34,18,C.c);{char b[16];snprintf(b,sizeof b,"%dm",int(d.y/TILE*5+6));num(g,V,b,54,5,'w',2);}
+ panel(g,24,4,34,18,C.c);{char b[16];fmtI(b,sizeof b,"",int(d.y/TILE*5+6),"m");num(g,V,b,54,5,'w',2);}
  panel(g,62,4,50,18,C.c);lab(g,V,d.y>dive3::deepY()?U_tide_haze:U_tide,87,5,1);
- if(G.sea12){panel(g,116,4,40,18,C.c);char b[12];snprintf(b,sizeof b,"%d/%d",G.sb.zone+1,G.nz);num(g,V,b,136,5,'w',1);}   // 連なりの海: いまの区 / 区の数
+ if(G.sea12){panel(g,116,4,40,18,C.c);char b[12];fmtII(b,sizeof b,G.sb.zone+1,G.nz);num(g,V,b,136,5,'w',1);}   // 連なりの海: いまの区 / 区の数
  // 空気の帯（下から帰りの斜線）
  {const int X=5,Y=22,H=198,W=12;panel(g,X,Y,W+2,H+2,warn?C.r:C.c,.92f);
   int ah=int(std::lround(H*clampf(G.air/G.fx.airMax,0,1))),nh=std::min(H,int(std::lround(H*G.need/G.fx.airMax)));
@@ -909,7 +921,7 @@ inline void drawResult(Surface&g,View&V,const Game&G,float tm){
 const Col&C=col();Result R=G.result();float t=G.endT;
  rect(g,0,0,SW,SH,C.i,A16(.86f));panel(g,14,8,292,224,C.c,.6f);rect(g,18,12,284,1,C.b);rect(g,18,227,284,1,C.b);
  lab(g,V,R.autoReturned?U_auto:R.rescued?U_rescue:U_result,160,16,1);
- if(R.autoReturned){char b[16];snprintf(b,sizeof b,"%d/%d",R.autoKept,R.autoKept+R.autoLost);num(g,V,b,236,16,'g',1);}   // 上の行は「自動帰還 5/6」だけ（修理代は合計の上の行）
+ if(R.autoReturned){char b[16];fmtII(b,sizeof b,R.autoKept,R.autoKept+R.autoLost);num(g,V,b,236,16,'g',1);}   // 上の行は「自動帰還 5/6」だけ（修理代は合計の上の行）
  int y=44,i=0,shown=0;static const int kU[4]={U_aji,U_ika,U_tako,U_star};
  for(int k=0;k<4;k++)if(R.n[k]){
   if(t>.3f+i*.28f){spr(g,V.art.sushi[k],0,44,y+4);lab(g,V,kU[k],70,y-2);numI(g,V,"x",R.n[k],128,y-3);numI(g,V,"Y",R.val[k],290,y-3,'g',2);shown+=R.val[k];}
