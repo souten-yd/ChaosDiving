@@ -9141,6 +9141,127 @@
       0,
       0
      ]
+    },
+    {
+     "name": "z_kuno",
+     "frames": [
+      "scr/z_kuno.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "z_l0",
+     "frames": [
+      "scr/z_l0.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "z_l1",
+     "frames": [
+      "scr/z_l1.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "z_l2",
+     "frames": [
+      "scr/z_l2.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "z_l3",
+     "frames": [
+      "scr/z_l3.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "z_lamp",
+     "frames": [
+      "scr/z_lamp.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "z_nogo",
+     "frames": [
+      "scr/z_nogo.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "z_nolamp",
+     "frames": [
+      "scr/z_nolamp.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "z_star",
+     "frames": [
+      "scr/z_star.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "z_start",
+     "frames": [
+      "scr/z_start.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "z_unv",
+     "frames": [
+      "scr/z_unv.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
     }
    ]
   },

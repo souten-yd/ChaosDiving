@@ -30,7 +30,7 @@ struct IRng{
  bool pct(int p){return below(100)<p;}
 };
 // ---- 置き物
-enum class ObjKind:uint8_t{School,Ika,Tako,Star,Shard,Beacon,Secret,Current,Entrance};
+enum class ObjKind:uint8_t{School,Ika,Tako,Star,Shard,Beacon,Secret,Current,Entrance,Lamp};   // Lamp: 星灯標（区 3・6・9 の右端の近く。灯すと次の潜水の出発点になる）。Beacon は空気の足し（各区に 2 つ）
 // 座標は「マス」の単位（1 マス＝48px）。School: n 匹・ax,ay は泳ぐ幅(px)。Secret/Current: (c,r) 左上・w,h マス数。Current: vx,vy は流れ(px/s)。Entrance: tag は入口の種類
 struct Placed{ObjKind kind=ObjKind::School;float c=0,r=0;int n=0;float ax=0,ay=0,w=0,h=0,vx=0,vy=0;int tag=0;};
 // ---- 地形の性格。既定値は手描きの地図に近い海
@@ -50,8 +50,41 @@ struct BiomeParams{
  int wSchools=6,wIka=5,wShards=40,wMigrate=2;   // 開けた水（上の SEA_OFF 行）の群れ・イカ・かけら・回遊の群れの数（海底の数 schools・ika・shards とは別）
  int spires=5;           // 海底から水の中へ伸びる岩の柱の数
  int fishSet=0,palette=0;   // 魚の組み合わせの番号・色の変え方の番号（今回は 0 だけ）
+ // ---- 海の連なり（12 区）。generateZone を単独で使うときは全部の既定どおり（端は閉じ・星あり・灯標なし）
+ bool linkL=false,linkR=false;   // 左・右の隣の区へ通じる（端の列を開ける。開ける行は seamRow が両側で同じに決める）
+ uint64_t seaSeed=0;int zoneNo=0;   // linkL/linkR のとき、海のシードと区の番号（境目の行を決める）
+ bool starCore=true;     // 星船の核の星（右下の奥）を置く。連なりでは区 12 だけ
+ bool lampItem=false;    // 星灯標（Lamp）を右端の近くに置く。連なりでは区 3・6・9
+ bool weatherStar=true;  // 霧・嵐の日に足す星をこの区に置く（連なりでは層ごとに 1 区）
+ int layer=0;            // 層 0..3（浅場・中層・深場・星船の域）
+ int dark=0;             // 層の暗さ（周りの明るさを 0..16 の段で下げる量。水面の近くは変えない）
 };
+// 境目（区 b と b+1 の間）の通り道の行。核の 4..7 行（2 行分）。両側の区が同じ値を引く
+inline int seamRow(uint64_t seaSeed,int boundary){return 4+int(mix64(seaSeed^mix64(uint64_t(boundary)*0x9e37ULL+0x5ea1ULL))%4);}
 inline const BiomeParams& defaultBiome(){static const BiomeParams p;return p;}
+// ---- 海の連なり（12 区）の層とバイオーム。層 I 浅場（区 1〜3）・II 中層（4〜6）・III 深場（7〜9）・IV 星船の域（10〜12）。
+// バイオームは 20 種（層ごとに 5 種。WORLD_PLAN.md の 3 節）の表。今は各層の先頭の 1 行（0・5・10・15）だけを作り込み、残りの行はその層の先頭の写し（20 種への拡張は次の段）。
+constexpr int ZONES=12,LAYERS=4,BIOME_ROWS=20;
+inline int layerOfZone(int zone){return zone<0?0:zone>=ZONES?LAYERS-1:zone/3;}
+inline const std::array<BiomeParams,BIOME_ROWS>& biomeTable(){
+ static const std::array<BiomeParams,BIOME_ROWS> t=[]{
+  std::array<BiomeParams,BIOME_ROWS> a;for(int i=0;i<BIOME_ROWS;i++){a[size_t(i)].layer=i/5;a[size_t(i)].fishSet=i;}
+  {auto&p=a[0];p.rockReef=44;p.rockDeep=52;p.pillarPct=2;p.shafts=2;p.spires=4;p.schools=4;p.ika=4;p.tako=4;p.wSchools=8;p.wIka=4;p.wMigrate=3;p.dark=0;}     // 浅場: 開けて明るい・群れが多い
+  {auto&p=a[5];p.rockReef=50;p.rockDeep=56;p.pillarPct=4;p.shafts=3;p.spires=6;p.schools=3;p.ika=6;p.tako=5;p.wSchools=6;p.wIka=6;p.wMigrate=2;p.dark=3;}      // 中層: 洞と柱が増える・イカが多い・少し暗い
+  {auto&p=a[10];p.rockReef=52;p.rockDeep=60;p.pillarPct=5;p.shafts=4;p.spires=7;p.schools=2;p.ika=6;p.tako=7;p.wSchools=4;p.wIka=5;p.wMigrate=1;p.currents=1;p.dark=6;}   // 深場: 狭い・タコが多い・暗い
+  {auto&p=a[15];p.rockReef=48;p.rockDeep=58;p.pillarPct=6;p.shafts=3;p.spires=8;p.schools=3;p.ika=7;p.tako=6;p.shards=60;p.wShards=44;p.wSchools=3;p.wIka=6;p.wMigrate=1;p.dark=8;}   // 星船の域: 柱が多い・かけらが多い・一番暗い
+  for(int i=0;i<BIOME_ROWS;i++)if(i%5){const int l=a[size_t(i)].layer,f=a[size_t(i)].fishSet;a[size_t(i)]=a[size_t(i/5*5)];a[size_t(i)].layer=l;a[size_t(i)].fishSet=f;}
+  return a;}();
+ return t;
+}
+// その海のその層で使うバイオームの行（層ごとに 5 種からシードで 1 つ。今は 5 種とも同じ作り）
+inline int biomeRow(uint64_t seaSeed,int layer){return layer*5+int(mix64(seaSeed^mix64(uint64_t(layer)+0xb10eULL))%5);}
+// その海の 1 区の引数（隣へ通じる端・星の核・星灯標・霧の星を区の番号から決める）
+inline BiomeParams zoneParams(uint64_t seaSeed,int zone){
+ BiomeParams p=biomeTable()[size_t(biomeRow(seaSeed,layerOfZone(zone)))];
+ p.seaSeed=seaSeed;p.zoneNo=zone;p.linkL=zone>0;p.linkR=zone<ZONES-1;p.starCore=zone==ZONES-1;p.lampItem=zone%3==2&&zone<ZONES-1;p.weatherStar=zone%3==1;
+ return p;
+}
 // ---- 自動で並べる絵（autotile）の決まり。tools/terrain_autotile.py と同じ（試験で突き合わせる）
 // 岩のマスごとに、水（開き）の向き 4 つ（北1・東2・南4・西8）と、斜めの角の水 4 つ（左上16・右上32・右下64・左下128。両隣が岩のときだけ）で 47 通り。
 // 帯は行で 3 つ（0: 〜7 行・1: 8 行・2: 9 行〜。素材の色の変わり目）。
@@ -78,21 +111,24 @@ template<int R> struct SeabedT{
  std::vector<Placed> items;       // 地形が決める置き物（Current・Secret・Beacon・Star・Entrance）
  std::vector<Current> currents;   // items の Current から（決まりが引く）
  bool hasSecret=false;float secX0=0,secX1=0,secY0=0,secY1=0;   // 隠し場所の長方形(px)
- Pt beacon[2],star;int gateC=-1,gateR=-1;   // 隠し場所の入口のマス（海藻の幕を掛ける）
+ Pt beacon[2],star,lampPos,shaft;bool hasStar=false;int shaftCol=-1;int gateC=-1,gateR=-1;   // 隠し場所の入口のマス（海藻の幕を掛ける）
  std::array<uint8_t,COLS*R> lock;   // 1: 掘ってはいけない岩（星の窪み・隠し場所の囲い）／2: 空きのまま残す（隠し場所。小さくても埋めず、つなぐ）
  std::array<uint16_t,COLS*R> tiles;   // 見た目の地図（tileset の番号。0xFFFF=水）
  mutable FieldT<R> exitF;mutable bool exitOk=false;
- SeabedT(){m.fill('#');lock.fill(0);tiles.fill(0xFFFF);}
+ // 帰還の場（exitF）の種: homeHere=この区に出口（港の出口か、出発した灯標の浮上口）がある。edgeCol>=0 のときは、その列（0 か COLS-1）の各行を edgeCost（出口までの道のり。負は届かない）から始める
+ bool homeHere=true;int edgeCol=-1;std::array<float,R> edgeCost;
+ SeabedT(){m.fill('#');lock.fill(0);tiles.fill(0xFFFF);edgeCost.fill(-1.f);}
  bool solid(int c,int r)const{return c<0||r<0||c>=COLS||r>=R||m[size_t(r)*COLS+c]=='#';}
  char& at(int c,int r){return m[size_t(r)*COLS+c];}
  // 出口と周りの寸法から、items・currents・隠し場所・星・灯標・見た目の地図を引き直す
  void finalize(){
-  currents.clear();hasSecret=false;Pt noP;beacon[0]=beacon[1]=star=noP;int nb=0;
+  currents.clear();hasSecret=false;Pt noP;beacon[0]=beacon[1]=star=lampPos=noP;hasStar=false;int nb=0;
   for(auto&o:items){
    if(o.kind==ObjKind::Current)currents.push_back({o.c*TILE,(o.c+o.w)*TILE,o.r*TILE,(o.r+o.h)*TILE,o.vx,o.vy});
    else if(o.kind==ObjKind::Secret){hasSecret=true;secX0=o.c*TILE;secX1=(o.c+o.w)*TILE;secY0=o.r*TILE;secY1=(o.r+o.h)*TILE;}
    else if(o.kind==ObjKind::Beacon&&nb<2)beacon[nb++]=P(o.c,o.r);
-   else if(o.kind==ObjKind::Star)star=P(o.c,o.r);
+   else if(o.kind==ObjKind::Star){star=P(o.c,o.r);hasStar=true;}
+   else if(o.kind==ObjKind::Lamp)lampPos=P(o.c,o.r);
   }
   exitOk=false;
   for(int r=0;r<R;r++)for(int c=0;c<COLS;c++){
@@ -244,6 +280,11 @@ inline CoreSeabed generateCore(uint64_t seaSeed,int zoneIndex,const BiomeParams&
  // 6) 外の枠・出口の縦穴
  for(int c=0;c<COLS;c++){sb.at(c,0)='#';sb.at(c,CORE_ROWS-1)='#';}for(int r=0;r<CORE_ROWS;r++){sb.at(0,r)='#';sb.at(COLS-1,r)='#';}
  sb.at(E-1,0)='.';sb.at(E,0)='.';
+ // 6b) 区の境目の通り道（連なりのとき）: 核の seamRow の 2 行を、端から 2 マス開けて残す（lock=2）。上の開けた水は generateZone が端まで開ける
+ if(p.linkL||p.linkR)for(int side=0;side<2;side++){
+  if(!(side==0?p.linkL:p.linkR))continue;const int gr=seamRow(p.seaSeed,side==0?p.zoneNo-1:p.zoneNo);
+  for(int dr=0;dr<2;dr++)for(int k=0;k<2;k++){const int c=side==0?k:COLS-1-k;sb.at(c,gr+dr)='.';sb.lock[size_t(gr+dr)*COLS+size_t(c)]=2;}
+ }
  // 7) 流れの通路（長い横の通り道。足りなければ掘って延ばす）
  auto corridor=[&](int rlo,int rhi,int vx,int cmax){
   int br=rlo,bc0=1,blen=0;
@@ -281,9 +322,31 @@ inline CoreSeabed generateCore(uint64_t seaSeed,int zoneIndex,const BiomeParams&
   sb.items.push_back(floorNear(nc0-3,9,11,26,COLS-3,nc0,nr0));
  }
  // 11) 星
- {Placed st;st.kind=ObjKind::Star;st.c=float(nc0)+.5f;st.r=float(nr0)+.5f;sb.items.push_back(st);}
+ if(p.starCore){Placed st;st.kind=ObjKind::Star;st.c=float(nc0)+.5f;st.r=float(nr0)+.5f;sb.items.push_back(st);}
  sb.finalize();
  return sb;
+}
+// 星灯標: 右端の近く（30〜36 列）の床の上に置く。灯標の真上は水面まで 2 マス幅の縦穴（浮上口）にする（出発点にしたとき、ここから上がって帰る）。
+// 床が浅く、空気の灯標・星の窪みと離れた所を選ぶ。置けなければ水の底の高さへ岩の足場を作る。浮上口の穴（行 0）は開けない（出口にする区だけ Game が開ける）
+inline void placeLamp(Seabed&sb){
+ IRng R(mix64(sb.seed^0x1a3bULL));
+ auto floorRow=[&](int c){for(int r=SEA_OFF+3;r<ROWS-1;r++)if(sb.solid(c,r))return r;return -1;};
+ int bc=-1,bs=1<<30;
+ for(int c=31;c<=36;c++){
+  const int f1=floorRow(c-1),f2=floorRow(c);if(f1<0||f2<0)continue;const int fr=std::max(f1,f2);if(fr>SEA_OFF+10)continue;
+  bool ok=true;for(int r=1;r<fr&&ok;r++)for(int dc=-1;dc<=0;dc++)if(sb.lock[size_t(r)*COLS+size_t(c+dc)]==1)ok=false;
+  for(int dc=-1;dc<=0;dc++)if(sb.lock[size_t(fr)*COLS+size_t(c+dc)]==1&&!sb.solid(c+dc,fr))ok=false;
+  if(!ok)continue;
+  int sc=fr*4+R.below(5);
+  for(auto&o:sb.items)if(o.kind==ObjKind::Beacon&&std::abs(int(o.c)-c)<=2)sc+=30;
+  if(sc<bs){bs=sc;bc=c;}
+ }
+ if(bc<0)bc=33;
+ int fr=std::max(floorRow(bc-1),floorRow(bc));if(fr<0||fr>SEA_OFF+10)fr=SEA_OFF+8;
+ for(int dc=-1;dc<=0;dc++){for(int r=1;r<fr;r++)if(sb.lock[size_t(r)*COLS+size_t(bc+dc)]!=1)sb.at(bc+dc,r)='.';sb.at(bc+dc,fr)='#';sb.lock[size_t(fr)*COLS+size_t(bc+dc)]=1;}
+ sb.shaftCol=bc;sb.shaft=P(float(bc),.45f);
+ Placed l;l.kind=ObjKind::Lamp;l.c=float(bc);l.r=float(fr);sb.items.push_back(l);
+ repairConnectivity(sb);
 }
 // 1 区の海底: 上の SEA_OFF 行は開けた広い水（群れ・回遊魚・大物が泳ぐ。岩はほとんど無い）、下の 13 行が海底の地形（generateCore＝従来の生成の性格）。
 // 海底の核の 3 行目（ここでは SEA_OFF+3 行目）から下を核の行そのままに置く。核の 1・2 行目（浅場の天井）は開けた水になる。海底から数本の岩の柱が水の中へ伸びる。
@@ -294,7 +357,7 @@ inline Seabed generateZone(uint64_t seaSeed,int zoneIndex,const BiomeParams&p=de
   const int cr=r<=0?r:r<3+SEA_OFF?-1:r-SEA_OFF;   // 行 0 は水面の枠・行 1〜2+SEA_OFF は開けた水
   const size_t i=size_t(r)*COLS+size_t(c);
   if(cr>=0){sb.m[i]=cs.m[size_t(cr)*COLS+size_t(c)];sb.lock[i]=cs.lock[size_t(cr)*COLS+size_t(c)];}
-  else sb.m[i]=(c==0||c==COLS-1)?'#':'.';
+  else sb.m[i]=((c==0&&!p.linkL)||(c==COLS-1&&!p.linkR))?'#':'.';   // 連なりのとき、上の開けた水は隣の区の水へそのまま続く
  }
  sb.items=cs.items;for(auto&o:sb.items)o.r+=float(SEA_OFF);
  // 岩の柱（海底から水の中へ。左端の港の近くには立てない）
@@ -323,9 +386,13 @@ inline Seabed generateZone(uint64_t seaSeed,int zoneIndex,const BiomeParams&p=de
    else if(o.kind==ObjKind::Star){if(sb.solid(int(o.c),int(o.r)))lost=true;}}
   if(lost)sb.m=beforeSpires;
  }
+ if(p.lampItem)placeLamp(sb);
+ if(p.linkL||p.linkR)sb.lamp=p.lampItem;   // 連なりでは星灯標は 3・6・9 区だけ（核の 12 区の印は付けない）
  sb.finalize();
  return sb;
 }
+// その海の 1 区（海のシードと区の番号 0..11 から。層のバイオーム・端の通り道・星の核・星灯標を決める）
+inline Seabed generateSeaZone(uint64_t seaSeed,int zone){return generateZone(seaSeed,zone,zoneParams(seaSeed,zone));}
 // 地図が約束を守っているか（試験・生成のあとの確認）。守れていなければ false
 inline bool seabedSane(const Seabed&sb){
  std::vector<uint8_t> seen;int n=reachFill(sb,seen);if(!n||n!=sb.openCount())return false;
@@ -443,7 +510,7 @@ inline std::vector<Placed> spawn(const Seabed&sb,const BiomeParams&p,int day,flo
  }
  // 天気で足す物（ここまでの乱数の並びは変えない＝晴れの日の置き場所は今まで通り）
  if(rain){Current cu;if(weatherCurrent(sb,day,cu)){Placed o;o.kind=ObjKind::School;o.c=(cu.x0+cu.x1)*.5f/TILE;o.r=(cu.y0+cu.y1)*.5f/TILE;o.n=std::max(2,rn(5,size));o.ax=(cu.x1-cu.x0)*.5f-26;o.ay=3;o.vx=cu.vx*.9f;o.tag=1;out.push_back(o);}}
- if(fog||storm){Placed o;o.kind=ObjKind::Star;o.tag=1;
+ if((fog||storm)&&p.weatherStar){Placed o;o.kind=ObjKind::Star;o.tag=1;
   if(sb.hasSecret){o.c=(sb.secX0+sb.secX1)*.5f/TILE;o.r=(sb.secY0+sb.secY1)*.5f/TILE;}else{o.c=sb.beacon[0].x/TILE;o.r=std::max(1.5f,sb.beacon[0].y/TILE-2.f);}
   out.push_back(o);}
  return out;

@@ -59,6 +59,7 @@ inline void drawHudRound(Surface&g,View&V,const Game&G,float tm){
  // 深さ・潮（見本: 中央の少し上に 2 枚並ぶ）
  panel(g,190,26,40,18,C.c);{char b[16];snprintf(b,sizeof b,"%dm",int(d.y/TILE*5+6));num(g,V,b,226,27,'w',2);}
  panel(g,234,26,52,18,C.c);lab(g,V,d.y>dive3::deepY()?U_tide_haze:U_tide,260,27,1);
+ if(G.sea12){panel(g,146,26,40,18,C.c);char b[12];snprintf(b,sizeof b,"%d/%d",G.sb.zone+1,ZONES);num(g,V,b,166,27,'w',1);}
  // 連鎖（右上）
  if(G.chain>=2){panel(g,300,90,76,18,C.g,.88f);int w=lab(g,V,U_rensa,304,92);numI(g,V,"x",G.chain,304+w+2,91,'g');rect(g,302,106,int(std::lround(72*clampf(G.chainT/T.chainWin,0,1))),2,C.g);}
  // 逆流

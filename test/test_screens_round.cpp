@@ -70,9 +70,9 @@ static void rendered(){
   auto g2=gm;g2.permanent.research=true;Surface s2=surf(px);s3r::drawShop(s2,C,g2,1);frame(sCard(1),px,P.WA);}   // 「外す?」の確認中は赤い枠（CoreS3 と同じ 2 段）
  {Surface s=surf(px);s3r::drawGear(s,C,gm,u);for(int i=0;i<5;i++)frame(gRow(i),px,i==1?P.LT:P.CR);frame(gPage,px,P.CR);frame(gUp,px,P.CR);frame(gLab,px,P.CR);
   gm.permanent.coins=1000;gm.permanent.parts=9;Surface s2=surf(px);s3r::drawGear(s2,C,gm,u);frame(gUp,px,P.LT);}
- {s3::UiState uc;gm.permanent.epochBest=12;uc.chartIdx=5;Surface s=surf(px);s3r::drawChart(s,C,gm,uc);frame(cScan,px,P.CR);frame(cGo,px,P.LT);frame(jPrev,px,P.CR);frame(jNext,px,P.CR);
-  uc.chartScan=true;Surface s2=surf(px);s3r::drawChart(s2,C,gm,uc);frame(cScan,px,P.LT);
-  std::vector<uint16_t> a,b;uc.chartScan=false;uc.chartIdx=0;{Surface x=surf(a);s3r::drawChart(x,C,gm,uc);}uc.chartIdx=7;{Surface y=surf(b);s3r::drawChart(y,C,gm,uc);}assert(a!=b);}
+ {s3::UiState uc;gm.permanent.seaVisited=0xFFF;gm.permanent.seaLamps=7;uc.chartIdx=5;Surface s=surf(px);s3r::drawChart(s,C,gm,uc);frame(cGo,px,P.LT);frame(jPrev,px,P.CR);frame(jNext,px,P.CR);
+  {uc.chartIdx=4;Surface s2=surf(px);s3r::drawChart(s2,C,gm,uc);frame(cGo,px,P.H2);}
+  std::vector<uint16_t> a,b;uc.chartIdx=0;{Surface x=surf(a);s3r::drawChart(x,C,gm,uc);}uc.chartIdx=7;{Surface y=surf(b);s3r::drawChart(y,C,gm,uc);}assert(a!=b);}
  {gm.permanent.speciesSeen=0xB;u.jSel=3;Surface s=surf(px);s3r::drawJournal(s,C,gm,u);for(int i=0;i<8;i++)frame(jCard(i),px,i==3?P.LT:s3::seen(gm,i)?P.CR:P.H2);
   frame(jMap,px,P.CR);frame(jRec,px,P.CR);frame(jHelp,px,P.CR);frame(jGoal,px,P.CR);frame(jPrev,px,P.CR);frame(jNext,px,P.CR);
   u.jPage=s3r::journalPages()-1;Surface s2=surf(px);s3r::drawJournal(s2,C,gm,u);}   // 最後のページ（札が 8 枚に満たない）も描ける

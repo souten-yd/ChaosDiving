@@ -16,8 +16,18 @@ constexpr int price(int kind){return kind==3?65:10+5*kind;}
 enum class Scene:uint8_t{Harbor,Dive,Result,Menu,Fishing,Drone,Workshop,Journal,Chart,Research,Lab,Goals};
 enum class End:uint8_t{None,Returned,Storm,Lost};
 enum class FishingPhase:uint8_t{Idle,Waiting,Bite,Reeling};
-struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;std::array<uint16_t,SpecialtyCount> specialtyStock{},specialtyPremium{};uint8_t specialtyEnabled=3,fished=0,droneLevel=0,droneModules=0,relics=0;uint16_t goalsClaimed=0;uint8_t fishLine=0,fishMarket=0;uint64_t fishGold=0,fishEarned=0,fishCaught=0;dive3::RigLevels rig{};};   // rig: 潜水の装備の段（rig.hpp の Rig の順。空気筒・呼吸器・ライト・泡の力・泡の距離・泡の節約・推進・かご・自動帰還）。gear は旧い装備（保存の互換と旧い潜水の決まりだけ）   // fished は旧い魚影の印（保存の互換だけ）。fishLine・fishMarket は釣りの強化の段・fishGold は釣りのお金・fishEarned・fishCaught は累計
+struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;std::array<uint16_t,SpecialtyCount> specialtyStock{},specialtyPremium{};uint8_t specialtyEnabled=3,fished=0,droneLevel=0,droneModules=0,relics=0;uint16_t goalsClaimed=0;uint8_t fishLine=0,fishMarket=0;uint64_t fishGold=0,fishEarned=0,fishCaught=0;dive3::RigLevels rig{};uint16_t seaVisited=0,seaStars=0;uint8_t seaLamps=0,seaStart=0;};   // 海（12 区）の記録: seaVisited=訪れた区（12bit）・seaStars=星を捕った区（12bit）・seaLamps=灯した星灯標（bit0〜2＝区 3・6・9）・seaStart=次の潜水の出発の区（0=港・2/5/8=灯標）。海のリセット（epoch++）で全部 0 に戻る   // rig: 潜水の装備の段（rig.hpp の Rig の順。空気筒・呼吸器・ライト・泡の力・泡の距離・泡の節約・推進・かご・自動帰還）。gear は旧い装備（保存の互換と旧い潜水の決まりだけ）   // fished は旧い魚影の印（保存の互換だけ）。fishLine・fishMarket は釣りの強化の段・fishGold は釣りのお金・fishEarned・fishCaught は累計
+// ---- 海（12 区）の星灯標と出発点。星灯標は区 3・6・9（添字 2・5・8）。灯すと seaLamps の bit0〜2 に記録され、次の潜水はそこから始められる
+constexpr int SeaZones=12;
+constexpr int lampZoneOf(int k){return 2+3*k;}   // k=0..2 → 区の添字 2・5・8
+inline int lampIndexOf(int zone){return zone>=2&&zone<=8&&zone%3==2?(zone-2)/3:-1;}
+inline bool lampLit(const Campaign&c,int zone){int k=lampIndexOf(zone);return k>=0&&((c.seaLamps>>k)&1u);}
+inline uint16_t litZones(const Campaign&c){uint16_t m=0;for(int k=0;k<3;k++)if((c.seaLamps>>k)&1u)m|=uint16_t(1u<<lampZoneOf(k));return m;}
+inline bool validStart(const Campaign&c,int zone){return zone==0||lampLit(c,zone);}
+inline int deepestLamp(const Campaign&c){for(int k=2;k>=0;k--)if((c.seaLamps>>k)&1u)return lampZoneOf(k);return 0;}   // 灯した最も深い区（無ければ港＝0）。出発点の既定
+inline int startZone(const Campaign&c){return validStart(c,c.seaStart)?c.seaStart:deepestLamp(c);}
 inline uint64_t mix(uint64_t v){v+=0x9e3779b97f4a7c15ULL;v=(v^(v>>30))*0xbf58476d1ce4e5b9ULL;v=(v^(v>>27))*0x94d049bb133111ebULL;return v^(v>>31);}
+inline uint64_t seaSeedOf(const Campaign&c){return mix(c.seed^mix(c.epoch));}   // 海のシード（7 日間は同じ・epoch が進むと変わる）
 enum class Tide:uint8_t{Clear,Haze,Current};
 inline Tide tide(const Campaign&c){
  constexpr Tide cycle[]={Tide::Clear,Tide::Haze,Tide::Current,Tide::Clear,Tide::Haze,Tide::Current,Tide::Current};
@@ -404,7 +414,7 @@ public:
   lastValue=0;
   if(!lost){coastalParts=farthest<3&&cargo>=3?1:0;permanent.parts=uint16_t(std::min(999,int(permanent.parts)+coastalParts));sellHaul();auto before=permanent.coins;credit(facilityCoins);lastValue=int(std::min<uint64_t>(0x7fffffffu,uint64_t(lastValue)+permanent.coins-before));permanent.parts=uint16_t(std::min(999,int(permanent.parts)+facilityParts));newRecords=recordHaul&~permanent.records;permanent.records|=newRecords;newRelics=relicHaul&~permanent.relics;permanent.relics|=newRelics;for(int i=0;i<3;i++)if(newRecords&(1u<<i))permanent.parts=uint16_t(std::min(999,int(permanent.parts)+2+i));permanent.beacon=anchor;permanent.best=std::max(permanent.best,farthest);permanent.epochBest=std::max(permanent.epochBest,farthest);permanent.biomesSeen|=visited;}
   permanent.fished=0;
-  if(lost||permanent.day==7){settle(true);permanent.epoch++;permanent.day=1;permanent.beacon=0;permanent.epochBest=0;permanent.worldVersion=4;outcome=lost?End::Lost:End::Storm;}else{permanent.day++;outcome=End::Returned;resumeMission(permanent.mission,now);}
+  if(lost||permanent.day==7){settle(true);permanent.epoch++;permanent.day=1;permanent.beacon=0;permanent.epochBest=0;permanent.worldVersion=4;permanent.seaVisited=permanent.seaStars=0;permanent.seaLamps=permanent.seaStart=0;outcome=lost?End::Lost:End::Storm;}else{permanent.day++;outcome=End::Returned;resumeMission(permanent.mission,now);}
   scene=Scene::Result;returning=false;cancelBubble();targetFish=-1;riskId=-1;
  }
  void tick(){

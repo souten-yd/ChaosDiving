@@ -5,12 +5,13 @@ namespace chaos {
 using JournalV1=std::array<uint8_t,207>;
 using JournalV2=std::array<uint8_t,214>;
 using JournalV3=std::array<uint8_t,244>;
-using JournalRecord=std::array<uint8_t,257>;   // V4: 4 + Record(249) + 4。V3（244）は装備 rig の前＝旧い gear から換算して読む
-constexpr uint32_t JournalMagicV1=0x314a4443,JournalMagicV2=0x324a4443,JournalMagicV3=0x334a4443,JournalMagic=0x344a4443;
+using JournalV4=std::array<uint8_t,257>;   // V4: 4 + RecordV15(249) + 4。海の記録の前＝海は未踏で読む
+using JournalRecord=std::array<uint8_t,267>;   // V5: 4 + Record(259) + 4。V3（244）は装備 rig の前＝旧い gear から換算して読む
+constexpr uint32_t JournalMagicV1=0x314a4443,JournalMagicV2=0x324a4443,JournalMagicV3=0x334a4443,JournalMagicV4=0x344a4443,JournalMagic=0x354a4443;
 inline JournalRecord encodeJournal(const Campaign&c,uint32_t generation){
  JournalRecord out{};put(out,0,JournalMagic,4);auto payload=encode(c,generation);
  std::copy(payload.begin(),payload.end(),out.begin()+4);
- put(out,253,checksum(out.data(),253),4);return out;
+ put(out,263,checksum(out.data(),263),4);return out;
 }
 template<class R> inline bool decodeBytes(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
  if(n!=R{}.size())return false;R r{};std::copy_n(bytes,n,r.begin());return decode(r,c,g);
@@ -19,8 +20,13 @@ inline bool decodeStored(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
  if(!bytes)return false;
  if(n==JournalRecord{}.size()){
   JournalRecord r{};std::copy_n(bytes,n,r.begin());
-  if(get(r,0,4)!=JournalMagic||get(r,253,4)!=checksum(r.data(),253))return false;
+  if(get(r,0,4)!=JournalMagic||get(r,263,4)!=checksum(r.data(),263))return false;
   return decodeBytes<Record>(bytes+4,Record{}.size(),c,g);
+ }
+ if(n==JournalV4{}.size()){
+  JournalV4 r{};std::copy_n(bytes,n,r.begin());
+  if(get(r,0,4)!=JournalMagicV4||get(r,253,4)!=checksum(r.data(),253))return false;
+  return decodeBytes<RecordV15>(bytes+4,RecordV15{}.size(),c,g);
  }
  if(n==JournalV3{}.size()){
   JournalV3 r{};std::copy_n(bytes,n,r.begin());
@@ -38,7 +44,8 @@ inline bool decodeStored(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
   return decodeBytes<RecordV12>(bytes+4,RecordV12{}.size(),c,g);
  }
  switch(n){
- case 249:return decodeBytes<Record>(bytes,n,c,g);
+ case 259:return decodeBytes<Record>(bytes,n,c,g);
+ case 249:return decodeBytes<RecordV15>(bytes,n,c,g);
  case 236:return decodeBytes<RecordV14>(bytes,n,c,g);
  case 206:return decodeBytes<RecordV13>(bytes,n,c,g);
  case 199:return decodeBytes<RecordV12>(bytes,n,c,g);

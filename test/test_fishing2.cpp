@@ -97,14 +97,14 @@ int main(){
   // 旧い journal V3（244 バイト・V14 の中身）を保存の読み出し口から読める
   JournalV3 j3{};put(j3,0,JournalMagicV3,4);std::copy(r14.begin(),r14.end(),j3.begin()+4);put(j3,240,checksum(j3.data(),240),4);
   auto sl=inspectSlot(true,j3.data(),j3.size());CHECK(sl.valid&&sl.campaign.coins==55&&sl.campaign.rig[dive3::R_FIN]==2&&sl.campaign.rig[dive3::R_REG]==2&&sl.generation==599,"journal V3 の旧い保存を装備へ換算して読む");
-  auto j4=encodeJournal(c,601);auto s4=inspectSlot(true,j4.data(),j4.size());CHECK(s4.valid&&s4.campaign.rig==c.rig&&s4.generation==601,"journal V4 は装備の段を保つ");
+  auto j4=encodeJournal(c,601);auto s4=inspectSlot(true,j4.data(),j4.size());CHECK(s4.valid&&s4.campaign.rig==c.rig&&s4.generation==601,"journal V5 は装備の段を保つ");
   {auto m=dive3::rigFromLegacy({9,9,9,9});bool ok=true;for(int k=0;k<dive3::R_COUNT;k++)if(m[size_t(k)]>dive3::rigMax(k))ok=false;CHECK(ok,"壊れた旧い gear も新しい上限に収まる");}
  }
  auto old=encodeV13(c,499);CHECK(decode(old,d,n)&&n==499&&d.fishLine==0&&d.fishMarket==0&&d.fishGold==0&&d.coins==77,"V13 (old) save reads with level 0");
   auto bad=r;bad[206]=7;put(bad,232,checksum(bad.data(),232),4);CHECK(!decode(bad,d,n),"level out of range rejected");
   bad=r;put(bad,208,~uint64_t(0),8);put(bad,232,checksum(bad.data(),232),4);CHECK(!decode(bad,d,n),"gold above earned rejected");
   bad=r;bad[100]^=1;CHECK(!decode(bad,d,n),"checksum");
-  auto j=encodeJournal(c,501);CHECK(j.size()==257,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.fishGold==c.fishGold&&sl.generation==501,"journal V15");
+  auto j=encodeJournal(c,501);CHECK(j.size()==267,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.fishGold==c.fishGold&&sl.generation==501,"journal V5（V16 の記録）");
   JournalV2 j2{};put(j2,0,JournalMagicV2,4);std::copy(old.begin(),old.end(),j2.begin()+4);put(j2,210,checksum(j2.data(),210),4);auto s2=inspectSlot(true,j2.data(),j2.size());CHECK(s2.valid&&s2.campaign.fishLine==0&&s2.campaign.coins==77,"old journal (V2 envelope) reads");
   for(unsigned i=0;i<j.size();i+=7){auto x=j;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal corruption");}
   JournalV1 j1{};auto v12=encodeV12(c,498);put(j1,0,JournalMagicV1,4);std::copy(v12.begin(),v12.end(),j1.begin()+4);put(j1,203,checksum(j1.data(),203),4);CHECK(inspectSlot(true,j1.data(),j1.size()).valid,"older journal reads");}

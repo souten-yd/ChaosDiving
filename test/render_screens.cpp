@@ -48,7 +48,7 @@ int main(int argc,char**argv){
   else if(n=="gear2"){p.parts=7;p.coins=240;p.rig={1,2,1,0,1,1,1,0,1};u.gearPage=1;u.gearSel=8;DRAW(drawGear,gm,u);}   // 2 ページ目（泡の節約・推進・かご・自動帰還）
   else if(n=="chart"){p.speciesSeen=0xF;DRAW(drawChart,gm);}
   else if(n.rfind("chart_",0)==0){   // chart_<区>[_scan]: 区ごとの図・今日の魚の信号
-   p.speciesSeen=0xF;p.epochBest=12;p.beacon=6;p.records=1;u.chartIdx=unsigned(atoi(n.c_str()+6));u.chartScan=n.find("_scan")!=std::string::npos;DRAW(drawChart,gm,u);}
+   p.speciesSeen=0xF;p.seaVisited=0x1FF;p.seaStars=0x105;p.seaLamps=3;p.seaStart=5;p.records=1;u.chartIdx=unsigned(atoi(n.c_str()+6));u.chartScan=n.find("_scan")!=std::string::npos;DRAW(drawChart,gm,u);}
   else if(n=="journal"){p.speciesSeen=0xF;u.jSel=3;DRAW(drawJournal,gm,u);}
   else if(n=="newfish"){DRAW(drawNewFish,3);}
   // 見本に無い状態（新しい遊び始め・最大・後ろのページ）。表示が崩れないかを目で見る

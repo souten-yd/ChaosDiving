@@ -91,10 +91,10 @@ static void rendered(){
  {gm.permanent.coins=1000;gm.permanent.parts=9;Surface s=surf(px);s3::drawGear(s,C,gm,u);frame(gUp,px,P.LT);}
  {Surface s=surf(px);s3::drawChart(s,C,gm);frame(cGo,px,P.LT);}
  // 海図: 「信号」の枠（cScan）と前・次の区（jPrev・jNext）が当たり判定と同じ所にある。目的: 新しい海図で消えていた前後の切り替えと SCAN を戻した退行の再発防止
- {s3::UiState uc;gm.permanent.epochBest=12;uc.chartIdx=5;Surface s=surf(px);s3::drawChart(s,C,gm,uc);frame(cScan,px,P.CR);frame(cGo,px,P.LT);
-  uc.chartScan=true;Surface s2=surf(px);s3::drawChart(s2,C,gm,uc);frame(cScan,px,P.LT);   // 信号の表示中は「地図」の札（LT の枠）
-  std::vector<uint16_t> a,b;uc.chartScan=false;uc.chartIdx=0;{Surface x=surf(a);s3::drawChart(x,C,gm,uc);}uc.chartIdx=7;{Surface y=surf(b);s3::drawChart(y,C,gm,uc);}assert(a!=b);   // 区が変われば地形も変わる
-  assert(s3::chartClamp(gm,99)==12);}   // 範囲外は最後の区へ
+ {s3::UiState uc;gm.permanent.seaVisited=0xFFF;gm.permanent.seaLamps=7;uc.chartIdx=5;Surface s=surf(px);s3::drawChart(s,C,gm,uc);frame(cScan,px,P.CR);frame(cGo,px,P.LT);   // 灯した星灯標の区（5）は潜れる
+  {uc.chartIdx=4;Surface s2=surf(px);s3::drawChart(s2,C,gm,uc);frame(cGo,px,P.H2);}   // 灯標の無い区からは潜れない（H2 の枠）
+  std::vector<uint16_t> a,b;uc.chartIdx=0;{Surface x=surf(a);s3::drawChart(x,C,gm,uc);}uc.chartIdx=7;{Surface y=surf(b);s3::drawChart(y,C,gm,uc);}assert(a!=b);   // 区が変われば地形も変わる
+  assert(s3::chartClamp(gm,99)==11);}   // 範囲外は最後の区（12 区目）へ
 
  {gm.permanent.speciesSeen=0xB;u.jSel=3;Surface s=surf(px);s3::drawJournal(s,C,gm,u);for(int i=0;i<8;i++)frame(jCard(i),px,i==3?P.LT:s3::seen(gm,i)?P.CR:P.H2);frame(jMap,px,P.CR);frame(jRec,px,P.CR);frame(jHelp,px,P.CR);}
  {Surface s=surf(px);s3::drawTitle(s,C,gm);frame({96,213,128,22},px,P.LT);}

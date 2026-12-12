@@ -11,13 +11,15 @@
 namespace dive3 {
 constexpr int DARK_STEPS=64;   // ライトの距離の段数
 // 周りの明るさ（0..16）。r は世界の行（y/TILE。小数）
-inline int ambient16(float wy){
+// dark: 層の暗さの補正（0..16。区の連なりで、深い層ほど大きい）。水面の近く（行 5 まで）は変えず、行 13 から先で全部効く
+inline int ambient16(float wy,float dark=0.f){
  const float r=wy/float(TILE);float b;
  if(r<=5)b=1.f;
  else if(r<=13)b=1.f-(r-5)/8.f*.12f;                 // 水の上半分: 明るい→青く少し暗く（0.88）
  else if(r<=float(SEA_OFF+3))b=.88f-(r-13)/5.f*.26f;   // 水の下・海底の手前（0.62。地形の形が薄く分かる）
  else if(r<=float(SEA_OFF+9))b=.62f-(r-float(SEA_OFF+3))/6.f*.40f;   // 岩礁（0.22）
  else b=.22f-std::min(1.f,(r-float(SEA_OFF+9))/4.f)*.14f;   // 深場: ほぼ真っ暗（0.08）
+ if(dark>0.f){b-=dark/16.f*std::min(1.f,std::max(0.f,(r-5.f)/8.f));if(b<0.f)b=0.f;}
  return int(std::lround(b*16.f));
 }
 // 暗い色（RGB。深いほど黒に近い）。点描で置き換える色

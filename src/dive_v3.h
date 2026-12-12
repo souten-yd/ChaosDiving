@@ -42,11 +42,12 @@ inline void enter(const chaos::Game&gm){
  for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s.cda",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';D.ok[i]=C.store.clip(p,D.clip[i]);D.playedAt[i]=0;}
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);
  // 海底は海のシード（campaign.seed と epoch）から作る。同じ海（同じ epoch）の 7 日間は同じ海底で、7 日目の帰港か死で epoch が進むと変わる。魚の置き場所は日ごとに変わる。seed（時刻）は動きの乱数だけ
- const dive3::Seabed sea=dive3::generateZone(chaos::mix(gm.permanent.seed^chaos::mix(gm.permanent.epoch)),0);
+ // 海は 12 区が横につながる。出発の区は港（0）か、灯した星灯標（区 3・6・9）。潜水の中で区の出入りに合わせて、いまの区と隣の区だけを作る
+ const dive3::SeaSpec sea{chaos::seaSeedOf(gm.permanent),chaos::startZone(gm.permanent),chaos::litZones(gm.permanent)};
  {const auto td=chaos::tide(gm.permanent);const dive3::Wx wx=gm.permanent.day==7?dive3::Wx::Storm:td==chaos::Tide::Clear?dive3::Wx::Clear:td==chaos::Tide::Haze?dive3::Wx::Haze:dive3::Wx::Rain;   // 天気（潮と日から。一枚絵と同じ決まり）
   const dive3::Effects fx=gm.diveEffects();   // 装備の効果（rig.hpp。外からの補正はここで足す）
-  D.g=new dive3::Game(seed?seed:1,fx.cap+2,&sea,int(gm.permanent.day),1.f,1.f,nullptr,wx,&fx);}if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
- D.last=millis();D.on=true;D.down=false;D.done=false;C.inDive=true;D.bgmOn=false;D.low=false;D.band=D.candBand=dive3::bgmBand(D.g->d.x,D.g->d.y);D.candSince=D.last;
+  D.g=new dive3::Game(seed?seed:1,fx.cap+2,nullptr,int(gm.permanent.day),1.f,1.f,nullptr,wx,&fx,&sea);}if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
+ D.last=millis();D.on=true;D.down=false;D.done=false;C.inDive=true;D.bgmOn=false;D.low=false;D.band=D.candBand=D.g->bandNow();D.candSince=D.last;
  if(auto*b=(uint16_t*)C.canvas.getBuffer()){int w=board::round?v3::RW:v2::cw,h=board::round?v3::RH:v2::ch;Surface s(b,w,h,true);fillRect(s,s.bounds(),0);}
  C.pres.invalidate();
  Serial.printf("[dive3] enter cap=%d terrain=%d sea=%d diver=%d ui=%d heap=%lu psram=%lu\n",D.g->cap,A.terrain!=nullptr,A.sea!=nullptr,A.diver!=nullptr,A.ui!=nullptr,(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram());
@@ -100,7 +101,7 @@ inline void playEvents(uint32_t now){
 inline const char* bgm(uint32_t now){
  if(!D.on||!D.g||!D.bgmOn)return nullptr;
  static const char* const N[4]={"bgm_shallows","bgm_reef","bgm_deep","bgm_starship"};
- int b=dive3::bgmBand(D.g->d.x,D.g->d.y);
+ int b=D.g->bandNow();
  if(b!=D.candBand){D.candBand=b;D.candSince=now;}else if(b!=D.band&&now-D.candSince>=1500)D.band=b;
  return D.low?"bgm_lowair_layer":N[D.band];
 }
@@ -109,8 +110,12 @@ inline void finishInto(chaos::Game&gm){
  using namespace chaos;const dive3::Game&g=*D.g;
  gm.cargo=0;gm.stars=0;gm.value=0;gm.haul.fill(0);gm.premiumHaul.fill(0);gm.speciesHaul=0;
  for(auto&c:g.cargo){int k=int(c.kind);if(gm.haul[k]<255)gm.haul[k]++;if(c.perfect&&gm.premiumHaul[k]<255)gm.premiumHaul[k]++;gm.cargo++;gm.stars+=(k==3);gm.value+=price(k);gm.speciesHaul|=speciesBit(unsigned(k));}   // 魚の kind は 0 AJI・1 TAI（絵は ika）・2 TAKO・3 STAR（species の 0..3）
- gm.facilityCoins=uint16_t(std::min(60000,g.shardCount*10+(g.secretFound?50:0)));   // 星のかけらと隠し部屋は直接の収入
- gm.farthest=0;gm.finish(false);
+ gm.facilityCoins=uint16_t(std::min(60000,g.shardCount*10+g.secrets*50));   // 星のかけらと隠し部屋（区ごとに 1 つ）は直接の収入
+ {auto&p=gm.permanent;   // 海の記録（訪れた区・星を捕った区・灯した星灯標）。海のリセット（嵐の帰還）では finish が全部消す
+  p.seaVisited|=g.visitedMask;p.seaStars|=uint16_t(g.starMask&g.visitedMask);
+  for(int k=0;k<3;k++)if(g.litNow&(1u<<chaos::lampZoneOf(k)))p.seaLamps|=uint8_t(1u<<k);
+  p.seaStart=uint8_t(chaos::startZone(p));}
+ gm.farthest=uint32_t(g.deepest);gm.finish(false);
  if(g.autoReturned){auto&coins=gm.permanent.coins;coins-=std::min<uint32_t>(coins,uint32_t(dive3::autoRepairFee(g.score)));}   // 自動帰還の修理代（海のリセットはしない＝finish(false)）
 }
 // 1 ループ分。戻りは「潜水が終わり、game を Result へ進めた」とき true

@@ -368,20 +368,11 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
   button(8,194,148,"MAP");button(164,194,148,"BACK");return;
  }
  if(game.scene==Scene::Chart){
-  Region preview;
-  if(!game.chartRegion(chartIndex,preview)){chartIndex=game.permanent.epochBest;game.chartRegion(chartIndex,preview);}
-  snprintf(s,sizeof(s),"MAP %lu / %lu",(unsigned long)chartIndex,(unsigned long)game.permanent.epochBest);textAt(8,54,s,6,2);
-  if(preview.secondary<BiomeCount){snprintf(s,sizeof(s),"%s/%s",biomeNames[preview.biome],biomeNames[preview.secondary]);textAt(204,70,s,7,1);}else textAt(250,58,biomeNames[preview.biome],7,1);
-  if(chartScan){auto scan=game.scan(preview);textAt(8,84,"TODAY'S FISH SIGNAL",6,2);snprintf(s,sizeof(s),"NEW TYPES %u  STAR %u",scan.unknown,scan.star);textAt(8,112,s,10,1);textAt(8,132,"RARE SLOT",7,1);textAt(8,148,scan.rareKnown?species[scan.rare].name:"UNIDENTIFIED FISH",9,1);if(scan.rareKnown)spriteIcon(speciesSprite(scan.rare),270,132);}
-  else {
-  // Actual terrain, not illustrative map. 14x8 screen pixels per cell.
-  M5.Display.startWrite();
-  for(int p=0;p<N;p++){int x=20+(p%W)*14,y=80+(p/W)*8;int c=preview.solid[p]?4:(hazard(preview,p)||tideDrag(preview,p,tide(game.permanent)))?8:localBiome(preview,p)==preview.biome?1:2;rect(x,y,13,7,c);}
-  if(hasBeacon(chartIndex))rect(20+(BeaconCell%W)*14,80+(BeaconCell/W)*8,13,7,chartIndex<=game.permanent.beacon?6:9);
-  int id=recordId(chartIndex);if(id>=0&&!(game.permanent.records&(1u<<id)))rect(20+(RecordCell%W)*14,80+(RecordCell/W)*8,13,7,9);
-  if(preview.facilityCell>=0){int rid=relicId(preview,chartIndex);rect(20+(preview.facilityCell%W)*14,80+(preview.facilityCell/W)*8,13,7,rid>=0&&!(game.permanent.relics&(1u<<rid))?9:6);}
-  M5.Display.endWrite();}
-  textAt(8,172,"< PREV",7,2);textAt(212,172,"NEXT >",7,2);textAt(114,174,chartScan?"MAP":"SCAN",6,1);
+  if(chartIndex>=uint32_t(SeaZones))chartIndex=SeaZones-1;   // 古い画面（スクリーンが無いときの代わり）。海は 12 区
+  snprintf(s,sizeof(s),"SEA ZONE %lu / %d",(unsigned long)chartIndex+1,SeaZones);textAt(8,54,s,6,2);
+  snprintf(s,sizeof(s),"VISITED %d  LAMPS %d/3  STARS %d",bitCount(game.permanent.seaVisited),bitCount(game.permanent.seaLamps),bitCount(game.permanent.seaStars));textAt(8,84,s,10,1);
+  textAt(8,110,validStart(game.permanent,int(chartIndex))?"START OK":"NO START HERE",10,1);
+  textAt(8,172,"< PREV",7,2);textAt(212,172,"NEXT >",7,2);
   button(8,194,304,"BACK");return;
  }
  if(game.scene==Scene::Workshop){
@@ -544,7 +535,8 @@ static bool scrTouch(int x,int y,uint32_t now){
     case Harbor::Book:journalPage=0;U.jPage=0;U.jSel=-1;game.openJournal();break;
     case Harbor::Sound:toggleAudio(now);break;
     case Harbor::Shop:menuPage=0;U.shopArm=-1;game.openMenu();break;
-    case Harbor::Dive:if(beginDive())lastTick=now;break;
+    case Harbor::Dive:if(game.permanent.seaLamps){chartIndex=uint32_t(chaos::startZone(game.permanent));chartScan=false;game.openChart();}   // 灯標を灯していれば海図で出発点を選ぶ（既定は灯した最も深い所）
+     else{game.permanent.seaStart=0;if(beginDive())lastTick=now;}break;
     case Harbor::Fish:game.openFishing();break;
     case Harbor::Uki:enterDrone();break;
     default:return true;
@@ -580,10 +572,9 @@ static bool scrTouch(int x,int y,uint32_t now){
    return true;}
   case Scene::Chart:{
    if(kBack.contains(x,y)){game.next();draw();return true;}
-   if(cGo.contains(x,y)){game.next();if(beginDive())lastTick=now;draw();return true;}
-   if(cScan.contains(x,y)){chartScan=!chartScan;draw();return true;}   // 今日の魚の信号 ⇄ 地図
+   if(cGo.contains(x,y)){if(chaos::validStart(game.permanent,int(chartIndex))){game.permanent.seaStart=uint8_t(chartIndex);game.next();if(beginDive())lastTick=now;}draw();return true;}   // 港か灯した星灯標の区から潜る
    if(jPrev.contains(x,y)){if(chartIndex>0)--chartIndex;draw();return true;}   // 前の区・次の区（古い画面の PREV・NEXT と同じ範囲）
-   if(jNext.contains(x,y)){if(chartIndex<game.permanent.epochBest)++chartIndex;draw();return true;}
+   if(jNext.contains(x,y)){if(chartIndex+1<uint32_t(chaos::SeaZones))++chartIndex;draw();return true;}
    return true;}
   case Scene::Journal:{
    const int pages=(SpeciesCount+kJournalPerPage-1)/kJournalPerPage;
@@ -591,7 +582,7 @@ static bool scrTouch(int x,int y,uint32_t now){
    if(jPrev.contains(x,y)){U.jPage=(U.jPage+pages-1)%pages;U.jSel=-1;draw();return true;}
    if(jNext.contains(x,y)){U.jPage=(U.jPage+1)%pages;U.jSel=-1;draw();return true;}
    if(jGoal.contains(x,y)){goalPage=0;game.openGoals();draw();return true;}
-   if(jMap.contains(x,y)){chartIndex=game.permanent.beacon;chartScan=false;game.openChart();draw();return true;}
+   if(jMap.contains(x,y)){chartIndex=uint32_t(chaos::startZone(game.permanent));chartScan=false;game.openChart();draw();return true;}
    if(jRec.contains(x,y)){recordPage=0;game.openResearch();draw();return true;}
    if(jHelp.contains(x,y)){guide.open();draw();return true;}
    int i=journalCard(x,y);if(i>=0&&U.jPage*kJournalPerPage+i<SpeciesCount){U.jSel=U.jPage*kJournalPerPage+i;draw();return true;}
@@ -611,7 +602,7 @@ static bool scrTouch(int x,int y,uint32_t now){
    return true;}
   case Scene::Research:{
    if(kBack.contains(x,y)){game.next();draw();return true;}
-   if(kFootR.contains(x,y)){chartIndex=game.permanent.beacon;chartScan=false;game.openChart();draw();return true;}
+   if(kFootR.contains(x,y)){chartIndex=uint32_t(chaos::startZone(game.permanent));chartScan=false;game.openChart();draw();return true;}
    if(jPrev.contains(x,y)){recordPage=(recordPage+5)%6;draw();return true;}
    if(jNext.contains(x,y)){recordPage=(recordPage+1)%6;draw();return true;}
    return true;}
@@ -735,11 +726,11 @@ void loop(){
   else if(game.scene==Scene::Journal&&HitBox{84,164,96,30}.contains(x,y)){goalPage=0;game.openGoals();draw();}
   else if(game.scene==Scene::Goals){if(wideBottom.contains(x,y)){game.backToBook();draw();}else if(HitBox{220,54,92,26}.contains(x,y)){goalPage=(goalPage+1)%(GoalCount/2);draw();}else for(int row=0;row<2;row++)if(HitBox{212,88+row*54,96,42}.contains(x,y)){if(game.claimGoal(goalPage*2+row)){saveOK=save();if(saveOK)cue(Cue::Reward,now);}draw();break;}}
   else if(game.scene==Scene::Journal&&y>=164&&y<194&&x>=180){recordPage=0;game.openResearch();draw();}
-  else if((game.scene==Scene::Journal||game.scene==Scene::Research)&&splitButton(x,y)>=0){if(x<156){chartIndex=game.permanent.beacon;chartScan=false;game.openChart();}else if(x>=164)game.next();draw();}
+  else if((game.scene==Scene::Journal||game.scene==Scene::Research)&&splitButton(x,y)>=0){if(x<156){chartIndex=uint32_t(chaos::startZone(game.permanent));chartScan=false;game.openChart();}else if(x>=164)game.next();draw();}
   else if(game.scene==Scene::Research&&y>=54&&y<80&&x>=220){recordPage=(recordPage+1)%6;draw();}
   else if(game.scene==Scene::Chart){
    if(wideBottom.contains(x,y)){game.next();draw();}
-   else if(y>=164&&y<194){if(x<100&&chartIndex>0)--chartIndex;else if(x>=208&&chartIndex<game.permanent.epochBest)++chartIndex;else if(x>=100&&x<208)chartScan=!chartScan;draw();}
+   else if(y>=164&&y<194){if(x<100&&chartIndex>0)--chartIndex;else if(x>=208&&chartIndex+1<uint32_t(chaos::SeaZones))++chartIndex;draw();}
   }
   else if(game.scene==Scene::Workshop){
    if(splitButton(x,y)>=0){gearConfirm=-1;if(x<156){techPage=0;techConfirm=-1;game.openLab();}else if(x>=164)game.next();draw();}
