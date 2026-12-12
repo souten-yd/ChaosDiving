@@ -38,6 +38,7 @@ class Presenter{
  int screenX()const{return sx_;}
  int screenY()const{return sy_;}
  // 描画の前に呼ぶ（canvas へ書く前・SD に触る前）。DMA 転送中の canvas を壊さない
+ bool sending()const{return dmaOpen_&&M5.Display.dmaBusy();}   // 送り出しの DMA がまだ動いている
  void settle(){if(dmaOpen_){M5.Display.waitDMA();M5.Display.endWrite();dmaOpen_=false;}}
  void release(){if(prev_){heap_caps_free(prev_);prev_=nullptr;}if(shadow_){shadowCanvas_.deleteSprite();heap_caps_free(shadow_);shadow_=nullptr;}}
  bool setMode(PresentMode m){

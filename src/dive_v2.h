@@ -141,7 +141,7 @@ bool playNamed(const char* file,float gain=1.f,uint8_t priority=0){
 }
 void audioTick(bool soundOn){
  if(!soundOn){if(C.mixer.musicPlaying()||C.mixer.activeSfx()){C.mixer.stopMusic(60);}retireCurrent();C.musicName=nullptr;C.retired.sweep(C.store,C.mixer);return;}
- C.retired.sweep(C.store,C.mixer);C.store.pump(6);if(!C.atask)C.out.pump(C.mixer,C.pres.perf);   // タスクがあれば混ぜるのは core 0
+ C.retired.sweep(C.store,C.mixer);if(!(C.inDive&&C.bands>1&&C.pres.sending()))C.store.pump(6);   // 潜水の帯の形で最後の帯を送っている間は SD を読まない（読むと送り終わりを約 10ms 待つ）。読むのは次のコマの始め（v3fw::frame）if(!C.atask)C.out.pump(C.mixer,C.pres.perf);   // タスクがあれば混ぜるのは core 0
 }
 
 // ---- 計測と操作（シリアル。docs/ENGINE_V2.md の「実機で測る」）

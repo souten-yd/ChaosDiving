@@ -136,7 +136,7 @@ inline bool frame(uint32_t now,chaos::Game&gm){
  uint32_t tq0=micros();{int n=std::max(1,int(std::ceil(dt*60.f)));for(int i=0;i<n;i++)D.g->update(dt/n);}uint32_t tq1=micros();syncDunTiles();
  playEvents(now);uint32_t tq2=micros();if(auto*pf=C.pres.perf){pf->stats[chaos::Simulation].add(tq1-tq0);pf->stats[chaos::Stream].add(tq2-tq1);}
  if(D.done){finishInto(gm);leave();return true;}
- {uint32_t ts=micros();if(!C.pres.overlaps()||C.bands>1)C.pres.settle();if(auto*pf=C.pres.perf)pf->stats[chaos::Compose].add(micros()-ts);}   // 帯の形はコマの始めに送り出しの区切りを閉じる（開いたまま SD を読むと、次の pushImageDMA が DMA でなく送り終わるまで待つ形になる・2026-12-12 実測）
+ {uint32_t ts=micros();if(!C.pres.overlaps()||C.bands>1)C.pres.settle();if(C.bands>1&&C.canvasInternal)C.store.pump(6);if(auto*pf=C.pres.perf)pf->stats[chaos::Compose].add(micros()-ts);}   // 帯の形はコマの始めに送り出しの区切りを閉じる（開いたまま SD を読むと、次の pushImageDMA が DMA でなく送り終わるまで待つ形になる・2026-12-12 実測）
  auto*buf=(uint16_t*)C.canvas.getBuffer();if(!buf)return false;
  v2::audioUnlock();   // 描く・送る間は core 0 が音を混ぜる（dive_v2.h の音の錠）
  if(board::round){Surface out(buf,v3::RW,v3::RH,true);v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();v2::audioLock();return false;}
