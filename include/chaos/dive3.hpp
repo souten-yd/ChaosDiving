@@ -933,7 +933,7 @@ private:
   if(f.state==FS::Wrap){if(!f.wrapped&&f.st>=0){f.wrapped=true;onWrap(f);}if(f.st>=T.wrapT){f.state=FS::Fly;f.st=0;f.fx=f.x;f.fy=f.y;}return;}
   if(f.state==FS::Fly){if(f.st>=T.flyT)onBasket(f);return;}
   if(f.state==FS::Gone)return;
-  if(f.kind==Aji){
+  if(f.kind==Aji&&f.school>=0&&size_t(f.school)<schools.size()){   // 群れの無い鯵（試験の場面など）は群れの式を使わない（schools[-1] を読んでいた）
    School&s=schools[f.school];float a=float(f.i)/f.n*6.283f;
    float tx=s.cx+std::cos(a+s.ph*.9f)*17,ty=s.cy+std::sin(a*1.3f+s.ph*1.2f)*9,sp=s.flow!=0?std::max(46.f,std::fabs(s.flow)+16.f):46.f,k=3;
    if(s.scare>0){float L=dd?dd:1;tx=f.x+(f.x-d.x)/L*60+std::cos(a)*30;ty=f.y+(f.y-d.y)/L*40+std::sin(a)*30;sp=150;k=7;f.state=FS::Scare;}else f.state=FS::Swim;
