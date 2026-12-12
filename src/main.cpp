@@ -670,7 +670,7 @@ static void scrKeys(uint32_t now){
  }
 }
 void setup(){
- launcher::begin("chaosdiving","0.7.3");
+ launcher::begin("chaosdiving","0.7.4");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
