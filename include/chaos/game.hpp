@@ -11,6 +11,7 @@
 #include "seabed.hpp"
 #include "numfmt.hpp"
 #include "skills.hpp"
+#include "dungeon_loot.hpp"
 namespace chaos {
 constexpr int W=20,H=10,N=W*H,ENTRY=4*W,EXIT=ENTRY+W-1,AirMax=900,CargoMax=10,FishCount=6,BeaconCell=4*W+3,BiomeCount=12;
 inline constexpr const char* biomeNames[]={"BAY","KELP","WRECK","GLOW","ICE","VENT","BONES","SAND","MAGNET","DUCT","TRENCH","CORE"};
@@ -20,7 +21,9 @@ enum class Scene:uint8_t{Harbor,Dive,Result,Menu,Fishing,Drone,Workshop,Journal,
 enum class End:uint8_t{None,Returned,Storm,Lost};
 enum class FishingPhase:uint8_t{Idle,Waiting,Bite,Reeling};
 struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0;uint64_t coins=0;uint32_t best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;std::array<uint16_t,SpecialtyCount> specialtyStock{},specialtyPremium{};uint8_t specialtyEnabled=3,fished=0,droneLevel=0,droneModules=0,relics=0;uint16_t goalsClaimed=0;uint8_t fishLine=0,fishMarket=0;uint64_t fishGold=0,fishEarned=0,fishCaught=0;dive3::RigLevels rig{};uint16_t seaVisited=0,seaStars=0;uint8_t seaLamps=0,seaStart=0;uint32_t fishSeaEpoch=0xffffffffu,fishSeaTotal=0,fishSeaLeft=0;uint8_t fishSeaCleared=0,fishBait=0,fishTitles=0;uint16_t fishSeasCleared=0;std::array<uint16_t,4> mats{};uint8_t fishStar=0;uint64_t fishSeenAt=0,fishAwayCoins=0;uint32_t fishAwayFish=0;
- uint64_t xp=0,seaEarned=0;uint32_t memories=0,seasDone=0,respecs=0;sk::Levels skill{};};   // スキル（V19）: xp=経験（64bit の積み上げ・段は sk::levelOf）・seaEarned=この海の稼ぎ（海のリセットで星の記憶になる）・memories=星の記憶・seasDone=リセットした海の数・respecs=振り直した回数・skill=スキルの段（sk::kDefs の順）。coins は 64bit   // 釣り F3: fishStar=星船の技術の段・fishSeenAt=ウキの群れが最後に数えた時刻（機器の時計・秒。0=まだ）・fishAwayFish/Coins=留守の間の釣果（受け取り待ち）。
+ uint64_t xp=0,seaEarned=0;uint32_t memories=0,seasDone=0,respecs=0;sk::Levels skill{};
+ uint8_t dunEntered=0;uint16_t dunLooted=0;   // スペシャルダンジョン（V20）。この海で入ったか（bit=ダンジョンの番号）・取った宝箱（bit=番号*2+宝箱の tag。0 最奥・1 脇）。海のリセット（epoch++）で 0 に戻る
+ uint8_t dunCleared=0,costumeWorn=255;uint16_t costumes=0,blueprints=0,suitParts=0,dunNotes=0;};   // 永続（海のリセットで消えない）: 踏破したダンジョン（初踏破の報酬は 1 回だけ）・着ている衣装（255=なし）・手に入れた衣装・設計図の欠片・スーツの改良部品・読んだ記録   // スキル（V19）: xp=経験（64bit の積み上げ・段は sk::levelOf）・seaEarned=この海の稼ぎ（海のリセットで星の記憶になる）・memories=星の記憶・seasDone=リセットした海の数・respecs=振り直した回数・skill=スキルの段（sk::kDefs の順）。coins は 64bit   // 釣り F3: fishStar=星船の技術の段・fishSeenAt=ウキの群れが最後に数えた時刻（機器の時計・秒。0=まだ）・fishAwayFish/Coins=留守の間の釣果（受け取り待ち）。
 // 釣り F2: fishSeaEpoch=残りの数が有効な海（epoch。違えば新しい海＝総数を引き直す）・fishSeaTotal/Left=この海の魚の総数と残り・fishSeaCleared=この海は釣り尽くした（報酬済み）・fishBait=寄せ餌の段・fishTitles=称号（bit0 釣り尽くした海）・fishSeasCleared=釣り尽くした海の数・mats=素材（星船合金・データ結晶・冷却材・生体ゲル）   // 海（12 区）の記録: seaVisited=訪れた区（12bit）・seaStars=星を捕った区（12bit）・seaLamps=灯した星灯標（bit0〜2＝区 3・6・9）・seaStart=次の潜水の出発の区（0=港・2/5/8=灯標）。海のリセット（epoch++）で全部 0 に戻る   // rig: 潜水の装備の段（rig.hpp の Rig の順。空気筒・呼吸器・ライト・泡の力・泡の距離・泡の節約・推進・かご・自動帰還）。gear は旧い装備（保存の互換と旧い潜水の決まりだけ）   // fished は旧い魚影の印（保存の互換だけ）。fishLine・fishMarket は釣りの強化の段・fishGold は釣りのお金・fishEarned・fishCaught は累計
 // ---- 海（12 区）の星灯標と出発点。星灯標は区 3・6・9（添字 2・5・8）。灯すと seaLamps の bit0〜2 に記録され、次の潜水はそこから始められる
 constexpr int SeaZones=12;
@@ -66,6 +69,25 @@ inline int relicId(const Region&r,uint32_t sector){
  return r.facility==Facility::Archive&&sector>=4?int(sector%RelicCount):-1;
 }
 inline unsigned bitCount(uint64_t bits){unsigned n=0;while(bits){bits&=bits-1;++n;}return n;}
+// ---- スペシャルダンジョンの報酬を渡す（潜水の結果で呼ぶ。lootBits=この潜水で開けた宝箱＝bit0 最奥・bit1 脇。海の記録 dunLooted に無い分だけ受け取る）
+struct DunGrant{bool first=false;int costume=-1,blueprint=-1,suitPart=-1;std::array<uint16_t,4> mats{};uint32_t coins=0;uint8_t chests=0;};   // 結果の画面に出す内容
+inline DunGrant grantDungeon(Campaign&c,int dun,uint8_t lootBits,uint16_t notes){
+ DunGrant g;if(dun<0||dun>=DunLootCount)return g;c.dunNotes|=notes;
+ auto addMat=[&](int i,uint32_t n){const uint32_t before=c.mats[size_t(i)];c.mats[size_t(i)]=uint16_t(std::min<uint32_t>(fish2::MatMax,before+n));g.mats[size_t(i)]=uint16_t(c.mats[size_t(i)]-before);};
+ const uint16_t bit0=uint16_t(1u<<(dun*2)),bit1=uint16_t(1u<<(dun*2+1));
+ if((lootBits&2)&&!(c.dunLooted&bit1)){c.dunLooted|=bit1;g.chests|=2;addMat(0,2);addMat(1,1);}   // 脇の宝箱（灯りの部品）: 星船合金とデータ結晶
+ if((lootBits&1)&&!(c.dunLooted&bit0)){
+  c.dunLooted|=bit0;g.chests|=1;
+  if(!(c.dunCleared&(1u<<dun))){   // 初踏破: 看板の報酬は必ず
+   c.dunCleared|=uint8_t(1u<<dun);g.first=true;const DunLootRow&row=kDunLoot[dun];
+   if(row.costume>=0){c.costumes|=uint16_t(1u<<row.costume);g.costume=row.costume;if(c.costumeWorn==255)c.costumeWorn=uint8_t(row.costume);}
+   if(row.blueprint>=0){c.blueprints|=uint16_t(1u<<row.blueprint);g.blueprint=row.blueprint;}
+   if(row.suitPart>=0){c.suitParts|=uint16_t(1u<<row.suitPart);g.suitPart=row.suitPart;}
+   addMat(0,3);addMat(3,1);
+  }else{addMat(0,2);addMat(2,1);g.coins=400;c.coins+=g.coins;}   // 2 回目から: 素材とお金
+ }
+ return g;
+}
 struct Goal{const char* name;unsigned target,coins,parts;};
 inline constexpr Goal goals[]={
  {"REACH SECTOR 3",3,60,1},{"FISH COLLECTOR",15,100,2},
@@ -355,6 +377,7 @@ public:
  // 経験の記録（結果の画面が「段 12 → 17！」を見せる）。diveXp=この潜水・fishXpRec=この投
  struct XpRec{uint64_t before=0,after=0,gain=0;};
  XpRec diveXp{},fishXpRec{};uint32_t lastMemGain=0,lastMemTotal=0;bool lastReset=false;
+ DunGrant dunGrant{};int dunGrantId=-1;   // 直前の潜水で受け取ったダンジョンの報酬（結果の画面が出す。宝が無ければ dunGrantId=-1）
  uint32_t xpShards=0,xpSecrets=0,xpChain=0,xpPerfects=0,xpDeepest=0;bool xpDeepestSet=false;   // 潜水の結果（dive_v3.h の finishInto が入れる。無ければ haul と farthest から）
  uint64_t addExperience(double raw,XpRec&r){r.before=permanent.xp;r.gain=sk::xpGain(raw,sk::levelOf(permanent.xp),xpMul());permanent.xp=sk::addXp(permanent.xp,r.gain);r.after=permanent.xp;return r.gain;}
  sk::LevelUp diveLevelUp()const{return sk::levelUp(diveXp.before,diveXp.after);}
@@ -514,7 +537,7 @@ public:
   if(lost||permanent.day==7){settle(true);
    lastMemGain=sk::memoryGain(permanent.seaEarned,lost,skillFx().memGain);permanent.memories=std::min(sk::MemoryMax,permanent.memories+lastMemGain);lastMemTotal=permanent.memories;lastReset=true;   // 星の記憶（転生）: その海の稼ぎの対数。Lost は半分
    permanent.seaEarned=0;++permanent.seasDone;
-   permanent.epoch++;permanent.day=1;permanent.beacon=0;permanent.epochBest=0;permanent.worldVersion=4;permanent.seaVisited=permanent.seaStars=0;permanent.seaLamps=permanent.seaStart=0;outcome=lost?End::Lost:End::Storm;}else{permanent.day++;outcome=End::Returned;resumeMission(permanent.mission,now);}
+   permanent.epoch++;permanent.day=1;permanent.beacon=0;permanent.epochBest=0;permanent.worldVersion=4;permanent.seaVisited=permanent.seaStars=0;permanent.seaLamps=permanent.seaStart=0;permanent.dunEntered=0;permanent.dunLooted=0;outcome=lost?End::Lost:End::Storm;}else{permanent.day++;outcome=End::Returned;resumeMission(permanent.mission,now);}
   scene=Scene::Result;returning=false;cancelBubble();targetFish=-1;riskId=-1;
  }
  void tick(){

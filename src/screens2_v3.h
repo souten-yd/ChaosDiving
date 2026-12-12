@@ -187,6 +187,16 @@ inline void drawForecast(Surface&g,const Ctx&c,const chaos::Game&gm){
  footer2(g,c,"sh_back");T(g,c,"fc_note",160,215,1);T(g,c,"fc_shop",312,214,2);
 }
 // ---- 結果の段（売上・発見・嵐・救助）。どこでも触ればとばす
+// スペシャルダンジョンの報酬（結果の「発見」の画面）。cx: 中心・y0: 上。初踏破は看板の 3 つ（衣装・設計図の欠片・スーツの部品）、2 回目からは素材とお金、脇の宝箱は素材
+inline void dunBlock(Surface&g,const Ctx&c,const chaos::Game&gm,int cx,int y0,int dy){
+ const Pal&P=pal();const chaos::DunGrant&dg=gm.dunGrant;char nm[16];
+ T(g,c,"dn_t0",cx,y0,1);
+ if(dg.first){T(g,c,"dn_first",cx,y0+dy,1);int y=y0+dy*2;
+  const int ids[3]={dg.costume,dg.blueprint,dg.suitPart};const char ch[3]={'c','b','s'};
+  for(int i=0;i<3;i++)if(ids[i]>=0){snprintf(nm,sizeof nm,"dn_x%c%d",ch[i],ids[i]);const int w=pw(c,nm);v3::diamond(g,cx-w/2-10,y+6,4,P.LT);T(g,c,nm,cx-w/2,y);y+=dy;}
+ }else if(dg.coins){int w=T(g,c,"dn_rep",cx-30,y0+dy,1);(void)w;snumBig(g,c,"+Y",dg.coins,cx+62,y0+dy+1,'g',1);}
+ else if(dg.chests)T(g,c,"dn_side",cx,y0+dy,1);
+}
 inline void drawResultPhase(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2&u){
  const Pal&P=pal();unsigned f=u.resultMs/200;char nm[16];
  if(u.phase==PH_STORM){
@@ -201,8 +211,9 @@ inline void drawResultPhase(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2
   T(g,c,"rp_rescue2",160,186,1);
  }else if(u.phase==PH_DISC){
   drawBg(g,c,BG_NEWFISH,P.P0);T(g,c,"rp_disc",160,10,1);
-  for(int a=0;a<360;a+=30){float ca=std::cos(a*3.14159265f/180),sa=std::sin(a*3.14159265f/180);int r0=34+int(f%2)*4;line(g,int(160+ca*r0),int(96+sa*r0),int(160+ca*(r0+20)),int(96+sa*(r0+20)),P.C2);}
-  v3::diamond(g,160,96,22,P.P2);v3::diamond(g,160,96,14,P.C2);v3::diamond(g,160,96,6,P.WH);
+  if(gm.dunGrantId>=0)dunBlock(g,c,gm,160,34,22);
+  else{for(int a=0;a<360;a+=30){float ca=std::cos(a*3.14159265f/180),sa=std::sin(a*3.14159265f/180);int r0=34+int(f%2)*4;line(g,int(160+ca*r0),int(96+sa*r0),int(160+ca*(r0+20)),int(96+sa*(r0+20)),P.C2);}
+  v3::diamond(g,160,96,22,P.P2);v3::diamond(g,160,96,14,P.C2);v3::diamond(g,160,96,6,P.WH);}
   int y=150;
   if(gm.newRelics){T(g,c,"rr_relic",160,y,1);y+=18;}
   if(gm.newRecords){T(g,c,"rr_record",160,y,1);y+=18;}

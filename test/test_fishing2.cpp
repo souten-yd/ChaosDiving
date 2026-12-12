@@ -216,7 +216,7 @@ int main(){
   auto bad=r;bad[206]=7;put(bad,232,checksum(bad.data(),232),4);CHECK(!decode(bad,d,n),"level out of range rejected");
   bad=r;put(bad,208,~uint64_t(0),8);put(bad,232,checksum(bad.data(),232),4);CHECK(!decode(bad,d,n),"gold above earned rejected");
   bad=r;bad[100]^=1;CHECK(!decode(bad,d,n),"checksum");
-  auto j=encodeJournal(c,501);CHECK(j.size()==427,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.fishGold==c.fishGold&&sl.generation==501,"journal V8（V19 の記録）");
+  auto j=encodeJournal(c,501);CHECK(j.size()==444,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.fishGold==c.fishGold&&sl.generation==501,"journal V8（V19 の記録）");
   JournalV2 j2{};put(j2,0,JournalMagicV2,4);std::copy(old.begin(),old.end(),j2.begin()+4);put(j2,210,checksum(j2.data(),210),4);auto s2=inspectSlot(true,j2.data(),j2.size());CHECK(s2.valid&&s2.campaign.fishLine==0&&s2.campaign.coins==77,"old journal (V2 envelope) reads");
   for(unsigned i=0;i<j.size();i+=7){auto x=j;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal corruption");}
   JournalV1 j1{};auto v12=encodeV12(c,498);put(j1,0,JournalMagicV1,4);std::copy(v12.begin(),v12.end(),j1.begin()+4);put(j1,203,checksum(j1.data(),203),4);CHECK(inspectSlot(true,j1.data(),j1.size()).valid,"older journal reads");}
@@ -306,14 +306,14 @@ int main(){
   std::printf("  casts at stage n to pay for stage n+1 (gold only, bot income):\n");for(int st=0;st<6;st++)std::printf("    star %d -> %d: %.0f gold / %.0f per cast = %.0f casts\n",st,st+1,double(kStarNeed[st].gold),coinsCast[st],kStarNeed[st].gold/std::max(1.0,coinsCast[st]));}
  // ---- 保存 V18: 往復・V17 からの移行・不正な値は断る
  {Campaign c;c.coins=88;c.fishLine=3;c.fishBait=2;c.mats={5,6,7,8};c.fishStar=4;c.fishSeenAt=chaos::ClockMin+777;c.fishAwayFish=123456;c.fishAwayCoins=9876543210ULL;
-  auto r=encode(c,900);Campaign d;uint32_t n=0;CHECK(r.size()==419&&decode(r,d,n)&&n==900&&d.fishStar==4&&d.fishSeenAt==c.fishSeenAt&&d.fishAwayFish==123456&&d.fishAwayCoins==9876543210ULL&&d.mats==c.mats&&d.coins==88&&d.fishBait==2,"V18 round trip");
+  auto r=encode(c,900);Campaign d;uint32_t n=0;CHECK(r.size()==436&&decode(r,d,n)&&n==900&&d.fishStar==4&&d.fishSeenAt==c.fishSeenAt&&d.fishAwayFish==123456&&d.fishAwayCoins==9876543210ULL&&d.mats==c.mats&&d.coins==88&&d.fishBait==2,"V18 round trip");
   auto v17=encodeV17(c,899);Campaign e;CHECK(decode(v17,e,n)&&n==899&&e.coins==88&&e.fishBait==2&&e.fishStar==0&&e.fishSeenAt==0&&e.fishAwayFish==0&&e.fishAwayCoins==0,"V17 reads: star 0, no clock, no catch");
   auto bad=r;bad[288]=7;put(bad,309,checksum(bad.data(),309),4);CHECK(!decode(bad,d,n),"V18: star out of range rejected");
   bad=r;bad[288]=1;put(bad,309,checksum(bad.data(),309),4);CHECK(!decode(bad,d,n),"V18: a waiting catch without the floats rejected");
   bad=r;put(bad,289,5,8);put(bad,309,checksum(bad.data(),309),4);CHECK(!decode(bad,d,n),"V18: a time that is not a real clock rejected");
   bad=r;bad[300]^=1;CHECK(!decode(bad,d,n),"V18: checksum");
   Campaign z;z.fishStar=1;auto rz=encode(z,1);CHECK(decode(rz,d,n)&&d.fishStar==1&&d.fishSeenAt==0,"star 1 without a clock round trip");
-  auto jn=encodeJournal(c,902);auto sn=inspectSlot(true,jn.data(),jn.size());CHECK(jn.size()==427&&sn.valid&&sn.campaign.fishStar==4&&sn.campaign.fishAwayFish==123456&&sn.generation==902,"journal V8 keeps the F3 fields");
+  auto jn=encodeJournal(c,902);auto sn=inspectSlot(true,jn.data(),jn.size());CHECK(jn.size()==444&&sn.valid&&sn.campaign.fishStar==4&&sn.campaign.fishAwayFish==123456&&sn.generation==902,"journal V8 keeps the F3 fields");
   JournalV6 j6{};put(j6,0,JournalMagicV6,4);std::copy(v17.begin(),v17.end(),j6.begin()+4);put(j6,292,checksum(j6.data(),292),4);auto s6=inspectSlot(true,j6.data(),j6.size());CHECK(s6.valid&&s6.campaign.coins==88&&s6.campaign.fishStar==0&&s6.generation==899,"journal V6（V17 の記録）が読める");
   for(unsigned i=0;i<jn.size();i+=7){auto x=jn;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal V7 corruption");}
   CHECK(decodeStored(r.data(),r.size(),e,n)&&e.fishStar==4&&decodeStored(v17.data(),v17.size(),e,n)&&e.fishStar==0,"bare V18 and V17 records are read");}

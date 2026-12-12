@@ -20,7 +20,8 @@ using RecordV15=std::array<uint8_t,249>;   // V15: 潜水の装備 rig（9 段�
 using RecordV16=std::array<uint8_t,259>;   // V16: 海（12 区）の記録（訪れた区・星を捕った区・灯した星灯標・出発点）を足した
 using RecordV17=std::array<uint8_t,288>;   // V17: 釣り F2（この海の魚の残り・釣り尽くした記録・素材 4 種・寄せ餌の段）を足した
 using RecordV18=std::array<uint8_t,313>;   // V18: 釣り F3（星船の技術の段・ウキの群れが最後に数えた時刻・留守の間の釣果）を足した
-using Record=std::array<uint8_t,419>;   // V19: スキル・経験・星の記憶・64bit のお金（インフレ感 6c）を足した
+using RecordV19=std::array<uint8_t,419>;   // V19: スキル・経験・星の記憶・64bit のお金（インフレ感 6c）を足した
+using Record=std::array<uint8_t,436>;   // V20: スペシャルダンジョン（入った・取った宝箱・踏破・衣装・設計図の欠片・スーツの改良部品・読んだ記録）を足した
 template<class R> inline void put(R&r,int off,uint64_t v,int n){for(int i=0;i<n;i++)r[off+i]=uint8_t(v>>(8*i));}
 template<class R> inline uint64_t get(const R&r,int off,int n){uint64_t v=0;for(int i=0;i<n;i++)v|=uint64_t(r[off+i])<<(8*i);return v;}
 inline uint32_t checksum(const uint8_t*p,size_t n){uint32_t crc=0xffffffffu;while(n--){crc^=*p++;for(int i=0;i<8;i++)crc=(crc>>1)^(0xedb88320u & (0u-(crc&1u)));}return ~crc;}
@@ -213,12 +214,12 @@ inline bool decode(const RecordV18&r,Campaign&c,uint32_t&gen){
 // 古い保存（V18 以前）は 経験 0・スキル 0・星の記憶 0・お金は 4 バイトの値のまま で読む。
 constexpr int SkillOff=349,RecordEnd=SkillOff+2*sk::SkillCount;
 static_assert(RecordEnd+4==419,"V19 の大きさ（スキルを足したら Record の大きさと journal を直す）");
-inline Record encode(const Campaign&c,uint32_t gen){
- Record r{};auto p=encodeV18(c,gen);std::copy(p.begin(),p.end(),r.begin());
+inline RecordV19 encodeV19(const Campaign&c,uint32_t gen){
+ RecordV19 r{};auto p=encodeV18(c,gen);std::copy(p.begin(),p.end(),r.begin());
  put(r,313,c.coins,8);put(r,321,c.xp,8);put(r,329,c.seaEarned,8);put(r,337,c.memories,4);put(r,341,c.seasDone,4);put(r,345,c.respecs,4);
  for(int i=0;i<sk::SkillCount;i++)put(r,SkillOff+2*i,c.skill[size_t(i)],2);put(r,RecordEnd,checksum(r.data(),RecordEnd),4);return r;
 }
-inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+inline bool decode(const RecordV19&r,Campaign&c,uint32_t&gen){
  if(get(r,RecordEnd,4)!=checksum(r.data(),RecordEnd))return false;
  const uint64_t coins=get(r,313,8),xp=get(r,321,8),earned=get(r,329,8),memories=get(r,337,4),seas=get(r,341,4),respecs=get(r,345,4);
  if(get(r,20,4)!=std::min<uint64_t>(coins,0xffffffffu)||xp>sk::xpMax()||memories>sk::MemoryMax||(memories&&!seas))return false;
@@ -226,5 +227,24 @@ inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
  if(!sk::validLevels(lv,uint32_t(memories),sk::levelOf(xp)))return false;
  RecordV18 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
  next.coins=coins;next.xp=xp;next.seaEarned=earned;next.memories=uint32_t(memories);next.seasDone=uint32_t(seas);next.respecs=uint32_t(respecs);next.skill=lv;c=next;gen=n;return true;
+}
+// V20: スペシャルダンジョン（WORLD_PLAN 4・4e）。419: 入ったダンジョン（この海。bit=番号）・420: 取った宝箱（この海。2 バイト）・422: 踏破したダンジョン（永続）・423: 着ている衣装（255=なし）・
+// 424: 衣装（2）・426: 設計図の欠片（2）・428: スーツの改良部品（2）・430: 読んだ記録（2）。古い保存（V19 以前）は全部 0 で読む（海は未踏・衣装なし）。
+constexpr int DunOff=419,DunEnd=DunOff+13;
+static_assert(DunEnd+4==436,"V20 の大きさ（ダンジョンの項目を足したら Record の大きさと journal を直す）");
+inline Record encode(const Campaign&c,uint32_t gen){
+ Record r{};auto p=encodeV19(c,gen);std::copy(p.begin(),p.end(),r.begin());
+ r[DunOff]=c.dunEntered;put(r,DunOff+1,c.dunLooted,2);r[DunOff+3]=c.dunCleared;r[DunOff+4]=c.costumeWorn;put(r,DunOff+5,c.costumes,2);put(r,DunOff+7,c.blueprints,2);put(r,DunOff+9,c.suitParts,2);put(r,DunOff+11,c.dunNotes,2);
+ put(r,DunEnd,checksum(r.data(),DunEnd),4);return r;
+}
+inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+ if(get(r,DunEnd,4)!=checksum(r.data(),DunEnd))return false;
+ const uint8_t entered=r[DunOff],cleared=r[DunOff+3],worn=r[DunOff+4];const uint64_t looted=get(r,DunOff+1,2),costumes=get(r,DunOff+5,2),bp=get(r,DunOff+7,2),suit=get(r,DunOff+9,2),notes=get(r,DunOff+11,2);
+ if(entered>=(1u<<DunLootCount)||cleared>=(1u<<DunLootCount)||looted>=(1ull<<(DunLootCount*2))||costumes>=(1ull<<CostumeCount)||bp>=(1ull<<BlueprintCount)||suit>=(1ull<<SuitPartCount)||notes>=(1ull<<DunNoteCount))return false;
+ if(worn!=255&&(worn>=CostumeCount||!((costumes>>worn)&1u)))return false;
+ for(int k=0;k<DunLootCount;k++)if(((looted>>(k*2))&1u)&&!((cleared>>k)&1u))return false;   // 最奥の宝を取った海なら、そのダンジョンは踏破している
+ if((costumes||bp||suit)&&!cleared)return false;                                              // 看板の報酬は踏破してから
+ RecordV19 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
+ next.dunEntered=entered;next.dunLooted=uint16_t(looted);next.dunCleared=cleared;next.costumeWorn=worn;next.costumes=uint16_t(costumes);next.blueprints=uint16_t(bp);next.suitParts=uint16_t(suit);next.dunNotes=uint16_t(notes);c=next;gen=n;return true;
 }
 }

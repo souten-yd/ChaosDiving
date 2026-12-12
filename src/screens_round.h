@@ -85,7 +85,7 @@ inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&
  btn(g,c,hGear,"h_gear");btn(g,c,hBook,"h_book");btn(g,c,hSound,!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2");btn(g,c,hExit,"h_exit");
  menuButton(g,c,hShop,"h_shop","ih_sushi",false,anyStock(gm));menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
  menuButton(g,c,hFish,"h_fish","ih_aji",false,false);menuButton(g,c,hUki,"h_uki","ih_uki",false,gm.permanent.rewardReady);
- fishLeftTag(g,c,hFish,gm.fishSeaLeft());awayTag(g,c,hFish,gm.permanent.fishAwayFish);if(u.gain<=0)matChipAt(g,c,144,84,gm.permanent.mats,0);
+ s3::dunChip(g,c,gm,RC-39,128);fishLeftTag(g,c,hFish,gm.fishSeaLeft());awayTag(g,c,hFish,gm.permanent.fishAwayFish);if(u.gain<=0)matChipAt(g,c,144,84,gm.permanent.mats,0);
  if(gm.permanent.mission.active){auto r=chaos::simulate(gm.permanent.mission,gm.now);char b[16];snprintf(b,sizeof b,"%u/8",unsigned(r.rooms));snum(g,c,b,hUki.x+hUki.w/2,hUki.y+hUki.h-6,'g',1);}
 }
 // ---- 店
@@ -346,8 +346,9 @@ inline void drawResultPhase(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2
   T(g,c,"rp_rescue2",RC,300,1);
  }else if(u.phase==PH_DISC){
   softBg(g,F_NEWFISH);T(g,c,"rp_disc",RC,60,1);const int cy=200;
-  for(int a=0;a<360;a+=30){float ca=std::cos(a*3.14159265f/180),sa=std::sin(a*3.14159265f/180);int r0=34+int(f%2)*4;line(g,int(RC+ca*r0),int(cy+sa*r0),int(RC+ca*(r0+20)),int(cy+sa*(r0+20)),P.C2);}
-  v3::diamond(g,RC,cy,22,P.P2);v3::diamond(g,RC,cy,14,P.C2);v3::diamond(g,RC,cy,6,P.WH);
+  if(gm.dunGrantId>=0)s3::dunBlock(g,c,gm,RC,110,26);
+  else{for(int a=0;a<360;a+=30){float ca=std::cos(a*3.14159265f/180),sa=std::sin(a*3.14159265f/180);int r0=34+int(f%2)*4;line(g,int(RC+ca*r0),int(cy+sa*r0),int(RC+ca*(r0+20)),int(cy+sa*(r0+20)),P.C2);}
+  v3::diamond(g,RC,cy,22,P.P2);v3::diamond(g,RC,cy,14,P.C2);v3::diamond(g,RC,cy,6,P.WH);}
   int y=262;
   if(gm.newRelics){T(g,c,"rr_relic",RC,y,1);y+=20;}
   if(gm.newRecords){T(g,c,"rr_record",RC,y,1);y+=20;}

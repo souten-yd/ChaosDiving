@@ -222,6 +222,9 @@ def icons():
 
 # ------------------------------------------------------------ 潜水の札（ui/l_*.png）。海の上に重ねるので、暗い縁を 1 画素つける
 DIVE_LABELS = {'l_auto': ('自動帰還', 12, 'WA'), 'l_kanki': ('帰還', 10, 'LT'), 'l_repair': ('修理代 −', 10, 'WH')}
+# スペシャルダンジョン D1 の報酬（結果の「発見」の画面）と港の小さな札
+plate('dn_t0', '遺棄船「白鳥丸」', 12, 'LT'); plate('dn_first', '初踏破', 12, 'WA'); plate('dn_xc0', '白鳥丸の船長服', 12, 'WH'); plate('dn_xb0', '漁船改・はくちょうの設計図', 12, 'WH')
+plate('dn_xs0', '船長の手袋', 12, 'WH'); plate('dn_rep', '素材と お金', 12, 'WH'); plate('dn_side', '脇の宝箱: 素材', 12, 'WH'); plate('dn_h', '白鳥丸', 10, 'LT')
 def dive_labels():
     from PIL import ImageFilter
     for name, (text, size, col) in DIVE_LABELS.items():

@@ -78,7 +78,7 @@ static void audioTick(uint32_t now){PerfScope timing(Audio);
  else if(game.scene==Scene::Dive)t=Track::Dive;
  else if(game.scene==Scene::Fishing)t=Track::Fishing;
  else if(game.scene==Scene::Drone)t=Track::Drone;
- else if(game.scene==Scene::Result){auto phase=resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics);t=phase==ResultPhase::Sales?Track::Sales:phase==ResultPhase::Storm||phase==ResultPhase::Rescue?Track::Storm:Track::Silent;}
+ else if(game.scene==Scene::Result){auto phase=resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics||game.dunGrantId>=0);t=phase==ResultPhase::Sales?Track::Sales:phase==ResultPhase::Storm||phase==ResultPhase::Rescue?Track::Storm:Track::Silent;}
  // 場面ごとの曲（pack の bgm_*）。nullptr＝曲なし。曲が取れないとき（外の素材が無い）は engineMusic が false で、従来のトーン（t）が鳴る
  const char* bgm=nullptr;bool diveV3=game.scene==Scene::Dive&&v3fw::active();
  if(!saveOK)bgm=nullptr;
@@ -301,7 +301,7 @@ static bool scrDraw(){
  if(xpStage==1&&game.scene==Scene::Result){Z.u2.xpMs=millis()-xpStart;return scrfw::render(game,Id::XpResult,soundMode,speakerOK);}
  if(guide.active&&!(Z.title&&game.scene==Scene::Harbor)){Z.u2.guidePage=int(guide.page);return scrfw::render(game,Id::Guide,soundMode,speakerOK);}   // 遊び方の案内
  if(game.scene==Scene::Result&&!scrResultNew()){   // 嵐・救助・記録や遺物を持ち帰った後: 段（売上・発見・嵐・救助）→ まとめ
-  auto ms=millis()-resultStart;auto phase=resultPhase(game.outcome,ms,resultSkipped,game.newSpecies||game.newRecords||game.newRelics);
+  auto ms=millis()-resultStart;auto phase=resultPhase(game.outcome,ms,resultSkipped,game.newSpecies||game.newRecords||game.newRelics||game.dunGrantId>=0);
   Z.u2.resultMs=ms;Z.u2.phase=int(phase);return scrfw::render(game,phase==ResultPhase::Summary?Id::Summary:Id::ResultPhase,soundMode,speakerOK);
  }
  if(game.scene==Scene::Result){   // 新種の画面を 1 つずつ → 売上は港の札に出して港へ
@@ -479,7 +479,7 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  }
  if(game.scene==Scene::Result){
   auto ms=millis()-resultStart;
-  auto phase=resultPhase(game.outcome,ms,resultSkipped,game.newSpecies||game.newRecords||game.newRelics);
+  auto phase=resultPhase(game.outcome,ms,resultSkipped,game.newSpecies||game.newRecords||game.newRelics||game.dunGrantId>=0);
   if(phase!=ResultPhase::Summary){
    unsigned f=ms/200;
    textAt(8,54,phase==ResultPhase::Sales?"AWAYA / OPEN":phase==ResultPhase::Storm?"CHAOS STORM":phase==ResultPhase::Discovery?"NEW DISCOVERY":"RESCUE",phase==ResultPhase::Storm?8:6,2);
@@ -608,7 +608,7 @@ static bool scrTouch(int x,int y,uint32_t now){
     if(double(ms)<dur+900.0)xpStart=now-uint32_t(dur+900.0);else{xpStage=2;if(!scrResultNew())game.next();}
     draw();return true;}
    if(!scrResultNew()){   // 段（売上・発見・嵐・救助）はとばす・まとめは港へ。どこでも
-    if(resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics)!=ResultPhase::Summary)resultSkipped=true;else if(xpStage==0&&game.diveXp.gain>0){xpStage=1;xpStart=now;}else game.next();
+    if(resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics||game.dunGrantId>=0)!=ResultPhase::Summary)resultSkipped=true;else if(xpStage==0&&game.diveXp.gain>0){xpStage=1;xpStart=now;}else game.next();
     draw();return true;}
    Z.nfDone|=uint64_t(1)<<U.nfId;draw();return true;   // 新しい魚の画面: どこでも触れば次へ
   // ---- 画面の作り直し 2。決まりは従来の触りと同じ（場所だけ新しい絵に合わせる）
@@ -702,7 +702,7 @@ void loop(){
  if(saveOK&&game.scene==Scene::Drone&&game.permanent.mission.active&&now-lastDroneDraw>=1000){lastDroneDraw=now;++visualFrame;draw();}
  if(saveOK&&xpStage==1&&game.scene==Scene::Result&&now-lastResultFrame>=60){lastResultFrame=now;draw();}   // 経験のゲージ・数が動く間
  if(saveOK&&game.scene==Scene::Result&&!resultSkipped&&xpStage==0&&now-lastResultFrame>=200){
-  auto previous=resultPhase(game.outcome,lastResultFrame-resultStart,false,game.newSpecies||game.newRecords||game.newRelics),current=resultPhase(game.outcome,now-resultStart,false,game.newSpecies||game.newRecords||game.newRelics);
+  auto previous=resultPhase(game.outcome,lastResultFrame-resultStart,false,game.newSpecies||game.newRecords||game.newRelics||game.dunGrantId>=0),current=resultPhase(game.outcome,now-resultStart,false,game.newSpecies||game.newRecords||game.newRelics||game.dunGrantId>=0);
   if(previous!=ResultPhase::Summary||current!=ResultPhase::Summary)draw();lastResultFrame=now;
  }
  // 丸い画面の新しい画面: 画面の画素のままの座標で当てる（従来の画面は下の 320x240 へ直した座標）
@@ -781,7 +781,7 @@ void loop(){
    else if(menuPage<3&&menuAction(x,y,menuPage)>=0){int j=rowIndex(x,y),action=menuAction(x,y,menuPage),k=menuPage*2+j;bool changed=menuPage==2?(action==2?game.marketSpecialty(j):game.toggleSpecialty(j)):(action==2?game.market(k):action==1?game.chooseSignature(k):game.chooseExcluded(k));if(changed)saveOK=save();draw();}
   }else if(game.scene==Scene::Fishing){
    if(rightBottom.contains(x,y)){game.next();draw();}
-  }else if(game.scene==Scene::Result&&wideBottom.contains(x,y)){if(resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics)!=ResultPhase::Summary)resultSkipped=true;else game.next();draw();}
+  }else if(game.scene==Scene::Result&&wideBottom.contains(x,y)){if(resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics||game.dunGrantId>=0)!=ResultPhase::Summary)resultSkipped=true;else game.next();draw();}
  }
  if(saveOK&&game.scene!=Scene::Dive&&!(game.scene==Scene::Fishing&&!game.fishIdle())&&scrfw::fxDue(now))draw();   // 動く下地（題・港・店・嵐の確認）: CoreS3 約 12fps・丸い画面約 8fps で描き直す。触りの処理の後に置き、押された時の描き直しが先
  if(saveOK&&bubbleGesture){

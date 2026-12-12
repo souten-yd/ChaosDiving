@@ -43,7 +43,7 @@ inline void enter(const chaos::Game&gm){
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);
  // 海底は海のシード（campaign.seed と epoch）から作る。同じ海（同じ epoch）の 7 日間は同じ海底で、7 日目の帰港か死で epoch が進むと変わる。魚の置き場所は日ごとに変わる。seed（時刻）は動きの乱数だけ
  // 海は 12 区が横につながる。出発の区は港（0）か、灯した星灯標（区 3・6・9）。潜水の中で区の出入りに合わせて、いまの区と隣の区だけを作る
- const dive3::SeaSpec sea{chaos::seaSeedOf(gm.permanent),chaos::startZone(gm.permanent),chaos::litZones(gm.permanent)};
+ const dive3::SeaSpec sea{chaos::seaSeedOf(gm.permanent),chaos::startZone(gm.permanent),chaos::litZones(gm.permanent),uint8_t(gm.permanent.dunLooted&0xffu),gm.permanent.costumeWorn};
  {const auto td=chaos::tide(gm.permanent);const dive3::Wx wx=gm.permanent.day==7?dive3::Wx::Storm:td==chaos::Tide::Clear?dive3::Wx::Clear:td==chaos::Tide::Haze?dive3::Wx::Haze:dive3::Wx::Rain;   // 天気（潮と日から。一枚絵と同じ決まり）
   const dive3::Effects fx=gm.diveEffects();   // 装備の効果（rig.hpp。外からの補正はここで足す）
   D.g=new dive3::Game(seed?seed:1,fx.cap+2,nullptr,int(gm.permanent.day),1.f,1.f,nullptr,wx,&fx,&sea);}if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
@@ -118,6 +118,8 @@ inline void finishInto(chaos::Game&gm){
   for(int k=0;k<3;k++)if(g.litNow&(1u<<chaos::lampZoneOf(k)))p.seaLamps|=uint8_t(1u<<k);
   p.seaStart=uint8_t(chaos::startZone(p));}
  gm.xpShards=uint32_t(g.shardCount);gm.xpSecrets=uint32_t(g.secrets);gm.xpChain=uint32_t(g.bestChain);gm.xpPerfects=uint32_t(g.perfects);gm.xpDeepest=uint32_t(g.deepest);gm.xpDeepestSet=true;   // 経験の元（獲物の値は haul から・深さ・コンボ・ちょうど・星のかけら・隠し部屋）
+ {auto&p=gm.permanent;p.dunEntered|=g.dunEnteredNow;gm.dunGrant=chaos::DunGrant{};gm.dunGrantId=-1;   // スペシャルダンジョン: 入った記録は常に・宝と記録は無事に帰ったときだけ（Lost は中の獲物を失う）
+  for(int k=0;k<dive3::DUN_COUNT;k++){const auto&r=g.runs[size_t(k)];if(!g.rescued&&(r.lootNow||r.notes)){auto gr=chaos::grantDungeon(p,k,r.lootNow,r.notes);if(gr.chests||gr.first){gm.dunGrant=gr;gm.dunGrantId=k;}}}}
  gm.farthest=uint32_t(g.deepest);gm.finish(false);
  if(g.autoReturned){auto&coins=gm.permanent.coins;coins-=std::min<uint64_t>(coins,std::max<uint64_t>(uint64_t(dive3::autoRepairFee(g.score)),gm.lastValue*15/100));}   // 修理代は売上の 15%（売値が桁で伸びても代償が軽くならない。下限は従来の点数の 15%）   // 自動帰還の修理代（海のリセットはしない＝finish(false)）
 }

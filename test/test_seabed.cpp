@@ -107,12 +107,12 @@ int main(){
   Seabed u=generateZone(777,0);Prefab bad2=pf;bad2.rows[0]="#####";CHECK(!stampPrefab(u,bad2,20,6),"形が合わないプレハブは断る");}
  // autotile の決まり: 47 通り・番号の範囲・変種の数（素の岩 8・まっすぐな縁 4・薄い板と細い柱 3・角 2・残り 1）・帯は層で 4 つ
  {int n=0,sum=0;for(int c=0;c<256;c++)if(clsTable()[size_t(c)]!=255){n++;sum+=autotileVariants(c);}CHECK(n==47&&clsTable()[0]==0,"autotile の型は 47 通り（素の岩が 0 番）");
-  CHECK(sum==BANK_SLOT&&BANK_TILES==312,"1 帯 78 枚・4 帯で 312 枚");
+  CHECK(sum==BANK_SLOT&&BANK_TILES==390,"1 帯 78 枚・5 帯（4 つの層と、ダンジョンの船体）で 390 枚");
   std::set<int> v;for(int c=0;c<COLS*4;c++)v.insert(autotileIndex(0,c,3,0)%BANK_SLOT);CHECK(v.size()==size_t(BANK_PLAIN)&&*v.rbegin()<BANK_PLAIN,"素の岩は 8 変種（番号 0〜7）");
   {bool ok=true;std::set<int> used;for(int code=0;code<256;code++)if(clsTable()[size_t(code)]!=255){std::set<int> vv;for(int c=0;c<200;c++){int t=autotileIndex(code,c,c*7%ROWS,5,2);if(t<2*BANK_SLOT||t>=3*BANK_SLOT)ok=false;vv.insert(t);}
      if(int(vv.size())!=autotileVariants(code))ok=false;for(int t:vv){if(used.count(t))ok=false;used.insert(t);}}
    CHECK(ok&&int(used.size())==BANK_SLOT,"型ごとの番号は重ならず、帯（層 2）の 78 枚を全部使う");}
-  CHECK(autotileIndex(1,3,3,9,0)/BANK_SLOT==0&&autotileIndex(1,3,3,9,3)/BANK_SLOT==3&&autotileIndex(1,3,3,9,7)/BANK_SLOT==3,"帯は層で決まる（範囲の外は端の帯）");
+  CHECK(autotileIndex(1,3,3,9,0)/BANK_SLOT==0&&autotileIndex(1,3,3,9,3)/BANK_SLOT==3&&autotileIndex(1,3,3,9,4)/BANK_SLOT==4&&autotileIndex(1,3,3,9,7)/BANK_SLOT==4,"帯は層で決まる（4 はダンジョンの船体・範囲の外は端の帯）");
   {Seabed z=generateSeaZone(77,7);bool ok=z.layer==2;for(int i=0;i<COLS*ROWS;i++)if(z.tiles[size_t(i)]!=0xFFFF&&z.tiles[size_t(i)]/BANK_SLOT!=2)ok=false;CHECK(ok,"区 8（深場）の地形は層 2 の帯の絵");}}
  // 手描きの地図は従来どおり（既定の Game）
  {Game G(1);CHECK(G.sb.hand&&G.d.x==3*TILE&&seabedNow().currents.size()==2&&bgmBand(100,100)==0&&bgmBand(1500,(SEA_OFF+10)*TILE)==3,"既定の Game は手描きの地図（従来の座標）");}

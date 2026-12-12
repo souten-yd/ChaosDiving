@@ -59,7 +59,7 @@ inline void drawHudRound(Surface&g,View&V,const Game&G,float tm){
  // 深さ・潮（見本: 中央の少し上に 2 枚並ぶ）
  panel(g,190,26,40,18,C.c);{char b[16];snprintf(b,sizeof b,"%dm",int(d.y/TILE*5+6));num(g,V,b,226,27,'w',2);}
  panel(g,234,26,52,18,C.c);lab(g,V,d.y>dive3::deepY()?U_tide_haze:U_tide,260,27,1);
- if(G.sea12){panel(g,146,26,40,18,C.c);char b[12];snprintf(b,sizeof b,"%d/%d",G.sb.zone+1,ZONES);num(g,V,b,166,27,'w',1);}
+ if(G.sea12){panel(g,146,26,40,18,C.c);char b[12];snprintf(b,sizeof b,"%d/%d",G.sb.zone+1,G.nz);num(g,V,b,166,27,'w',1);}
  // 連鎖（右上）
  if(G.chain>=2){panel(g,300,90,76,18,C.g,.88f);int w=lab(g,V,U_rensa,304,92);numI(g,V,"x",G.chain,304+w+2,91,'g');rect(g,302,106,int(std::lround(72*clampf(G.chainT/T.chainWin,0,1))),2,C.g);}
  // 逆流
@@ -107,7 +107,7 @@ inline void drawDiveRound(Surface&out,View&V,const Game&G){
  for(auto&r:G.ripples)circ(out,int(r.x),int(r.y),int(3+r.t*50),C.w,0,0,r.t>.18f?A16(.4f):16u);
  if(G.state==State::Rescue)spr(out,V.art.uki,unsigned(int(tm*8))%4,int(std::lround(d.x))-cx+26,int(std::lround(d.y))-cy-34+std::sin(tm*6)*2);
  if(G.state==State::Surface)rect(out,0,0,RW,RH,C.w,std::min(16u,A16(clampf(G.endT/1.5f,0,1)*.85f)));
- if(G.state==State::Dive)drawHudRound(out,V,G,tm);
+ if(G.state==State::Dive){drawHudRound(out,V,G,tm);drawDunHud(out,V.art.dun,G);}
  else{drawAirArc(out,V,G,tm);drawBasketRound(out,V,G,tm);}
  if(G.state==State::Rescue){panel(out,RC-64,170,128,26,C.r);lab(out,V,U_rescue,RC,174,1);}
  if(G.state==State::Auto){panel(out,RC-76,160,152,44,C.g);lab(out,V,U_auto,RC,167,1);char b[16];snprintf(b,sizeof b,"%d/%d",G.autoKept,G.autoKept+G.autoLost);num(out,V,b,RC,184,'g',1);

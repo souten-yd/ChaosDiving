@@ -99,6 +99,7 @@ struct Scenery{
  }
  // 1 区ぶんの飾りを決める。col0: その区の左端の絶対の列。床＝開いたマスの下が岩・天井＝開いたマスの上が岩
  void build(const dive3::Seabed&z,int col0){
+  if(z.layer>=4)return;   // ダンジョンの部屋（船体の帯）には自然の飾りを置かない
   const int L=z.layer<0?0:z.layer>3?3:z.layer;const uint8_t bit=uint8_t(1u<<L);const uint32_t sd=uint32_t(z.seed)^uint32_t(z.seed>>32);
   int wsum[2]={0,0};for(int i=0;i<DECO_KINDS;i++)if(kDeco[i].layers&bit)wsum[kDeco[i].place]+=kDeco[i].weight;
   const int bio=z.bio;const int fpct=bio>=0?int(dive3::biomeDefs()[size_t(bio)].floorPct):62;

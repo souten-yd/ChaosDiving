@@ -4,11 +4,12 @@
   層 1 中層   … 青い岩に藻の上面・割れ目の苔
   層 2 深場   … 暗い玄武岩（縦の柱の目地）に光る苔
   層 3 星船の域 … 金属板（六角の目地）と回路
+  層 4 遺棄船   … 錆びた鉄板（段違いの継ぎ目・鋲・錆の筋）と丸窓・配管・ハッチ・通気口（素の岩の 8 変種）。ダンジョンの部屋と入口の船体だけ
 つなぎ目の決まり（どの変種が隣り合っても切れ目が出ない）:
   - 岩の層の境の高さ（COURSE_Y）と、上下の端をまたぐ層の縦の目地（WRAP_JOINT）は全部の変種で同じ。端に触れる石の明るさは基準のまま
   - 玄武岩の柱の縦の目地（BASALT_X）・金属板の六角の目地は 48px で繰り返す
   - 開いた辺の切れ込みの深さは、辺の両端 4px で 1px に固定（隣の縁とつながる）
-使い方: build_bank() → 312 枚（層 4 × 78 枚）の RGBA（numpy）。並びは terrain_autotile.py の slot の決まり。"""
+使い方: build_bank() → 390 枚（層 5 × 78 枚）の RGBA（numpy）。並びは terrain_autotile.py の slot の決まり。"""
 import numpy as np
 T = 48
 B4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
@@ -19,6 +20,7 @@ RAMP = [
     [hexc(c) for c in ('#0B1732', '#17224A', '#232C55', '#3A477C', '#5C6CA6', '#8A9BD0')],   # 中層: 青い岩（H1・H2・H3）
     [hexc(c) for c in ('#050A1A', '#0B1430', '#141A36', '#1F2850', '#313E72', '#4C5C96')],   # 深場: 玄武岩（K0・K1・H0・H1）
     [hexc(c) for c in ('#0B1230', '#141A36', '#232C55', '#3A477C', '#5C6CA6', '#8FA3B8')],   # 星船: 外殻（H0〜H3・GY）
+    [hexc(c) for c in ('#120E16', '#2A2028', '#46363C', '#6B5048', '#8E6A55', '#B98C68')],   # 遺棄船: 錆びた鉄（暖かい灰褐色。WK・WD・WL に寄せる）
 ]
 # 上面（床）の帯の色: 明・中・暗
 CAP = [
@@ -26,6 +28,7 @@ CAP = [
     [hexc('#8FD07A'), hexc('#3F9A5A'), hexc('#236C4A')],   # 藻
     [hexc('#4C5C96'), hexc('#313E72'), hexc('#1F2850')],   # 玄武岩の縁（細い）
     [hexc('#8FA3B8'), hexc('#5C6CA6'), hexc('#3A477C')],   # 金属の縁（明るすぎると暗がりの網目から点線に見えるので GY まで）
+    [hexc('#C98A5E'), hexc('#8E5A40'), hexc('#4A2C26')],   # 錆びた縁（WL より少し暗い・WD・WK）
 ]
 C1, C2, WH = hexc('#38C9CB'), hexc('#81F5DB'), hexc('#F2FFF4')
 P0, P1, P2 = hexc('#241A4A'), hexc('#4A349A'), hexc('#8A6BE8')
@@ -203,7 +206,66 @@ def mat_hull(rng):
     if rng.p(20):   # 光る窓（古代光の紫）
         x, y = rng.i(8, 34), rng.i(8, 36); ov[y:y + 3, x:x + 5] = P1; ov[y, x:x + 5] = P2; ov[y + 1, x + 1] = (196, 176, 255)
     return t, ov
-def material(rng, layer):
+def mat_ship(rng, variant):
+    """遺棄船の鉄板: 上段は幅 48 の板（継ぎ目は左端 x=0 だけ）・下段は幅 24 の板 2 枚（継ぎ目は x=0 と 24）。段の境は y=0 と 24。どの変種でも同じ位置なので隣とつながる。
+    鋲（板の四隅）と錆の筋は全部の変種に。素の岩の 8 変種: 0 鉄板・1 丸窓・2 横の配管・3 縦の配管・4 ハッチ・5 錆びた板・6 通気口・7 灯りの窓（2 つ）"""
+    variant = (0, 5, 0, 5, 0, 1, 2, 7)[variant % 8]   # 8 変種のうち 5 つは飾りなし（窓・配管・灯りは少なめ。壁一面が模様にならないように）
+    t = np.full((T, T), 2, np.int8); ov = np.full((T, T, 3), -1, np.int16)
+    BR, BRD, ST, STH, STD, GL, GLH = (212, 140, 90), (142, 90, 64), (92, 108, 142), (143, 163, 184), (35, 44, 85), (11, 23, 50), (56, 201, 203)
+    plates = [(0, 0, 47, 23), (0, 24, 23, 47), (24, 24, 47, 47)]
+    for (x0, y0, x1, y1) in plates:
+        t[y0, x0:x1 + 1] = 0; t[y0:y1 + 1, x0] = 0                          # 継ぎ目（上と左）
+        t[y0 + 1, x0 + 1:x1] = 3; t[y0 + 1:y1, x0 + 1] = 3                  # 光は左上（上と左の縁を 1 段明るく）
+        t[y1, x0 + 1:x1 + 1] = np.where(y1 == 47, t[y1, x0 + 1:x1 + 1], 1); t[y0 + 1:y1 + 1, x1] = np.where(x1 == 47, t[y0 + 1:y1 + 1, x1], 1)   # 下と右は暗く（端の行・列は隣の継ぎ目と重なるので触らない）
+    # 板の中の濃淡（ゆるいまだら）
+    for (x0, y0, x1, y1) in plates:
+        for _ in range(rng.i(1, 3)):
+            w, h = rng.i(8, 16), rng.i(4, 8); x, y = rng.i(x0 + 3, max(x0 + 3, x1 - w - 3)), rng.i(y0 + 3, max(y0 + 3, y1 - h - 3))
+            t[y:y + h, x:x + w] = np.clip(t[y:y + h, x:x + w] + rng.pick([-1, 1]), 0, 5)
+    # 鋲（四隅。明るい点＋下に影）
+    for (x0, y0, x1, y1) in plates:
+        for (rx, ry) in ((x0 + 4, y0 + 4), (x1 - 4, y0 + 4), (x0 + 4, y1 - 5), (x1 - 4, y1 - 5)):
+            if 2 <= rx < T - 2 and 2 <= ry < T - 3: ov[ry, rx] = (160, 130, 110); ov[ry + 1, rx] = (46, 34, 38)
+    # 錆の筋（鋲の下へ垂れる。端の 3px には出ない）
+    for _ in range(rng.i(3, 6) + (6 if variant == 5 else 0)):
+        x = rng.i(5, 42); y = rng.i(4, 30); L = rng.i(3, 9)
+        for q in range(L):
+            if y + q < T - 4 and ov[y + q, x, 0] < 0: ov[y + q, x] = BRD if q % 3 else (110, 68, 50)
+        if variant == 5 and rng.p(60):
+            for q in range(L // 2):
+                if y + q < T - 4 and x + 1 < T - 4: ov[y + q, x + 1] = (110, 68, 50)
+    def disc(cx, cy, r, c):
+        for yy in range(cy - r, cy + r + 1):
+            for xx in range(cx - r, cx + r + 1):
+                if (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r + r // 2 and 0 <= xx < T and 0 <= yy < T: ov[yy, xx] = c
+    if variant == 1:    # 丸窓: 真鍮の枠・暗いガラス・左上に光
+        disc(24, 12, 9, BRD); disc(24, 12, 8, BR); disc(24, 12, 6, GL)
+        for (dx, dy) in ((-3, -3), (-2, -3), (-3, -2), (-2, -2)): ov[12 + dy, 24 + dx] = GLH
+        ov[16, 27] = (26, 90, 130); ov[15, 28] = (26, 90, 130)
+    elif variant == 2:  # 横の配管（全部の変種で y=28..36・隣へつながる）
+        for y in range(28, 37):
+            tone = STH if y == 29 else ST if y < 33 else STD if y < 36 else (20, 26, 52)
+            ov[y, :] = tone
+        for fx in (10, 36):
+            ov[26:39, fx:fx + 3] = (62, 78, 120); ov[26:39, fx] = STH; ov[26, fx:fx + 3] = STH
+    elif variant == 3:  # 縦の配管（x=20..28・上から下まで）
+        for x in range(20, 29):
+            tone = STH if x == 21 else ST if x < 25 else STD if x < 27 else (20, 26, 52)
+            ov[:, x] = tone
+        for fy in (8, 34):
+            ov[fy:fy + 3, 18:31] = (62, 78, 120); ov[fy, 18:31] = STH
+    elif variant == 4:  # ハッチ: 暗い枠・丸い取っ手
+        ov[13:35, 10:38] = (46, 34, 38); ov[14:34, 11:37] = (80, 62, 58); ov[14, 11:37] = (143, 118, 100)
+        disc(24, 24, 5, BRD); disc(24, 24, 4, BR); ov[24, 20:29] = BRD; ov[20:29, 24] = BRD
+    elif variant == 6:  # 通気口: 横の溝 4 本
+        ov[13:35, 12:36] = (20, 14, 22)
+        for k in range(4): ov[15 + k * 5, 13:35] = (110, 80, 66); ov[16 + k * 5, 13:35] = (46, 34, 38)
+    elif variant == 7:  # 灯りの窓 2 つ（小さい・青緑に光る）
+        for cx in (12, 36):
+            ov[8:16, cx - 4:cx + 5] = (46, 34, 38); ov[9:15, cx - 3:cx + 4] = GLH; ov[9:12, cx - 3:cx + 4] = (129, 245, 219); ov[14, cx - 3:cx + 4] = (26, 90, 130)
+    return t, ov
+def material(rng, layer, variant=0):
+    if layer == 4: return mat_ship(rng, variant)
     if layer == 2: return mat_basalt(rng)
     if layer == 3: return mat_hull(rng)
     return mat_strata(rng, layer)
@@ -221,11 +283,11 @@ def _columns(rng, lo, hi):
     return d
 def make_tile(layer, code, variant):
     rng = Rng((layer * 1000003 + code * 7919 + variant * 104729 + 12345) & 0x7fffffff)
-    t, ov = material(rng, layer)
+    t, ov = material(rng, layer, variant if code == 0 else 0)
     N, E, S, W = bool(code & 1), bool(code & 2), bool(code & 4), bool(code & 8)
     NW, NE, SE, SW = bool(code & 16), bool(code & 32), bool(code & 64), bool(code & 128)
     solid = np.ones((T, T), bool)
-    metal = layer == 3
+    metal = layer >= 3
     # 開いた辺の切れ込み（金属は切れ込まない＝まっすぐな板。下だけ少し）
     if N:
         d = _profile(rng, 0 if metal else 2, 0) if not metal else np.zeros(T, np.int8)
@@ -294,7 +356,7 @@ def make_tile(layer, code, variant):
     # 陰と光（明るさの段を上げ下げ。段の境は Bayer）
     yy, xx = np.mgrid[0:T, 0:T]; bay = B4[yy & 3, xx & 3]
     tt = t.astype(np.int16)
-    capT = {0: 4, 1: 4, 2: 2, 3: 3}[layer]
+    capT = {0: 4, 1: 4, 2: 2, 3: 3, 4: 3}[layer]
     # 上面の下: 明るい帯（10px。下へ向かって Bayer で消える）
     lit = (dU >= 0) & (dU < capT + 11)
     k = np.clip((capT + 11 - dU) * 16 // 11, 0, 16)
@@ -364,7 +426,7 @@ def make_tile(layer, code, variant):
         m = (dU >= 0) & (dU < capT)
         img = np.where((m & (dU == 0))[..., None], np.array(cap[0], np.int16), img)
         img = np.where((m & (dU == 1))[..., None], np.array(cap[1], np.int16), img)
-        img = np.where((m & (dU == 2))[..., None], np.array(RAMP[3][0], np.int16), img)
+        img = np.where((m & (dU == 2))[..., None], np.array(RAMP[layer][0], np.int16), img)
         if N:
             x = rng.i(4, 14)
             while x < T - 10:
@@ -373,10 +435,10 @@ def make_tile(layer, code, variant):
                     if dU[4, x + q] == 4: img[4, x + q] = C1 if q not in (0, L - 1) else (44, 151, 188)
                 x += L + rng.i(8, 18)
         ml = (dL == 0) & ~m; img = np.where(ml[..., None], np.array(cap[1], np.int16), img)
-        mr = (dR == 0) & ~m; img = np.where(mr[..., None], np.array(RAMP[3][0], np.int16), img)
-        mdn = (dD == 0) & ~m; img = np.where(mdn[..., None], np.array(RAMP[3][0], np.int16), img)
+        mr = (dR == 0) & ~m; img = np.where(mr[..., None], np.array(RAMP[layer][0], np.int16), img)
+        mdn = (dD == 0) & ~m; img = np.where(mdn[..., None], np.array(RAMP[layer][0], np.int16), img)
     # 左の縁の 1px の明るい線（岩）
-    if layer != 3:
+    if layer < 3:
         ml = (dL == 0) & (dU > capT)
         hi = np.clip(tt + 1, 0, 5)
         img = np.where(ml[..., None] & ~has[..., None], rgb[hi], img)

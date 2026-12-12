@@ -30,7 +30,7 @@ struct IRng{
  bool pct(int p){return below(100)<p;}
 };
 // ---- 置き物
-enum class ObjKind:uint8_t{School,Ika,Tako,Star,Shard,Beacon,Secret,Current,Entrance,Lamp};   // Lamp: 星灯標（区 3・6・9 の右端の近く。灯すと次の潜水の出発点になる）。Beacon は空気の足し（各区に 2 つ）
+enum class ObjKind:uint8_t{School,Ika,Tako,Star,Shard,Beacon,Secret,Current,Entrance,Lamp,Key,Switch,Chest,Note,DunExit,Guard,Door,DunGate};   // Key〜DunGate はスペシャルダンジョン（dungeon.hpp）: 鍵・電源の盤・宝箱・記録の端末・出口の扉・番人（巡回する作業ロボ）・扉（閉じている間は岩）・入口の船体（その四角の岩を鉄板の帯で描く）   // Lamp: 星灯標（区 3・6・9 の右端の近く。灯すと次の潜水の出発点になる）。Beacon は空気の足し（各区に 2 つ）
 // 座標は「マス」の単位（1 マス＝48px）。School: n 匹・ax,ay は泳ぐ幅(px)。Secret/Current: (c,r) 左上・w,h マス数。Current: vx,vy は流れ(px/s)。Entrance: tag は入口の種類
 struct Placed{ObjKind kind=ObjKind::School;float c=0,r=0;int n=0;float ax=0,ay=0,w=0,h=0,vx=0,vy=0;int tag=0;};
 // ---- 地形の性格。既定値は手描きの地図に近い海
@@ -122,9 +122,9 @@ inline BiomeParams zoneParams(uint64_t seaSeed,int zone){
 }
 // ---- 自動で並べる絵（autotile）の決まり。tools/terrain_autotile.py と同じ（試験で突き合わせる）
 // 岩のマスごとに、水（開き）の向き 4 つ（北1・東2・南4・西8）と、斜めの角の水 4 つ（左上16・右上32・右下64・左下128。両隣が岩のときだけ）で 47 通り。
-// 帯は層で 4 つ（0 浅場: 砂と珊瑚の岩・1 中層: 青い岩と藻・2 深場: 玄武岩と光る苔・3 星船の域: 金属板と回路）。区の層（BiomeParams::layer）で決まる。
+// 帯は 5 つ（0 浅場: 砂と珊瑚の岩・1 中層: 青い岩と藻・2 深場: 玄武岩と光る苔・3 星船の域: 金属板と回路・4 遺棄船・ダンジョンの船体: 錆びた鉄板と窓と配管）。0〜3 は区の層（BiomeParams::layer）で決まり、4 はダンジョンの部屋と入口の船体（DunGate）だけ。
 // 1 帯 78 枚: 素の岩 8 変種・まっすぐな縁（北・東・南・西）は 4 変種ずつ・薄い板（北と南）と細い柱（東と西）は 3 変種ずつ・外の角（2 辺）と内の角（斜め 1 つ）は 2 変種ずつ・残りは 1 つ。計 312 枚
-constexpr int BANK_SLOT=78,BANK_BANDS=4,BANK_TILES=BANK_SLOT*BANK_BANDS,BANK_PLAIN=8;
+constexpr int BANK_SLOT=78,BANK_BANDS=5,BANK_TILES=BANK_SLOT*BANK_BANDS,BANK_PLAIN=8;
 inline const std::array<uint8_t,256>& clsTable(){
  static std::array<uint8_t,256> t=[]{std::array<uint8_t,256> a;a.fill(255);int n=0;
   for(int code=0;code<256;code++){int o=code&15,d=code>>4;bool ok=true;
@@ -157,7 +157,8 @@ inline uint16_t autotileIndex(int code,int c,int r,uint64_t seed,int layer=0){
 // ---- 海底
 template<int R> struct SeabedT{
  std::array<char,COLS*R> m;uint64_t seed=0;int zone=0,layer=0,bio=-1;bool hand=false,lamp=false;   // layer: 層 0..3（地形の絵の帯・飾りの組み合わせ）
- int exitCol=3;Pt exit,start;
+ int exitCol=3;Pt exit,start;int exitRow=0;float exitCost=0;int dark=-1;   // exitRow・exitCost: 帰還の場の種の行と初めの道のり（ダンジョンの出口の扉。普通の区は行 0・0）／dark: ダンジョンの部屋の暗さ（-1=層から）
+
  std::vector<Placed> items;       // 地形が決める置き物（Current・Secret・Beacon・Star・Entrance）
  std::vector<Current> currents;   // items の Current から（決まりが引く）
  bool hasSecret=false;float secX0=0,secX1=0,secY0=0,secY1=0;   // 隠し場所の長方形(px)
@@ -187,6 +188,7 @@ template<int R> struct SeabedT{
    if(!(code&9)&&!solid(c-1,r-1))code|=16;if(!(code&3)&&!solid(c+1,r-1))code|=32;if(!(code&6)&&!solid(c+1,r+1))code|=64;if(!(code&12)&&!solid(c-1,r+1))code|=128;
    tiles[size_t(r)*COLS+c]=autotileIndex(code,c,r,seed,layer);
   }
+  for(auto&o:items)if(o.kind==ObjKind::DunGate)for(int r=int(o.r);r<int(o.r+o.h)&&r<R;r++)for(int c=int(o.c);c<int(o.c+o.w)&&c<COLS;c++){uint16_t&t=tiles[size_t(r)*COLS+c];if(t!=0xFFFF)t=uint16_t(4*BANK_SLOT+t%BANK_SLOT);}   // 入口の船体: 岩を鉄板の帯（4）で描く
  }
  int openCount()const{int n=0;for(char ch:m)n+=ch=='.';return n;}
 };
@@ -514,7 +516,8 @@ inline Seabed generateZone(uint64_t seaSeed,int zoneIndex,const BiomeParams&p=de
  return sb;
 }
 // その海の 1 区（海のシードと区の番号 0..11 から。層のバイオーム・端の通り道・星の核・星灯標を決める）
-inline Seabed generateSeaZone(uint64_t seaSeed,int zone){return generateZone(seaSeed,zone,zoneParams(seaSeed,zone));}
+inline void placeDungeonEntrance(Seabed&sb,uint64_t seaSeed,int zone);   // dungeon.hpp
+inline Seabed generateSeaZone(uint64_t seaSeed,int zone){Seabed sb=generateZone(seaSeed,zone,zoneParams(seaSeed,zone));placeDungeonEntrance(sb,seaSeed,zone);return sb;}
 // 地図が約束を守っているか（試験・生成のあとの確認）。守れていなければ false
 inline bool seabedSane(const Seabed&sb){
  std::vector<uint8_t> seen;int n=reachFill(sb,seen);if(!n||n!=sb.openCount())return false;
@@ -638,3 +641,4 @@ inline std::vector<Placed> spawn(const Seabed&sb,const BiomeParams&p,int day,flo
  return out;
 }
 }
+#include "dungeon.hpp"

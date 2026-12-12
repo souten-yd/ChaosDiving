@@ -78,7 +78,7 @@ template<class FT,class SOL> inline void relaxField(FT&f,int W,int H,SOL isSolid
 inline const Field& fieldOf(const Seabed&z){
  if(!z.exitOk){
   std::vector<std::pair<int,float>> sd;
-  if(z.homeHere)sd.push_back({int(std::floor(z.exit.x/TILE)),0.f});
+  if(z.homeHere)sd.push_back({z.exitRow*COLS+int(std::floor(z.exit.x/TILE)),z.exitCost});
   if(z.edgeCol>=0)for(int r=0;r<ROWS;r++)if(z.edgeCost[size_t(r)]>=0&&!z.solid(z.edgeCol,r))sd.push_back({r*COLS+z.edgeCol,z.edgeCost[size_t(r)]});
   relaxField(z.exitF,COLS,ROWS,[&](int c,int r){return z.solid(c,r);},sd);z.exitOk=true;
  }
@@ -168,7 +168,7 @@ struct ViewSpec{int w,h;float bx,by,bw,bh;float basketX,basketY;float coinX,coin
 inline constexpr ViewSpec VIEW_CORE{SW,SH,BTN_X,BTN_Y,BTN_W,BTN_H,268,14,250,30};
 inline constexpr ViewSpec VIEW_ROUND{466,466,203,400,60,40,416,119,300,50};
 // 連なりの海（12 区）の指定。seed=海のシード・home=この潜水の出発の区（0=港・2/5/8=星灯標）・lit=すでに灯っている星灯標の区のビット。home が帰還の出口のある区（港の出口か、灯標の浮上口）
-struct SeaSpec{uint64_t seed=0;int home=0;uint16_t lit=0;};
+struct SeaSpec{uint64_t seed=0;int home=0;uint16_t lit=0;uint8_t looted=0;uint8_t costume=255;};   // looted: この海で取った宝箱（bit=dunId*2+Chest の tag。スペシャルダンジョンの宝は海に 1 回）
 class Game{
 public:
  float xpPct=0;   // 値 1 あたりに入る経験の %（段の必要量に対して）。0 なら出さない（dive_v3.h の enter が設定）
@@ -208,20 +208,29 @@ public:
  std::array<int8_t,ZONES> zbio{};std::array<float,ZONES> zft{};BiomeFx bfx;   // 区ごとのバイオーム（連なりの海）・いまの区の仕掛けの効き（毎コマ update が決める）
  int zoneBio(int z)const{return sea12&&z>=0&&z<ZONES?int(zbio[size_t(z)]):-1;}
  int bioNow()const{return zoneBio(sb.zone);}
- bool sea12=false;SeaSpec sea;Seabed nb;bool nbOn=false;int zoneSerial=0;   // zoneSerial: 区の読み込みのたびに増える（見た目の飾りの作り直しの目印）
+ bool sea12=false;SeaSpec sea;Seabed nb;bool nbOn=false;int zoneSerial=0;int nz=ZONES;   // nz: 区（ダンジョンの中は部屋）の数
+ // ---- スペシャルダンジョン（dungeon.hpp）。dun>=0 の間は、海の区の代わりに部屋の列を同じ仕組み（いまの部屋と近い隣の部屋だけ持つ・端から端への帰還の場）で持つ。
+ // 入るとき海の側の持ち物（区・魚・灯標・帰還の目標）を DunStash へ預け、出るとき戻す。帰還ラインは「部屋の中の出口までの道のり＋入口から海の出口までの道のり（dunOutCost）」
+ struct DunStash{Seabed sb,nb;bool nbOn=false;std::vector<Fish> fish;std::vector<School> schools;std::vector<Shard> shards;std::vector<Beacon> beacons;std::vector<Lamp> lamps;Pt homeExit,homeSet,startPt,entry;SeaSpec sea;std::array<int8_t,ZONES> zbio{};std::array<float,ZONES> zft{};int nz=ZONES;uint32_t beaconMask=0;};
+ std::unique_ptr<DunStash> stash;int dun=-1;std::array<DunRun,DUN_COUNT> runs;DunRun& R(){return runs[size_t(dun<0?0:dun)];}   // runs: ダンジョンごとの仕掛けの状態（潜水の間だけ）
+ uint64_t realSea=0;uint8_t seaLooted=0;float dunOutCost=0;uint32_t dunBeaconMask=0;
+ bool dunArm=true;int pendingEnter=-1;uint8_t dunEnteredNow=0;   // dunArm: 入口・出口の近くから離れるまで、次の出入りをしない
+ float hurtT=0,bannerT=0,bannerCool=0,noteT=0;int banner=-1,noteId=-1;   // 札（banner: 0 鍵 1 扉 2 電源 3 電源の扉 4 最奥の宝 5 脇の宝 6 鍵が要る 7 電源が落ちている）と記録の表示
+ bool inDun()const{return dun>=0;}
+   // zoneSerial: 区の読み込みのたびに増える（見た目の飾りの作り直しの目印）
  uint16_t visitedMask=0,litNow=0,starMask=0,secretMask=0;uint32_t beaconMask=0;int deepest=0,secrets=0;float popCount=1,popSize=1;
  Pt homeExit,startPt,homeSet;   // homeExit: 出口（港の出口か灯標の浮上口）の絶対座標
  std::array<std::array<float,ROWS>,ZONES> gateCost{};std::array<bool,ZONES> gateOk{};
  static constexpr float LoadM=8.f*TILE,UnloadM=10.f*TILE;   // 隣の区を読む・手放す距離（端から）。手放す方を遠くして行き来で作り直さない
  float zoneX(const Seabed&z)const{return sea12?float(z.zone)*WW:0.f;}
- void bindWorld()const{useSeabed(sb,sea12?sb.zone*COLS:0,nbOn?&nb:nullptr,nbOn?nb.zone*COLS:0,sea12?ZONES:1);}
+ void bindWorld()const{useSeabed(sb,sea12?sb.zone*COLS:0,nbOn?&nb:nullptr,nbOn?nb.zone*COLS:0,sea12?nz:1);}
  const Seabed* zoneSb(int z)const{if(sb.zone==z)return &sb;if(nbOn&&nb.zone==z)return &nb;return nullptr;}
  int layerNow()const{return sea12?layerOfZone(sb.zone):0;}
  int bandNow()const{return sea12?layerOfZone(sb.zone):bgmBand(d.x,d.y);}   // 音楽の帯: 連なりでは層（浅場・中層・深場・星船の域）
  // 周りの暗さの補正（層ごとの dark を、区の中央どうしで滑らかにつなぐ）。単独の地図は 0
  float darkNow()const{
   if(!sea12)return 0.f;const float fz=d.x/WW-.5f;int i=int(std::floor(fz));const float t=fz-float(i);
-  auto dk=[&](int z){z=z<0?0:z>=ZONES?ZONES-1:z;return float(zoneParams(sea.seed,z).dark);};
+  auto dk=[&](int z){z=z<0?0:z>=nz?nz-1:z;return dun>=0?float(dunDark(dun,z)):float(zoneParams(sea.seed,z).dark);};
   return dk(i)*(1.f-t)+dk(i+1)*t;
  }
  // 帰還の目標（絶対座標）。出口のある区ではその出口。ほかの区では、帰還の場の下り坂をたどって着く端の通り道の、隣の区のすぐ向こう側
@@ -260,6 +269,7 @@ private:
  int tagZone=0;
  // 1 区ぶんの魚・群れ・かけら・星を置く（連なりでは座標を区の位置へずらし、区の番号を付ける＝手放すとき区ごとに消せる）
  void populateZone(const Seabed&z,float count,float size){
+  if(dun>=0){populateDun(z);return;}
   const BiomeParams bp=sea12?zoneParams(sea.seed,z.zone):biome;const int zi=sea12?z.zone:0;const float off=sea12?float(z.zone*COLS):0.f;
   Fish* base=fish.data();tagZone=zi;
   if(wx==Wx::Storm)size*=StormGroup;
@@ -307,12 +317,16 @@ private:
  void rebuildSites(){
   beacons.clear();lamps.clear();
   auto add=[&](const Seabed&z){const float o=zoneX(z);const int zi=sea12?z.zone:0;
-   for(int k=0;k<2;k++)beacons.push_back({o+z.beacon[k].x,z.beacon[k].y,((beaconMask>>(zi*2+k))&1u)!=0,0,zi,k});
+   for(int k=0;k<2;k++)if(z.beacon[k].x!=0||z.beacon[k].y!=0)beacons.push_back({o+z.beacon[k].x,z.beacon[k].y,((beaconMask>>(zi*2+k))&1u)!=0,0,zi,k});
    if(sea12&&z.lamp&&z.shaftCol>=0)lamps.push_back({o+z.lampPos.x,z.lampPos.y,(((sea.lit|litNow)>>zi)&1u)!=0,0,zi});};
   add(sb);if(nbOn)add(nb);
  }
  // この区の表面の穴と、帰還の場の種を決める（出口のある区は出口を開け、ほかの区は閉じる）。雨の流れもここで足す
  void prepZone(Seabed&z){
+  if(dun>=0){   // ダンジョンの部屋: 部屋 0 の出口の扉が帰還の出口（海の出口までの道のり dunOutCost から）。ほかの部屋は端から
+   z.homeHere=z.zone==0;z.edgeCol=-1;z.edgeCost.fill(-1.f);
+   if(z.homeHere)z.exitCost=dunOutCost;else{ensureGateCost(z.zone);z.edgeCol=0;z.edgeCost=gateCost[size_t(z.zone)];}   // 出口は部屋 0（左）。ほかの部屋の左の端から
+   z.finalize();return;}
   const int E=z.exitCol;
   z.m[size_t(E-1)]='#';z.m[size_t(E)]='#';   // 行 0 の自然の穴は閉じる（海の表面に出られるのは出口のある区だけ）
   z.homeHere=z.zone==sea.home;z.edgeCol=-1;z.edgeCost.fill(-1.f);
@@ -323,7 +337,7 @@ private:
   z.finalize();
   if(wx==Wx::Rain){Current cu;if(weatherCurrent(z,day,cu))z.currents.push_back(cu);}
  }
- Seabed makeZone(int zi){Seabed z=generateSeaZone(sea.seed,zi);prepZone(z);return z;}
+ Seabed makeZone(int zi){Seabed z=dun>=0?buildDunRoom(dun,zi,realSea,R(),uint8_t((seaLooted>>(dun*2))&3)):generateSeaZone(sea.seed,zi);prepZone(z);return z;}
  // 区 zi（出口のある区の外側）の端から出口までの道のり。出口側の隣の区の帰還の場から読む（その区が手元に無ければ一時的に作る）
  void ensureGateCost(int zi){
   if(zi==sea.home||gateOk[size_t(zi)])return;
@@ -334,7 +348,7 @@ private:
   gateOk[size_t(zi)]=true;
  }
  void startChain(const SeaSpec&sp,float count,float size){
-  sea12=true;sea=sp;sea.home=std::max(0,std::min(ZONES-1,sea.home));popCount=count;popSize=size;gateOk.fill(false);for(int z=0;z<ZONES;z++){zbio[size_t(z)]=int8_t(zoneBiome(sea.seed,z));zft[size_t(z)]=biomeFx(zbio[size_t(z)]).fishTime;}
+  sea12=true;sea=sp;realSea=sp.seed;seaLooted=sp.looted;nz=ZONES;sea.home=std::max(0,std::min(ZONES-1,sea.home));popCount=count;popSize=size;gateOk.fill(false);for(int z=0;z<ZONES;z++){zbio[size_t(z)]=int8_t(zoneBiome(sea.seed,z));zft[size_t(z)]=biomeFx(zbio[size_t(z)]).fishTime;}
   sb=makeZone(sea.home);nbOn=false;bindWorld();
   const float o=zoneX(sb);homeExit={o+sb.exit.x,sb.exit.y};
   if(sea.home==0){d.x=homeExit.x;d.y=34;startPt={o+sb.start.x,sb.start.y};}
@@ -344,19 +358,110 @@ private:
   populateZone(sb,count,size);rebuildSites();++zoneSerial;
   syncZones();
  }
+
+ // ---- ダンジョンの部屋の魚・かけら（部屋の items から。座標は部屋の左端 z.zone*COLS 列から）
+ void populateDun(const Seabed&z){
+  const float off=float(z.zone*COLS);tagZone=z.zone;Fish*base=fish.data();const size_t nf0=fish.size();
+  for(auto&o:z.items){
+   if(o.kind==ObjKind::School)addSchool(o.c+off,o.r,o.n,o.ax,o.ay);
+   else if(o.kind==ObjKind::Shard)shards.push_back({(o.c+off)*TILE,o.r*TILE,false,rnd()*6,0,z.zone});
+  }
+  for(size_t q=nf0;q<fish.size();q++)fish[q].sp=uint8_t(fish[q].kind);
+  if(fish.data()!=base)rebase(base);
+ }
+ void refreshGates(){   // 扉が開いたとき: 帰還の場を作り直す（部屋は端から端へ道のりをつなぐので、出口に近い部屋から順に）
+  gateOk.fill(false);Seabed*zs[2]={&sb,nbOn?&nb:nullptr};if(zs[1]&&zs[1]->zone<zs[0]->zone)std::swap(zs[0],zs[1]);
+  for(Seabed*z:zs)if(z)z->exitOk=false;
+  for(Seabed*z:zs)if(z){z->exitOk=false;if(!z->homeHere){ensureGateCost(z->zone);z->edgeCol=z->zone>sea.home?0:COLS-1;z->edgeCost=gateCost[size_t(z->zone)];z->exitOk=false;}}
+ }
+ void openDoor(int tag){
+  R().doors|=uint8_t(1u<<tag);
+  for(Seabed*z:{&sb,nbOn?&nb:(Seabed*)nullptr}){if(!z)continue;
+   for(size_t i=0;i<z->items.size();){Placed&o=z->items[i];
+    if(o.kind==ObjKind::Door&&o.tag==tag){const float ox=zoneX(*z);for(int r=int(o.r);r<int(o.r+o.h);r++){z->at(int(o.c),r)='.';spawnSpark(ox+(o.c+.5f)*TILE,(float(r)+.5f)*TILE,6,'g',90);}z->items.erase(z->items.begin()+long(i));continue;}
+    ++i;}
+   z->finalize();}
+  refreshGates();ev("secret_room",.7f);shake=std::max(shake,2.f);
+ }
+ void showBanner(int b,float sec=2.6f){banner=b;bannerT=sec;}
+ // 入口へ入る・出口から出る。entry は入口の絶対の座標（出るとき、ここへ戻る）
+ void enterDungeon(int id,Pt entry){
+  if(dun>=0||id<0||id>=DUN_COUNT)return;
+  stash.reset(new DunStash());DunStash&S=*stash;
+  {const Field&f=fieldOf(sb);const int c=int(clampf(std::floor((entry.x-zoneX(sb))/TILE),0,COLS-1)),r=int(clampf(std::floor(entry.y/TILE),0,ROWS-1));dunOutCost=std::max(0.f,f.d[size_t(r*COLS+c)]);}
+  S.sb=std::move(sb);S.nb=std::move(nb);S.nbOn=nbOn;S.fish=std::move(fish);S.schools=std::move(schools);S.shards=std::move(shards);S.beacons=std::move(beacons);S.lamps=std::move(lamps);
+  S.homeExit=homeExit;S.homeSet=homeSet;S.startPt=startPt;S.entry=entry;S.sea=sea;S.zbio=zbio;S.zft=zft;S.nz=nz;S.beaconMask=beaconMask;
+  fish.clear();schools.clear();shards.clear();beacons.clear();lamps.clear();shotsLive.clear();
+  ptr.on=false;ptr.fish=nullptr;d.aimOn=false;d.aim=Aim{};d.path.clear();d.hasTgt=false;d.vx=d.vy=d.bx=d.by=0;
+  dun=id;nz=dunInfo(id).rooms;sea=SeaSpec{realSea,0,0,0,sea.costume};zbio.fill(-1);zft.fill(1.f);gateOk.fill(false);beaconMask=dunBeaconMask;nbOn=false;
+  dunEnteredNow|=uint8_t(1u<<id);
+  sb=makeZone(0);bindWorld();
+  homeExit={zoneX(sb)+sb.exit.x,sb.exit.y};homeSet=homeExit;d.x=sb.start.x;d.y=sb.start.y;
+  populateZone(sb,popCount,popSize);rebuildSites();++zoneSerial;syncZones();bindWorld();
+  dunArm=false;flash=.35f;ev("secret_room",.7f);ev("jingle.discovery",.6f);spawnBub(d.x,d.y,12,60);camera();
+ }
+ void leaveDungeon(){
+  if(dun<0||!stash)return;DunStash&S=*stash;
+  dunBeaconMask=beaconMask;
+  fish.clear();schools.clear();shards.clear();beacons.clear();lamps.clear();shotsLive.clear();
+  ptr.on=false;ptr.fish=nullptr;d.aimOn=false;d.aim=Aim{};
+  dun=-1;nz=S.nz;sea=S.sea;zbio=S.zbio;zft=S.zft;beaconMask=S.beaconMask;sb=std::move(S.sb);nb=std::move(S.nb);nbOn=S.nbOn;
+  fish=std::move(S.fish);schools=std::move(S.schools);shards=std::move(S.shards);beacons=std::move(S.beacons);lamps=std::move(S.lamps);
+  homeExit=S.homeExit;homeSet=S.homeSet;startPt=S.startPt;d.x=S.entry.x;d.y=S.entry.y;
+  d.vx=d.vy=d.bx=d.by=0;d.path.clear();d.hasTgt=false;gateOk.fill(false);dunOutCost=0;stash.reset();
+  bindWorld();rebuildSites();++zoneSerial;dunArm=false;flash=.3f;ev("surface_start",.6f);spawnBub(d.x,d.y,10,60);camera();
+ }
+ // 毎コマ: 入口・出口・鍵・扉・盤・宝箱・記録・番人
+ void dunStep(float dt){
+  hurtT=std::max(0.f,hurtT-dt);noteT=std::max(0.f,noteT-dt);bannerT=std::max(0.f,bannerT-dt);bannerCool=std::max(0.f,bannerCool-dt);
+  if(state!=State::Dive&&state!=State::Auto)return;
+  if(dun<0){
+   bool near=false;int hit=-1;Pt ep{};
+   for(int k=0;k<2;k++){const Seabed*z=k==0?&sb:nbOn?&nb:nullptr;if(!z)continue;const float o=zoneX(*z);
+    for(auto&it:z->items)if(it.kind==ObjKind::Entrance&&it.tag>0){const float ex=o+it.c*TILE,ey=it.r*TILE,dd=hyp(d.x-ex,d.y-ey);if(dd<90)near=true;if(dd<34){hit=it.tag-1;ep={ex,ey};}}}
+   if(!near)dunArm=true;
+   if(hit>=0&&dunArm&&state==State::Dive&&!returning)enterDungeon(hit,ep);
+   return;
+  }
+  Seabed*zs[2]={&sb,nbOn?&nb:nullptr};
+  for(Seabed*z:zs){if(!z)continue;const float o=zoneX(*z);
+   for(size_t i=0;i<z->items.size();){
+    Placed it=z->items[i];const float px_=o+it.c*TILE,py_=it.r*TILE;const float dd=hyp(d.x-px_,d.y-py_);bool gone=false;
+    switch(it.kind){
+     case ObjKind::Key:if(dd<30&&!R().keyTaken){R().keyTaken=R().hasKey=true;gone=true;ev("shard_pick",.8f,.8f);ev("beacon_chime",.8f);spawnSpark(px_,py_,14,'g',120);showBanner(0);}break;
+     case ObjKind::Switch:if(dd<34&&!R().power){R().power=true;ev("beacon_ignite");ev("beacon_chime",.8f);spawnSpark(px_,py_,18,'s',120);ring(px_,py_,6,70,.6f,'s');showBanner(2);openDoor(1);showBanner(3);flash=.3f;return;}break;
+     case ObjKind::Chest:if(dd<34&&!(R().chests&(1u<<it.tag))){R().chests|=uint8_t(1u<<it.tag);R().lootNow|=uint8_t(1u<<it.tag);gone=true;ev("jingle.discovery");ev("beacon_chime",.9f);spawnSpark(px_,py_,26,'g',150);ring(px_,py_,8,90,.7f,'g');showBanner(it.tag==0?4:5,3.4f);flash=.4f;score+=it.tag==0?300:120;}break;
+     case ObjKind::Note:if(dd<38){if(noteId!=it.tag||noteT<=0){noteId=it.tag;noteT=6.f;if(!(R().notes&(1u<<it.tag)))ev("jingle.discovery",.5f);}else noteT=std::max(noteT,.8f);R().notes|=uint16_t(1u<<it.tag);}break;
+     case ObjKind::DunExit:if(dd<32&&(dunArm||state==State::Auto)){leaveDungeon();return;}break;
+     case ObjKind::Door:{
+      const float cy=py_+it.h*TILE*.5f,cx=px_+TILE*.5f;const float near_=hyp(d.x-cx,d.y-cy)-it.h*TILE*.5f;
+      if(it.tag==0){if(R().hasKey&&near_<46){R().hasKey=false;openDoor(0);showBanner(1);return;}else if(!R().hasKey&&near_<46&&bannerCool<=0){showBanner(6,1.8f);bannerCool=3.f;}}
+      else if(!R().power&&near_<46&&bannerCool<=0){showBanner(7,1.8f);bannerCool=3.f;}
+      break;}
+     default:break;
+    }
+    if(gone){z->items.erase(z->items.begin()+long(i));continue;}   // 扉・盤は openDoor が items を作り直すので、その場で return している
+    ++i;}
+   if(state==State::Dive)for(auto&it:z->items)if(it.kind==ObjKind::Guard){   // 番人: 巡回する作業ロボ。触れると空気が減って弾かれる
+    const Pt g=guardPos(it,time,o);const float L=hyp(d.x-g.x,d.y-g.y);
+    if(L<30&&hurtT<=0){hurtT=1.4f;air-=6;const float ux=L>1?(d.x-g.x)/L:1.f,uy=L>1?(d.y-g.y)/L:0.f;d.bx+=ux*230;d.by+=uy*230;shake=3.5f;ev("wall_bump",.8f);ev("squid_ink",.5f);spawnSpark(d.x,d.y,10,'r',120);pop(L_miss,d.x,d.y-26);}}
+  }
+  if(dist2(d.x,d.y,homeExit.x,homeExit.y)>84.f*84.f)dunArm=true;
+ }
+ static float dist2(float ax,float ay,float bx,float by){return (ax-bx)*(ax-bx)+(ay-by)*(ay-by);}
  void loadNeighbor(int zi){nb=makeZone(zi);nbOn=true;bindWorld();populateZone(nb,popCount,popSize);rebuildSites();++zoneSerial;}
  // 潜水士のいる区に合わせて、いまの区・隣の区を入れ替え・読み込み・手放しする（毎コマ呼ぶ。区が変わらなければ何もしない）
  void syncZones(){
   if(!sea12)return;
-  const int z=int(clampf(std::floor(d.x/WW),0,float(ZONES-1)));
+  const int z=int(clampf(std::floor(d.x/WW),0,float(nz-1)));
   if(z!=sb.zone){
    if(nbOn&&nb.zone==z)std::swap(sb,nb);   // 隣がいまの区になる（前の区が隣になる）
    else{dropZone(sb.zone);if(nbOn){dropZone(nb.zone);nbOn=false;}sb=makeZone(z);bindWorld();populateZone(sb,popCount,popSize);}
    bindWorld();rebuildSites();++zoneSerial;
-   visitedMask|=uint16_t(1u<<z);deepest=std::max(deepest,z);
+   if(dun<0){visitedMask|=uint16_t(1u<<z);deepest=std::max(deepest,z);}
   }
   const float lx=d.x-float(z)*WW;int want=-1;
-  if(lx<LoadM&&z>0)want=z-1;else if(WW-lx<LoadM&&z<ZONES-1)want=z+1;
+  if(lx<LoadM&&z>0)want=z-1;else if(WW-lx<LoadM&&z<nz-1)want=z+1;
   if(nbOn){
    if(want==nb.zone){}
    else{const float away=nb.zone<z?lx:WW-lx;if(away>UnloadM||nb.zone==z){dropZone(nb.zone);nbOn=false;bindWorld();rebuildSites();++zoneSerial;}}
@@ -626,7 +731,7 @@ private:
  }
  void autoStep(float dt){
   endT+=dt;d.anim+=dt*8;d.repath-=dt;
-  const Pt hp=homePoint();
+  Pt hp=homePoint();if(sea12&&sb.zone!=sea.home)hp=nearestOpen(hp.x,hp.y);   // 出口のない区では、目標は区の端のすぐ向こう（窓の外）。窓の中の一番近い空きへ寄せる（そこで隣の区が読み込まれて続く）
   if(d.path.empty()||d.repath<=0){d.path=findPath(d.x,d.y,hp.x,hp.y);d.repath=.6f;}
   while(d.path.size()>1&&los(d.x,d.y,d.path[1].x,d.path[1].y,9))d.path.erase(d.path.begin());
   float tx=hp.x,ty=hp.y;if(!d.path.empty()){tx=d.path[0].x;ty=d.path[0].y;}
@@ -665,7 +770,7 @@ public:
   for(auto&r:ripples)r.t+=dt;ripples.erase(std::remove_if(ripples.begin(),ripples.end(),[](const Ripple&r){return r.t>=.3f;}),ripples.end());
   if(freeze>0){freeze-=dt;return;}   // ヒットストップ
   time+=dt;
-  if(state==State::Auto){autoStep(dt);return;}
+  if(state==State::Auto){autoStep(dt);dunStep(dt);return;}
   if(state==State::Surface||state==State::Rescue){endT+=dt;d.y-=dt*(state==State::Surface?46.f:30.f);d.anim+=dt*8;
    if(endT>1.5f){state=State::Result;endT=0;ev("jingle.return",.8f);ev(Ev::Bgm,false);}updFx(dt);return;}
   // 潜水士
@@ -761,7 +866,7 @@ public:
   else if(air<=0){air=0;state=State::Rescue;endT=0;rescued=true;ev("air_zero");ev("uki_rescue",.8f);ev(Ev::Low,false);
    int bi=-1;for(size_t i=0;i<cargo.size();i++)if(bi<0||cargo[i].val>cargo[bi].val)bi=int(i);
    Cargo best{};bool has=bi>=0;if(has)best=cargo[bi];cargo.clear();if(has)cargo.push_back(best);score=(has?best.val:0)+shardCount*10;}
-  syncZones();bindWorld();updFx(dt);camera();
+  syncZones();bindWorld();dunStep(dt);updFx(dt);camera();
  }
  Result result()const{
   Result r;for(auto&c:cargo){r.n[c.kind]++;r.val[c.kind]+=c.val;}

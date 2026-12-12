@@ -182,6 +182,13 @@ inline const char* tidePlate(const chaos::Game&gm,int set){   // set 0=港の札
 }
 inline uint16_t tideColor(const chaos::Game&gm){const Pal&P=pal();if(gm.permanent.day==7)return P.WA;auto t=chaos::tide(gm.permanent);return t==chaos::Tide::Clear?P.C1:t==chaos::Tide::Haze?P.P2:P.LT;}
 inline bool anyStock(const chaos::Game&gm){for(int k=0;k<4;k++)if(k!=gm.permanent.excluded&&gm.permanent.stock[k])return true;return false;}
+// スペシャルダンジョン D1 の集めた物（衣装・設計図の欠片・スーツの部品）。1 つでも持っているときだけ。持っている物のひし形が点く
+inline void dunChip(Surface&g,const Ctx&c,const chaos::Game&gm,int x,int y){
+ const auto&p=gm.permanent;if(!p.dunCleared&&!p.costumes&&!p.blueprints&&!p.suitParts)return;const Pal&P=pal();
+ box(g,x,y,x+78,y+18,P.CR,P.K1);T(g,c,"dn_h",x+6,y+3);
+ const bool own[3]={(p.costumes&1)!=0,(p.blueprints&1)!=0,(p.suitParts&1)!=0};
+ for(int i=0;i<3;i++){const int cx=x+50+i*10;v3::diamond(g,cx,y+9,4,own[i]?P.LT:P.H2);if(own[i])v3::diamond(g,cx,y+9,1,P.WH);}
+}
 inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_HARBOR,P.K1);
  coinChip(g,c,hCoins,gm.permanent.coins,u.pulseMs);levelChip(g,c,hSkill,gm);chipHit(g,c,hExit,"h_exit",P.CR);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,114,13,5,tideColor(gm));
@@ -192,7 +199,7 @@ inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&
  menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
  menuButton(g,c,hFish,"h_fish","ih_aji",false,false);
  fishLeftTag(g,c,hFish,gm.fishSeaLeft());awayTag(g,c,hFish,gm.permanent.fishAwayFish);if(u.gain<=0)matChipAt(g,c,4,26,gm.permanent.mats,0);   // 釣り F2: この海の残り（釣りの札の上）と素材（上の段の空き）
- menuButton(g,c,hUki,"h_uki","ih_uki",false,gm.permanent.rewardReady);
+ menuButton(g,c,hUki,"h_uki","ih_uki",false,gm.permanent.rewardReady);dunChip(g,c,gm,4,70);
  if(gm.permanent.mission.active){   // 派遣中: 見つけた部屋の数をウキの札の下へ
   auto r=chaos::simulate(gm.permanent.mission,gm.now);char b[16];snprintf(b,sizeof b,"%u/8",unsigned(r.rooms));snum(g,c,b,hUki.x+hUki.w/2,hUki.y+hUki.h-6,'g',1);
  }

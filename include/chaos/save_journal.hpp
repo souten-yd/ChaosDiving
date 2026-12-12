@@ -9,12 +9,13 @@ using JournalV4=std::array<uint8_t,257>;   // V4: 4 + RecordV15(249) + 4。海�
 using JournalV5=std::array<uint8_t,267>;   // V5: 4 + RecordV16(259) + 4。釣りの残り・素材の前＝海の残りは引き直し・素材と寄せ餌は 0 で読む
 using JournalV6=std::array<uint8_t,296>;   // V6: 4 + RecordV17(288) + 4。星船の技術の前＝段 0・時刻 0・釣果 0 で読む
 using JournalV7=std::array<uint8_t,321>;   // V7: 4 + RecordV18(313) + 4。スキルの前＝経験 0・スキル 0・星の記憶 0 で読む
-using JournalRecord=std::array<uint8_t,427>;   // V8: 4 + Record(419) + 4。V3（244）は装備 rig の前＝旧い gear から換算して読む
-constexpr uint32_t JournalMagicV1=0x314a4443,JournalMagicV2=0x324a4443,JournalMagicV3=0x334a4443,JournalMagicV4=0x344a4443,JournalMagicV5=0x354a4443,JournalMagicV6=0x364a4443,JournalMagicV7=0x374a4443,JournalMagic=0x384a4443;
+using JournalV8=std::array<uint8_t,427>;   // V8: 4 + RecordV19(419) + 4。ダンジョンの前＝海は未踏・衣装なしで読む
+using JournalRecord=std::array<uint8_t,444>;   // V9: 4 + Record(436) + 4。V3（244）は装備 rig の前＝旧い gear から換算して読む
+constexpr uint32_t JournalMagicV1=0x314a4443,JournalMagicV2=0x324a4443,JournalMagicV3=0x334a4443,JournalMagicV4=0x344a4443,JournalMagicV5=0x354a4443,JournalMagicV6=0x364a4443,JournalMagicV7=0x374a4443,JournalMagicV8=0x384a4443,JournalMagic=0x394a4443;
 inline JournalRecord encodeJournal(const Campaign&c,uint32_t generation){
  JournalRecord out{};put(out,0,JournalMagic,4);auto payload=encode(c,generation);
  std::copy(payload.begin(),payload.end(),out.begin()+4);
- put(out,423,checksum(out.data(),423),4);return out;
+ put(out,440,checksum(out.data(),440),4);return out;
 }
 template<class R> inline bool decodeBytes(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
  if(n!=R{}.size())return false;R r{};std::copy_n(bytes,n,r.begin());return decode(r,c,g);
@@ -23,8 +24,13 @@ inline bool decodeStored(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
  if(!bytes)return false;
  if(n==JournalRecord{}.size()){
   JournalRecord r{};std::copy_n(bytes,n,r.begin());
-  if(get(r,0,4)!=JournalMagic||get(r,423,4)!=checksum(r.data(),423))return false;
+  if(get(r,0,4)!=JournalMagic||get(r,440,4)!=checksum(r.data(),440))return false;
   return decodeBytes<Record>(bytes+4,Record{}.size(),c,g);
+ }
+ if(n==JournalV8{}.size()){
+  JournalV8 r{};std::copy_n(bytes,n,r.begin());
+  if(get(r,0,4)!=JournalMagicV8||get(r,423,4)!=checksum(r.data(),423))return false;
+  return decodeBytes<RecordV19>(bytes+4,RecordV19{}.size(),c,g);
  }
  if(n==JournalV7{}.size()){
   JournalV7 r{};std::copy_n(bytes,n,r.begin());
@@ -62,7 +68,8 @@ inline bool decodeStored(const uint8_t*bytes,size_t n,Campaign&c,uint32_t&g){
   return decodeBytes<RecordV12>(bytes+4,RecordV12{}.size(),c,g);
  }
  switch(n){
- case 419:return decodeBytes<Record>(bytes,n,c,g);
+ case 436:return decodeBytes<Record>(bytes,n,c,g);
+ case 419:return decodeBytes<RecordV19>(bytes,n,c,g);
  case 313:return decodeBytes<RecordV18>(bytes,n,c,g);
  case 288:return decodeBytes<RecordV17>(bytes,n,c,g);
  case 259:return decodeBytes<RecordV16>(bytes,n,c,g);

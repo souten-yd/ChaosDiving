@@ -9,6 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import terrain_autotile as ta
 ROOT = ta.ROOT; TILE = ta.TILE
 COL = {0: (255, 214, 90), 1: (255, 120, 200), 2: (255, 150, 60), 3: (255, 255, 255), 4: (120, 255, 190), 5: (90, 255, 255), 6: (200, 120, 255), 7: (90, 160, 255), 8: (255, 60, 60)}
+DUN = {10: ('K', (255, 220, 90)), 11: ('S', (120, 255, 120)), 12: ('$', (255, 190, 60)), 13: ('N', (230, 230, 255)), 14: ('X', (120, 255, 255)), 15: ('G', (255, 60, 60)), 16: ('D', (255, 150, 90)), 17: ('G', (200, 140, 255))}   # ObjKind 10..17
 def sea_bg():
     im = Image.open(ROOT / 'assets/v2/bg/bg_sea.png').convert('RGBA'); return im.resize((ta.COLS * TILE, ta.ROWS * TILE))
 def draw(d, bank_im):
@@ -34,6 +35,11 @@ def draw(d, bank_im):
         elif k == 2: g.rectangle([x - 9, y - 9, x + 9, y + 9], fill=COL[2] + (255,)); g.text((x - 3, y - 5), 'T', fill=(0, 0, 0, 255))
         elif k == 4: g.ellipse([x - 3, y - 3, x + 3, y + 3], fill=COL[4] + (255,))
         elif k == 8: g.rectangle([x - 8, y - 8, x + 8, y + 8], fill=COL[8] + (255,))
+        elif k in DUN:   # ダンジョン: 鍵・盤・宝箱・記録・出口・番人・扉・入口の船体
+            nm_, colr = DUN[k]
+            if k in (14, 16): g.rectangle([x, y, x + max(o['w'], 1) * TILE, y + max(o['h'], 1) * TILE], outline=colr + (255,), width=3)
+            elif k == 17: g.rectangle([x, y, x + o['w'] * TILE, y + o['h'] * TILE], outline=colr + (255,), width=2)
+            else: g.rectangle([x - 12, y - 12, x + 12, y + 12], fill=colr + (255,), outline=(0, 0, 0, 255)); g.text((x - 4, y - 5), nm_, fill=(0, 0, 0, 255))
     ex = d['exit']; g.polygon([(ex * TILE, 2), (ex * TILE - 10, 16), (ex * TILE + 10, 16)], fill=(255, 255, 255, 255)); g.text((ex * TILE + 14, 4), 'EXIT', fill=(255, 255, 255, 255))
     # 凡例
     g.rectangle([4, ta.ROWS * TILE - 20, 560, ta.ROWS * TILE - 4], fill=(0, 0, 0, 150))
@@ -46,7 +52,13 @@ def main():
     def run(args): return [json.loads(l) for l in subprocess.run([exe] + args, check=True, capture_output=True, text=True).stdout.splitlines()]
     bad = 0
     for d in run(['hand']) + (run(seeds) if seeds else []):
-        py = ta.index_map(d['rows'], d['seed'], d.get('layer', 0)); cpp = [d['tiles'][r * ta.COLS:(r + 1) * ta.COLS] for r in range(ta.ROWS)]
+        py = ta.index_map(d['rows'], d['seed'], d.get('layer', 0))
+        for o in d['items']:   # 入口の船体（DunGate・kind 17）の中の岩は、船体の帯（4）で描く。seabed.hpp の finalize と同じ決まり
+            if o['k'] == 17:
+                for r in range(int(o['r']), int(o['r'] + o['h'])):
+                    for c in range(int(o['c']), int(o['c'] + o['w'])):
+                        if py[r][c] >= 0: py[r][c] = 4 * ta.SLOT + py[r][c] % ta.SLOT
+        cpp = [d['tiles'][r * ta.COLS:(r + 1) * ta.COLS] for r in range(ta.ROWS)]
         if py != cpp: bad += 1; print('MISMATCH autotile python/C++:', d['name'])
         nm = 'hand_autotile' if d['name'] == 'hand' else 'seed_' + d['name']
         draw(d, bank_im).convert('RGB').save(out / (nm + '.png'))

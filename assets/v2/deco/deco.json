@@ -479,6 +479,342 @@
   "frames": 1,
   "ms": 1000
  },
+ "dn_ent": {
+  "origin": [
+   24,
+   55
+  ],
+  "frames": 2,
+  "ms": 450
+ },
+ "dn_exit": {
+  "origin": [
+   22,
+   22
+  ],
+  "frames": 2,
+  "ms": 500
+ },
+ "dn_door_k": {
+  "origin": [
+   0,
+   0
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_door_p": {
+  "origin": [
+   0,
+   0
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_door_m": {
+  "origin": [
+   0,
+   0
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_key": {
+  "origin": [
+   11,
+   12
+  ],
+  "frames": 2,
+  "ms": 320
+ },
+ "dn_sw0": {
+  "origin": [
+   16,
+   38
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_sw1": {
+  "origin": [
+   16,
+   38
+  ],
+  "frames": 3,
+  "ms": 160
+ },
+ "dn_chest": {
+  "origin": [
+   18,
+   26
+  ],
+  "frames": 2,
+  "ms": 520
+ },
+ "dn_note": {
+  "origin": [
+   14,
+   34
+  ],
+  "frames": 2,
+  "ms": 380
+ },
+ "dn_guard": {
+  "origin": [
+   22,
+   18
+  ],
+  "frames": 2,
+  "ms": 260
+ },
+ "dn_b0": {
+  "origin": [
+   43,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b1": {
+  "origin": [
+   31,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b2": {
+  "origin": [
+   37,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b3": {
+  "origin": [
+   49,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b4": {
+  "origin": [
+   61,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b5": {
+  "origin": [
+   37,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b6": {
+  "origin": [
+   25,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_b7": {
+  "origin": [
+   49,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_name": {
+  "origin": [
+   46,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_in": {
+  "origin": [
+   12,
+   7
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_hint": {
+  "origin": [
+   28,
+   7
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n0t": {
+  "origin": [
+   32,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n0a": {
+  "origin": [
+   79,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n0b": {
+  "origin": [
+   72,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n0c": {
+  "origin": [
+   83,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n1t": {
+  "origin": [
+   26,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n1a": {
+  "origin": [
+   79,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n1b": {
+  "origin": [
+   61,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n1c": {
+  "origin": [
+   85,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n2t": {
+  "origin": [
+   51,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n2a": {
+  "origin": [
+   79,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n2b": {
+  "origin": [
+   67,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_n2c": {
+  "origin": [
+   46,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_kc": {
+  "origin": [
+   32,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_kb": {
+  "origin": [
+   37,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_ks": {
+  "origin": [
+   38,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_rc": {
+  "origin": [
+   43,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_rb": {
+  "origin": [
+   80,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_rs": {
+  "origin": [
+   32,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_side": {
+  "origin": [
+   41,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
+ "dn_rep": {
+  "origin": [
+   63,
+   8
+  ],
+  "frames": 1,
+  "ms": 1000
+ },
  "far_ship": {
   "origin": [
    52,
