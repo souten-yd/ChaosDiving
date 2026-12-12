@@ -130,10 +130,17 @@ node('s_top', '売値の極み', '売値が 段ごとに ×1.4', 's_big', 6, 'E_
 # ---------------------------------------------------------------- 星の記憶で開く奥のマス（売値の極みの先）
 node('hubM', '星の間', '星の記憶が 開く 奥の間', 's_top', 7, icon='memory', gate=(G_MEMORY, 5), tier_add=6)
 node('m_gain', '記憶の導き', '星の記憶の獲得 +5%', 'hubM', 7, 'E_MEMGAIN', 5, 10, D_PCT, 'memory', gate=(G_MEMORY, 8), tier_add=6)
-node('m_mul', '記憶の記憶', '星の記憶 1 つの効き +20%', 'hubM', 7, 'E_MEMMUL', 20, 10, D_PCT, 'memory', gate=(G_MEMORY, 12), tier_add=7)
-node('m_pow', '無限の商い', '売値が 段ごとに ×1.25', 'm_mul', 7, 'E_SELLPOW', 1.25, 20, D_MUL, 'coin', gate=(G_MEMORY, 40), tier_add=8)
+node('m_mul', '記憶の記憶', '星の記憶 1 つの効き +2%', 'hubM', 7, 'E_MEMMUL', 2, 10, D_PCT, 'memory', gate=(G_MEMORY, 12), tier_add=7)
+node('m_pow', '無限の商い', '売値が 段ごとに ×1.25', 'm_mul', 7, 'E_SELLPOW', 1.25, 13, D_MUL, 'coin', gate=(G_MEMORY, 40), tier_add=8)
 node('m_away', '自動の網', '留守の釣果 +50%', 'm_gain', 7, 'E_AWAY', 50, 10, D_PCT, 'star', gate=(G_MEMORY, 150), tier_add=8)
 node('m_core', '核の光', '売値と釣果が 段ごとに ×1.5', 'm_pow', 7, 'E_CORE', 1.5, 10, D_MUL, 'memory', gate=(G_MEMORY, 300), tier_add=10)
+
+# 群れ倍率: 捕まえた画面の魚 1 匹を N 匹と数える（潜水も釣りも・取れ高の匹数・海の残りの減り・売上に効く）。1 マス 1 段・最大の N が効く（掛け合わせない）
+_HT = [0, 2, 4, 6, 8, 10, 12, 13, 14, 15]   # 群れ倍率の値段の層の足し（TUNE）
+_prev = 's_sell'
+for _i, _n in enumerate([2, 5, 10, 20, 50, 100, 250, 500, 1000, 2000]):
+    node(f'herd{_i}', f'群れ ×{_n}', f'魚 1 匹を {_n} 匹と 数える', _prev, 6, 'E_HERD', float(_n), 1, D_MUL, 'multi', tier_add=_HT[_i], arg=_i, growth=0, cm=140)
+    _prev = f'herd{_i}'
 
 # ---------------------------------------------------------------- 値の検査・親の番号
 for n in NODES:
@@ -151,7 +158,8 @@ for n in NODES:
     n['tier'] = max(0, n['depth'] - 1) + n['tier_add'] // 2
 
 # ---------------------------------------------------------------- 配置（放射状）。根が中心。深さ × STEP が半径。葉の数に応じて角度を割る
-STEP = 40.0
+STEP = 44.0
+SX, SY = 1.3, 0.82   # 横長の画面へ合わせて楕円にひろげる（全体を見たとき小さくなりすぎない）
 children = {i: [] for i in range(len(NODES))}
 for i, n in enumerate(NODES):
     if n['pi'] != 255: children[n['pi']].append(i)
@@ -172,7 +180,7 @@ place(0, -math.pi / 2, -math.pi / 2 + 2 * math.pi)
 POS = []
 for i, n in enumerate(NODES):
     r = n['depth'] * STEP
-    POS.append((round(math.cos(ang[i]) * r), round(math.sin(ang[i]) * r)))
+    POS.append((round(math.cos(ang[i]) * r * SX), round(math.sin(ang[i]) * r * SY)))
 
 def min_dist():
     best = 1e9

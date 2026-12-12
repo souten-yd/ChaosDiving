@@ -25,7 +25,7 @@ OUT = ROOT / 'assets/v2'
 BG, SCR = OUT / 'bg', OUT / 'scr'
 DV = DESIGN / 'docs/redesign/a-pixel/diver_pixel'
 
-COL = {k: C[k] for k in ('WH', 'CR', 'LT', 'C1', 'C2', 'WA', 'P3', 'GY', 'H3', 'G1')}
+COL = {k: C[k] for k in ('WH', 'CR', 'LT', 'C1', 'C2', 'WA', 'P3', 'GY', 'H3', 'G1', 'P2')}
 
 
 # ------------------------------------------------------------ 題の下地（潜水士は青緑へ）

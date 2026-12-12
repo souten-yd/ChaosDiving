@@ -56,7 +56,7 @@ static unsigned visualFrame=0;static bool facingLeft=false;static uint32_t lastV
 static int shownAir=-1,shownReserve=-1;
 static uint32_t resultStart=0,lastResultFrame=0;
 static bool resultSkipped=false;
-static uint32_t pulseAt=0,treeOpenAt=0,treeBuyAt=0;static bool treeDrag=false;static int lastDigits=0;   // xpStage: 経験の結果 0=まだ・1=見せている・2=済み。pulseAt: 所持金の桁が増えた時刻（強調）
+static uint32_t pulseAt=0,treeOpenAt=0,treeBuyAt=0;static bool treeDrag=false,treePend=false;static int treePX=0,treePY=0,treeMoved=0;static int lastDigits=0;   // xpStage: 経験の結果 0=まだ・1=見せている・2=済み。pulseAt: 所持金の桁が増えた時刻（強調）
 #include "generated_engine.h"
 static launcher::assets::Builtin builtin[3+32];static size_t builtinCount=0;
 static void buildBuiltin(){builtin[0]={"palette.bin",kPalette,sizeof(kPalette)};builtin[1]={"art.bin",kArt,sizeof(kArt)};builtin[2]={"audio.bin",kAudio,sizeof(kAudio)};builtinCount=3;for(unsigned i=0;i<kEngineFileCount&&builtinCount<sizeof(builtin)/sizeof(builtin[0]);i++)builtin[builtinCount++]={kEngineFiles[i].path,kEngineFiles[i].data,kEngineFiles[i].size};}
@@ -604,7 +604,8 @@ static bool scrTouch(int x,int y,uint32_t now){
    if(G.back.contains(x,y)){game.next();saveOK=save();draw();return true;}
    if(G.all.contains(x,y)){u2.treeAll=!u2.treeAll;draw();return true;}
    if(G.buy.contains(x,y)){if(u2.treeSel>=0&&game.buyNode(u2.treeSel)){saveOK=save();if(saveOK){cue(Cue::Unlock,now);treeBuyAt=now;}}draw();return true;}
-   {const auto cam=s3::sv::camOf(G,u2.treeX,u2.treeY,u2.treeAll);const int i=s3::sv::nodeAt(game,G,cam,x,y);if(i>=0){u2.treeSel=i;draw();}else if(G.map.contains(x,y)){u2.treeSel=-1;draw();}}
+   if(u2.treeSel>=0&&G.card.contains(x,y))return true;   // 札の上は地図ではない
+   if(G.map.contains(x,y)){treePend=true;treePX=x;treePY=y;treeMoved=0;}   // マスを選ぶのは指を離したとき（動かしたのは選ばない）
    return true;}
   case Scene::Result:
    if(!scrResultNew()){   // 段（売上・発見・嵐・救助）はとばす・まとめは港へ。どこでも
@@ -702,11 +703,14 @@ void loop(){
  // スキルツリー: ドラッグで地図を動かす（全体の縮小のあいだは動かさない）・買った光や買えるマスの点滅のために少しずつ描き直す
  if(saveOK&&game.scene==Scene::Skills&&scrActive()){
   static uint32_t lastTree=0;auto&u2=scrfw::Z.u2;bool redraw=false;auto td=M5.Touch.getDetail();
-  if(td.wasPressed())treeDrag=false;
-  if(td.isDragging()&&!u2.treeAll&&(td.deltaX()||td.deltaY())){
-   const auto G=s3::sv::tgeo(board::round);if(G.map.contains(td.x,td.y)){
+  if(td.wasPressed()){treeDrag=false;treeMoved=0;}
+  if(td.isDragging()&&(td.deltaX()||td.deltaY())){
+   treeMoved+=std::abs(td.deltaX())+std::abs(td.deltaY());
+   const auto G=s3::sv::tgeo(board::round);if(!u2.treeAll&&treeMoved>8&&G.map.contains(td.x,td.y)){
     int x0,y0,x1,y1;s3::sv::worldBox(x0,y0,x1,y1);u2.treeX=std::clamp(u2.treeX-td.deltaX(),x0-40,x1+40);u2.treeY=std::clamp(u2.treeY-td.deltaY(),y0-40,y1+40);treeDrag=true;redraw=true;}
   }
+  if(td.wasReleased()&&treePend){treePend=false;
+   if(treeMoved<=8){const auto G=s3::sv::tgeo(board::round);const auto cam=s3::sv::camOf(G,u2.treeX,u2.treeY,u2.treeAll);const int i=s3::sv::nodeAt(game,G,cam,treePX,treePY);u2.treeSel=i;redraw=true;}}
   if(!redraw&&now-lastTree>=((treeBuyAt&&now-treeBuyAt<950)?50u:400u))redraw=true;
   if(redraw&&now-lastTree>=40){lastTree=now;draw();}
  }

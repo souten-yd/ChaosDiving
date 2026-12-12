@@ -72,6 +72,20 @@ inline int snumBig(Surface&g,const Ctx&c,const char*pre,uint64_t v,int x,int y,c
  auto s=chaos::shortNum(v);char n[8];snprintf(n,sizeof n,"fu_%d",s.unit);const int w=bigW(c,pre,v);int x0=x-(align==1?w/2:align==2?w:0);
  char t[24];snprintf(t,sizeof t,"%s%s",pre,s.text);snum(g,c,t,x0,y,col);if(s.unit)T(g,c,n,x0+numW(t)+1,y);return w;
 }
+// 2 倍の数字（匹数を大きく見せる）。1 字ずつ 1 倍で小さな面へ描いて 2 画素ずつに拡げる。色は colc。戻りは幅
+inline int snumW2(const char*s){int w=0;for(;*s;s++)w+=*s=='.'?8:14;return w;}
+inline int snum2(Surface&g,const Ctx&c,const char*s,int x,int inkTop,char colc='g'){
+ int x0=x;const uint16_t k=v3::colOf(colc);const int y=inkTop-5;
+ for(int i=0;s[i];i++){
+  if(s[i]=='.'){v3::rect(g,x0+2,y+24,4,4,k);x0+=8;continue;}
+  char t[2]={s[i],0};v3::num(g,*c.nv,t,x0,y,colc,0,false,2.0f);x0+=14;}
+ return x0-x;
+}
+// 「○匹」を大きく（数は 2 倍・「匹」の札つき）。右端 xr に合わせる。戻りは幅
+inline int hikiBig(Surface&g,const Ctx&c,uint64_t v,int xr,int inkTop,char colc='g'){
+ auto sn=chaos::shortNum(v);char n[8];snprintf(n,sizeof n,"fu_%d",sn.unit);const int wn=pw(c,"fs_n"),wu=sn.unit?pw(c,n)+1:0,w1=snumW2(sn.text),total=w1+wu+4+wn;const int x0=xr-total;
+ snum2(g,c,sn.text,x0,inkTop,colc);if(sn.unit)T(g,c,n,x0+w1+1,inkTop);T(g,c,"fs_n",x0+w1+wu+4,inkTop+4);return total;
+}
 // ---- 枠・図形
 inline void outline(Surface&g,int x,int y,int w,int h,uint16_t c){v3::rect(g,x,y,w,1,c);v3::rect(g,x,y+h-1,w,1,c);v3::rect(g,x,y,1,h,c);v3::rect(g,x+w-1,y,1,h,c);}
 // 見本の panel: 矩形 (x0,y0)-(x1-1,y1-1)。inner があれば 3px 内側にもう 1 本

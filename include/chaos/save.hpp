@@ -275,7 +275,7 @@ inline bool decode(const RecordV21&r,Campaign&c,uint32_t&gen){
 // 本体は V21 と同じ並びで、旧い経験・段・点・振り直し・5 本の木・工房の 9 部品・釣りの強化の段・釣りのお金は 0（釣りの枝の段だけ、ツリーから出した値を写す＝V18 の「留守の釣果はウキの群れがある時だけ」の検査を通すため。読む時は写しとツリーが合っているか確かめる）。
 // 古い保存（V21 以前）は読んだ後に migrateToTree が: 工房の 9 部品と釣りの 4 本の木の段を「同じ効果のマスを買った扱い」にし・使っていた点を相当のお金へ戻し・釣りのお金を所持金へ足し・経験と段を捨てる。
 constexpr int TreeOff=SubEnd,TreeEnd=TreeOff+sk::NodeCount;
-static_assert(TreeEnd+4==555,"V22 の大きさ（マスを足したら Record の大きさと journal を直す。足すのは後ろだけ）");
+static_assert(TreeEnd+4==565,"V22 の大きさ（マスを足したら Record の大きさと journal を直す。足すのは後ろだけ）");
 using Record=std::array<uint8_t,TreeEnd+4>;
 // ---- 移行（V21 以前 → ツリー）。効果が同じマスだけを買った扱いにする（親の「分かれ道」は効果の無いマスなので、同じ値のまま）
 inline void migrateToTree(Campaign&c){

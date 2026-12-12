@@ -220,7 +220,7 @@ int main(){
   auto bad=r;bad[206]=7;put(bad,232,checksum(bad.data(),232),4);CHECK(!decM(bad,d,n),"level out of range rejected");
   bad=r;put(bad,208,~uint64_t(0),8);put(bad,232,checksum(bad.data(),232),4);CHECK(!decM(bad,d,n),"gold above earned rejected");
   bad=r;bad[100]^=1;CHECK(!decM(bad,d,n),"checksum");
-  Campaign cj=c;cj.fishLine=cj.fishMarket=0;cj.fishGold=0;auto j=encodeJournal(cj,501);CHECK(j.size()==563,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.coins==77&&sl.generation==501,"journal V8（V19 の記録）");
+  Campaign cj=c;cj.fishLine=cj.fishMarket=0;cj.fishGold=0;auto j=encodeJournal(cj,501);CHECK(j.size()==573,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.coins==77&&sl.generation==501,"journal V8（V19 の記録）");
   JournalV2 j2{};put(j2,0,JournalMagicV2,4);std::copy(old.begin(),old.end(),j2.begin()+4);put(j2,210,checksum(j2.data(),210),4);auto s2=inspectSlot(true,j2.data(),j2.size());CHECK(s2.valid&&s2.campaign.fishLine==0&&s2.campaign.coins==77,"old journal (V2 envelope) reads");
   for(unsigned i=0;i<j.size();i+=7){auto x=j;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal corruption");}
   JournalV1 j1{};auto v12=encodeV12(c,498);put(j1,0,JournalMagicV1,4);std::copy(v12.begin(),v12.end(),j1.begin()+4);put(j1,203,checksum(j1.data(),203),4);CHECK(inspectSlot(true,j1.data(),j1.size()).valid,"older journal reads");}
@@ -317,7 +317,7 @@ int main(){
   bad=r;put(bad,289,5,8);put(bad,309,checksum(bad.data(),309),4);CHECK(!decM(bad,d,n),"V18: a time that is not a real clock rejected");
   bad=r;bad[300]^=1;CHECK(!decM(bad,d,n),"V18: checksum");
   Campaign z;z.fishStar=1;auto rz=encodeV18(z,1);CHECK(decM(rz,d,n)&&sk::computeFx(d.tree).fishLv.star==1&&d.fishSeenAt==0,"star 1 without a clock round trip");
-  Campaign cj=c;cj.fishLine=cj.fishBait=cj.fishStar=0;sk::setFishChains(cj.tree,3,0,2,4);sk::grantAncestors(cj.tree);auto jn=encodeJournal(cj,902);auto sn=inspectSlot(true,jn.data(),jn.size());CHECK(jn.size()==563&&sn.valid&&sk::computeFx(sn.campaign.tree).fishLv.star==4&&sn.campaign.fishAwayFish==123456&&sn.generation==902,"journal V8 keeps the F3 fields");
+  Campaign cj=c;cj.fishLine=cj.fishBait=cj.fishStar=0;sk::setFishChains(cj.tree,3,0,2,4);sk::grantAncestors(cj.tree);auto jn=encodeJournal(cj,902);auto sn=inspectSlot(true,jn.data(),jn.size());CHECK(jn.size()==573&&sn.valid&&sk::computeFx(sn.campaign.tree).fishLv.star==4&&sn.campaign.fishAwayFish==123456&&sn.generation==902,"journal V8 keeps the F3 fields");
   JournalV6 j6{};put(j6,0,JournalMagicV6,4);std::copy(v17.begin(),v17.end(),j6.begin()+4);put(j6,292,checksum(j6.data(),292),4);auto s6=inspectSlot(true,j6.data(),j6.size());CHECK(s6.valid&&s6.campaign.coins==88&&sk::computeFx(s6.campaign.tree).fishLv.star==0&&s6.generation==899,"journal V6（V17 の記録）が読める");
   for(unsigned i=0;i<jn.size();i+=7){auto x=jn;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal V7 corruption");}
   CHECK(decodeStored(r.data(),r.size(),e,n)&&sk::computeFx(e.tree).fishLv.star==4&&decodeStored(v17.data(),v17.size(),e,n)&&sk::computeFx(e.tree).fishLv.star==0,"bare V18 and V17 records are read");}

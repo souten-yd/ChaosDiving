@@ -202,7 +202,7 @@ inline int nextStep(const Region&r,int from,int to){
 class Game{
 public:
  Campaign permanent{};Scene scene=Scene::Harbor;End outcome=End::None;Region map{};
- uint32_t region=0,farthest=0,anchor=0;int pos=ENTRY,target=-1,air=AirMax,cargo=0,stars=0,value=0,bubble=-1;uint64_t lastValue=0;
+ uint32_t region=0,farthest=0,anchor=0;int pos=ENTRY,target=-1,air=AirMax,cargo=0,stars=0,value=0,bubble=-1;uint64_t lastValue=0,lastCatch=0;
  uint64_t now=0;
  fish2::Session fs{};fish2::Bonus fishBonus{};fish2::Env fishEnv{};fish2::Result lastFish{};bool lastFishCleared=false;uint64_t lastFishNew=0,lastAwayFish=0,lastAwayCoins=0;uint32_t fishingRoll=0;bool fishShown=false;Scene skillsFrom=Scene::Harbor;int treeFocus=-1,lastBuy=-1;uint32_t buyCount=0;
  std::array<uint8_t,4> haul{},premiumHaul{};std::array<uint8_t,SpecialtyCount> specialtyHaul{},specialtyHigh{},specialtySold{};uint64_t speciesHaul=0,newSpecies=0;
@@ -393,7 +393,8 @@ public:
  double costumeSell()const{return permanent.costumeWorn==0?1.05:1.0;}   // 衣装の特典（白鳥丸の船長服: 売値 +5%）
  double sellMul()const{return sk::sellMulOf(skillFx(),permanent.memories)*skillFx().biomeMul*costumeSell();}   // 売値の倍率 = マス（売値・バイオームの恵み）× 星の記憶 × 衣装
  // 売って得たお金（base × 売値の倍率）。この海の稼ぎにも数える（海のリセットで星の記憶になる）。戻りは入ったお金
- uint64_t earn(uint64_t base,int kind=-1){double m=sellMul();if(kind==3)m*=skillFx().starPriceMul;uint64_t v=sk::satU64(double(base)*m+1e-6);creditEarned(v);return v;}
+ uint64_t earn(uint64_t base,int kind=-1){double m=sellMul()*double(skillFx().herd);   // 潜水: 皿 1 つ（画面の魚 1 匹）は herd 匹ぶん
+ if(kind==3)m*=skillFx().starPriceMul;uint64_t v=sk::satU64(double(base)*m+1e-6);creditEarned(v);return v;}
  void creditEarned(uint64_t v){credit(v);permanent.seaEarned=sk::addSat(permanent.seaEarned,v);}
  DunGrant dunGrant{};int dunGrantId=-1;   // 直前の潜水で受け取ったダンジョンの報酬（結果の画面が出す。宝が無ければ dunGrantId=-1）
  uint32_t lastMemGain=0,lastMemTotal=0;bool lastReset=false;
@@ -417,7 +418,7 @@ public:
  }
  fish2::Bonus fishBonusNow()const{   // 釣りの Bonus = 外から足す fishBonus + スキル・星の記憶
   const auto&f=skillFx();fish2::Bonus b=fishBonus;
-  b.radius+=f.fish.radius;b.cap+=f.fish.cap;b.depth+=f.fish.depth;b.slip+=f.fish.slip;b.comboStep+=f.fish.comboStep;b.comboWindow+=f.fish.comboWindow;b.sellPermille+=f.fish.sellPermille;b.chestPermille+=f.fish.chestPermille;b.rarePermille+=f.fish.rarePermille;
+  b.herd=f.herd;b.radius+=f.fish.radius;b.cap+=f.fish.cap;b.depth+=f.fish.depth;b.slip+=f.fish.slip;b.comboStep+=f.fish.comboStep;b.comboWindow+=f.fish.comboWindow;b.sellPermille+=f.fish.sellPermille;b.chestPermille+=f.fish.chestPermille;b.rarePermille+=f.fish.rarePermille;
   b.yieldPermille=fish2::mulPermille(fishBonus.yieldPermille,sk::satU64(1000.0*sk::yieldMulOf(f,permanent.memories)));for(int l=0;l<fish2::LayerCount;l++)b.layer[size_t(l)]=uint16_t(b.layer[size_t(l)]+f.fish.layer[size_t(l)]);return b;
  }
  void deposit(int k,bool high=false,bool baseSpecies=true){permanent.discovered|=uint8_t(1u<<k);if(baseSpecies)permanent.speciesSeen|=speciesBit(k);if(permanent.stock[k]<999){++permanent.stock[k];if(high)++permanent.premium[k];}else earn(uint64_t(price(k)+(high?price(k)/2:0)),k);}
@@ -470,7 +471,7 @@ public:
  bool fishTap(){return scene==Scene::Fishing&&fs.tap();}
  void settleFishing(){
   fs.settled=true;const auto&r=fs.result;auto add=[](uint64_t a,uint64_t b){return a>~b?~uint64_t(0):a+b;};
-  permanent.fishEarned=add(permanent.fishEarned,r.coins);permanent.fishCaught=add(permanent.fishCaught,uint64_t(r.catches)+r.swarm);
+  permanent.fishEarned=add(permanent.fishEarned,r.coins);permanent.fishCaught=add(permanent.fishCaught,uint64_t(r.catches)+r.swarm+r.herd);
   lastFishNew=r.speciesMask&SpeciesMask&~permanent.speciesSeen;permanent.speciesSeen|=r.speciesMask&SpeciesMask;
   for(int k=0;k<4;k++)for(int n=0;n<std::min<int>(r.byKind[k],3);n++)deposit(k,false,false);   // 泡やの在庫へは 1 投で種類ごとに 3 皿まで（店の釣り合いを崩さない）
   creditEarned(r.coins);lastFish=r;   // 釣りで稼いだお金は 1 つの財布（所持金）へ。スキルツリーのマスを買うお金になる
@@ -537,7 +538,7 @@ public:
  SectorScan scan(const Region&r)const{SectorScan s;uint64_t unknown=0;for(auto f:r.fish){if(!(permanent.speciesSeen&speciesBit(f.speciesId)))unknown|=speciesBit(f.speciesId);s.star+=f.kind==3;}s.unknown=bitCount(unknown);s.rare=r.fish[FishCount-1].speciesId;s.rareKnown=permanent.speciesSeen&speciesBit(s.rare);return s;}
  void finish(bool lost){
   if(scene!=Scene::Dive)return;
-  lastValue=0;lastReset=false;lastMemGain=0;
+  lastValue=0;lastReset=false;lastMemGain=0;lastCatch=lost?0:sk::mulSat(uint64_t(cargo),skillFx().herd);   // 潜水の「○匹」: 画面の魚 cargo 匹 × 群れ倍率
   if(!lost){coastalParts=farthest<3&&cargo>=3?1:0;permanent.parts=uint16_t(std::min(999,int(permanent.parts)+coastalParts));sellHaul();const uint64_t before=permanent.coins;earn(sk::satU64(double(facilityCoins)*skillFx().treasureMul));lastValue=sk::addSat(lastValue,permanent.coins-before);permanent.parts=uint16_t(std::min(999,int(permanent.parts)+facilityParts));newRecords=recordHaul&~permanent.records;permanent.records|=newRecords;newRelics=relicHaul&~permanent.relics;permanent.relics|=newRelics;for(int i=0;i<3;i++)if(newRecords&(1u<<i))permanent.parts=uint16_t(std::min(999,int(permanent.parts)+2+i));permanent.beacon=anchor;permanent.best=std::max(permanent.best,farthest);permanent.epochBest=std::max(permanent.epochBest,farthest);permanent.biomesSeen|=visited;}
   permanent.fished=0;fishAwayAccrue(true);   // 潜水から戻った（海が替わる前）: ウキの群れの留守の釣果
   if(lost||permanent.day==7){settle(true);

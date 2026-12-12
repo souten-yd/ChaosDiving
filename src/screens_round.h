@@ -366,6 +366,7 @@ inline void drawResultPhase(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2
   if(gm.newSpecies){char b[8];snprintf(b,sizeof b,"%d",int(chaos::bitCount(gm.newSpecies)));const Part p[]={pp("rr_fish"),pg(4),pn(b,'g'),pg(3),pp("rr_kinds")};rowC(g,c,y,p);}
  }else{   // 売上: 売れた皿が 1 コマに 1 皿ずつ並ぶ
   shopHead(g,c,"rp_sales",nullptr);
+  if(gm.lastCatch){T(g,c,"rr_cnt",99,98);hikiBig(g,c,gm.lastCatch,367,90);}
   int total=0;for(int k=0;k<4;k++)total+=gm.sold[k];int served=std::min<int>(int(f)+1,std::min(total,15));int i=0;
   for(int k=0;k<4;k++)for(int n=0;n<gm.sold[k]&&i<served;n++,i++){int x=117+(i%5)*58,y=130+(i/5)*52;ellipseFill(g,x-28,y+6,x+28,y+18,P.H1);snprintf(nm,sizeof nm,"is_%s",kindKey(k));put(g,c,nm,x,y);}
   if(!total)T(g,c,"sh_empty",RC,180,1);
@@ -378,17 +379,18 @@ inline void drawSummary(Surface&g,const Ctx&c,const chaos::Game&gm){
  if(storm)bgR(g,c,BG_STORM,73,113,P.P0);else if(lost)softBg(g,F_JOURNAL);else bgR(g,c,BG_SHOP,73,22,hex(0x5E3229));
  v3::disc(g,RC,RC,205,P.K1);v3::circ(g,RC,RC,205,P.G1);v3::circ(g,RC,RC,201,P.H2);T(g,c,storm?"rp_storm":lost?"rr_t2":"rr_t0",RC,52,1);
  const int X=99;
- for(int k=0;k<4;k++){int x=X+(k%2)*138,y=86+(k/2)*36;snprintf(nm,sizeof nm,"is_%s",kindKey(k));put(g,c,nm,x+23,y+13);snprintf(nm,sizeof nm,"rk%d",k);T(g,c,nm,x+54,y+6);snumI(g,c,"x",gm.sold[k],x+128,y+6,'w',2,false);}
- if(!lost){int x=X+T(g,c,"rr_sp0",X,162)+4;snumI(g,c,"x",gm.specialtySold[0],x,162,'w',0,false);x=237+T(g,c,"rr_sp1",237,162)+4;snumI(g,c,"x",gm.specialtySold[1],x,162,'w',0,false);}
- v3::rect(g,X,184,268,1,P.G1);T(g,c,"rr_total",X,194);snumBig(g,c,"+Y",gm.lastValue,367,196,'g',2);
- if(gm.newRelics)T(g,c,"rr_relic",X,224);
- else if(gm.newRecords)T(g,c,"rr_record",X,224);
- else if(gm.newSpecies){int x=X+T(g,c,"rr_fish",X,224)+4;x+=snumI(g,c,"",int(chaos::bitCount(gm.newSpecies)),x,224,'g',0,false)+3;T(g,c,"rr_kinds",x,224);}
- else if(gm.analyzed)T(g,c,"rr_star",X,224);
- else if(gm.requestDone){int x=X+T(g,c,"rr_req",X,224)+6;snumBig(g,c,"+Y",gm.requestRewardNow(),x,224,'g');}
- {int x=X+T(g,c,"rr_beacon",X,248)+6;if(gm.permanent.beacon)sector(g,c,"rr_sec","rr_ku",gm.permanent.beacon,x,248,0);else T(g,c,"rr_none",x,248);}
- if(gm.coastalParts){int x=X+T(g,c,"rr_coast",X,270)+6;x+=T(g,c,"rr_part",x,270)+3;snum(g,c,"+1",x,270,'w');}
- else if(!lost&&gm.recoveredCount){int x=X+T(g,c,"rr_salv",X,270)+6;x+=T(g,c,"rr_part",x,270)+3;x+=snumI(g,c,"+",gm.facilityParts,x,270,'w',0,false)+8;snumI(g,c,"+Y",gm.facilityCoins,x,270,'g');}
+ for(int k=0;k<4;k++){int x=X+(k%2)*138,y=84+(k/2)*32;snprintf(nm,sizeof nm,"is_%s",kindKey(k));put(g,c,nm,x+23,y+13);snprintf(nm,sizeof nm,"rk%d",k);T(g,c,nm,x+54,y+6);snumI(g,c,"x",gm.sold[k],x+128,y+6,'w',2,false);}
+ if(!lost&&gm.lastCatch){T(g,c,"rr_cnt",X,150);hikiBig(g,c,gm.lastCatch,367,148);}
+ if(!lost){int x=X+T(g,c,"rr_sp0",X,176)+4;snumI(g,c,"x",gm.specialtySold[0],x,176,'w',0,false);x=237+T(g,c,"rr_sp1",237,176)+4;snumI(g,c,"x",gm.specialtySold[1],x,176,'w',0,false);}
+ v3::rect(g,X,196,268,1,P.G1);T(g,c,"rr_total",X,202);snumBig(g,c,"+Y",gm.lastValue,367,204,'g',2);
+ if(gm.newRelics)T(g,c,"rr_relic",X,228);
+ else if(gm.newRecords)T(g,c,"rr_record",X,228);
+ else if(gm.newSpecies){int x=X+T(g,c,"rr_fish",X,228)+4;x+=snumI(g,c,"",int(chaos::bitCount(gm.newSpecies)),x,228,'g',0,false)+3;T(g,c,"rr_kinds",x,228);}
+ else if(gm.analyzed)T(g,c,"rr_star",X,228);
+ else if(gm.requestDone){int x=X+T(g,c,"rr_req",X,228)+6;snumBig(g,c,"+Y",gm.requestRewardNow(),x,228,'g');}
+ {int x=X+T(g,c,"rr_beacon",X,251)+6;if(gm.permanent.beacon)sector(g,c,"rr_sec","rr_ku",gm.permanent.beacon,x,251,0);else T(g,c,"rr_none",x,251);}
+ if(gm.coastalParts){int x=X+T(g,c,"rr_coast",X,273)+6;x+=T(g,c,"rr_part",x,273)+3;snum(g,c,"+1",x,273,'w');}
+ else if(!lost&&gm.recoveredCount){int x=X+T(g,c,"rr_salv",X,273)+6;x+=T(g,c,"rr_part",x,273)+3;x+=snumI(g,c,"+",gm.facilityParts,x,273,'w',0,false)+8;snumI(g,c,"+Y",gm.facilityCoins,x,273,'g');}
  box(g,169,316,297,358,P.LT,P.NV,P.G1);T(g,c,"t_harbor",RC,330,1);
 }
 // ---- 遊び方の案内・保存失敗（見本 round_28・29）。円の内側に縦長で中央寄せ

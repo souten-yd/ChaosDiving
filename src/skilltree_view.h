@@ -41,7 +41,7 @@ inline void cellIcon(Surface&g,int cx,int cy,int r,int icon,uint16_t col){
   default:for(int i=-q;i<=q;i++)v3::px(g,cx+i,cy+((i/2)%2?-1:1),col);break;
  }
 }
-inline uint16_t branchColor(int br){const Pal&P=pal();switch(br){case sk::BR_DIVER:return P.C1;case sk::BR_UNLOCK:return P.LT;case sk::BR_CREW:return P.P3;case sk::BR_BLAST:return P.WA;case sk::BR_FISH:return P.C2;case sk::BR_SELL:return P.GD;case sk::BR_STAR:return P.P2;default:return P.WH;}}
+inline uint16_t branchColor(int br){const Pal&P=pal();switch(br){case sk::BR_DIVER:return P.C1;case sk::BR_UNLOCK:return P.LT;case sk::BR_CREW:return P.P3;case sk::BR_BLAST:return P.WA;case sk::BR_FISH:return P.C2;case sk::BR_SELL:return P.WH;case sk::BR_STAR:return P.P2;default:return P.WH;}}
 // ---- 効果の数（いま → 次）の描き方
 inline int effW(const Ctx&c,const sk::EffText&e){char n[8];snprintf(n,sizeof n,"fu_%d",e.unit);return numW(e.t)+(e.unit?pw(c,n)+1:0);}
 inline int drawEff(Surface&g,const Ctx&c,const sk::EffText&e,int x,int y,char col){snum(g,c,e.t,x,y,col);if(e.unit){char n[8];snprintf(n,sizeof n,"fu_%d",e.unit);T(g,c,n,x+numW(e.t)+1,y);}return effW(c,e);}
@@ -52,8 +52,11 @@ inline void drawCell(Surface&g,const Ctx&c,const chaos::Game&gm,const TGeo&G,con
  if(x<G.map.x-r||x>G.map.x+G.map.w+r||y<G.map.y-r||y>G.map.y+G.map.h+r)return;
  const int lv=gm.nodeLevel(i);const bool own=lv>0,gate=sk::gateOk(gm.skCtx(),i),maxed=lv>=d.maxLv;const bool afford=!maxed&&gate&&gm.canBuyNode(i);
  const uint16_t bc=branchColor(d.branch);
+ if(cam.pct<70){   // 全体: 小さな点（持っている=枝の色で塗る・買える=輪・まだ=暗い）。枝の見分けが付く
+  const int q=std::max(2,r-1);if(own)v3::disc(g,x,y,q,bc);else if(gate){v3::disc(g,x,y,q,P.K1);v3::circ(g,x,y,q,afford?P.WH:bc);}else v3::disc(g,x,y,q-1,P.H1);
+  if(sel)v3::circ(g,x,y,q+3,P.WH);return;}
  if(own){   // 光る: 外の輪（枝の色）・中は明るい
-  v3::disc(g,x,y,r+2,P.K1);v3::circ(g,x,y,r+2,maxed?P.GD:bc);v3::disc(g,x,y,r,P.H1);v3::circ(g,x,y,r,P.WH);cellIcon(g,x,y,r-2,d.icon,bc);
+  v3::disc(g,x,y,r+2,P.K1);v3::circ(g,x,y,r+2,bc);v3::disc(g,x,y,r,P.H1);v3::circ(g,x,y,r,P.WH);cellIcon(g,x,y,r-2,d.icon,bc);
   if(r>=7&&d.maxLv>1){char t[8];snprintf(t,sizeof t,"%d",lv);snum(g,c,t,x+r-2,y+r-4,maxed?'g':'w');}
  }else if(gate){   // まだ（隣に現れた）: 枠だけ。買えれば明るく脈打つ
   v3::disc(g,x,y,r,P.K1);v3::circ(g,x,y,r,afford?P.LT:P.H3);if(afford&&(ms/400)%2==0)v3::circ(g,x,y,r+2,P.GD);cellIcon(g,x,y,r-2,d.icon,afford?P.LT:P.H3);
@@ -80,11 +83,18 @@ inline void drawMap(Surface&g0,const Ctx&c,const chaos::Game&gm,const TGeo&G0,co
   const bool own=gm.nodeLevel(i)>0;line(g,x0,y0,x1,y1,own?branchColor(d.branch):P.H1);if(own&&cam.pct>=60)line(g,x0+1,y0,x1+1,y1,P.H3);}
  for(int pass=0;pass<2;pass++)for(int i=0;i<sk::NodeCount;i++){if(!gm.nodeVisible(i))continue;if((i==sel)!=(pass==1))continue;drawCell(g,c,gm,G,cam,i,i==sel,ms);}
  if(buyMs>=0)buyBurst(g,G,cam,gm.lastBuy,uint32_t(buyMs));
+ if(cam.pct<70){   // 全体: 枝の名前（枝の一番外のマスの外側へ。枝の色）
+  for(int b=1;b<=7;b++){int best=-1,br=-1;for(int i=1;i<sk::NodeCount;i++){const auto&d=sk::def(i);if(d.branch!=b)continue;const int r2=d.x*d.x+d.y*d.y;if(r2>br){br=r2;best=i;}}
+   if(best<0)continue;const auto&d=sk::def(best);char nm[8];snprintf(nm,sizeof nm,"trb%d",b);const int w=pw(c,nm);const double L=std::sqrt(double(br));
+   int lx=toSx(G,cam,d.x+int(d.x/L*26)),ly=toSy(G,cam,d.y+int(d.y/L*26));lx=std::clamp(lx,w/2+3,g.w-w/2-3);ly=std::clamp(ly,8,g.h-8);
+   v3::rect(g,lx-w/2-2,ly-7,w+4,14,P.K0);T(g,c,nm,lx,ly-5,1);}
+ }
 }
 // ---- 選んだマスの札（名前・効果・いま→次・値段・覚える）
 inline void drawCard(Surface&g,const Ctx&c,const chaos::Game&gm,const TGeo&G,int sel,bool round){
- const Pal&P=pal();const HitBox&k=G.card;box(g,k.x,k.y,k.x+k.w,k.y+k.h,P.G1,P.K1);
- if(sel<0||!gm.nodeVisible(sel)){T(g,c,"sk_hint",k.x+k.w/2,k.y+k.h/2-5,1);return;}
+ const Pal&P=pal();const HitBox&k=G.card;
+ if(sel<0||!gm.nodeVisible(sel)){T(g,c,"sk_hint",G.map.x+G.map.w/2,G.map.y+G.map.h-(round?14:12),1);return;}   // 何も選んでいないときは 1 行の ヒントだけ（地図を広く）
+ box(g,k.x,k.y,k.x+k.w,k.y+k.h,P.G1,P.K1);
  const auto&d=sk::def(sel);const int lv=gm.nodeLevel(sel);const bool maxed=lv>=d.maxLv,gate=sk::gateOk(gm.skCtx(),sel);char nm[16];
  const int x=G.cardX,dy=round?6:0;
  snprintf(nm,sizeof nm,"tn%d",sel);int w=T(g,c,nm,x,k.y+5+dy);

@@ -233,7 +233,7 @@ inline void drawCard(Surface&g,const Ctx&c,const Lay&L,const chaos::Game&gm){
  if(!r.any()){T(g,c,"fs_none",L.cardX+L.cardW/2,L.cardY+L.cardH/2-6,1);leftChip(g,c,L.cardX+L.cardW/2,L.cardY+L.cardH-26,gm.fishSeaLeft());return;}
  const int lx=L.cardX+22,rx=L.cardX+L.cardW-22;int y=L.cardY+L.cardRow0;char b[16];
  auto row=[&](const char*lab){T(g,c,lab,lx,y);};
- row("fs_cnt");{int wn=pw(c,"fs_n");T(g,c,"fs_n",rx-wn,y);snumShort(g,c,r.swarm?uint64_t(r.fish):uint64_t(r.catches),rx-wn-3-shortW(c,r.swarm?uint64_t(r.fish):uint64_t(r.catches)),y,'w');}y+=L.cardPitch;
+ row("fs_cnt");hikiBig(g,c,uint64_t(std::max<uint32_t>(r.fish,r.catches)),rx,y-5,'w');y+=L.cardPitch+9;
  row("fs_kinds");snprintf(b,sizeof b,"%u",unsigned(r.species));{int wn=pw(c,"fs_sp");T(g,c,"fs_sp",rx-wn,y);snum(g,c,b,rx-wn-3,y,'w',2);}y+=L.cardPitch;
  row("fs_amt");snumShort(g,c,r.coins,rx,y,'g',2);y+=L.cardPitch;
  row("fs_dep");snprintf(b,sizeof b,"%u",unsigned(r.deepest/10));{int wn=pw(c,"fs_m");T(g,c,"fs_m",rx-wn,y);snum(g,c,b,rx-wn-3,y,'w',2);}y+=L.cardPitch;

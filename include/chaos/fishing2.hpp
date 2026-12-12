@@ -25,12 +25,12 @@ enum Event:uint8_t{EvCast=1,EvHook=2,EvPop=4,EvLand=8,EvDone=16,EvSweep=32};   /
 struct Levels{uint8_t line=0,market=0,bait=0,star=0;};
 constexpr int MaxLevel=6,Branches=4;   // 枝: 0 糸と針・1 市場・2 寄せ餌・3 星船の技術（F3）
 // 外から足される補正。0 のままなら何も変わらない（F1 の既定）。後でスキル（WORLD_PLAN 6b）がここへ足す
-struct Bonus{int radius=0,cap=0,depth=0,dropSpeed=0,reelSpeed=0,slip=0,comboStep=0,comboWindow=0;int sellPermille=0;int xpPermille=0;uint64_t yieldPermille=1000;int chestPermille=0,rarePermille=0;std::array<uint16_t,LayerCount> layer{};};   // layer: 層ごとの魚の値への足し算（‰・スキルツリー「魚の解禁」）
+struct Bonus{int radius=0,cap=0,depth=0,dropSpeed=0,reelSpeed=0,slip=0,comboStep=0,comboWindow=0;int sellPermille=0;int xpPermille=0;uint64_t yieldPermille=1000;int chestPermille=0,rarePermille=0;std::array<uint16_t,LayerCount> layer{};uint32_t herd=1;};   // herd: 画面の魚 1 匹を何匹と数えるか（スキルツリーの群れ倍率）。layer: 層ごとの魚の値への足し算（‰・スキルツリー「魚の解禁」）
 // 天気（scenefx の W_CLEAR 0・W_FOG 1・W_RAIN 2・W_STORM 3 と同じ番号）。嵐=湧き ×2・深い層の魚が浅く上がる・霧=珍しい魚・風雨=群れが速い・夜=光る魚
 enum Wx2:uint8_t{WxClear=0,WxHaze=1,WxRain=2,WxStorm=3};
 // 海の側の事情。seaLeft=この海の残りの魚（0 で何も釣れない）・layers=開いている層（3〜6・寄せ餌）・schoolPermille=群れの大きさ・rarePermille=珍しい魚の出やすさ（足す分）
 struct Env{uint64_t seaLeft=~uint64_t(0);int spawnPermille=1000,chestPermille=0;uint8_t weather=WxClear;bool night=false;int layers=OpenLayers0,schoolPermille=1000,rarePermille=0;};
-struct Effects{int hookRadius,catchCap,depthCap,dropSpeed,reelSpeed,slip,comboStep,comboWindow,comboCap,kindsBonus;uint32_t sellPermille,xpPermille;uint64_t yieldPermille;int chestPermille=0,rarePermille=0;int reach=0,sonar=0,bulkLayers=0,swarmMul=0,starLevel=0;std::array<uint16_t,LayerCount> layerPermille{};};   // F3: reach=引き上げ中の網の広がり・sonar=魚が針へ寄る 1 コマの画素・bulkLayers=まとめて掛ける層の数・swarmMul=画面の魚 1 匹が表す匹数
+struct Effects{int hookRadius,catchCap,depthCap,dropSpeed,reelSpeed,slip,comboStep,comboWindow,comboCap,kindsBonus;uint32_t sellPermille,xpPermille;uint64_t yieldPermille;int chestPermille=0,rarePermille=0;int reach=0,sonar=0,bulkLayers=0,swarmMul=0,starLevel=0;uint32_t herd=1;std::array<uint16_t,LayerCount> layerPermille{};};   // F3: reach=引き上げ中の網の広がり・sonar=魚が針へ寄る 1 コマの画素・bulkLayers=まとめて掛ける層の数・swarmMul=画面の魚 1 匹が表す匹数
 // 道具の段（0..6）ごとの値。枝「糸と針」と「市場」
 inline constexpr uint8_t kRadius[7]={6,9,9,9,9,11,13},kCap[7]={1,1,3,3,8,8,20},kDropSpd[7]={2,2,2,2,2,3,3},kReelSpd[7]={3,3,3,3,3,4,4},kSlip[7]={0,0,0,0,0,0,1};
 inline constexpr uint16_t kDepth[7]={330,330,330,520,520,520,740};
@@ -80,7 +80,7 @@ inline Effects effects(Levels l,const Bonus&b=Bonus{}){
  e.hookRadius=kRadius[a]+b.radius;e.catchCap=std::clamp(kCap[a]+kStarCap[st]+b.cap,1,MaxCatch);e.depthCap=std::clamp(kDepth[a]+b.depth,200,LayerH*LayerCount);
  e.dropSpeed=std::clamp(kDropSpd[a]+b.dropSpeed,1,12);e.reelSpeed=std::clamp(kReelSpd[a]+b.reelSpeed,2,18);e.slip=kSlip[a]+b.slip;
  e.comboStep=kComboStep[m]+b.comboStep;e.comboWindow=kWindow[m]+b.comboWindow;e.comboCap=40;e.kindsBonus=kKinds[m];
- e.reach=kReach[st];e.sonar=kSonar[st];e.bulkLayers=kBulkLayers[st];e.swarmMul=kSwarmMul[st];e.starLevel=st;
+ e.reach=kReach[st];e.sonar=kSonar[st];e.bulkLayers=kBulkLayers[st];e.swarmMul=std::max<int>(kSwarmMul[st],b.herd>1?int(std::min<uint32_t>(b.herd,1000000u)):0);e.herd=std::max<uint32_t>(1,b.herd);e.starLevel=st;
  e.chestPermille=b.chestPermille;e.rarePermille=b.rarePermille;e.layerPermille=b.layer;
  e.sellPermille=uint32_t(std::max<int>(100,int(kSell[m])+b.sellPermille));e.yieldPermille=b.yieldPermille;e.xpPermille=uint32_t(std::max(0,1000+b.xpPermille));
  return e;
@@ -112,9 +112,9 @@ struct SeaFish{
  int16_t x=0,y=0,baseY=0,home=0;int8_t vx=0;uint8_t species=0,kind=0,layer=0,motion=0,period=1,phase=0,scatter=0;bool hooked=false,chest=false,slipped=false,hidden=false,glow=false;
  uint16_t value=0;
 };
-struct Hooked{uint8_t species=0,kind=0,layer=0,motion=0;bool chest=false,glow=false;uint8_t lootKind=0,lootN=0;uint16_t value=0;int16_t ox=0,oy=0;   // ox,oy: 針からのずれ（針に掛かっている間の見せ方）・lootKind/N: 宝箱の中身（ChestLootParts=部品）
+struct Hooked{uint8_t species=0,kind=0,layer=0,motion=0;bool chest=false,glow=false;uint8_t lootKind=0,lootN=0;uint16_t value=0;uint32_t mulN=1;int16_t ox=0,oy=0;   // ox,oy: 針からのずれ（針に掛かっている間の見せ方）・lootKind/N: 宝箱の中身（ChestLootParts=部品）
  int16_t sx=0;uint8_t launch=0;uint8_t state=0;uint16_t at=0;uint32_t paid=0;};   // at: 弾けた・落ちたコマ（phaseTick）・paid: 弾いた魚の代金   // 水面: sx=跳ねる横位置・launch=打ち上げのコマ・state 0 待ち 1 空中 2 弾けた 3 落ちた
-struct Result{uint32_t catches=0,popped=0,species=0,chests=0,deepest=0,bestCombo=0,fish=0,swarm=0;uint64_t coins=0,xp=0,speciesMask=0;std::array<uint16_t,4> byKind{};std::array<uint16_t,4> mats{};uint16_t parts=0;bool any()const{return catches>0||swarm>0;}};   // F3: swarm=網でまとめて掛けた魚の数（fish に含む）   // fish=宝箱を除く魚の数（海の残りから引く）・mats/parts=宝箱の中身の合計
+struct Result{uint32_t catches=0,popped=0,species=0,chests=0,deepest=0,bestCombo=0,fish=0,swarm=0,herd=0;uint64_t coins=0,xp=0,speciesMask=0;std::array<uint16_t,4> byKind{};std::array<uint16_t,4> mats{};uint16_t parts=0;bool any()const{return catches>0||swarm>0;}};   // F3: swarm=網でまとめて掛けた魚の数（fish に含む）   // fish=宝箱を除く魚の数（海の残りから引く）・mats/parts=宝箱の中身の合計
 struct Session{
  Phase phase=Phase::Ready;uint32_t tick=0,phaseTick=0;Effects fx{};Env env{};uint64_t rng=0;
  int hx=StartX,hy=0,dir=0;int slipLeft=0;
@@ -123,14 +123,14 @@ struct Session{
  int fishHooked=0;int combo=0,lastPop=-1000,deepest=0,popIndex=0;uint64_t popped=0,coins=0;int bestCombo=0;
  Result result{};bool settled=false;uint8_t events=0;uint32_t castCount=0;
  // F3: 網でまとめて掛けた群れ。swarmN=匹数・swarmSwept=画面から消えた魚の数・sweepLo/Hi=痺れた層の画素（深さ）・sweepAt=痺れた tick・swarmPaid=売ったか
- uint64_t swarmN=0,swarmValue=0,swarmCoins=0,sweptMask=0;uint32_t sweepAt=0;int swarmSwept=0,sweepLo=0,sweepHi=0;bool swarmPaid=false;std::array<uint16_t,4> sweptKind{};
+ uint64_t herdExtra=0,swarmN=0,swarmValue=0,swarmCoins=0,sweptMask=0;uint32_t sweepAt=0;int swarmSwept=0,sweepLo=0,sweepHi=0;bool swarmPaid=false;std::array<uint16_t,4> sweptKind{};
  static constexpr int SwarmAt=10,SwarmTicks=34;   // Splash の始まりから SwarmAt コマで群れが水面に上がり、SwarmTicks コマ数が勢いよく増える
  uint32_t next(){rng^=rng<<13;rng^=rng>>7;rng^=rng<<17;return uint32_t(rng>>16);}
  int range(int a,int b){return a+int(next()%uint32_t(b-a+1));}
  uint8_t takeEvents(){uint8_t e=events;events=0;return e;}
  void start(uint64_t seed,Levels lv,const Bonus&bonus=Bonus{},const Env&e=Env{}){
   fx=effects(lv,bonus);env=e;rng=seed*0x9E3779B97F4A7C15ULL+0x1234567ULL;if(!rng)rng=1;for(int i=0;i<4;i++)next();
-  phase=Phase::Drop;tick=phaseTick=0;hx=StartX;hy=0;dir=0;slipLeft=fx.slip;hookedCount=0;fishHooked=0;swarmN=swarmValue=swarmCoins=sweptMask=0;sweepAt=0;swarmSwept=0;sweepLo=sweepHi=0;swarmPaid=false;sweptKind={};combo=0;lastPop=-1000;deepest=0;popIndex=0;popped=0;coins=0;bestCombo=0;result=Result{};settled=false;events=EvCast;
+  phase=Phase::Drop;tick=phaseTick=0;hx=StartX;hy=0;dir=0;slipLeft=fx.slip;hookedCount=0;fishHooked=0;herdExtra=swarmN=swarmValue=swarmCoins=sweptMask=0;sweepAt=0;swarmSwept=0;sweepLo=sweepHi=0;swarmPaid=false;sweptKind={};combo=0;lastPop=-1000;deepest=0;popIndex=0;popped=0;coins=0;bestCombo=0;result=Result{};settled=false;events=EvCast;
   spawn();
  }
 int layerCount[LayerCount]{};
@@ -201,12 +201,13 @@ int layerCount[LayerCount]{};
  bool touches(const SeaFish&f)const{if(f.hidden)return false;const int big=f.motion==int(Motion::Brute)?8:0,r=fx.hookRadius+(phase==Phase::Reel?fx.reach:0);return std::abs(f.x-hx)<=r+16+big&&std::abs(f.y-hy)<=r+8+big;}   // 泡の網: 引き上げの間は掛かる範囲が広がる
 // 針に掛ける。上限と海の残りまで（宝箱は海の魚に数えない）
  bool hookFish(SeaFish&f,bool force=false){
-  if(hookedCount>=(force?MaxCatch:fx.catchCap)||(!f.chest&&uint64_t(fishHooked)+swarmN>=env.seaLeft))return false;
+  const uint64_t used=uint64_t(fishHooked)+herdExtra+swarmN;
+  if(hookedCount>=(force?MaxCatch:fx.catchCap)||(!f.chest&&used>=env.seaLeft))return false;
   Hooked c;c.species=f.species;c.kind=f.kind;c.layer=f.layer;c.motion=f.motion;c.chest=f.chest;c.glow=f.glow;c.value=f.value;int i=hookedCount;
   if(f.chest){uint32_t r=next()%1000;   // 宝箱の中身: 8 割は素材（星船合金 35・データ結晶 25・冷却材 25・生体ゲル 15）・2 割は部品
    if(r<800){uint32_t m=next()%100;c.lootKind=uint8_t(m<35?0:m<60?1:m<85?2:3);c.lootN=uint8_t(1+f.layer/2+int(next()%3));}
    else{c.lootKind=ChestLootParts;c.lootN=uint8_t(1+int(next()%2)+(f.layer>=3?1:0));}}
-  else ++fishHooked;
+  else{const uint64_t n=std::min<uint64_t>(std::max<uint32_t>(1,fx.herd),env.seaLeft-used);c.mulN=uint32_t(n);++fishHooked;herdExtra+=n-1;}   // 画面の魚 1 匹を herd 匹と数える（海の残りまで）。網の群れの数え方と同じ数（二重に掛けない）
   c.ox=int16_t(((i%5)-2)*13);c.oy=int16_t(12+(i/5)*9+(i%2)*4);hooked[hookedCount++]=c;f.hooked=true;return true;
  }
  // 1 コマ。dir: -1 左・0 なし・1 右（タッチ・ボタン）
@@ -235,7 +236,7 @@ int layerCount[LayerCount]{};
   if(fx.bulkLayers>=layers){lo=0;hi=layers-1;}
   else if(fx.bulkLayers==1)lo=hi=hl;
   else{lo=hl-fx.bulkLayers/2;hi=lo+fx.bulkLayers-1;if(lo<0){hi-=lo;lo=0;}if(hi>layers-1){lo-=hi-(layers-1);hi=layers-1;}lo=std::max(lo,0);}
-  const uint64_t room=env.seaLeft>uint64_t(fishHooked)?env.seaLeft-uint64_t(fishHooked):0;
+  const uint64_t room=env.seaLeft>uint64_t(fishHooked)+herdExtra?env.seaLeft-uint64_t(fishHooked)-herdExtra:0;
   for(int i=0;i<fishCount;i++){SeaFish&f=fish[i];if(f.hooked||f.layer<lo||f.layer>hi)continue;
    if(f.chest){hookFish(f,true);continue;}
    uint64_t n=std::min<uint64_t>(uint64_t(fx.swarmMul),room-swarmN);if(n==0)break;
@@ -250,7 +251,7 @@ int layerCount[LayerCount]{};
  }
  int airborne()const{int best=-1;for(int i=0;i<hookedCount;i++)if(hooked[i].state==1){best=i;break;}return best;}   // 一番早く打ち上げた魚（着水が近い）
  uint64_t sellOf(const Hooked&c,int comboNow,bool tapped)const{
-  uint64_t v=uint64_t(c.value)*fx.sellPermille/1000;
+  uint64_t v=uint64_t(c.value)*c.mulN*fx.sellPermille/1000;
   if(tapped)v=v*uint64_t(1000+fx.comboStep*std::min(comboNow,fx.comboCap))/1000;
   return v;
  }
@@ -273,9 +274,9 @@ int layerCount[LayerCount]{};
   if(!open)finish();
  }
  void finish(){
-  Result r;r.catches=uint32_t(hookedCount);r.fish=uint32_t(fishHooked);r.popped=uint32_t(popped);r.deepest=uint32_t(deepest);r.bestCombo=uint32_t(bestCombo);
+  Result r;r.catches=uint32_t(hookedCount);r.fish=uint32_t(fishHooked);r.herd=uint32_t(std::min<uint64_t>(herdExtra,0xffffffffu));r.popped=uint32_t(popped);r.deepest=uint32_t(deepest);r.bestCombo=uint32_t(bestCombo);
   for(int i=0;i<hookedCount;i++){const Hooked&c=hooked[i];if(c.chest){++r.chests;if(c.lootKind==ChestLootParts)r.parts=uint16_t(std::min<int>(65535,r.parts+c.lootN));else r.mats[c.lootKind&3]=uint16_t(std::min<int>(65535,r.mats[c.lootKind&3]+c.lootN));continue;}r.speciesMask|=uint64_t(1)<<c.species;++r.byKind[c.kind&3];}
-  r.swarm=uint32_t(std::min<uint64_t>(swarmN,0xffffffffu));r.fish=uint32_t(std::min<uint64_t>(uint64_t(fishHooked)+swarmN,0xffffffffu));r.speciesMask|=sweptMask;for(int k=0;k<4;k++)r.byKind[k]=uint16_t(std::min<int>(65535,r.byKind[k]+sweptKind[k]));
+  r.swarm=uint32_t(std::min<uint64_t>(swarmN,0xffffffffu));r.fish=uint32_t(std::min<uint64_t>(uint64_t(fishHooked)+herdExtra+swarmN,0xffffffffu));r.speciesMask|=sweptMask;for(int k=0;k<4;k++)r.byKind[k]=uint16_t(std::min<int>(65535,r.byKind[k]+sweptKind[k]));
   for(int s=0;s<50;s++)r.species+=uint32_t(r.speciesMask>>s&1);
   uint64_t total=coins;
   if(r.species>=3&&fx.kindsBonus)total+=total*uint64_t(fx.kindsBonus)/1000;   // 1 投で 3 種以上: 種類の上乗せ（市場の段 4〜）

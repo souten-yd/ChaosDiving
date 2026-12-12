@@ -60,10 +60,10 @@ int main(){
     case E_SUB:return f.sub[size_t(arg&3)];case E_BLAST:return f.blast[size_t(arg&7)];case E_HULL:return f.hulls;case E_FLINE:return f.fishLv.line;case E_FMARKET:return f.fishLv.market;case E_FBAIT:return f.fishLv.bait;case E_FSTAR:return f.fishLv.star;
     case E_HOOK:return f.fish.radius;case E_CATCH:return f.fish.cap;case E_COMBOW:return f.fish.comboWindow;case E_YIELD:return f.yieldMul;case E_CHEST:return f.fish.chestPermille;case E_RARE:return f.fish.rarePermille;
     case E_SELL:case E_SELL2:case E_SELL3:case E_PREMIUM:case E_SELLPOW:case E_CORE:return f.sellMul;case E_REQUEST:return f.requestMul;case E_SEATS:return f.seats;case E_TREASURE:return f.treasureMul;case E_STARPRICE:return f.starPriceMul;
-    case E_FSELL:return f.fish.sellPermille;case E_MEMGAIN:return f.memGain;case E_MEMMUL:return f.memPer;case E_AWAY:return f.awayMul;default:return 0;}
+    case E_FSELL:return f.fish.sellPermille;case E_HERD:return f.herd;case E_MEMGAIN:return f.memGain;case E_MEMMUL:return f.memPer;case E_AWAY:return f.awayMul;default:return 0;}
   };
   for(int i=1;i<NodeCount;i++){const auto&d=def(i);if(d.eff==E_NONE)continue;double prev=-1;
-   for(int lv=0;lv<=d.maxLv;lv++){Levels l{};l[size_t(i)]=uint8_t(lv);double v=metric(computeFx(l),d.eff,d.arg);if(d.eff==E_BIOME||d.eff==E_SELL||d.eff==E_SELL2||d.eff==E_SELL3||d.eff==E_PREMIUM||d.eff==E_SELLPOW||d.eff==E_CORE||d.eff==E_REQUEST||d.eff==E_TREASURE||d.eff==E_STARPRICE||d.eff==E_YIELD||d.eff==E_MEMGAIN||d.eff==E_MEMMUL||d.eff==E_AWAY){CHECK(lv==0?v==(d.eff==E_MEMMUL?.02:1.0):v>prev,"掛け算の効果は段ごとに伸びる");}
+   for(int lv=0;lv<=d.maxLv;lv++){Levels l{};l[size_t(i)]=uint8_t(lv);double v=metric(computeFx(l),d.eff,d.arg);if(d.eff==E_HERD||d.eff==E_BIOME||d.eff==E_SELL||d.eff==E_SELL2||d.eff==E_SELL3||d.eff==E_PREMIUM||d.eff==E_SELLPOW||d.eff==E_CORE||d.eff==E_REQUEST||d.eff==E_TREASURE||d.eff==E_STARPRICE||d.eff==E_YIELD||d.eff==E_MEMGAIN||d.eff==E_MEMMUL||d.eff==E_AWAY){CHECK(lv==0?v==(d.eff==E_MEMMUL?.02:1.0):v>prev,"掛け算の効果は段ごとに伸びる");}
     else if(d.eff==E_HULL){CHECK(lv==0?v==0:v>0,"設計図のマスは買うと艇の種類が開く");}
     else CHECK(lv==0?v==0:v>prev,"足し算の効果は段ごとに伸びる");prev=v;}}
  }
@@ -113,14 +113,14 @@ int main(){
  // 釣りの「強化」はツリーの釣りの枝へ飛ぶ（釣りへ戻れる）
  {Game g;g.openFishing();g.openSkills(N_HUBF);CHECK(g.scene==Scene::Skills&&g.treeFocus==N_HUBF&&g.skillsFrom==Scene::Fishing,"釣りの強化はツリーの釣りの枝");g.next();CHECK(g.scene==Scene::Fishing,"戻ると釣りの画面");}
  // ---- 5. 効果の見せ方
- {auto e=effText(N_S_SELL,3);CHECK(!std::strcmp(e.t,"x1.95")&&e.unit==0,"x1.25^3");e=effText(N_S_SELL,12);CHECK(!std::strcmp(e.t,"x14.6")&&e.unit==0,"x1.25^12");
+ {char want[16];auto e=effText(N_S_SELL,3);snprintf(want,sizeof want,"x%.2f",std::pow(1+.25*GrowthK,3));CHECK(!std::strcmp(e.t,want)&&e.unit==0,"掛け算の見せ方は pw と同じ");e=effText(N_HERD0+3,1);CHECK(!std::strcmp(e.t,"x20.0"),"群れ倍率は N をそのまま見せる");
   e=effText(N_M_POW,20);CHECK(e.unit==0||e.unit==1,"掛け算は大きくなると万を使う");e=effText(N_TANK,2);CHECK(!std::strcmp(e.t,"+60"),"空気 +30 × 2 段");e=effText(N_REG,3);CHECK(!std::strcmp(e.t,"+24"),"呼吸器 8 × 3");e=effText(N_LIGHT,2);CHECK(!std::strcmp(e.t,"2"),"段だけのマス");}
  // ---- 6. 保存 V22
  Campaign c;c.coins=6000000000ULL;c.seaEarned=123456789012ULL;c.memories=42;c.seasDone=5;c.biomesSeen=0xfff;c.blueprints=3;c.dunCleared=1;
  {Game g(c);tt::own(g,N_S_SELL,7);tt::own(g,N_TANK,3);tt::own(g,N_BGLOW,1);tt::own(g,N_F1_2,1);tt::own(g,N_M_POW,5);tt::own(g,N_HULL0,1);tt::own(g,N_SUB2,2);tt::own(g,N_BL1,3);c=g.permanent;
-  auto r=encode(c,9);Campaign d;uint32_t n=0;CHECK(r.size()==555&&decode(r,d,n)&&n==9,"V22 を往復できる");
+  auto r=encode(c,9);Campaign d;uint32_t n=0;CHECK(r.size()==565&&decode(r,d,n)&&n==9,"V22 を往復できる");
   CHECK(d.coins==c.coins&&d.seaEarned==c.seaEarned&&d.memories==42&&d.seasDone==5&&d.tree==c.tree&&d.fishLine==0&&d.xp==0,"V22 の中身が全部戻る");
-  auto j=encodeJournal(c,3);Campaign e;uint32_t gg=0;CHECK(j.size()==563&&decodeStored(j.data(),j.size(),e,gg)&&e.tree==c.tree&&e.coins==c.coins&&gg==3,"journal V11 を往復できる");
+  auto j=encodeJournal(c,3);Campaign e;uint32_t gg=0;CHECK(j.size()==573&&decodeStored(j.data(),j.size(),e,gg)&&e.tree==c.tree&&e.coins==c.coins&&gg==3,"journal V11 を往復できる");
   CHECK(decodeStored(r.data(),r.size(),e,gg)&&e.tree==c.tree,"V22 の素の記録も読める");
   for(unsigned i=0;i<j.size();i+=5){auto x=j;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal の 1 ビットの壊れを断る");}
   CHECK(!decodeStored(r.data(),r.size()-1,e,gg),"短い記録は断る");}
@@ -155,20 +155,30 @@ int main(){
  CHECK(memoryGain(~uint64_t(0),false)<100,"稼ぎが 64bit の最大でも星の記憶は暴れない");
  CHECK(std::fabs(memoryMul(10,.02)-std::pow(1.02,10))<1e-12,"星の記憶 1 つで +2%（掛け算）");
  {Campaign a;a.memories=10;Game g(a);Campaign b;Game h(b);CHECK(g.sellMul()>h.sellMul()*1.2&&std::fabs(g.sellMul()/h.sellMul()-std::pow(1.02,10))<1e-9,"星の記憶 10 で売値 +21.9%");
-  g.permanent.tree[N_M_MUL]=0;tt::own(g,N_M_MUL,5);g.permanent.memories=20;CHECK(g.skillFx().memPer>.039&&g.skillFx().memPer<.041,"記憶の記憶: 効きが +20%/段（5 段で ×2）");
-  CHECK(g.sellMul()>std::pow(1.04,20)*.999,"星の記憶の効きがそのまま売値に掛かる");
+  g.permanent.tree[N_M_MUL]=0;tt::own(g,N_M_MUL,5);g.permanent.memories=20;CHECK(g.skillFx().memPer>.0219&&g.skillFx().memPer<.0221,"記憶の記憶: 効きが +2%/段（5 段で ×1.1）");
+  CHECK(g.sellMul()>std::pow(1.022,20)*.999,"星の記憶の効きがそのまま売値に掛かる");
   // 取れ高（釣果）にも掛かる
   Game f(a);const auto bonus=f.fishBonusNow();CHECK(bonus.yieldPermille>=uint64_t(1000*std::pow(1.02,10))-2,"取れ高にも星の記憶が掛かる");}
  {Campaign d;d.day=7;d.seaEarned=100000;Game g(d);g.start();g.haul={3,1,0,0};g.cargo=4;g.finish(false);
   CHECK(g.outcome==End::Storm&&g.lastReset,"7 日目の帰還で海がリセットされる");CHECK(g.lastMemGain>=12&&g.permanent.memories==g.lastMemGain,"星の記憶を得る（稼ぎ 10 万で 12 以上）");
   CHECK(g.permanent.seaEarned==0&&g.permanent.seasDone==1&&g.permanent.epoch==1,"稼ぎは 0 へ・海の数が進む");
   Campaign l;l.day=3;l.seaEarned=100000;Game gl(l);gl.start();gl.finish(true);CHECK(gl.outcome==End::Lost&&gl.lastMemGain==6,"Lost でも星の記憶（半分）");}
- {Campaign m;m.tree={};Game g(m);tt::own(g,N_S_SELL,3);const double a=g.sellMul();CHECK(std::fabs(a-std::pow(1.25,3))<1e-9,"売りの腕 3 段で x1.953");
+ {Campaign m;m.tree={};Game g(m);tt::own(g,N_S_SELL,3);const double a=g.sellMul();CHECK(std::fabs(a-std::pow(1+.25*GrowthK,3))<1e-9,"売りの腕 3 段（効きは GrowthK で縮めた x1.075^3）");
   g.permanent.stock[0]=1;g.openMenu();const uint64_t before=g.permanent.coins;g.market(0);const uint64_t got=g.permanent.coins-before;CHECK(got>=uint64_t(price(0)*a)-1&&got<=uint64_t(price(0)*a)+1,"店の売上に倍率が掛かる");CHECK(g.permanent.seaEarned==got,"この海の稼ぎに数える");}
  // 序盤（何も買っていない・星の記憶なし）の売値は基準のまま
  {Campaign d;d.stock[0]=3;Game g(d);g.openMenu();CHECK(g.sellMul()==1.0,"最初の売値の倍率は 1");g.market(0);CHECK(g.permanent.coins==uint64_t(price(0)),"序盤の売値は基準のまま");}
  // 釣りで稼いだお金は 1 つの財布へ（スキルツリーを買うお金）
  {Game g;g.openFishing();g.castLine();for(int j=0;j<4000&&!g.fishIdle();j++){g.fishTick(j%50<25?-1:1);g.fishTap();}CHECK(g.fishIdle()&&g.permanent.coins==g.lastFish.coins&&g.permanent.fishEarned==g.lastFish.coins,"釣りのお金は所持金へ入る");}
+ // ---- 群れ倍率: 画面の魚 1 匹を N 匹と数える（潜水も釣りも。最大の N だけが効き、掛け合わせない）
+ {Game g;CHECK(g.skillFx().herd==1,"何も買わなければ 1 匹は 1 匹");tt::own(g,N_HERD3);CHECK(g.skillFx().herd==20,"群れ ×20（途中のマスの 2・5・10 は掛け合わせない）");
+  CHECK(g.fishBonusNow().herd==20&&fish2::effects(g.fishLevels(),g.fishBonusNow()).herd==20,"釣りの Bonus へ流れる");
+  g.permanent.coins=0;const uint64_t e1=g.earn(100000);const uint64_t e0=uint64_t(100000*g.sellMul()+1e-6);CHECK(e1==e0*20||e1==uint64_t(100000*g.sellMul()*20+1e-6),"潜水の売上は皿 1 つが 20 匹ぶん");
+  fish2::Session s;fish2::Env env=fish2::makeEnv(0,0,false,~uint64_t(0));fish2::Bonus b;b.herd=10;s.start(5,fish2::Levels{6,0,0,0},b,env);
+  for(int i=0;i<4000&&s.phase!=fish2::Phase::Done;i++){s.step(i%60<30?-1:1);if(s.phase==fish2::Phase::Splash&&i%3==0)s.tap();}
+  CHECK(s.phase==fish2::Phase::Done&&s.result.fish==uint32_t(s.fishHooked)*10&&s.result.herd==uint32_t(s.fishHooked)*9,"釣り: 掛けた魚 1 匹が 10 匹（匹数・取れ高が 10 倍）");
+  fish2::Session t;fish2::Env small=fish2::makeEnv(0,0,false,7);t.start(5,fish2::Levels{6,0,0,0},b,small);
+  for(int i=0;i<4000&&t.phase!=fish2::Phase::Done;i++){t.step(i%60<30?-1:1);if(t.phase==fish2::Phase::Splash&&i%3==0)t.tap();}
+  CHECK(t.result.fish<=7,"海の残りを超えて数えない");}
  // ---- 8. 短い数・64bit のお金
  {auto s=shortNum(9999);CHECK(!std::strcmp(s.text,"9999")&&s.unit==0,"10000 未満はそのまま");
   s=shortNum(12345);CHECK(!std::strcmp(s.text,"1.2")&&s.unit==1,"1.2 万");s=shortNum(350000);CHECK(!std::strcmp(s.text,"35")&&s.unit==1,"35 万");

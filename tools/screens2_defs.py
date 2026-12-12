@@ -94,7 +94,7 @@ plate('rp_sales', '泡や 開店', 16, 'CR'); plate('rp_storm', '混沌の嵐', 
 plate('rp_storm2', '海が 入れ替わる', 12, 'P3'); plate('rp_rescue2', 'かごの魚は 海へ帰った', 12, 'WH')
 plate('rr_t0', '泡やの売上', 16, 'CR'); plate('rr_t2', '救助 ・ 新しい海へ', 16, 'WA')
 for i, (t, c) in enumerate([('アジ', 'WH'), ('イカ', 'WH'), ('タコ', 'WH'), ('星もの', 'C2')]): plate(f'rk{i}', t, 12, c)
-plate('rr_sp0', '名物 マグロ', 11, 'LT'); plate('rr_sp1', '名物 イカ', 11, 'LT'); plate('rr_total', '合計', 14, 'LT')
+plate('rr_sp0', '名物 マグロ', 11, 'LT'); plate('rr_sp1', '名物 イカ', 11, 'LT'); plate('rr_total', '合計', 14, 'LT'); plate('rr_cnt', '持ち帰った 魚', 12, 'GY')
 plate('rr_relic', '新しい 星船の遺物!', 12, 'C2'); plate('rr_record', '新しい 星船の記録!', 12, 'C2'); plate('rr_fish', '新しい魚', 12, 'C2'); plate('rr_kinds', '種', 12, 'C2')
 plate('rr_star', '星ものの研究が 進んだ!', 12, 'C2'); plate('rr_req', '求む 達成', 12, 'LT')
 plate('rr_beacon', '星灯標', 11, 'WH'); plate('rr_sec', '第', 11, 'WH'); plate('rr_ku', '区', 11, 'WH'); plate('rr_none', 'まだ 無い', 11, 'GY')
@@ -124,7 +124,7 @@ plate('sf_retry', 'もう一度', 13, 'LT'); plate('sf_exit', 'やめる', 13, '
 import skilltree_def as _sd
 for _i, _n in enumerate(_sd.NODES): plate(f'tn{_i}', _n['name'], 12, 'WH')
 for _i, _d in enumerate(_sd.DESCS): plate(f'td{_i}', _d, 10, 'GY')
-for _i, _t in enumerate(_sd.BR_JP): plate(f'trb{_i}', _t, 12, 'LT')
+for _i, _t in enumerate(_sd.BR_JP): plate(f'trb{_i}', _t, 12, ['WH', 'C1', 'LT', 'P3', 'WA', 'C2', 'WH', 'P2'][_i])   # 色は skilltree_view.h の branchColor と同じ
 plate('sk_title', 'スキルツリー', 14, 'CR'); plate('sk_up', '覚える', 14, 'LT'); plate('sk_upx', 'お金が 足りない', 12, 'GY'); plate('sk_max', '極めた', 13, 'C1')
 plate('sk_lock', '条件が まだ', 12, 'GY'); plate('sk_all', '全体', 11, 'WH'); plate('sk_near', '近く', 11, 'WH'); plate('sk_lv', '段', 11, 'GY')
 plate('sk_need', '必要', 11, 'GY'); plate('sk_nowl', 'いま', 10, 'GY'); plate('sk_nextl', '次', 10, 'GY'); plate('sk_mem', '星の記憶', 11, 'GY')

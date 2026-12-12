@@ -20,7 +20,7 @@ struct Ui2{
 };
 enum{PH_SALES=0,PH_STORM=1,PH_RESCUE=2,PH_SUMMARY=3,PH_DISC=4};
 inline bool ready2(const Ctx&c){
- static const char* const need[]={"gl_title","gl7","rs_l5_2","lb_e5","dr_send","dr_mod3","bm11","fs_cast","fs_tree","fs_again","fu_4","tn105","td95","trb7","sk_up","sk_hint","mm_new","ft_buy","mn5","me5","ln5","le5","sn5","se5","fs_got","fx_beam","h_away","fs_need","sp_sell","fc_total","rp_storm","rr_total","st_no","gd_t6","gd_l6_3","gd_play","sf_save","t_skip","b_confirm","i_uki2","i_pier","i_buoy"};
+ static const char* const need[]={"gl_title","gl7","rs_l5_2","lb_e5","dr_send","dr_mod3","bm11","fs_cast","fs_tree","fs_again","fu_4","tn115","td95","trb7","sk_up","sk_hint","mm_new","ft_buy","mn5","me5","ln5","le5","sn5","se5","fs_got","fx_beam","h_away","fs_need","sp_sell","fc_total","rp_storm","rr_total","st_no","gd_t6","gd_l6_3","gd_play","sf_save","t_skip","b_confirm","i_uki2","i_pier","i_buoy"};
  if(!ready(c))return false;for(auto n:need)if(c.pl->find(n)<0)return false;return true;
 }
 // ---- 共通の部品
@@ -122,8 +122,8 @@ inline void drawDroneActive(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2
  for(int i=0;i<8;i++){auto a=at(i);v3::diamond(g,a.first,a.second,5,i<rooms?P.C2:P.H3);v3::diamond(g,a.first,a.second,2,i<rooms?P.WH:P.H1);}
  put(g,c,"i_uki2",34+std::min(rooms,7)*36,62+int(u.frame%2));
  box(g,6,148,314,200,P.P2,P.K1);
- {int x=14+T(g,c,"dr_rooms",14,156)+6;char b[8];snprintf(b,sizeof b,"%d/8",rooms);snum(g,c,b,x,156,'g');}
- {int x=306-T(g,c,"dr_s",306,156,2)-3;x-=snumI(g,c,"",int(remain),x,156,'w',2,false)+4;T(g,c,"dr_left",x,156,2);}
+ {int x=14+T(g,c,"dr_rooms",14,156)+6;char b[8];snprintf(b,sizeof b,"%d/8",rooms);snum(g,c,b,x,160,'g');}
+ {int x=306-T(g,c,"dr_s",306,156,2)-3;x-=snumI(g,c,"",int(remain),x,160,'w',2,false)+4;T(g,c,"dr_left",x,160,2);}
  for(int i=0;i<8;i++){v3::rect(g,14+i*37,180,33,10,P.K0);v3::rect(g,15+i*37,181,31,8,i<rooms?P.C1:P.H1);}
  footer2(g,c,"sh_back");
 }
@@ -220,6 +220,7 @@ inline void drawResultPhase(Surface&g,const Ctx&c,const chaos::Game&gm,const Ui2
   if(gm.newSpecies){int n=int(chaos::bitCount(gm.newSpecies));char b[8];snprintf(b,sizeof b,"%d",n);int w1=pw(c,"rr_fish"),wn=numW(b),w2=pw(c,"rr_kinds");int x=160-(w1+4+wn+3+w2)/2;T(g,c,"rr_fish",x,y);snum(g,c,b,x+w1+4,y,'g');T(g,c,"rr_kinds",x+w1+4+wn+3,y);}
  }else{   // 売上: 売れた皿が 1 コマに 1 皿ずつ並ぶ
   drawBg(g,c,BG_SHOP,hex(0x5E3229));T(g,c,"rp_sales",160,6,1);
+  if(gm.lastCatch){T(g,c,"rr_cnt",26,38);hikiBig(g,c,gm.lastCatch,294,30);}   // 持ち帰った匹数を大きく
   int total=0;for(int k=0;k<4;k++)total+=gm.sold[k];int served=std::min<int>(int(f)+1,std::min(total,15));int i=0;
   for(int k=0;k<4;k++)for(int n=0;n<gm.sold[k]&&i<served;n++,i++){int x=44+(i%5)*58,y=70+(i/5)*42;ellipseFill(g,x-28,y+6,x+28,y+18,P.H1);snprintf(nm,sizeof nm,"is_%s",kindKey(k));put(g,c,nm,x,y);}
   if(!total)T(g,c,"sh_empty",160,100,1);
@@ -231,17 +232,18 @@ inline void drawSummary(Surface&g,const Ctx&c,const chaos::Game&gm){
  const Pal&P=pal();char nm[16];bool lost=gm.outcome==chaos::End::Lost,storm=gm.outcome==chaos::End::Storm;
  if(storm)drawBg(g,c,BG_STORM,P.P0);else if(lost)drawBg(g,c,BG_JOURNAL,P.K1);else drawBg(g,c,BG_SHOP,hex(0x5E3229));
  box(g,14,8,306,232,P.G1,P.K1);v3::rect(g,18,12,284,1,P.G1);v3::rect(g,18,227,284,1,P.G1);T(g,c,storm?"rp_storm":lost?"rr_t2":"rr_t0",160,16,1);
- for(int k=0;k<4;k++){int x=26+(k%2)*138,y=40+(k/2)*30;snprintf(nm,sizeof nm,"is_%s",kindKey(k));put(g,c,nm,x+23,y+13);snprintf(nm,sizeof nm,"rk%d",k);T(g,c,nm,x+54,y+6);snumI(g,c,"x",gm.sold[k],x+128,y+6,'w',2,false);}
- if(!lost){int x=26+T(g,c,"rr_sp0",26,102)+4;snumI(g,c,"x",gm.specialtySold[0],x,102,'w',0,false);x=164+T(g,c,"rr_sp1",164,102)+4;snumI(g,c,"x",gm.specialtySold[1],x,102,'w',0,false);}
- v3::rect(g,26,120,268,1,P.G1);T(g,c,"rr_total",26,126);snumBig(g,c,"+Y",gm.lastValue,294,128,'g',2);
- if(gm.newRelics)T(g,c,"rr_relic",26,150);
- else if(gm.newRecords)T(g,c,"rr_record",26,150);
- else if(gm.newSpecies){int x=26+T(g,c,"rr_fish",26,150)+4;x+=snumI(g,c,"",int(chaos::bitCount(gm.newSpecies)),x,150,'g',0,false)+3;T(g,c,"rr_kinds",x,150);}
- else if(gm.analyzed)T(g,c,"rr_star",26,150);
- else if(gm.requestDone){int x=26+T(g,c,"rr_req",26,150)+6;snumBig(g,c,"+Y",gm.requestRewardNow(),x,150,'g');}
- {int x=26+T(g,c,"rr_beacon",26,170)+6;if(gm.permanent.beacon)sector(g,c,"rr_sec","rr_ku",gm.permanent.beacon,x,170,0);else T(g,c,"rr_none",x,170);}
- if(gm.coastalParts){int x=26+T(g,c,"rr_coast",26,188)+6;x+=T(g,c,"rr_part",x,188)+3;snum(g,c,"+1",x,188,'w');}
- else if(!lost&&gm.recoveredCount){int x=26+T(g,c,"rr_salv",26,188)+6;x+=T(g,c,"rr_part",x,188)+3;x+=snumI(g,c,"+",gm.facilityParts,x,188,'w',0,false)+8;snumI(g,c,"+Y",gm.facilityCoins,x,188,'g');}
+ for(int k=0;k<4;k++){int x=26+(k%2)*138,y=36+(k/2)*26;snprintf(nm,sizeof nm,"is_%s",kindKey(k));put(g,c,nm,x+23,y+13);snprintf(nm,sizeof nm,"rk%d",k);T(g,c,nm,x+54,y+6);snumI(g,c,"x",gm.sold[k],x+128,y+6,'w',2,false);}
+ if(!lost&&gm.lastCatch){T(g,c,"rr_cnt",26,92);hikiBig(g,c,gm.lastCatch,294,90);}   // 持ち帰った匹数（群れ倍率の効きが見える）
+ if(!lost){int x=26+T(g,c,"rr_sp0",26,118)+4;snumI(g,c,"x",gm.specialtySold[0],x,118,'w',0,false);x=164+T(g,c,"rr_sp1",164,118)+4;snumI(g,c,"x",gm.specialtySold[1],x,118,'w',0,false);}
+ v3::rect(g,26,134,268,1,P.G1);T(g,c,"rr_total",26,138);snumBig(g,c,"+Y",gm.lastValue,294,140,'g',2);
+ if(gm.newRelics)T(g,c,"rr_relic",26,160);
+ else if(gm.newRecords)T(g,c,"rr_record",26,160);
+ else if(gm.newSpecies){int x=26+T(g,c,"rr_fish",26,160)+4;x+=snumI(g,c,"",int(chaos::bitCount(gm.newSpecies)),x,160,'g',0,false)+3;T(g,c,"rr_kinds",x,160);}
+ else if(gm.analyzed)T(g,c,"rr_star",26,160);
+ else if(gm.requestDone){int x=26+T(g,c,"rr_req",26,160)+6;snumBig(g,c,"+Y",gm.requestRewardNow(),x,160,'g');}
+ {int x=26+T(g,c,"rr_beacon",26,177)+6;if(gm.permanent.beacon)sector(g,c,"rr_sec","rr_ku",gm.permanent.beacon,x,177,0);else T(g,c,"rr_none",x,177);}
+ if(gm.coastalParts){int x=26+T(g,c,"rr_coast",26,192)+6;x+=T(g,c,"rr_part",x,192)+3;snum(g,c,"+1",x,192,'w');}
+ else if(!lost&&gm.recoveredCount){int x=26+T(g,c,"rr_salv",26,191)+6;x+=T(g,c,"rr_part",x,191)+3;x+=snumI(g,c,"+",gm.facilityParts,x,191,'w',0,false)+8;snumI(g,c,"+Y",gm.facilityCoins,x,191,'g');}
  T(g,c,"t_harbor",160,208,1);
 }
 // ---- 遊び方の案内（7 ページ）と保存失敗。見本は cores3_28・29（tools/make_screens2.py）。文は tools/screens2_defs.py の GUIDE

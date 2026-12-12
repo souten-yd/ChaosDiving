@@ -104,7 +104,7 @@ static void rendered(){
   assert(g2.fishIdle());Surface s2=surf(px);s3r::drawFishing(s2,C,g2,u2);frame(fCast,px,P.LT);frame({100,80,266,224},px,P.G1);   // 結果の札
   // スキルツリー（釣りの「強化」から飛ぶ先）: 買えるマスの札と覚えるボタン・もどる・全体・地図の枠が当たり判定と合う。買えない・条件がまだ・極めた札も全コマ描ける
   {using namespace chaos::scrr;g2.permanent.coins=100000;g2.scene=Scene::Skills;u2.treeSel=chaos::sk::N_HUBD;u2.treeX=0;u2.treeY=0;
-   {Surface st=surf(px);s3r::drawSkills(st,C,g2,u2);frame(tBuy,px,P.LT);frame(tBack,px,P.CR);frame(tAll,px,P.CR);frame(tMap,px,P.H2);frame(tCard,px,P.G1);}
+   {Surface st=surf(px);s3r::drawSkills(st,C,g2,u2);frame(tBuy,px,P.LT);frame(tBack,px,P.CR);frame(tAll,px,P.CR);frame(tCard,px,P.G1);u2.treeSel=-1;{Surface s0=surf(px);s3r::drawSkills(s0,C,g2,u2);frame(tMap,px,P.H2);}u2.treeSel=chaos::sk::N_HUBD;}
    g2.permanent.coins=0;{Surface st=surf(px);s3r::drawSkills(st,C,g2,u2);frame(tBuy,px,P.CR);}
    u2.treeSel=chaos::sk::N_TANK;{Surface st=surf(px);s3r::drawSkills(st,C,g2,u2);}   // 親を買っていない（現れていない）マスを選んでも壊れない
    g2.permanent.coins=~uint64_t(0);tt::own(g2,chaos::sk::N_M_CORE);u2.treeSel=chaos::sk::N_M_CORE;u2.treeAll=true;u2.treeBuyMs=300;g2.lastBuy=chaos::sk::N_M_CORE;{Surface st=surf(px);s3r::drawSkills(st,C,g2,u2);frame(tBuy,px,P.CR);}   // 全体の縮小・買った光・極めたマス

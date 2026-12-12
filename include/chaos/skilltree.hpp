@@ -39,10 +39,12 @@ inline bool visible(const Levels&l,const Ctx&c,int i){
  return true;
 }
 // ---- 値段（お金）。tier の層で ×TierPm/1000・同じマスの段ごとに ×LevelPm/1000（整数だけ・飽和）。cm=マスの値段の割合（%）
-inline uint64_t BaseCost=45,TierPm=2700,LevelPm=3000;   // TUNE
+inline uint64_t BaseCost=45,TierPm=2500,LevelPm=3400;   // TUNE
+inline double QuadDiv=26;   // TUNE
 inline uint64_t priceOf(int i,int lv){   // lv=いまの段。次の段（lv+1 段目）の値段
  const NodeDef&d=def(i);uint64_t v=BaseCost;
  for(int t=0;t<d.tier;t++)v=mulSat(v,TierPm)/1000;
+ if(QuadDiv>0&&d.tier>3){const double e=double(d.tier-3)*double(d.tier-3)/QuadDiv;v=satU64(double(v)*std::pow(double(TierPm)/1000.0,e));}   // 上の層ほど急に高く（所持金も桁で伸びるので、全部が早く揃わないように）
  v=mulSat(v,d.cm)/100;
  for(int k=0;k<lv;k++)v=mulSat(v,LevelPm)/1000;
  return std::max<uint64_t>(1,v);
@@ -74,12 +76,13 @@ inline void setRigLevels(Levels&t,const dive3::RigLevels&r){
 // ---- 効果の合算。dive3::Bonus（lv=装備の段への足し算・airAdd・beaconAdd・areaAdd）と fish2::Levels / fish2::Bonus へ流す
 struct Fx{
  double sellMul=1,starPriceMul=1,requestMul=1,treasureMul=1,yieldMul=1,memGain=1,awayMul=1,memPer=.02,biomeMul=1;   // memPer: 星の記憶 1 つの効き（基準 +2%）
- int seats=0,basket=0;
+ int seats=0,basket=0;uint32_t herd=1;   // herd: 画面の魚 1 匹を何匹と数えるか（群れ倍率のマスの最大。潜水も釣りも）
  dive3::Bonus dive;dive3::RigLevels rig{};   // rig は自動帰還の段だけ（ほかは dive.lv の足し算で入れる）
  fish2::Levels fishLv{};fish2::Bonus fish;
  std::array<uint8_t,4> sub{};std::array<uint8_t,8> blast{};uint8_t hulls=0;   // 仲間（潜水艇）・爆発・爆雷の段（効果は P4e で足す。いまは保存の口だけ）
 };
-inline double pw(double b,int n){return std::pow(b,double(n));}
+inline double GrowthK=0.3;   // 掛け算の効きの縮め具合（1 段の伸び (v−1) にかける）。匹数の群れ倍率が桁を受け持つので、1 匹あたりの売値の伸びは緩める
+inline double pw(double b,int n){return std::pow(1+(b-1)*GrowthK,double(n));}
 inline Fx computeFx(const Levels&l){
  Fx f;
  for(int i=1;i<NodeCount;i++){
@@ -109,6 +112,7 @@ inline Fx computeFx(const Levels&l){
    case E_HOOK:f.fish.radius+=int(v*lv);break;
    case E_CATCH:f.fish.cap+=int(v*lv);break;
    case E_COMBOW:f.fish.comboWindow+=int(v*lv);break;
+   case E_HERD:if(lv>0)f.herd=std::max<uint32_t>(f.herd,uint32_t(v));break;
    case E_YIELD:f.yieldMul*=pw(v,lv);break;
    case E_CHEST:f.fish.chestPermille+=int(v*lv);break;
    case E_RARE:f.fish.rarePermille+=int(v*lv);break;
@@ -147,7 +151,7 @@ inline EffText effText(int i,int lv){
  const NodeDef&d=def(i);EffText e;
  switch(d.disp){
   case 1:{const double v=d.dv*lv;if(std::fabs(v-std::round(v))<1e-6)snprintf(e.t,sizeof e.t,"+%.0f",v);else snprintf(e.t,sizeof e.t,"+%.1f",v);break;}
-  case 2:{const double m=std::pow(d.v,lv);
+  case 2:{const double m=d.eff==E_HERD?(lv?d.v:1.0):pw(d.v,lv);
    if(m<10)snprintf(e.t,sizeof e.t,"x%.2f",m);else if(m<100)snprintf(e.t,sizeof e.t,"x%.1f",m);else if(m<10000)snprintf(e.t,sizeof e.t,"x%.0f",m);
    else{const double q=m;uint64_t u=satU64(q);uint64_t div=10000;int unit=1;while(unit<4&&u/div>=10000){div*=10000;++unit;}uint64_t qq=u/div;e.unit=unit;
     if(qq<10)snprintf(e.t,sizeof e.t,"x%u.%u",unsigned(qq),unsigned(u/(div/10)%10));else snprintf(e.t,sizeof e.t,"x%u",unsigned(qq));}

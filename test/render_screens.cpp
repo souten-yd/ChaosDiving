@@ -138,12 +138,12 @@ int main(int argc,char**argv){
   else if(n=="forecast"){p.stock={6,2,0,1};p.reputation=20;DRAW(drawForecast,gm);}
   else if(n=="storm"){u2.phase=s3::PH_STORM;DRAW(drawResultPhase,gm,u2);}
   else if(n=="rescue"){u2.phase=s3::PH_RESCUE;DRAW(drawResultPhase,gm,u2);}
-  else if(n=="sales"){u2.phase=s3::PH_SALES;u2.resultMs=1500;gm.sold={3,1,0,1};DRAW(drawResultPhase,gm,u2);}
+  else if(n=="sales"){u2.phase=s3::PH_SALES;u2.resultMs=1500;gm.sold={3,1,0,1};gm.lastCatch=48600;DRAW(drawResultPhase,gm,u2);}
   else if(n=="discovery"){u2.phase=s3::PH_DISC;gm.newSpecies=5;gm.newRecords=1;DRAW(drawResultPhase,gm,u2);}
   else if(n=="dun_reward"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,0,1,7);gm.dunGrantId=0;DRAW(drawResultPhase,gm,u2);}   // スペシャルダンジョンの初踏破
   else if(n=="dun_repeat"){u2.phase=s3::PH_DISC;chaos::Campaign q;chaos::grantDungeon(q,0,1,0);q.dunLooted=0;gm.dunGrant=chaos::grantDungeon(q,0,1,0);gm.dunGrantId=0;DRAW(drawResultPhase,gm,u2);}   // 2 回目から（素材とお金）
   else if(n=="harbor_dun"){p.dunCleared=1;p.costumes=1;p.blueprints=1;p.suitParts=0;DRAW(drawHarbor,gm,u);}
-  else if(n=="summary"){gm.outcome=chaos::End::Returned;gm.sold={3,1,0,1};gm.specialtySold={1,0};gm.lastValue=905;gm.newRecords=1;p.beacon=3;gm.recoveredCount=1;gm.facilityParts=2;gm.facilityCoins=30;DRAW(drawSummary,gm);}
+  else if(n=="summary"){gm.outcome=chaos::End::Returned;gm.sold={3,1,0,1};gm.specialtySold={1,0};gm.lastValue=905;gm.lastCatch=1250;gm.newRecords=1;p.beacon=3;gm.recoveredCount=1;gm.facilityParts=2;gm.facilityCoins=30;DRAW(drawSummary,gm);}
   else if(n=="summary_storm"){gm.outcome=chaos::End::Storm;gm.sold={3,1,0,1};gm.specialtySold={1,0};gm.lastValue=905;gm.newSpecies=3;DRAW(drawSummary,gm);}
   else if(n=="summary_lost"){gm.outcome=chaos::End::Lost;gm.lastValue=0;DRAW(drawSummary,gm);}
   else if(n=="summary_req"){gm.outcome=chaos::End::Returned;gm.sold={9,9,9,9};gm.specialtySold={9,9};gm.lastValue=12345;gm.requestDone=true;p.beacon=12;gm.coastalParts=1;DRAW(drawSummary,gm);}
