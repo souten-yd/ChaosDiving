@@ -64,12 +64,12 @@ inline Need suitNeed(int slot,int level){   // level=作る段（1..3）
  n.coins=coins[level-1];n.mats[size_t(mainM[slot])]=pri[level-1];n.mats[size_t(secM[slot])]=uint16_t(n.mats[size_t(secM[slot])]+sec[level-1]);n.parts=parts[level-1];return n;
 }
 // ---- 着ている物（Campaign から取り出す）
-struct Outfit{uint8_t hull=0;std::array<uint8_t,PartKinds> parts{};std::array<uint8_t,SuitSlots> suit{};bool captainGloves=false;};
+struct Outfit{uint8_t hull=0;std::array<uint8_t,PartKinds> parts{};std::array<uint8_t,SuitSlots> suit{};bool captainGloves=false,echoHelm=false;uint8_t costume=255;};   // echoHelm: 反響ソナーの兜（D2）・costume: 着ている衣装の番号（255=ふつう）
 inline int partTierEff(const Outfit&o,int kind){   // 艇体が許す部品の段
  const HullDef&h=hullDef(o.hull);if(kind<0||kind>=PartKinds||!((h.slots>>kind)&1u))return 0;return std::min<int>(o.parts[size_t(kind)],h.tierCap);
 }
 inline int suitLevelEff(const Outfit&o,int slot){   // 船長の手袋を持っていれば、手袋は少なくとも 1 段
- int l=std::min<int>(o.suit[size_t(slot)],SuitLevels);if(slot==SS_GLOVE&&o.captainGloves)l=std::max(l,1);return l;
+ int l=std::min<int>(o.suit[size_t(slot)],SuitLevels);if(slot==SS_GLOVE&&o.captainGloves)l=std::max(l,1);if(slot==SS_HELM&&o.echoHelm)l=std::max(l,1);return l;
 }
 // スーツの備え（Prot）。足ひれの 3 段は海溝の推進、背負いは 2 段で時の錨が半分・3 段で完全
 inline dive3::Prot suitProt(const Outfit&o){
@@ -91,6 +91,8 @@ inline void applyBonus(const Outfit&o,dive3::Bonus&b){
  if(s(SS_FINS))b.lv[dive3::R_FIN]+=kSuitFin[s(SS_FINS)-1];
  if(s(SS_GLOVE))b.lv[dive3::R_POWER]+=kSuitPower[s(SS_GLOVE)-1];
  if(o.captainGloves)b.lv[dive3::R_POWER]+=1.f;   // 船長の手袋（D1 の看板の報酬）: 泡の力 +1 段
+ if(o.costume==1)b.airAdd+=12.f;                // 洞窟探検服（D2）: 空気 +12
+ if(o.costume==2)b.lv[dive3::R_LIGHT]+=.5f;     // 研究所の白衣スーツ（D3）: ライト +半段（反響ソナーの兜の 1 段とは別に足す）
 }
 // 艇・スーツ固有の項目（dive3::effects の後に呼ぶ）。部品は仲間（ally）の強さ。艇の種類（fleet）は Game::diveEffects が決める
 inline void applyEffects(const Outfit&o,dive3::Effects&e){
@@ -102,7 +104,7 @@ inline void applyEffects(const Outfit&o,dive3::Effects&e){
  if(t(PK_LIGHT)){a.lightTier=t(PK_LIGHT);a.lightR=kPartLight[t(PK_LIGHT)-1];}
  if(t(PK_ARM)){a.arm=kPartArm[t(PK_ARM)-1];a.chest=true;}
  if(t(PK_SPECIAL))a.amount+=kPartNet[t(PK_SPECIAL)-1];
- e.sonar=t(PK_SONAR);
+ e.sonar=t(PK_SONAR);e.echo=o.echoHelm;
  const int pk=suitLevelEff(o,SS_PACK);if(pk)e.cap+=kSuitPack[pk-1];
  e.prot=suitProt(o);
 }

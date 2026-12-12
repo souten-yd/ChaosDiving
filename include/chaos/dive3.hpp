@@ -235,7 +235,7 @@ public:
  std::unique_ptr<DunStash> stash;int dun=-1;std::array<DunRun,DUN_COUNT> runs;DunRun& R(){return runs[size_t(dun<0?0:dun)];}   // runs: ダンジョンごとの仕掛けの状態（潜水の間だけ）
  uint64_t realSea=0;uint8_t seaLooted=0;float dunOutCost=0;uint32_t dunBeaconMask=0;
  bool dunArm=true;int pendingEnter=-1;uint8_t dunEnteredNow=0;   // dunArm: 入口・出口の近くから離れるまで、次の出入りをしない
- float hurtT=0,bannerT=0,bannerCool=0,noteT=0;int banner=-1,noteId=-1;   // 札（banner: 0 鍵 1 扉 2 電源 3 電源の扉 4 最奥の宝 5 脇の宝 6 鍵が要る 7 電源が落ちている）と記録の表示
+ float hurtT=0,bannerT=0,bannerCool=0,noteT=0;int banner=-1,noteId=-1;   // 札（banner: 0 鍵 1 扉 2 電源（D2 は巻き上げ機・D3 は発電機）3 電源の扉 4 最奥の宝 5 脇の宝 6 鍵が要る 7 電源が落ちている 8 反響の壁が開いた 9 反響の壁の合図。札の絵はダンジョンごと）と記録の表示
  bool inDun()const{return dun>=0;}
    // zoneSerial: 区の読み込みのたびに増える（見た目の飾りの作り直しの目印）
  uint16_t visitedMask=0,litNow=0,starMask=0,secretMask=0;uint32_t beaconMask=0;int deepest=0,secrets=0;float popCount=1,popSize=1;
@@ -406,6 +406,14 @@ private:
   refreshGates();ev("secret_room",.7f);shake=std::max(shake,2.f);
  }
  void showBanner(int b,float sec=2.6f){banner=b;bannerT=sec;}
+ // 反響の壁（Door の tag 2）: 泡が壁の四角（外へ 8px）に入ったら開く。当たった場所に波紋。開いた壁は DunRun に残る（作り直しても開いたまま）
+ void echoShot(const Shot&s){
+  if(R().doors&4)return;
+  for(Seabed*z:{&sb,nbOn?&nb:(Seabed*)nullptr}){if(!z)continue;const float ox=zoneX(*z);
+   for(auto&o:z->items)if(o.kind==ObjKind::Door&&o.tag==2){
+    const float x0=ox+o.c*TILE-8,x1=ox+(o.c+1.f)*TILE+8,y0=o.r*TILE-8,y1=(o.r+o.h)*TILE+8;
+    if(s.x>=x0&&s.x<=x1&&s.y>=y0&&s.y<=y1){ring(s.x,s.y,7,90,.8f,'s');ev("bubble_miss",.5f,.6f);openDoor(2);showBanner(8,2.6f);flash=.25f;return;}}}
+ }
  // 入口へ入る・出口から出る。entry は入口の絶対の座標（出るとき、ここへ戻る）
  void enterDungeon(int id,Pt entry){
   if(dun>=0||id<0||id>=DUN_COUNT)return;
@@ -453,11 +461,12 @@ private:
      case ObjKind::Key:if(dd<30&&!R().keyTaken){R().keyTaken=R().hasKey=true;gone=true;ev("shard_pick",.8f,.8f);ev("beacon_chime",.8f);spawnSpark(px_,py_,14,'g',120);showBanner(0);}break;
      case ObjKind::Switch:if(dd<34&&!R().power){R().power=true;ev("beacon_ignite");ev("beacon_chime",.8f);spawnSpark(px_,py_,18,'s',120);ring(px_,py_,6,70,.6f,'s');showBanner(2);openDoor(1);showBanner(3);flash=.3f;return;}break;
      case ObjKind::Chest:if((dd<34||allyChestNear(px_,py_))&&!(R().chests&(1u<<it.tag))){R().chests|=uint8_t(1u<<it.tag);R().lootNow|=uint8_t(1u<<it.tag);gone=true;ev("jingle.discovery");ev("beacon_chime",.9f);spawnSpark(px_,py_,26,'g',150);ring(px_,py_,8,90,.7f,'g');showBanner(it.tag==0?4:5,3.4f);flash=.4f;score+=it.tag==0?300:120;}break;
-     case ObjKind::Note:if(dd<38){if(noteId!=it.tag||noteT<=0){noteId=it.tag;noteT=6.f;if(!(R().notes&(1u<<it.tag)))ev("jingle.discovery",.5f);}else noteT=std::max(noteT,.8f);R().notes|=uint16_t(1u<<it.tag);}break;
+     case ObjKind::Note:if(dd<38){if(noteId!=dun*3+it.tag||noteT<=0){noteId=dun*3+it.tag;noteT=6.f;if(!(R().notes&(1u<<it.tag)))ev("jingle.discovery",.5f);}else noteT=std::max(noteT,.8f);R().notes|=uint16_t(1u<<it.tag);}break;
      case ObjKind::DunExit:if(dd<32&&(dunArm||state==State::Auto)){leaveDungeon();return;}break;
      case ObjKind::Door:{
       const float cy=py_+it.h*TILE*.5f,cx=px_+TILE*.5f;const float near_=hyp(d.x-cx,d.y-cy)-it.h*TILE*.5f;
       if(it.tag==0){if(R().hasKey&&near_<46){R().hasKey=false;openDoor(0);showBanner(1);return;}else if(!R().hasKey&&near_<46&&bannerCool<=0){showBanner(6,1.8f);bannerCool=3.f;}}
+      else if(it.tag==2){if(near_<84&&bannerCool<=0){showBanner(9,2.2f);bannerCool=3.5f;ring(px_+TILE*.5f,cy,5,60,.8f,'s');}}   // 反響の壁: 近づくと「泡を当てて」の札と波紋（開けるのは泡の当たり＝echoShot）
       else if(!R().power&&near_<46&&bannerCool<=0){showBanner(7,1.8f);bannerCool=3.f;}
       break;}
      default:break;
@@ -466,7 +475,7 @@ private:
     ++i;}
    if(state==State::Dive)for(auto&it:z->items)if(it.kind==ObjKind::Guard){   // 番人: 巡回する作業ロボ。触れると空気が減って弾かれる
     const Pt g=guardPos(it,time,o);const float L=hyp(d.x-g.x,d.y-g.y);
-    if(L<30&&hurtT<=0){hurtT=1.4f;air-=6;const float ux=L>1?(d.x-g.x)/L:1.f,uy=L>1?(d.y-g.y)/L:0.f;d.bx+=ux*230;d.by+=uy*230;shake=3.5f;ev("wall_bump",.8f);ev("squid_ink",.5f);spawnSpark(d.x,d.y,10,'r',120);pop(L_miss,d.x,d.y-26);}}
+    if(L<(it.tag==3?40.f:it.tag==4?34.f:30.f)&&hurtT<=0){hurtT=1.4f;air-=6;const float ux=L>1?(d.x-g.x)/L:1.f,uy=L>1?(d.y-g.y)/L:0.f;d.bx+=ux*230;d.by+=uy*230;shake=3.5f;ev("wall_bump",.8f);ev("squid_ink",.5f);spawnSpark(d.x,d.y,10,'r',120);pop(L_miss,d.x,d.y-26);}}
   }
   if(dist2(d.x,d.y,homeExit.x,homeExit.y)>84.f*84.f)dunArm=true;
  }
@@ -1031,6 +1040,7 @@ public:
     if(dd<SP[g.kind].r+br&&catchable(g)){s.hit=&g;s.sneak=g.kind==Ika&&!g.alert&&g.state==FS::Idle;break;}
    }
    for(auto&m:mines)if(m.fuse==-1.f&&hyp(m.x-s.x,m.y-s.y)<16+br){m.fuse=.05f;m.chain=1;}   // 泡が爆雷に触れると誘爆
+   if(dun>=0&&!s.hit)echoShot(s);   // 反響の壁（D2）: 泡が当たると開く
    if(s.hit||solidAt(s.x,s.y)||s.t>s.life){resolve(s);s.dead=true;}
    if(rnd()<dt*30){Part p{};p.k=PK::Bub;p.x=s.x;p.y=s.y;p.vy=-12;p.max=.35f;p.r=1;addPart(p);}
   }

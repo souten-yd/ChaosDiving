@@ -122,9 +122,9 @@ inline BiomeParams zoneParams(uint64_t seaSeed,int zone){
 }
 // ---- 自動で並べる絵（autotile）の決まり。tools/terrain_autotile.py と同じ（試験で突き合わせる）
 // 岩のマスごとに、水（開き）の向き 4 つ（北1・東2・南4・西8）と、斜めの角の水 4 つ（左上16・右上32・右下64・左下128。両隣が岩のときだけ）で 47 通り。
-// 帯は 5 つ（0 浅場: 砂と珊瑚の岩・1 中層: 青い岩と藻・2 深場: 玄武岩と光る苔・3 星船の域: 金属板と回路・4 遺棄船・ダンジョンの船体: 錆びた鉄板と窓と配管）。0〜3 は区の層（BiomeParams::layer）で決まり、4 はダンジョンの部屋と入口の船体（DunGate）だけ。
-// 1 帯 78 枚: 素の岩 8 変種・まっすぐな縁（北・東・南・西）は 4 変種ずつ・薄い板（北と南）と細い柱（東と西）は 3 変種ずつ・外の角（2 辺）と内の角（斜め 1 つ）は 2 変種ずつ・残りは 1 つ。計 312 枚
-constexpr int BANK_SLOT=78,BANK_BANDS=5,BANK_TILES=BANK_SLOT*BANK_BANDS,BANK_PLAIN=8;
+// 帯は 7 つ（0 浅場: 砂と珊瑚の岩・1 中層: 青い岩と藻・2 深場: 玄武岩と光る苔・3 星船の域: 金属板と回路・4 遺棄船・ダンジョンの船体: 錆びた鉄板と窓と配管・5 鳴き洞: 湿った岩と鍾乳石・鉱脈と坑木・6 旧・海洋研究所: タイル張りの壁とガラスと配管）。0〜3 は区の層（BiomeParams::layer）で決まり、4〜6 はダンジョンの部屋と入口（DunGate）だけ。
+// 1 帯 78 枚: 素の岩 8 変種・まっすぐな縁（北・東・南・西）は 4 変種ずつ・薄い板（北と南）と細い柱（東と西）は 3 変種ずつ・外の角（2 辺）と内の角（斜め 1 つ）は 2 変種ずつ・残りは 1 つ。計 546 枚（7 帯）
+constexpr int BANK_SLOT=78,BANK_BANDS=7,BANK_TILES=BANK_SLOT*BANK_BANDS,BANK_PLAIN=8;
 inline const std::array<uint8_t,256>& clsTable(){
  static std::array<uint8_t,256> t=[]{std::array<uint8_t,256> a;a.fill(255);int n=0;
   for(int code=0;code<256;code++){int o=code&15,d=code>>4;bool ok=true;
@@ -188,7 +188,7 @@ template<int R> struct SeabedT{
    if(!(code&9)&&!solid(c-1,r-1))code|=16;if(!(code&3)&&!solid(c+1,r-1))code|=32;if(!(code&6)&&!solid(c+1,r+1))code|=64;if(!(code&12)&&!solid(c-1,r+1))code|=128;
    tiles[size_t(r)*COLS+c]=autotileIndex(code,c,r,seed,layer);
   }
-  for(auto&o:items)if(o.kind==ObjKind::DunGate)for(int r=int(o.r);r<int(o.r+o.h)&&r<R;r++)for(int c=int(o.c);c<int(o.c+o.w)&&c<COLS;c++){uint16_t&t=tiles[size_t(r)*COLS+c];if(t!=0xFFFF)t=uint16_t(4*BANK_SLOT+t%BANK_SLOT);}   // 入口の船体: 岩を鉄板の帯（4）で描く
+  for(auto&o:items)if(o.kind==ObjKind::DunGate)for(int r=int(o.r);r<int(o.r+o.h)&&r<R;r++)for(int c=int(o.c);c<int(o.c+o.w)&&c<COLS;c++){uint16_t&t=tiles[size_t(r)*COLS+c];if(t!=0xFFFF)t=uint16_t((3+(o.tag<1?1:o.tag>3?3:o.tag))*BANK_SLOT+t%BANK_SLOT);}   // 入口: 岩を、そのダンジョンの帯（4 船体・5 洞・6 研究所）で描く
  }
  int openCount()const{int n=0;for(char ch:m)n+=ch=='.';return n;}
 };

@@ -35,6 +35,13 @@ static const DecoDef kDeco[]={
  {"sp_crate",16,0,0,3,0,0},{"sp_crate_b",16,0,0,3,0,0},{"sp_crate_o",16,0,0,2,0,0},{"sp_net",16,0,0,2,0,0},{"sp_rope",16,0,0,2,0,0},{"sp_buoy",16,0,0,2,0,0},{"sp_paper",16,0,0,2,0,1.1f},
  {"sp_bulb",16,0,0,2,0,0},{"sp_drum",16,0,0,2,0,0},{"sp_drum_r",16,0,0,2,0,0},{"sp_tool",16,0,0,2,0,0},{"sp_chair",16,0,0,2,0,0},{"sp_bottle",16,0,0,2,0,0},
  {"sc_chain",16,1,0,2,0,.9f},{"sc_rust",16,1,0,3,0,0},{"sc_rust_b",16,1,0,3,0,0},{"sc_lamp_x",16,1,0,2,0,.8f},{"sc_elamp",16,1,1,0,0,0},{"sc_wires",16,1,1,2,0,4.f},{"sp_lantern",16,0,1,0,0,0},
+ // 鳴き洞（layers の 32。部屋ごとの組み合わせは kDunFloor・kDunCeil）: 石筍・鍾乳石・転がる岩・鉱石・トロッコ・角灯・つるはしと坑木・線路・樽・光る茸と水晶と苔／流れ石・坑道の灯り・縄・根・光る房
+ {"cv_stag0",32,0,0,3,0,0},{"cv_stag1",32,0,0,3,0,0},{"cv_stag2",32,0,0,2,0,0},{"cv_boulder",32,0,0,3,0,0},{"cv_ore",32,0,0,2,0,0},{"cv_cart",32,0,0,2,0,0},{"cv_lantern",32,0,1,0,0,1.4f},{"cv_pick",32,0,0,2,0,0},
+ {"cv_timber",32,0,0,2,0,0},{"cv_rail",32,0,0,3,0,0},{"cv_barrel",32,0,0,2,0,0},{"cv_shroom",32,0,1,3,7,1.6f},{"cv_crystal",32,0,1,3,9,0},{"cv_moss",32,0,1,4,0,2.f},
+ {"cv_stal0",32,1,0,3,0,0},{"cv_stal1",32,1,0,3,0,0},{"cv_stal2",32,1,0,2,0,0},{"cv_drip",32,1,0,3,0,3.8f},{"cv_lamp",32,1,1,0,0,4.f},{"cv_rope",32,1,0,2,0,0},{"cv_roots",32,1,0,2,0,3.f},{"cv_fringe",32,1,1,3,0,2.2f},
+ // 旧・海洋研究所（layers の 64）: 割れた水槽・フラスコ・椅子・実験台・書類・顕微鏡・ガラス片・試料箱・枯れた鉢・台車・警告板／蛍光灯・ダクト・水漏れ・配線の棚
+ {"lb_tank",64,0,0,3,0,0},{"lb_flask",64,0,0,3,0,0},{"lb_chair",64,0,0,2,0,0},{"lb_desk",64,0,0,3,0,0},{"lb_files",64,0,0,2,0,0},{"lb_scope",64,0,0,2,0,0},{"lb_glass",64,0,0,3,0,0},{"lb_crate",64,0,0,2,0,0},
+ {"lb_alga",64,0,0,2,0,0},{"lb_trolley",64,0,0,2,0,0},{"lb_sign",64,0,0,2,0,0},{"lb_light",64,1,1,0,0,1.1f},{"lb_duct",64,1,0,3,0,0},{"lb_drip",64,1,0,3,0,3.3f},{"lb_cabletray",64,1,0,3,0,1.4f},
 };
 constexpr int DECO_KINDS=int(sizeof(kDeco)/sizeof(kDeco[0]));
 // ---- バイオームごとの飾りの組み合わせ（名前:重み）。床・天井。20 種を見分けられるよう、層が同じでも別の物を並べる（WORLD_PLAN 3 節）
@@ -90,11 +97,38 @@ static const char* const kShipCeil[SHIP_ROOMS]={
  "c_pipe:5,sc_wires:3,c_cable:3,sc_rust:2,sc_chain:2",
  "sc_lamp_x:4,sc_wires:3,c_cable:2,sc_rust_b:2",
 };
-inline const BioPick& shipPick(int room,int place){
- static BioPick t[SHIP_ROOMS][2];static bool ok=false;
- if(!ok){for(int b=0;b<SHIP_ROOMS;b++)for(int pl=0;pl<2;pl++)parsePick(pl?kShipCeil[b]:kShipFloor[b],t[b][pl]);ok=true;}
- return t[room<0?0:room>=SHIP_ROOMS?SHIP_ROOMS-1:room][place];
+// 鳴き洞・旧・海洋研究所の部屋ごとの飾り（kShipFloor・kShipCeil と同じ形。灯り cv_lamp・lb_light と角灯 cv_lantern は表でなく、決まった間隔に置く）
+static const char* const kCaveFloor[SHIP_ROOMS]={
+ "cv_stag0:3,cv_stag1:3,cv_boulder:3,cv_timber:3,cv_barrel:2,cv_rail:3,cv_pick:1,cv_shroom:1",           // 入口の洞: 古い採掘の跡
+ "cv_stag0:4,cv_stag1:4,cv_stag2:3,cv_boulder:3,cv_crystal:3,cv_shroom:2",                               // 鍾乳洞の広間: 石筍と水晶
+ "cv_shroom:6,cv_crystal:4,cv_moss:6,cv_stag1:2,cv_boulder:2",                                           // 地底湖: 光る茸と苔
+ "cv_rail:6,cv_cart:2,cv_ore:3,cv_pick:2,cv_timber:3,cv_barrel:2,cv_boulder:2",                          // 崩れた坑道: 線路と鉱石
+};
+static const char* const kCaveCeil[SHIP_ROOMS]={
+ "cv_stal0:4,cv_stal1:3,cv_drip:3,cv_rope:2,cv_roots:3",
+ "cv_stal0:4,cv_stal1:3,cv_stal2:4,cv_drip:5,cv_fringe:2",
+ "cv_fringe:5,cv_stal1:3,cv_drip:4,cv_stal0:2,cv_roots:1",
+ "cv_rope:3,cv_stal1:2,cv_roots:2,cv_drip:2",
+};
+static const char* const kLabFloor[SHIP_ROOMS]={
+ "lb_chair:4,lb_desk:3,lb_files:3,lb_glass:3,lb_alga:2,lb_sign:2,lb_crate:1",                            // 本館: 倒れた椅子と書類
+ "lb_tank:5,lb_flask:4,lb_desk:3,lb_scope:3,lb_glass:4,lb_trolley:2,lb_alga:1",                          // 実験棟: 割れた水槽と器具
+ "lb_glass:2,lb_crate:2,lb_sign:2,lb_flask:1,lb_alga:2",                                                 // 連絡管: ほとんど何も無い
+ "lb_crate:3,lb_sign:2,lb_glass:2,d_pebble1:3,d_mussel:3,d_grass_b:2,d_kelp_s:3",                        // 沈んだ連絡橋: 外の海
+};
+static const char* const kLabCeil[SHIP_ROOMS]={
+ "lb_duct:4,lb_cabletray:3,sc_wires:2,lb_drip:3",
+ "lb_cabletray:4,sc_wires:3,lb_drip:4,lb_duct:2",
+ "lb_duct:5,lb_cabletray:3,lb_drip:5,sc_wires:2",
+ "lb_cabletray:2,lb_drip:2",
+};
+// dun: 0 遺棄船・1 鳴き洞・2 旧・海洋研究所。room: 部屋（0〜3）。place: 0 床・1 天井
+inline const BioPick& dunPick(int dun,int room,int place){
+ static BioPick t[3][SHIP_ROOMS][2];static bool ok=false;
+ if(!ok){for(int b=0;b<SHIP_ROOMS;b++)for(int pl=0;pl<2;pl++){parsePick(pl?kShipCeil[b]:kShipFloor[b],t[0][b][pl]);parsePick(pl?kCaveCeil[b]:kCaveFloor[b],t[1][b][pl]);parsePick(pl?kLabCeil[b]:kLabFloor[b],t[2][b][pl]);}ok=true;}
+ return t[dun<0?0:dun>2?2:dun][room<0?0:room>=SHIP_ROOMS?SHIP_ROOMS-1:room][place];
 }
+inline const BioPick& shipPick(int room,int place){return dunPick(0,room,place);}
 constexpr uint8_t DECO_SEEP=255;   // 絵の無い飾り: 床から泡が立ちのぼる所
 struct DecoItem{float x,y;uint8_t kind,ph;bool flip;};
 enum Far:uint8_t{FAR_SHIP,FAR_WHALE,FAR_MANTA,FAR_STARSHIP,FAR_RUIN,FAR_COUNT};
@@ -115,7 +149,7 @@ struct ShipPool{int16_t x,y,r;};                        // 非常灯の明かり
 struct ShipHint{int16_t x,y,w,h;};                    // 暗がりに薄く残す形（肋材の縁・奥の甲板の線・コンテナの上の縁）
 constexpr int SHIP_LIGHTS=56,SHIP_POOLS=5,SHIP_POOL_R=40,SHIP_HINTS=140;
 struct Scenery{
- Ref dk[DECO_KINDS],far[FAR_COUNT],sbk[SBK_COUNT];bool ok=false;int lampKind=-1,lanternKind=-1;
+ Ref dk[DECO_KINDS],far[FAR_COUNT],sbk[SBK_COUNT];bool ok=false;int lampKind=-1,lanternKind=-1;bool poolWarm=false;int lamps3[3]={-1,-1,-1},lanterns3[3]={-1,-1,-1};   // lampKind・lanternKind: いまのダンジョンの灯り（build が決める）
  std::vector<DecoItem> items;
  ShipLight sl[SHIP_LIGHTS];int nsl=0;ShipHint hint[SHIP_HINTS];int nhint=0;ShipPool pool[SHIP_POOLS];int npool=0;std::vector<uint16_t> poolBuf;
  // このコマの遠景（暗がりの色分けにも使う）。top[k][i]: 山並み k の i 本目の柱の上の端（画面の y）・bot[k]: 下の端・off[k]: 柱の並びの左のずれ
@@ -124,12 +158,14 @@ struct Scenery{
   ok=s!=nullptr;for(int i=0;i<DECO_KINDS;i++)dk[i]=findIn(s,kDeco[i].name);
   static const char*const fn[FAR_COUNT]={"far_ship","far_whale","far_manta","far_starship","far_ruin"};for(int i=0;i<FAR_COUNT;i++)far[i]=findIn(s,fn[i]);
   static const char*const bn[SBK_COUNT]={"sb_port","sb_net","sb_stack","sb_hook","sb_engine","sb_tank","sb_panel","sb_helm","sb_console","sb_seat"};for(int i=0;i<SBK_COUNT;i++)sbk[i]=findIn(s,bn[i]);
-  lampKind=-1;for(int i=0;i<DECO_KINDS;i++){if(!std::strcmp(kDeco[i].name,"sc_elamp"))lampKind=i;if(!std::strcmp(kDeco[i].name,"sp_lantern"))lanternKind=i;}
+  lampKind=-1;for(int i=0;i<DECO_KINDS;i++){const char*n=kDeco[i].name;if(!std::strcmp(n,"sc_elamp"))lamps3[0]=i;if(!std::strcmp(n,"sp_lantern"))lanterns3[0]=i;if(!std::strcmp(n,"cv_lamp"))lamps3[1]=i;if(!std::strcmp(n,"cv_lantern"))lanterns3[1]=i;if(!std::strcmp(n,"lb_light"))lamps3[2]=i;}
+  lampKind=lamps3[0];lanternKind=lanterns3[0];
  }
  // ダンジョンの部屋（遺棄船）の飾り。床と天井に部屋ごとの組み合わせ・天井の 5 マスごとに非常灯。仕掛け（扉・鍵・盤・端末・宝箱・出口・空気だまり）のマスには置かない
  void buildShip(const dive3::Seabed&z,int col0){
-  const int room=z.zone;const uint32_t sd=uint32_t(z.seed)^uint32_t(z.seed>>32);
-  auto pick=[&](int place,uint32_t h)->int{const BioPick&bp=shipPick(room,place);if(!bp.sum)return -1;int t=int(h%uint32_t(bp.sum));for(int i=0;i<bp.n;i++){t-=bp.w[i];if(t<0)return bp.kind[i];}return -1;};
+  const int room=z.zone;const int dn=z.layer-4<0?0:z.layer-4>2?2:z.layer-4;lampKind=lamps3[dn];lanternKind=lanterns3[dn];poolWarm=dn!=0;const bool lampOk=!(dn==1&&(room==1||room==2))&&!(dn==2&&room==3);   // 灯りを吊る部屋（鳴き洞の広間・地底湖と、沈んだ連絡橋＝外の海には吊らない）
+  const uint32_t sd=uint32_t(z.seed)^uint32_t(z.seed>>32);
+  auto pick=[&](int place,uint32_t h)->int{const BioPick&bp=dunPick(dn,room,place);if(!bp.sum)return -1;int t=int(h%uint32_t(bp.sum));for(int i=0;i<bp.n;i++){t-=bp.w[i];if(t<0)return bp.kind[i];}return -1;};
   auto busy=[&](int c,int r){
    for(auto&o:z.items){using K=dive3::ObjKind;if(o.kind==K::Current||o.kind==K::School||o.kind==K::Shard||o.kind==K::Guard)continue;
     const int oc=int(o.c),orr=int(o.r),oh=o.kind==K::Door?int(o.h):1;if(std::abs(oc-c)<=1&&r>=orr-1&&r<=orr+oh)return true;}
@@ -144,7 +180,7 @@ struct Scenery{
    }
    if(z.solid(c,r-1)&&r>1&&!busy(c,r)){
     const uint32_t g=sh2(h,53);
-    if(lampKind>=0&&(c+r*2)%5==2&&!z.solid(c,r+1)){items.push_back({float(ac*TILE+24),float(r*TILE),uint8_t(lampKind),uint8_t(g>>24),false});continue;}   // 非常灯（高さ 2 マス以上の所）
+    if(lampOk&&lampKind>=0&&(c+r*2)%5==2&&!z.solid(c,r+1)){items.push_back({float(ac*TILE+24),float(r*TILE),uint8_t(lampKind),uint8_t(g>>24),false});continue;}   // 非常灯（高さ 2 マス以上の所）
     if(g%100<40){int k=pick(1,g>>8);if(k>=0)items.push_back({float(ac*TILE+8+int((g>>16)%32)),float(r*TILE),uint8_t(k),uint8_t(g>>24),bool((g>>5)&1)});}
    }
   }

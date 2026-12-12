@@ -3,19 +3,20 @@
 #pragma once
 #include <cstdint>
 namespace chaos {
-constexpr int DunLootCount=1;
+constexpr int DunLootCount=3;
 struct DunLootDef{const char*jp;const char*perk;};
 // 衣装（見た目と小さな特典）。D1: 白鳥丸の船長服（売値 +5%＝Game::sellMul。見た目は潜水・港・結果の色替え）。計画は 8 着＋目標の達成（CostumePlanned）。残りは D2 以降で足す（kCostumes の後ろ）
 constexpr int CostumePlanned=8;
-inline constexpr DunLootDef kCostumes[]={{"白鳥丸の船長服","売値 +5%"}};
+inline constexpr DunLootDef kCostumes[]={{"白鳥丸の船長服","売値 +5%"},{"洞窟探検服","空気 +12"},{"研究所の白衣スーツ","ライト +半段"}};
 // 潜水艇の設計図の欠片（欠片が揃うと建造できる。添字 = 船体の番号 − 1＝submarine.hpp の kHulls の 1〜5）。D1: 漁船改・はくちょう。残りの 4 つは D2 以降の看板の報酬（kDunLoot に足す）で、それまでは工房に「？」と出る
 inline constexpr DunLootDef kBlueprints[]={{"漁船改・はくちょうの設計図","倉が広い"},{"エビ型探査艇の設計図","腕とソナー"},{"マンタ型高速艇の設計図","深い区へ速く"},{"深海の鐘の設計図","耐圧"},{"星船の脱出艇の設計図","全部の枠"}};
-// スーツの改良部品（兜・空気筒・足ひれ・手袋・背負いの 5 枠）。D1: 手袋
-inline constexpr DunLootDef kSuitParts[]={{"船長の手袋","網の手"}};
+// スーツの改良部品（兜・空気筒・足ひれ・手袋・背負いの 5 枠）。D1: 手袋（船長の手袋）・D2: 兜（反響ソナーの兜＝暗がりの魚と反響の壁が見える）
+inline constexpr DunLootDef kSuitParts[]={{"船長の手袋","網の手"},{"反響ソナーの兜","暗がりを 聞く"}};
 constexpr int CostumeCount=int(sizeof(kCostumes)/sizeof(kCostumes[0])),BlueprintCount=int(sizeof(kBlueprints)/sizeof(kBlueprints[0])),SuitPartCount=int(sizeof(kSuitParts)/sizeof(kSuitParts[0]));
 // ダンジョンごとの報酬（初踏破）。-1=なし
 struct DunLootRow{int costume,blueprint,suitPart;};
-inline constexpr DunLootRow kDunLoot[DunLootCount]={{0,0,0}};
-// 記録の端末（Note の tag）の数。D1 は 3 本（船倉・機関室・艦橋）。ダンジョンごとの先頭の番号は dunNoteBase
-constexpr int DunNoteCount=3;
+inline constexpr DunLootRow kDunLoot[DunLootCount]={{0,0,0},{1,-1,1},{2,1,-1}};   // D1 船長服・はくちょう・手袋／D2 洞窟探検服・（設計図なし）・反響ソナーの兜／D3 白衣スーツ・エビ型探査艇・（スーツ部品なし）
+// 記録の端末（Note の tag）の数。各ダンジョン 3 本（D1 船倉・機関室・艦橋／D2 入口の洞・広間・坑道／D3 本館・実験棟・橋）。ダンジョンごとの先頭の番号は dunNoteBase
+constexpr int DunNoteCount=9;
+inline constexpr int dunNoteBase(int dun){return dun*3;}   // 保存の dunNotes のビットは、ダンジョン番号×3＋端末の tag
 }

@@ -21,7 +21,7 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
  if(scene.rfind("al,",0)==0){   // al,ty=0..5,n=艇の数,amt=1 回の数,blast=1,mine=2,mines=2,link=2,big=1,clump=12345,herd=50,z=,x=,y=: 仲間の艇・爆発・爆雷の見本。魚と爆雷は潜水士のまわりへ集める
   fxd.ally.count=int(kv.count("n")?kv["n"]:2);for(int q=0;q<AllyMax;q++)fxd.ally.type[size_t(q)]=uint8_t(kv.count("ty")?int(kv["ty"])+(kv.count("mix")?q:0):q)%AllyTypes;fxd.ally.amount=int(kv.count("amt")?kv["amt"]:1);fxd.ally.lightR=kv.count("lamp")?44:0;fxd.ally.lightTier=kv.count("lamp")?3:0;
   fxd.blast.blast=uint8_t(kv.count("blast")?kv["blast"]:0);fxd.blast.range=uint8_t(kv.count("brange")?kv["brange"]:0);fxd.blast.mine=uint8_t(kv.count("mine")?kv["mine"]:0);fxd.blast.mines=uint8_t(kv.count("mines")?kv["mines"]:0);fxd.blast.link=uint8_t(kv.count("link")?kv["link"]:0);fxd.blast.big=uint8_t(kv.count("big")?kv["big"]:0);fxd.herd=uint32_t(kv.count("herd")?kv["herd"]:1);fxd.cap=16;}
- const bool bioScene=scene.rfind("bio,",0)==0;const bool dunScene=scene.rfind("dun,",0)==0;const bool alScene=scene.rfind("al,",0)==0;const bool znScene=scene.rfind("zn,",0)==0||bioScene||dunScene||alScene;SeaSpec ssp;ssp.seed=uint64_t(kv.count("sea")?kv["sea"]:5)*0x9E3779B97F4A7C15ULL;
+ const bool bioScene=scene.rfind("bio,",0)==0;const bool dunScene=scene.rfind("dun,",0)==0;const bool alScene=scene.rfind("al,",0)==0;const bool znScene=scene.rfind("zn,",0)==0||bioScene||dunScene||alScene;SeaSpec ssp;ssp.seed=uint64_t(kv.count("sea")?kv["sea"]:5)*0x9E3779B97F4A7C15ULL;if(dunScene)ssp.seed=dunFindSea(ssp.seed,int(kv.count("dun")?kv["dun"]:0));   // dun=0..2: そのダンジョンが最初の入口になる海へ（sea=からの探索）
  if(bioScene){   // bio,b=N,row=..,col=..: バイオーム N（0..19）が出る海を探して、その区へ置く（見本用）
   const int bb=int(kv["b"]);bool found=false;for(uint64_t k=1;k<4000&&!found;k++){const uint64_t sd=k*0x9E3779B97F4A7C15ULL;for(int z=bb/5*3;z<bb/5*3+3;z++)if(zoneBiome(sd,z)==bb){ssp.seed=sd;kv["z"]=float(z);found=true;break;}}
   if(!kv.count("lit"))ssp.lit=0;ssp.home=0;}
@@ -62,12 +62,12 @@ ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("costume"))ssp.costume=0
  }
  else if(dunScene){   // dun,sea=5,room=N(-1=入口の外),x=px,y=px,key=1,power=1,note=N,chest=1,exit=1,dark=0,guard=1: ダンジョンの場面（入口から入って、部屋の始点か x・y へ置く）
   stop();{DunPlan pl[2];dunPlan(ssp.seed,pl);const int zz=pl[0].zone;
-   G.d.x=float(zz)*WW+WW*.5f;G.d.y=400;sim(.3f);stop();Pt ep{0,0};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==1)ep={G.zoneX(G.sb)+o.c*TILE,(o.r+1.f)*TILE};
+   G.d.x=float(zz)*WW+WW*.5f;G.d.y=400;sim(.3f);stop();Pt ep{0,0};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==int(kv.count("dun")?kv["dun"]:0)+1)ep={G.zoneX(G.sb)+o.c*TILE,(o.r+1.f)*TILE};
    const int room=int(kv.count("room")?kv["room"]:-1);
    if(room<0){G.d.x=ep.x-130+(kv.count("dx")?kv["dx"]:0);G.d.y=ep.y-40;sim(.2f);stop();}
    else{G.d.x=ep.x;G.d.y=ep.y-24;sim(.15f);stop();
     if(kv.count("key")){G.R().keyTaken=true;G.R().hasKey=kv["key"]==1;}if(kv.count("power")){G.R().power=true;G.R().doors|=2;}if(kv.count("open")){G.R().doors=3;G.R().keyTaken=true;}
-    DunRun& rn=G.R();const Seabed rb=buildDunRoom(0,room,ssp.seed,rn,0);
+    DunRun& rn=G.R();const int did=int(kv.count("dun")?kv["dun"]:0);const Seabed rb=buildDunRoom(did,room,ssp.seed,rn,0);
     G.d.x=float(room)*WW+(kv.count("x")?kv["x"]:rb.start.x);G.d.y=kv.count("y")?kv["y"]:rb.start.y;G.air=G.fx.airMax;sim(.3f);stop();G.d.vx=G.d.vy=0;
     if(kv.count("note")){for(auto&o:G.sb.items)if(o.kind==ObjKind::Note&&o.tag==int(kv["note"])){G.d.x=G.zoneX(G.sb)+o.c*TILE;G.d.y=o.r*TILE;}sim(.2f);}
     if(kv.count("chest")){for(auto&o:G.sb.items)if(o.kind==ObjKind::Chest){G.d.x=G.zoneX(G.sb)+o.c*TILE;G.d.y=o.r*TILE;}sim(.1f);}

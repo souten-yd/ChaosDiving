@@ -5,19 +5,24 @@
 //             （いまの部屋と近い隣の部屋だけ持つ・帰還の場を端から端へつなぐ）で扱う。座標は部屋 k が x=k*WW から。出口の扉（DunExit）は部屋 0。
 //  - 仕掛け … 鍵（Key）で開く扉・電源の盤（Switch）で開く扉（どちらも Door。閉じている間は岩）・水流（Current）・番人（Guard）・空気だまり（Beacon）・記録の端末（Note）・宝箱（Chest）。
 //  - 状態   … 取った鍵・開いた扉・押した盤・開けた宝箱は DunRun（Game が潜水の間だけ持つ）。部屋は作り直しても DunRun を当てて同じ状態に戻る（作り直しで鍵や宝が復活しない）。
-// D1 だけ作ってある（遺棄船「白鳥丸」）。D2〜D8 は dunInfo の表と buildDunRoom へ足す。
+// D1 遺棄船「白鳥丸」・D2 鳴き洞・D3 旧・海洋研究所 が作ってある。D4〜D8 は dunInfo の表と buildDunRoom へ足す。
+//  D2 の仕掛け … 反響の壁（泡を当てると開く。Door の tag 2）・巻き上げ機（Switch の tag 1 で崩れた坑木の扉 tag 1 が開く）・トロッコ・揺れる岩・洞の主（Guard の tag 1〜3）
+//  D3 の仕掛け … カードキー（Key で扉 tag 0）・発電機（Switch の tag 1 で自動扉 tag 1）・連絡管の水流・水槽から逃げた実験体（Guard の tag 4・5）
 #pragma once
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
 namespace dive3 {
-constexpr int DUN_COUNT=1,DUN_ROOMS_MAX=5;
-enum DunId{DUN_D1=0};
+constexpr int DUN_COUNT=3,DUN_ROOMS_MAX=5;
+enum DunId{DUN_D1=0,DUN_D2=1,DUN_D3=2};
 struct DunInfo{const char*en,*jp;int rooms;int zoneMin,zoneMax;};   // 入口が出る区の範囲（0 始まり。D1 は層 I〜II＝区 0〜5）
-inline const DunInfo& dunInfo(int id){static const DunInfo t[DUN_COUNT]={{"swan","遺棄船「白鳥丸」",4,1,4}};return t[id<0||id>=DUN_COUNT?0:id];}
+inline const DunInfo& dunInfo(int id){static const DunInfo t[DUN_COUNT]={{"swan","遺棄船「白鳥丸」",4,1,4},{"cave","鳴き洞",4,1,4},{"lab","旧・海洋研究所",4,3,4}};return t[id<0||id>=DUN_COUNT?0:id];}
+// 仕掛けの扉の全部（bit=Door の tag）。これを開ければ、どの水へも届く（試験・見本が使う）。D1 鍵 0・電源 1／D2 巻き上げ 1・反響の壁 2／D3 カードキー 0・発電機 1
+inline int dunDoorMask(int id){static const int t[DUN_COUNT]={3,6,3};return t[id<0||id>=DUN_COUNT?0:id];}
 // 部屋の暗さ（0..16 の段で周りの明るさを下げる量。dive3.hpp の darkNow が引く）。D1: 船倉は少し・コンテナ群は真っ暗・機関室は暗い・艦橋は窓から光が入る
-inline int dunDark(int id,int room){static const int t[DUN_COUNT][DUN_ROOMS_MAX]={{1,6,4,2,0}};return t[id<0||id>=DUN_COUNT?0:id][room<0||room>=DUN_ROOMS_MAX?0:room];}
+inline int dunDark(int id,int room){static const int t[DUN_COUNT][DUN_ROOMS_MAX]={{1,6,4,2,0},{2,5,9,6,0},{3,6,4,1,0}};   // D2: 洞の口は明るい・広間は暗い・地底湖は真っ暗・坑道は灯りだけ／D3: 本館は非常灯・実験棟は暗い・連絡管は外の海の青・橋は明るい
+ return t[id<0||id>=DUN_COUNT?0:id][room<0||room>=DUN_ROOMS_MAX?0:room];}
 // 潜水の間の仕掛けの状態
 struct DunRun{
  uint8_t doors=0;      // 開いた扉（bit=Door の tag）
@@ -28,18 +33,38 @@ struct DunRun{
  uint16_t notes=0;     // 読んだ記録（bit=Note の tag）
  uint8_t lootNow=0;    // この潜水で手に入れた宝箱（chests のうち、海の記録に無かった分）
 };
-// ---- 入口が出る区（海のシードから）。1 つの海に D1 が 1 か所（D2 以降ができたら 2 か所目を足す）
+// ---- 入口が出る区（海のシードから）。1 つの海にダンジョン 1 か所、2 か所目が 45% で出る（別の種類・別の区）。
+// どの種類が出るかは海のシードで決める（D1・D2・D3 が同じ重みで回ってくる）。区は種類ごとの条件で選ぶ:
+//  D1 遺棄船 … 層 I〜II の灯標の無い区（区 1・3・4）。沈没船の墓場（5）の区があればそこ
+//  D2 鳴き洞 … 浅場〜中層の岩場・洞の多い区（区 1・3・4）。潮だまりの棚（4）・光る海（6）・磁石の岩場（7）の区があればそこ
+//  D3 旧・海洋研究所 … 中層の灯標の無い区（区 3・4）。配管の海（8）の区があればそこ
 struct DunPlan{int id=-1,zone=-1;};
+inline int dunPickZone(uint64_t seaSeed,int id,int avoid){
+ static const int8_t cz[DUN_COUNT][3]={{1,3,4},{1,3,4},{3,4,-1}};static const int8_t pref[DUN_COUNT][3]={{5,-1,-1},{6,7,4},{8,-1,-1}};
+ int cand[3],n=0;for(int i=0;i<3;i++){const int z=cz[id][i];if(z>=0&&z!=avoid)cand[n++]=z;}
+ if(!n)return -1;
+ for(int k=0;k<3;k++){const int b=pref[id][k];if(b<0)continue;for(int i=0;i<n;i++)if(zoneBiome(seaSeed,cand[i])==b)return cand[i];}
+ return cand[int(mix64(seaSeed^(0xd1ULL+uint64_t(id)*0x77ULL))%uint64_t(n))];
+}
 inline int dunPlan(uint64_t seaSeed,DunPlan out[2]){
  out[0]=out[1]=DunPlan{};
- const DunInfo&di=dunInfo(DUN_D1);int best=-1;
- for(int z=di.zoneMin;z<=di.zoneMax;z++)if(z%3!=2&&zoneBiome(seaSeed,z)==5){best=z;break;}   // 沈没船の墓場の区があればそこ（遺棄船が出やすい）
- if(best<0){int cand[8],n=0;for(int z=di.zoneMin;z<=di.zoneMax;z++)if(z%3!=2)cand[n++]=z;best=n?cand[int(mix64(seaSeed^0xd1ULL)%uint64_t(n))]:1;}
- out[0]={DUN_D1,best};return 1;
+ const uint64_t h=mix64(seaSeed^0xd1d2d3ULL);const int first=int(h%uint64_t(DUN_COUNT));
+ out[0]={first,dunPickZone(seaSeed,first,-1)};int n=1;
+ if((h>>8)%100<45){const int second=(first+1+int((h>>16)&1))%DUN_COUNT;const int z=dunPickZone(seaSeed,second,out[0].zone);if(z>=0){out[1]={second,z};n=2;}}
+ return n;
 }
-// ---- 入口の船体（区の地形へ押し込む。折れた船首の船体。左の舷に出入口がある）。'#' は船体・'.' は水（地形を空ける）
+// 試験・見本用: base から数えて、最初の入口が id のダンジョンになる海のシード
+inline uint64_t dunFindSea(uint64_t base,int id){for(uint64_t k=0;k<10000;k++){const uint64_t sd=mix64(base+k*0x9E3779B97F4A7C15ULL);DunPlan pl[2];dunPlan(sd,pl);if(pl[0].id==id)return sd;}return base;}
+// ---- 入口の船体・洞の口・沈んだビル（区の地形へ押し込む。左の舷に出入口がある）。'#' は岩・'.' は水（地形を空ける）。tag=ダンジョンの番号+1
 inline Prefab dunGatePrefab(int id){
- Prefab p;(void)id;p.w=15;p.h=7;
+ Prefab p;
+ if(id==DUN_D2){   // 洞の口: 岩の丘の左に口が開き、奥へ続く。上の庇は垂れ下がり、床に石筍
+  p.w=15;p.h=8;p.rows={"......#####....","....#########..","...###########.","..####.....####",".####.......###",".###.........##","..###..##....##","...###########."};
+  p.doors={{0,5},{1,5},{2,5},{3,5}};p.ex=6;p.ey=5;p.tag=id+1;return p;}
+ if(id==DUN_D3){   // 沈んだビル: 2 階建ての箱（吹き抜けの穴で上下へ。屋上に看板の柱が立つ）
+  p.w=13;p.h=8;p.rows={"....#...#....","..#########..",".###########.",".#.........#.",".#####.#####.",".#.........#.",".###########.","#############"};
+  p.doors={{0,5},{1,5}};p.ex=3;p.ey=5;p.tag=id+1;return p;}
+ p.w=15;p.h=7;
  p.rows={".....#####.....","...###...###...","..##.......##..",".##.........##.",".#...........#.","..##.......##..","...###########."};
  p.doors={{0,4},{1,4}};p.ex=7;p.ey=3;p.tag=id+1;return p;
 }
@@ -81,7 +106,7 @@ struct DunBuilder{
  void current(int c0,int r0,int c1,int r1,float vx,float vy=0){Placed&o=add(ObjKind::Current,float(c0),float(r0));o.w=float(c1-c0+1);o.h=float(r1-r0+1);o.vx=vx;o.vy=vy;}
  void school(int c,int r,int n,float ax,float ay){Placed&o=add(ObjKind::School,float(c)+.5f,float(r)+.5f);o.n=n;o.ax=ax;o.ay=ay;}
  void shard(int c,int r){add(ObjKind::Shard,float(c)+.5f,float(r)+.5f);}
- void guard(float c,float r,float ax,float ay,float w,float ph){Placed&o=add(ObjKind::Guard,c,r);o.ax=ax;o.ay=ay;o.vx=w;o.vy=ph;}
+ void guard(float c,float r,float ax,float ay,float w,float ph,int tag=0){Placed&o=add(ObjKind::Guard,c,r);o.ax=ax;o.ay=ay;o.vx=w;o.vy=ph;o.tag=tag;}   // tag: 番人の種類（0 作業ロボ・1 トロッコ・2 揺れる岩・3 洞の主・4 大きな実験体・5 小さな実験体）
  void beacons(int c0,int r0,int c1,int r1){add(ObjKind::Beacon,float(c0)+.5f,float(r0)+1.f);add(ObjKind::Beacon,float(c1)+.5f,float(r1)+1.f);}   // 空気だまり（どの部屋も 2 つ。床の上のマスを渡す）
  // 左右の端の通り道（隣の部屋と同じ行を開ける）
  void seamL(int r0,int r1){box(0,r0,1,r1);}
@@ -92,7 +117,7 @@ struct DunBuilder{
 constexpr int D1_SEAM01_R0=22,D1_SEAM12_R0=15,D1_SEAM23_R0=13;
 inline Seabed buildD1Room(int idx,uint64_t seaSeed,const DunRun&run,uint8_t looted){
  DunBuilder B;Seabed&s=B.s;const bool varA=(mix64(seaSeed^0x51a0ULL)&1)!=0;   // 鍵の置き場（コンテナ群の 2 つの縦穴のどちらか）は海ごとに違う
- s.zone=idx;s.layer=4;s.bio=-1;s.seed=mix64(seaSeed^mix64(uint64_t(idx)+0xd1d1ULL));s.dark=dunDark(DUN_D1,idx);
+ s.zone=idx;s.layer=4+DUN_D1;s.bio=-1;s.seed=mix64(seaSeed^mix64(uint64_t(idx)+0xd1d1ULL));s.dark=dunDark(DUN_D1,idx);
  const bool lootA=(looted&1)||(run.chests&1),lootB=(looted&2)||(run.chests&2);
  switch(idx){
   case 0:{   // 折れた船首の船倉
@@ -141,7 +166,128 @@ inline Seabed buildD1Room(int idx,uint64_t seaSeed,const DunRun&run,uint8_t loot
  s.finalize();
  return s;
 }
-inline Seabed buildDunRoom(int id,int idx,uint64_t seaSeed,const DunRun&run,uint8_t looted=0){(void)id;return buildD1Room(idx,seaSeed,run,looted);}   // looted: この海で取った宝箱（bit=Chest の tag）
+// ---- D2 鳴き洞: 入口の洞（出口の扉・記録・脇の宝箱）→ 鍾乳洞の広間（反響の壁）→ 地底湖（真っ暗・洞の主）→ 崩れた坑道（揺れる岩・トロッコ・巻き上げ機・最奥の宝）。
+// 隣の部屋との通り道の行: 洞→広間 22〜23／広間→湖 15〜16／湖→坑道 12〜13
+constexpr int D2_SEAM01_R0=22,D2_SEAM12_R0=15,D2_SEAM23_R0=12;
+inline Seabed buildD2Room(int idx,uint64_t seaSeed,const DunRun&run,uint8_t looted){
+ DunBuilder B;Seabed&s=B.s;(void)seaSeed;
+ s.zone=idx;s.layer=4+DUN_D2;s.bio=-1;s.seed=mix64(seaSeed^mix64(uint64_t(idx)+0xd2d2ULL));s.dark=dunDark(DUN_D2,idx);
+ const bool lootA=(looted&1)||(run.chests&1),lootB=(looted&2)||(run.chests&2);
+ switch(idx){
+  case 0:{   // 入口の洞: 丸い天井の洞。東へ下って石筍の坑道へ、脇に高い小部屋（採掘者の荷）
+   B.box(5,12,9,12);B.box(4,13,10,13);B.box(3,14,11,14);B.box(2,15,13,16);B.box(2,17,15,25);   // 丸い天井
+   B.rock(9,23,10,25);B.rock(12,24,13,25);B.rock(5,24,6,25);                                      // 石筍
+   B.box(16,19,22,25);B.rock(18,19,18,21);B.rock(21,19,21,20);                                    // 東へ下る坂と鍾乳石
+   B.box(25,12,27,12);B.box(24,13,28,13);B.box(23,14,29,19);                                      // 高い小部屋（丸い天井）
+   B.box(23,21,37,24);B.rock(26,21,27,22);B.rock(31,23,32,24);B.rock(34,21,35,22);                // 東の坑道（端の通り道は行 22〜23）
+   B.at(ObjKind::DunExit,2,20);B.at(ObjKind::Note,4,16,0);
+   if(!lootB)B.at(ObjKind::Chest,28,18,1);                                                         // 小部屋の脇の宝箱（坑道の灯り）。最奥の宝と違って海に 1 回
+   B.beacons(14,25,34,24);
+   B.shard(4,24);B.shard(8,20);B.shard(12,18);B.shard(19,24);B.shard(26,24);B.shard(28,15);B.shard(36,23);
+   B.school(10,19,3,30,8);
+   s.start=P(3.5f,20.5f);B.seamR(D2_SEAM01_R0,D2_SEAM01_R0+1);break;}
+  case 1:{   // 鍾乳洞の広間: 大きな円天井・石柱・東の端が反響の壁（泡を当てると開く）
+   B.box(2,18,36,25);B.box(4,13,34,17);B.box(8,10,30,12);B.box(13,9,25,9);
+   B.rock(11,10,12,13);B.rock(19,9,20,12);B.rock(27,10,28,14);B.rock(6,13,7,15);B.rock(31,13,32,16);   // 鍾乳石
+   B.rock(8,23,9,25);B.rock(16,21,18,25);B.rock(24,22,26,25);B.rock(33,23,34,25);B.rock(21,15,22,25);   // 石筍と中ほどの石柱（上は通れる）
+   B.box(35,15,38,16);
+   B.seamL(D2_SEAM01_R0,D2_SEAM01_R0+1);B.seamR(D2_SEAM12_R0,D2_SEAM12_R0+1);
+   B.door(2,37,15,16,run);                                                                          // 反響の壁（泡を当てると開く）
+   B.at(ObjKind::Note,14,24,1);
+   B.beacons(5,25,29,25);
+   B.shard(6,24);B.shard(12,20);B.shard(20,24);B.shard(14,12);B.shard(29,16);B.shard(33,21);
+   B.school(18,16,3,36,10);
+   s.start=P(3.5f,22.5f);break;}
+  case 2:{   // 地底湖: 真っ暗な大きな湖。光る魚の群れと、洞の主（目の無い大ナマズ）が回る
+   B.box(2,12,37,25);
+   B.rock(8,12,9,15);B.rock(20,12,22,14);B.rock(30,12,31,15);                                       // 天井の石柱
+   B.rock(12,20,18,25);B.rock(24,18,30,25);                                                         // 島
+   B.seamL(D2_SEAM12_R0,D2_SEAM12_R0+1);B.seamR(D2_SEAM23_R0,D2_SEAM23_R0+1);
+   B.guard(21.f,16.5f,8.5f*TILE,1.5f*TILE,.5f,0.f,3);                                               // 洞の主: 島の上をゆっくり回る
+   B.beacons(3,25,35,25);
+   B.shard(16,17);B.shard(26,16);B.shard(21,23);B.shard(5,22);B.shard(35,20);B.shard(34,13);
+   B.school(10,17,4,60,16);B.school(26,14,4,60,12);B.school(34,22,3,30,10);
+   s.start=P(3.5f,15.5f);break;}
+  default:{  // 崩れた坑道: 上の坑道（揺れる岩）→ 縦穴 → 下の坑道（トロッコ・崩れた坑木の扉）→ 奥の宝
+   B.box(2,11,36,14);B.box(31,15,34,20);B.box(2,21,37,25);
+   B.rock(12,11,14,12);B.rock(27,14,28,14);                                                         // 崩れた天井と瓦礫
+   B.rock(10,21,11,22);B.rock(28,21,29,22);B.rock(6,25,7,25);B.rock(14,24,16,25);B.rock(26,25,27,25);
+   B.seamL(D2_SEAM23_R0,D2_SEAM23_R0+1);
+   B.door(1,22,21,25,run);                                                                          // 崩れた坑木（巻き上げ機で引き上げると開く）
+   B.at(ObjKind::Switch,36,14,1);                                                                   // 巻き上げ機
+   B.guard(21.f,12.4f,2.5f*TILE,.9f*TILE,1.1f,0.f,2);                                               // 揺れる岩（吊られた落石）
+   B.guard(31.f,24.4f,5.5f*TILE,0.f,1.25f,0.f,1);                                                   // 暴走するトロッコ（下の坑道の東）
+   if(!lootA)B.at(ObjKind::Chest,4,24,0);
+   B.at(ObjKind::Note,8,24,2);
+   B.beacons(11,25,24,25);
+   B.shard(6,13);B.shard(25,13);B.shard(33,13);B.shard(32,19);B.shard(19,24);B.shard(12,23);B.shard(35,23);
+   s.start=P(1.5f,12.5f);break;}
+ }
+ if(idx==0){s.exit=P(2.5f,20.5f);s.exitCol=2;s.exitRow=20;}
+ s.finalize();
+ return s;
+}
+// ---- D3 旧・海洋研究所: 本館ビル（出口の扉・記録・脇の宝箱）→ 実験棟（カードキー・割れた水槽の実験体）→ 水中の連絡管（水流・発電機）→ 沈んだ連絡橋（最奥の宝）。
+// 隣の部屋との通り道の行: 本館→実験棟 22〜23／実験棟→連絡管 18〜19／連絡管→橋 18〜19
+constexpr int D3_SEAM01_R0=22,D3_SEAM12_R0=18,D3_SEAM23_R0=18;
+inline Seabed buildD3Room(int idx,uint64_t seaSeed,const DunRun&run,uint8_t looted){
+ DunBuilder B;Seabed&s=B.s;const bool varA=(mix64(seaSeed^0x51a3ULL)&1)!=0;   // カードキーの置き場（実験棟の 2 か所のどちらか）は海ごとに違う
+ s.zone=idx;s.layer=4+DUN_D3;s.bio=-1;s.seed=mix64(seaSeed^mix64(uint64_t(idx)+0xd3d3ULL));s.dark=dunDark(DUN_D3,idx);
+ const bool lootA=(looted&1)||(run.chests&1),lootB=(looted&2)||(run.chests&2);
+ switch(idx){
+  case 0:{   // 本館ビル: 1 階のロビー・吹き抜けの階段で 2 階・昇降機の縦穴・東の渡り廊下
+   B.box(2,18,20,25);B.box(8,16,9,17);B.box(18,16,19,17);B.box(2,11,24,15);B.box(18,6,19,10);
+   B.rock(10,18,10,22);B.rock(14,22,14,25);B.rock(5,24,7,25);B.rock(16,24,17,25);                  // 仕切りと受付の机
+   B.rock(12,11,12,13);B.rock(15,13,16,15);                                                         // 2 階の仕切り
+   B.box(21,21,37,24);B.rock(26,21,27,22);B.rock(32,24,33,24);
+   B.at(ObjKind::DunExit,2,21);B.at(ObjKind::Note,4,14,0);
+   if(!lootB)B.at(ObjKind::Chest,23,14,1);                                                         // 2 階の試料の保存庫（脇の宝箱）
+   B.beacons(12,25,34,24);
+   B.shard(4,22);B.shard(12,19);B.shard(15,24);B.shard(9,13);B.shard(19,8);B.shard(29,22);B.shard(36,23);
+   B.school(14,20,3,36,8);
+   s.start=P(3.5f,21.5f);B.seamR(D3_SEAM01_R0,D3_SEAM01_R0+1);break;}
+  case 1:{   // 実験棟: 実験台と水槽の列。割れた水槽から逃げた実験体が回る。東の端がカードキーの扉
+   B.box(2,13,35,25);B.box(36,18,38,19);
+   B.rock(6,23,9,25);B.rock(14,22,17,25);B.rock(25,23,28,25);B.rock(31,21,33,25);                  // 実験台
+   B.rock(10,13,12,16);B.rock(20,13,23,17);B.rock(29,13,31,16);                                     // 天井から下がる水槽
+   B.seamL(D3_SEAM01_R0,D3_SEAM01_R0+1);B.seamR(D3_SEAM12_R0,D3_SEAM12_R0+1);
+   B.door(0,37,18,19,run);                                                                          // カードキーの扉
+   if(!run.keyTaken)B.at(ObjKind::Key,varA?4:33,varA?24:14,0);
+   B.at(ObjKind::Note,3,15,1);
+   B.guard(18.5f,19.5f,5.5f*TILE,1.3f*TILE,.9f,0.f,4);                                              // 割れた水槽から逃げた実験体（大）
+   B.guard(12.f,19.5f,0.f,1.5f*TILE,1.6f,1.2f,5);                                                   // 小さな実験体（縦に泳ぐ）
+   B.beacons(4,25,35,25);
+   B.shard(varA?33:4,varA?14:24);B.shard(12,22);B.shard(22,19);B.shard(27,20);B.shard(8,14);B.shard(34,24);
+   B.school(21,21,3,36,8);
+   s.start=P(1.5f,22.5f);break;}
+  case 2:{   // 水中の連絡管: 太い管の中。前半は向かい風・後半は追い風の水流。下の発電機室の盤を押すと、奥の自動扉が開く
+   B.box(2,16,37,21);B.box(14,22,22,25);
+   B.rock(10,16,10,17);B.rock(28,20,28,21);B.rock(18,16,19,16);                                    // 管の補強材
+   B.current(3,16,13,21,-48.f);B.current(24,16,34,21,62.f);
+   B.seamL(D3_SEAM12_R0,D3_SEAM12_R0+1);B.seamR(D3_SEAM23_R0,D3_SEAM23_R0+1);
+   B.door(1,35,16,21,run);                                                                          // 自動扉（発電機を回すと開く）
+   B.at(ObjKind::Switch,16,25,1);                                                                   // 発電機
+   B.guard(29.f,18.8f,3.5f*TILE,1.1f*TILE,1.1f,.7f,5);                                              // 管へ入り込んだ実験体
+   B.beacons(6,21,30,21);
+   B.shard(5,19);B.shard(12,17);B.shard(18,24);B.shard(21,18);B.shard(25,20);B.shard(32,17);
+   s.start=P(1.5f,18.5f);break;}
+  default:{  // 沈んだ連絡橋: 外の海。折れた橋桁の端に最奥の宝（観測の記録の保管庫）
+   B.box(2,6,37,22);B.box(2,18,3,22);
+   B.rock(2,23,37,25);B.rock(3,20,10,21);B.rock(14,21,20,22);B.rock(26,19,36,20);B.rock(8,22,9,22);B.rock(12,21,13,22);B.rock(22,22,24,22);
+   B.seamL(D3_SEAM23_R0,D3_SEAM23_R0+1);
+   if(!lootA)B.at(ObjKind::Chest,33,18,0);
+   B.at(ObjKind::Note,6,19,2);
+   B.guard(22.f,12.f,8.f*TILE,2.8f*TILE,.6f,0.f,4);                                                 // 外の海を泳ぐ実験体
+   B.beacons(16,20,29,18);
+   B.shard(6,18);B.shard(17,19);B.shard(30,17);B.shard(12,10);B.shard(26,10);B.shard(35,12);B.shard(22,20);
+   B.school(20,8,4,60,16);B.school(8,14,3,40,10);
+   s.start=P(1.5f,18.5f);break;}
+ }
+ if(idx==0){s.exit=P(2.5f,21.5f);s.exitCol=2;s.exitRow=21;}
+ s.finalize();
+ return s;
+}
+inline Seabed buildDunRoom(int id,int idx,uint64_t seaSeed,const DunRun&run,uint8_t looted=0){return id==DUN_D2?buildD2Room(idx,seaSeed,run,looted):id==DUN_D3?buildD3Room(idx,seaSeed,run,looted):buildD1Room(idx,seaSeed,run,looted);}   // looted: この海で取った宝箱（bit=Chest の tag）
 // 部屋の中の座標（絶対ではなく部屋の中。px）から、番人の位置（時刻 t）
 inline Pt guardPos(const Placed&g,float t,float roomX){
  const float a=t*g.vx+g.vy;return {roomX+g.c*TILE+g.ax*std::sin(a),g.r*TILE+g.ay*std::sin(a*(g.ax>0?1.f:1.f)+1.5708f)};
