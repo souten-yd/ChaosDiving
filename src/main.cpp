@@ -691,6 +691,7 @@ static void testCommand(const char*c){
  int n=0;
  if(!strcmp(c,"dive")){guide.skip();if(game.scene!=Scene::Harbor)game.scene=Scene::Harbor;stormConfirm=game.permanent.day==7;bool ok=beginDive();if(ok)lastTick=millis();draw();Serial.printf("T DIVE %s scene=%d\n",ok?"OK":"ERR",int(game.scene));}
  else if(sscanf(c,"dun %d",&n)==1){auto*g=v3fw::D.g;if(!g||!v3fw::active()){Serial.println("T DUN ERR not diving");return;}g->testEnterDungeon(n);Serial.printf("T DUN %d now=%d\n",n,g->dun);}
+ else if(!strcmp(c,"back")){if(v3fw::D.on){Serial.println("T BACK ERR diving");}else{Serial.println("T BACK OK");Serial.flush();board::soundStop();launcher::back();}}   // 港の「終わる」と同じ道で OS のホームへ戻る（セーブの同期の試験）
  else if(!strcmp(c,"end")){if(v3fw::D.on){v3fw::D.done=true;Serial.println("T END OK");}else Serial.println("T END ERR not diving");}   // 潜水を終えて港へ戻す（画面の切り替えの試験）
  else if(!strcmp(c,"leave")){auto*g=v3fw::D.g;if(g){g->testLeaveDungeon();Serial.println("T LEAVE OK");}}
  else if(!strcmp(c,"stack")){Serial.printf("T STACK free_min=%u heap=%u psram=%u\n",unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(ESP.getFreeHeap()),unsigned(ESP.getFreePsram()));}
@@ -705,14 +706,14 @@ static void testCommand(const char*c){
   v2::C.store.each([](const char*n,const void*p,size_t sz,const void*ring){if(sz>=16384)Serial.printf("T HS %08lx %8lu %s%s\n",(unsigned long)uintptr_t(p?p:ring),(unsigned long)sz,n,ring?" (ring)":"");});
   Serial.println("T HB end");}
  else if(!strcmp(c,"prof reset")){v3::d3clock=[]()->uint32_t{return uint32_t(micros());};v3::d3prof=v3::D3Prof{};Serial.println("T PROF RESET");}
- else Serial.println("T ERR commands: dive | dun N | leave | end | stack | state | prof | prof reset");
+ else Serial.println("T ERR commands: dive | dun N | leave | end | back | stack | state | prof | prof reset");
 }
 #ifndef M5OS_ELF_APP
 // セーブの読み替え（save.hpp の版ごとの decode）が深いので、loop のスタックを広げる（既定 8KB では足りない）
 SET_LOOP_TASK_STACK_SIZE(32*1024);
 #endif
 void setup(){
- launcher::begin("chaosdiving","0.9.12");
+ launcher::begin("chaosdiving","0.9.13");
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
