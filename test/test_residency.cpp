@@ -60,7 +60,7 @@ static void run(bool cheap,bool round){
 // 手放しの単体: 使用量が戻る・builtin は手放さない・鳴っている曲は Retirer が待つ
 static void unit(){
  DirReader ext(PACK_DIR);Store st;st.init(&ext,nullptr,heapAllocator(),kBudget);st.begin();
- assert(st.layer("terrain.cdl"));size_t u=st.stats.used;assert(u>1000000);   // 地形の tileset は 390 枚（autotile の素材・層 4 つ＋ダンジョンの船体）で約 1.8MB。台帳に載ることの確認なので 1MB 超なら足りる
+ assert(st.layer("terrain.cdl"));size_t u=st.stats.used;assert(u>500000);   // （パレット化後は約 0.72MB。16bit の束なら 1.44MB）地形の tileset は 390 枚（autotile の素材・層 4 つ＋ダンジョンの船体）で約 1.8MB。台帳に載ることの確認なので 1MB 超なら足りる
  assert(st.release("terrain.cdl")&&st.stats.used==0&&!st.holds("terrain.cdl")&&!st.release("terrain.cdl"));
  assert(st.layer("terrain.cdl")&&st.stats.used==u);   // 取り直せる
  ClipHandle h;assert(st.clip("bgm_title.cda",h));Mixer mx;mx.outRate=22050;mx.playMusic(h.info,h.blocks,0,0);

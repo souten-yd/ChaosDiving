@@ -23,7 +23,7 @@ inline void bgR(Surface&g,const Ctx&c,int id,int ox,int oy,uint16_t fallback,int
  if(drawFxBg(g,c,id,true))return;   // 動く下地（scenefx。外への伸ばしも中で）
  const LayerView*L=c.bg?c.bg(id,c.user):nullptr;
  if(!(L&&L->w==320&&L->h==240&&!L->tiles)){fillRect(g,g.bounds(),fallback);return;}
- Src s;s.px=L->px;s.alpha=L->alpha;s.stride=L->w;s.key=L->key;s.opaque=true;blitRegion(g,s,0,0,320,240,ox,oy);
+ Src s=layerSrc(*L);s.opaque=true;blitRegion(g,s,0,0,320,240,ox,oy);
  const int y0=std::max(0,oy),y1=std::min(g.h,oy+240);const bool sw=g.swapped;const C3 dk=un5(hex(0x050A1A),false);
  if(ox>0&&ox+320<=g.w)for(int y=y0;y<y1;y++){uint16_t*r=g.row(y);
   for(int side=0;side<2;side++){

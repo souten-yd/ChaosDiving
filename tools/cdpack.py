@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """素材の形式 v2 の書き手と取り込み（docs/ENGINE_V2.md が正本）。C++ 側の読み手は include/engine/format.hpp。
 入力: PNG の連番・スプライトシート（Aseprite 互換 JSON）・MediaForge の rgb565・WAV。出力: CDS2/CDL2/CDA2/CDM2。
-使い方: python tools/cdpack.py <pack.json> <出力フォルダ>   （pack.json の書き方は docs/ENGINE_V2.md）
+使い方: python tools/cdpack.py [--no-pal8] <pack.json> <出力フォルダ>   （pack.json の書き方は docs/ENGINE_V2.md）
+層・タイルは 256 色以下なら自動で 8bit パレット（CDL2 mode 3・4）。--no-pal8（または環境変数 CDPACK_NO_PAL8=1・項目の "pal8": false）で 16bit のまま
 """
-import json, math, pathlib, struct, sys, wave, zlib
+import json, math, os, pathlib, struct, sys, wave, zlib
 
 KEY = 0xF81F  # MediaForge の rgb565 と同じ透過色
 MAX_NAME = 16
@@ -251,15 +252,47 @@ def write_sprites(sprites, mode='auto', key=KEY):
     return b'CDS2' + struct.pack('<BBHHHI', 2, m, len(sprites), key, nf, zlib.crc32(body)) + body
 
 
-def write_layer(img, parallax=(1.0, 1.0), wrap=(True, False), mode='opaque', key=KEY, offset_y=0):
+PAL_KEY_IDX = 255  # mode 3（パレット＋色キー）の透明の番号。表の 255 番は key の色（番号 0〜254 に実際の色）
+
+
+def palettize(pix, m, key):
+    """16bit の画素列 pix（encode_pixels の出力）を 8bit の番号＋256 色の表にする。無劣化にできるときだけ (新しい mode, 表 512B, 番号の列) を返し、
+    色が多すぎる（mode 0・3 は key 以外 255 色まで・mode 2・4 は 256 色まで）・A4 のときは None（16bit のまま）。"""
+    if m not in (0, 2):
+        return None
+    vals = struct.unpack('<%dH' % (len(pix) // 2), pix)
+    limit = 255 if m == 0 else 256
+    order = {}
+    for v in vals:
+        if m == 0 and v == key:
+            continue
+        if v not in order:
+            if len(order) >= limit:
+                return None
+            order[v] = len(order)
+    pal = [0] * 256
+    for v, i in order.items():
+        pal[i] = v
+    if m == 0:
+        pal[PAL_KEY_IDX] = key
+        idx = bytes(PAL_KEY_IDX if v == key else order[v] for v in vals)
+    else:
+        idx = bytes(order[v] for v in vals)
+    return (3 if m == 0 else 4), struct.pack('<256H', *pal), idx
+
+
+def write_layer(img, parallax=(1.0, 1.0), wrap=(True, False), mode='opaque', key=KEY, offset_y=0, pal8=True):
     m = {'key': 0, 'a4': 1, 'opaque': 2}[mode]
     pix, alpha = encode_pixels(img, m, key)
     if m == 2 and any(p[3] < 255 for p in img.px):
         raise ValueError('opaque の層に透明の画素がある（mode を key か a4 に）')
+    pl = palettize(pix, m, key) if pal8 else None
+    if pl:
+        return _layer_blob(0, pl[0], wrap, parallax, key, offset_y, img.w, img.h, 0, 0, 0, pl[2], b'', b'', pl[1])
     return _layer_blob(0, m, wrap, parallax, key, offset_y, img.w, img.h, 0, 0, 0, pix, b'', alpha)
 
 
-def write_tilemap(tiles, tw, th, mapgrid, parallax=(1.0, 1.0), wrap=(False, False), mode='key', key=KEY, offset_y=0):
+def write_tilemap(tiles, tw, th, mapgrid, parallax=(1.0, 1.0), wrap=(False, False), mode='key', key=KEY, offset_y=0, pal8=True):
     if (tw * th) % 2:
         raise ValueError('タイルの 1 枚の画素数は偶数（4bit アルファの位置のため）')
     m = {'key': 0, 'a4': 1, 'opaque': 2}[mode]
@@ -273,21 +306,27 @@ def write_tilemap(tiles, tw, th, mapgrid, parallax=(1.0, 1.0), wrap=(False, Fals
     cols = len(mapgrid[0])
     rows = len(mapgrid)
     mp = b''.join(struct.pack('<H', 0xFFFF if v is None or v < 0 else v) for r in mapgrid for v in r)
+    pl = palettize(pix, m, key) if pal8 else None   # 層の全タイルで 1 つの表
+    if pl:
+        return _layer_blob(1, pl[0], wrap, parallax, key, offset_y, tw, th, cols, rows, len(tiles), pl[2], mp, b'', pl[1])
     return _layer_blob(1, m, wrap, parallax, key, offset_y, tw, th, cols, rows, len(tiles), pix, mp, alphas)
 
 
-def _layer_blob(kind, m, wrap, parallax, key, offset_y, w, h, cols, rows, count, pix, mp, alpha):
-    pix_off = 48
+def _layer_blob(kind, m, wrap, parallax, key, offset_y, w, h, cols, rows, count, pix, mp, alpha, pal=None):
+    """pal（512B）があれば mode 3・4: 48 に表・その後ろ（4 の倍数）に 1 画素 1 バイトの番号。ヘッダの 30 に keyIdx・44 に palOff"""
+    pal_off = 48 if pal else 0
+    pix_off = 48 + len(pal or b'')
+    assert pix_off % 4 == 0
     map_off = pix_off + len(pix)
     alpha_off = map_off + len(mp)
-    body = pix + mp + alpha
+    body = (pal or b'') + pix + mp + alpha
     pad = (-len(body)) % 4
     body += b'\0' * pad
     flags = (1 if wrap[0] else 0) | (2 if wrap[1] else 0)
     head = b'CDL2' + struct.pack('<BBBBHHHh', 2, kind, m, flags, int(parallax[0] * 256), int(parallax[1] * 256), key, offset_y)
     head += struct.pack('<I', zlib.crc32(body))
-    head += struct.pack('<HHHHHH', w, h, cols, rows, count, 0)
-    head += struct.pack('<III', pix_off, map_off, alpha_off) + b'\0' * 4
+    head += struct.pack('<HHHHHH', w, h, cols, rows, count, PAL_KEY_IDX if m == 3 else 0)
+    head += struct.pack('<IIII', pix_off, map_off, alpha_off, pal_off)
     assert len(head) == 48, len(head)
     return head + body
 
@@ -470,9 +509,11 @@ def write_manifest(entries, pack_version):
     return out
 
 
-def build_pack(spec, base, out_dir, only=None):
+def build_pack(spec, base, out_dir, only=None, pal8=None):
     """spec(dict) を読み、out_dir へファイルと manifest2.bin を書く。書いたファイルの {path: bytes} を返す。
     only: パスの集合を渡すと、その部分集合の目録（本体の予備用）を manifest2.bin として返す（files には全部が入る）。"""
+    if pal8 is None:   # 既定は入れる。CDPACK_NO_PAL8=1 または --no-pal8 で 0.9.6 と同じ 16bit だけの束
+        pal8 = os.environ.get('CDPACK_NO_PAL8') != '1'
     base = pathlib.Path(base)
     files = {}
     meta = []  # (path, kind, flags)
@@ -490,7 +531,7 @@ def build_pack(spec, base, out_dir, only=None):
             kind, flags = 'sprite', 0
         elif t == 'layer':
             blob = write_layer(load_png(base / it['image']), tuple(it.get('parallax', [1, 1])), tuple(it.get('wrap', [True, False])),
-                               it.get('mode', 'opaque'), parse_color(it.get('key', KEY)), it.get('offsetY', 0))
+                               it.get('mode', 'opaque'), parse_color(it.get('key', KEY)), it.get('offsetY', 0), pal8 and it.get('pal8', True))
             kind, flags = 'layer', 0
         elif t == 'tilemap':
             sheet = load_png(base / it['tileset'])
@@ -499,7 +540,7 @@ def build_pack(spec, base, out_dir, only=None):
             n = it.get('count', cols * (sheet.h // th))
             tiles = [sheet.crop((i % cols) * tw, (i // cols) * th, tw, th) for i in range(n)]
             blob = write_tilemap(tiles, tw, th, it.get('map', [[0]]), tuple(it.get('parallax', [1, 1])), tuple(it.get('wrap', [False, False])),
-                                 it.get('mode', 'key'), parse_color(it.get('key', KEY)), it.get('offsetY', 0))
+                                 it.get('mode', 'key'), parse_color(it.get('key', KEY)), it.get('offsetY', 0), pal8 and it.get('pal8', True))
             kind, flags = 'layer', 0
         elif t in ('music', 'sfx'):
             s, rate = read_wav(base / it['wav'])
@@ -547,11 +588,15 @@ def build_pack(spec, base, out_dir, only=None):
 
 
 def main(argv):
+    pal8 = None
+    if '--no-pal8' in argv:
+        argv = [a for a in argv if a != '--no-pal8']
+        pal8 = False
     if len(argv) != 3:
         print(__doc__)
         return 2
     spec = json.loads(pathlib.Path(argv[1]).read_text())
-    files, builtin = build_pack(spec, pathlib.Path(argv[1]).parent, argv[2])
+    files, builtin = build_pack(spec, pathlib.Path(argv[1]).parent, argv[2], pal8=pal8)
     for r in REPORT:
         print('注意:', r)
     for p, b in sorted(files.items()):

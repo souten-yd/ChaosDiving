@@ -54,7 +54,7 @@ inline void skyAndSurface(Surface&g,const Ctx&c,const Lay&L,int wy){
   sx::Win w;w.oy=top;w.y0=0;w.y1=rows;sx::draw(g,*c.fx->st,c.fx->env,c.fx->tMs,L.round,&w);}
  else{
   if(!(V&&V->w==320&&V->h==240&&!V->tiles)){fillRect(g,{0,0,g.w,std::max(0,std::min(g.h,wy))},P.B2);return;}
-  Src s;s.px=V->px;s.alpha=V->alpha;s.stride=V->w;s.key=V->key;s.opaque=true;blitRegion(g,s,0,0,320,rows,L.vx,top);
+  Src s=layerSrc(*V);s.opaque=true;blitRegion(g,s,0,0,320,rows,L.vx,top);
  }
  const int y0=std::max(0,top),y1=std::min(g.h,top+rows);
  if(L.vx>0)for(int y=y0;y<y1;y++){uint16_t*r=g.row(y);uint16_t a=r[L.vx],b=r[std::min(g.w-1,L.vx+319)];for(int x=0;x<L.vx;x++)r[x]=a;for(int x=L.vx+320;x<g.w;x++)r[x]=b;}

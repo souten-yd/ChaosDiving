@@ -9,8 +9,8 @@ def main(out):
     out = pathlib.Path(out)
     with tempfile.TemporaryDirectory() as tmp:
         spec = ph.make(tmp)
-        files, builtin = cdpack.build_pack(spec, tmp, out / 'ext')
-        _, b2 = cdpack.build_pack({'packVersion': 1, 'items': [i for i in spec['items'] if i.get('builtin')]}, tmp, out / 'bi')
+        files, builtin = cdpack.build_pack(spec, tmp, out / 'ext', pal8=False)   # 試験は 16bit の層（mode 0〜2）を読む。パレットは test_pal8 が別に確かめる
+        _, b2 = cdpack.build_pack({'packVersion': 1, 'items': [i for i in spec['items'] if i.get('builtin')]}, tmp, out / 'bi', pal8=False)
     for name in ('sfx_pop.cda', 'sfx_catch.cda', 'bgm_dive.cda'):
         blob = files[name]
         pcm = cdpack.ima_decode(blob[48:], 256)

@@ -136,6 +136,105 @@ class T(unittest.TestCase):
 
 
 
+def decode_layer(blob):
+    """CDL2 を読み戻す（mode 0〜4）。tiles は枚数×(w*h) の RGB565 の列（色キーの画素は key の色）。返り値: (mode, keyIdx, key, w, h, count, 画素の列, 地図)"""
+    assert blob[:4] == b'CDL2'
+    mode, key, kind = blob[6], struct.unpack('<H', blob[12:14])[0], blob[5]
+    w, h, cols, rows, count, kidx = struct.unpack('<HHHHHH', blob[20:32])
+    pix_off, map_off, alpha_off, pal_off = struct.unpack('<IIII', blob[32:48])
+    n = w * h * (count if kind == 1 else 1)
+    if mode >= 3:
+        assert pal_off == 48 and pal_off % 4 == 0 and pix_off % 4 == 0
+        pal = struct.unpack('<256H', blob[pal_off:pal_off + 512])
+        idx = blob[pix_off:pix_off + n]
+        px = [pal[i] for i in idx]
+    else:
+        px = list(struct.unpack('<%dH' % n, blob[pix_off:pix_off + n * 2]))
+    mp = struct.unpack('<%dH' % (cols * rows), blob[map_off:map_off + cols * rows * 2]) if kind == 1 else ()
+    return mode, kidx, key, w, h, count, px, mp
+
+
+class Pal8(unittest.TestCase):
+    """CDL2 の 8bit パレット（mode 3 色キー・4 不透明）。目的: 256 色以下の層・タイルを無劣化で半分の大きさにし、
+    256 色を超えるものは 16bit のまま。0.9.6 と同じ束は --no-pal8（pal8=False）で作れる。"""
+
+    def img(self, w, h, ncolors, with_key=False):
+        px = []
+        for i in range(w * h):
+            if with_key and i % 5 == 0:
+                px.append((9, 9, 9, 0))
+            else:
+                c = i % ncolors
+                px.append(((c * 8) & 255, ((c // 32) * 8 + 4) & 255, (c * 3) & 255, 255))
+        return Img(w, h, px)
+
+    def test_layer_opaque_becomes_mode4_and_lossless(self):
+        im = self.img(16, 9, 200)
+        a = cdpack.write_layer(im, mode='opaque', pal8=False)
+        b = cdpack.write_layer(im, mode='opaque')
+        self.assertEqual((a[6], b[6]), (2, 4))
+        self.assertEqual(decode_layer(a)[6], decode_layer(b)[6])
+        self.assertLess(len(b), len(a) + 512)
+        self.assertEqual(struct.unpack('<I', b[16:20])[0], zlib.crc32(b[48:]))
+        self.assertEqual(struct.unpack('<I', b[32:36])[0] % 4, 0)
+
+    def test_layer_key_becomes_mode3_with_key_index(self):
+        im = self.img(10, 10, 40, with_key=True)
+        a = cdpack.write_layer(im, mode='key', pal8=False)
+        b = cdpack.write_layer(im, mode='key')
+        self.assertEqual((a[6], b[6]), (0, 3))
+        da, db = decode_layer(a), decode_layer(b)
+        self.assertEqual(da[6], db[6])
+        self.assertEqual(db[1], 255)   # keyIdx
+        self.assertEqual(db[2], cdpack.KEY)
+        self.assertIn(cdpack.KEY, db[6])   # 透明の画素は key の色に戻る
+
+    def test_too_many_colors_stays_16bit(self):
+        self.assertEqual(cdpack.write_layer(self.img(32, 32, 300), mode='opaque')[6], 2)
+        self.assertEqual(cdpack.write_layer(self.img(16, 16, 256), mode='opaque')[6], 4)   # ちょうど 256 色は入る
+        self.assertEqual(cdpack.write_layer(self.img(16, 16, 255), mode='key')[6], 3)   # key 以外が 255 色までなら入る
+        self.assertEqual(cdpack.write_layer(self.img(16, 16, 256), mode='key')[6], 0)   # key 以外が 256 色だと key の番号が無い→16bit
+        im = Img(2, 1, [(255, 255, 255, 128), (0, 0, 0, 255)])
+        self.assertEqual(cdpack.write_layer(im, mode='a4')[6], 1)   # A4 は対象外
+
+    def test_tilemap_shares_one_palette(self):
+        tiles = [self.img(4, 4, 20, with_key=True), self.img(4, 4, 60)]
+        a = cdpack.write_tilemap(tiles, 4, 4, [[0, 1, None]], mode='key', pal8=False)
+        b = cdpack.write_tilemap(tiles, 4, 4, [[0, 1, None]], mode='key')
+        self.assertEqual((a[6], b[6]), (0, 3))
+        da, db = decode_layer(a), decode_layer(b)
+        self.assertEqual(da[6], db[6])
+        self.assertEqual(da[7], db[7])
+        self.assertEqual(db[5], 2)
+
+    def test_no_pal8_pack_has_only_16bit_layers_and_env(self):
+        import os
+        spec = {'packVersion': 1, 'items': []}
+        with tempfile.TemporaryDirectory() as tmp:
+            im = self.img(8, 8, 30)
+            try:
+                from PIL import Image
+            except ImportError:
+                self.skipTest('PIL が無い')
+            im2 = Image.new('RGBA', (8, 8))
+            im2.putdata(im.px)
+            im2.save(pathlib.Path(tmp) / 'a.png')
+            spec['items'] = [{'type': 'layer', 'out': 'l.cdl', 'image': 'a.png', 'mode': 'opaque'}]
+            f8, _ = cdpack.build_pack(spec, tmp, pathlib.Path(tmp) / 'o8')
+            f16, _ = cdpack.build_pack(spec, tmp, pathlib.Path(tmp) / 'o16', pal8=False)
+            self.assertEqual((f8['l.cdl'][6], f16['l.cdl'][6]), (4, 2))
+            os.environ['CDPACK_NO_PAL8'] = '1'
+            try:
+                fe, _ = cdpack.build_pack(spec, tmp, pathlib.Path(tmp) / 'oe')
+            finally:
+                del os.environ['CDPACK_NO_PAL8']
+            self.assertEqual(fe['l.cdl'], f16['l.cdl'])
+            spec['items'][0]['pal8'] = False
+            fo, _ = cdpack.build_pack(spec, tmp, pathlib.Path(tmp) / 'oo')
+            self.assertEqual(fo['l.cdl'], f16['l.cdl'])
+            self.assertEqual(decode_layer(f8['l.cdl'])[6], decode_layer(f16['l.cdl'])[6])
+
+
 class RealPack(unittest.TestCase):
     """assets/v2/pack.json（デザイン担当の素材）の検査。目的: 予備が小さいこと・名前が dive_v2.h と合うこと。"""
     @classmethod

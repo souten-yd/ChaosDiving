@@ -118,7 +118,7 @@ inline bool begin(State&st,int id,const engine::LayerView&bg,void*(*alloc)(size_
  for(int i=0;i+1<sc.nRle&&pos<320*240;i+=2){
   int region=r[i],n=r[i+1]+1;
   for(int k=0;k<n&&pos<320*240;k++,pos++){
-   const uint8_t*q=bg.px+size_t(pos)*2;uint16_t v=uint16_t(q[0]|(q[1]<<8));
+   uint16_t v=bg.pixelAt(size_t(pos));
    while(pi<np&&ppos(pidx[pi])<pos)pi++;
    if(pi<np&&ppos(pidx[pi])==pos)v=sc.patch[pidx[pi]].c565;
    uint32_t key=uint32_t(v)*16+uint32_t(region);uint32_t h=(key*2654435761u)>>22;int idx=0;

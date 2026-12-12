@@ -68,7 +68,18 @@ inline void vGradient(Surface&s,Rect r,uint16_t c0,uint16_t c1){
 // 元画像の一部（sx,sy,w,h）を (dx,dy) へ。key/alpha/不透明。flip は横反転。ga は全体の不透明度 0..16。
 struct Src{
  const uint8_t* px=nullptr;const uint8_t* alpha=nullptr;int stride=0;uint16_t key=kDefaultKey;bool opaque=false;
+ const uint8_t* pal=nullptr;uint8_t keyIdx=255;   // pal が non-null のとき px は 1 画素 1 バイトの番号（CDL2 mode 3・4）。pal は 256×u16 の RGB565。色キーは番号 keyIdx（opaque なら無し）。alpha は nullptr
 };
+// パレットの表（描く呼び出しごと・描き手ごとに 1 つ。スタックか呼び出し側の持ち物で、共有しない＝2 コアの別々の帯でぶつからない）。
+// v[番号] = 出力の面のバイト順（swapped）まで焼いた RGB565（色替えがあれば色替え後）。pal・tint・sw が前と同じなら作り直さない
+struct PalLut{uint16_t v[256];const uint8_t*pal=nullptr;const void*tint=nullptr;bool sw=false;};
+// CDL2 の層（タイルなら tile 枚目）の Src。mode 0〜2 は 16bit・3〜4 は 8bit の番号＋表
+inline Src layerSrc(const LayerView&L,size_t tile=0){
+ Src s;s.stride=L.w;s.key=L.key;s.opaque=L.opaqueMode();const size_t n=size_t(L.w)*L.h;
+ if(L.pal){s.pal=L.pal;s.keyIdx=L.keyIdx;s.px=L.px+tile*n;}
+ else{s.px=L.px+tile*n*2;s.alpha=L.alpha?L.alpha+tile*n/2:nullptr;}
+ return s;
+}
 namespace detail {
 template<bool Sw> inline uint16_t fromHw(uint16_t v){return Sw?swap16(v):v;}
 template<bool Sw> void blitT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,bool additive){
@@ -107,9 +118,36 @@ template<bool Sw> void blitT(Surface&dst,const Src&src,int sx,int sy,int w,int h
   }
  }
 }
+// パレット（8bit の番号）の元を描く。画素のループは d[x]=lut[番号]。lc が null なら lut はこの呼び出しの 1 回だけ作る
+template<bool Sw> const uint16_t* palLutFor(const Src&src,PalLut*lc,PalLut&tmp){
+ PalLut*p=lc?lc:&tmp;
+ if(p->pal!=src.pal||p->tint!=nullptr||p->sw!=Sw){
+  for(int i=0;i<256;i++){const uint16_t c=rd16(src.pal+i*2);p->v[i]=Sw?swap16(c):c;}
+  p->pal=src.pal;p->tint=nullptr;p->sw=Sw;
+ }
+ return p->v;
 }
-inline void blitRegion(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip=false,unsigned ga=16,bool additive=false){
+template<bool Sw> void blitPalT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,bool additive,PalLut*lc){
+ int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
+ if(cx0>=cx1||cy0>=cy1)return;
+ PalLut tmp;const uint16_t*lut=palLutFor<Sw>(src,lc,tmp);
+ for(int y=cy0;y<cy1;y++){
+  uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;
+  if(src.opaque&&ga>=16&&!flip&&!additive){const uint8_t*q=sp+sx;for(int x=cx0;x<cx1;x++)d[x]=lut[q[x]];continue;}
+  for(int x=cx0;x<cx1;x++){
+   const int sxx=flip?w-1-x:x;const unsigned i=sp[sx+sxx];
+   if(!src.opaque&&i==src.keyIdx)continue;
+   unsigned a=16;if(ga<16)a=a*ga>>4;const uint16_t c=fromHw<Sw>(lut[i]);
+   if(additive){uint16_t o=fromHw<Sw>(d[x]);d[x]=fromHw<Sw>(add565(c,o,a));}
+   else if(a>=16)d[x]=lut[i];
+   else if(a){uint16_t o=fromHw<Sw>(d[x]);d[x]=fromHw<Sw>(blend565(c,o,a));}
+  }
+ }
+}
+}
+inline void blitRegion(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip=false,unsigned ga=16,bool additive=false,PalLut*lc=nullptr){
  if(!dst.px||!src.px||w<=0||h<=0)return;
+ if(src.pal){if(dst.swapped)detail::blitPalT<true>(dst,src,sx,sy,w,h,dx,dy,flip,ga,additive,lc);else detail::blitPalT<false>(dst,src,sx,sy,w,h,dx,dy,flip,ga,additive,lc);return;}
  if(dst.swapped)detail::blitT<true>(dst,src,sx,sy,w,h,dx,dy,flip,ga,additive);
  else detail::blitT<false>(dst,src,sx,sy,w,h,dx,dy,flip,ga,additive);
 }

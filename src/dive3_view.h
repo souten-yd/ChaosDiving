@@ -66,6 +66,32 @@ struct TintFast{uint16_t p[3][32];
  void from(const dive3::Tint&t){for(int k=0;k<3;k++)for(int v=0;v<32;v++)p[k][v]=0;for(int k=0;k<3;k++)for(int v=0;v<32;v++)p[t.sw[k]][v]|=t.lut[k][v];}
  uint16_t operator()(uint16_t c)const{return uint16_t(p[0][c>>11]|p[1][(c>>6)&31]|p[2][c&31]);}
 };
+// パレットの元（8bit の番号）の色替え。lut[番号] = 色替え後・出力の面のバイト順。表は呼び出しごとに 1 回（lc があれば同じ pal・tn の間は使い回す）
+template<bool Sw> const uint16_t* palLutTint(const Src&src,const dive3::Tint&tn0,PalLut*lc,PalLut&tmp){
+ PalLut*p=lc?lc:&tmp;
+ if(p->pal!=src.pal||p->tint!=&tn0||p->sw!=Sw){
+  TintFast tn;tn.from(tn0);
+  for(int i=0;i<256;i++)p->v[i]=detail::fromHw<Sw>(tn(rd16(src.pal+i*2)));
+  p->pal=src.pal;p->tint=&tn0;p->sw=Sw;
+ }
+ return p->v;
+}
+template<bool Sw> void blitTintPalT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn0,PalLut*lc){
+ int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
+ if(cx0>=cx1||cy0>=cy1)return;
+ PalLut tmp;const uint16_t*lut=palLutTint<Sw>(src,tn0,lc,tmp);
+ for(int y=cy0;y<cy1;y++){
+  uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;
+  if(!flip&&ga>=16&&src.opaque){const uint8_t*q=sp+sx;for(int x=cx0;x<cx1;x++)d[x]=lut[q[x]];continue;}
+  for(int x=cx0;x<cx1;x++){
+   const int sxx=flip?w-1-x:x;const unsigned i=sp[sx+sxx];
+   if(!src.opaque&&i==src.keyIdx)continue;
+   unsigned a=16;if(ga<16)a=a*ga>>4;
+   if(a>=16)d[x]=lut[i];
+   else if(a){const uint16_t o=detail::fromHw<Sw>(d[x]);d[x]=detail::fromHw<Sw>(blend565(detail::fromHw<Sw>(lut[i]),o,a));}
+  }
+ }
+}
 template<bool Sw> void blitTintT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn0){
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
@@ -94,8 +120,9 @@ template<bool Sw> void blitTintT(Surface&dst,const Src&src,int sx,int sy,int w,i
   }
  }
 }
-inline void blitRegionTint(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn){
+inline void blitRegionTint(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn,PalLut*lc=nullptr){
  if(!dst.px||!src.px||w<=0||h<=0)return;
+ if(src.pal){if(dst.swapped)blitTintPalT<true>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn,lc);else blitTintPalT<false>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn,lc);return;}
  if(dst.swapped)blitTintT<true>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn);else blitTintT<false>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn);
 }
 inline void blitFrameTint(Surface&dst,const Frame&f,uint16_t key,int x,int y,bool flip,unsigned ga,const dive3::Tint&tn){
@@ -122,10 +149,27 @@ template<bool Sw> void blitTintEdgeT(Surface&dst,const Src&src,int sx,int sy,int
   }
  }
 }
+// 区の境目（blitTintEdgeT）のパレット版。主の色替えは lut、隣の区の色は表の元の色から
+template<bool Sw> void blitTintEdgePalT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,const dive3::Tint&tn0,const dive3::Tint*tl,const dive3::Tint*tr,int lx0,int zoneW,PalLut*lc){
+ int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
+ if(cx0>=cx1||cy0>=cy1)return;
+ PalLut tmp;const uint16_t*lut=palLutTint<Sw>(src,tn0,lc,tmp);
+ for(int y=cy0;y<cy1;y++){
+  uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;
+  for(int x=cx0;x<cx1;x++){
+   const unsigned i=sp[sx+x];
+   if(!src.opaque&&i==src.keyIdx)continue;
+   uint16_t c=detail::fromHw<Sw>(lut[i]);const int lx=lx0+sx+x;
+   const dive3::Tint*nt=nullptr;int dist=0;if(tl&&lx<EdgeBlend){nt=tl;dist=lx;}else if(tr&&zoneW-1-lx<EdgeBlend){nt=tr;dist=zoneW-1-lx;}
+   if(nt){const unsigned wq=unsigned((EdgeBlend-dist)*8/EdgeBlend);if(wq)c=blend565((*nt)(rd16(src.pal+i*2)),c,wq);}
+   d[x]=detail::fromHw<Sw>(c);
+  }
+ }
+}
 // ダンジョンの壁の帯（tile 312 以降）は、帯ごとの別ファイル（terrain_d1..d5.cdl の 78 枚）にある。dun[b]（b=0..4）から取る（読めていなければその枚は描かない）
-inline bool dunTileSrc(const Src&s0,const LayerView*const*dun,uint16_t t,Src&ts){
+inline bool dunTileSrc(const LayerView*const*dun,uint16_t t,Src&ts){
  const int b=t/dive3::BANK_SLOT-4,j=t%dive3::BANK_SLOT;if(!dun||b<0||b>=dive3::DUN_BANDS||!dun[b]||!dun[b]->px||dun[b]->tileCount<=j)return false;
- const LayerView&D=*dun[b];ts=s0;ts.px=D.px+size_t(j)*D.w*D.h*2;ts.alpha=D.alpha?D.alpha+size_t(j)*D.w*D.h/2:nullptr;return true;
+ const LayerView&D=*dun[b];ts=layerSrc(D,j);return true;
 }
 // 色替えなしの色替え（等倍）。初めて呼ぶとき 1 度だけ作る（C++11 の関数内 static は初期化が安全）。beginDiveFrame が先に呼んでおくので、描く間に初期化は走らない
 inline const dive3::Tint& identityTint(){static const dive3::Tint t=[]{dive3::Tint x;x.build(dive3::TintSpec{{0,1,2},{16,16,16},{0,0,0}});return x;}();return t;}
@@ -133,28 +177,29 @@ inline const dive3::Tint& identityTint(){static const dive3::Tint t=[]{dive3::Ti
 inline void drawLayerDun(Surface&dst,const LayerView&L,const LayerView*const*dun,float camX,float camY){
  const Rect area=dst.bounds();if(area.empty())return;
  const int offX=int(camX*L.parX/256.f),offY=int(camY*L.parY/256.f)-L.offY;const int tw=L.w,th=L.h;
- Src s;s.px=L.px;s.alpha=L.alpha;s.key=L.key;s.opaque=L.mode==ModeOpaque;s.stride=L.w;
+ PalLut lc,lcId;   // 描く呼び出しごと・描き手ごとのパレットの表（lc=この層・lcId=ダンジョンの建物の壁）。スタックに置くので 2 コアの帯でぶつからない
  const int c0=floorDivi(area.x+offX,tw),c1=floorDivi(area.x+area.w-1+offX,tw),r0=floorDivi(area.y+offY,th),r1=floorDivi(area.y+area.h-1+offY,th);
  for(int r=r0;r<=r1;r++)for(int c=c0;c<=c1;c++){
   const uint16_t t=L.tileAt(c,r);if(t==0xFFFF)continue;
-  Src ts=s;if(t>=dive3::BANK_SLOT*4){if(!dunTileSrc(s,dun,t,ts))continue;}else{ts.px=L.px+size_t(t)*tw*th*2;ts.alpha=L.alpha?L.alpha+size_t(t)*tw*th/2:nullptr;}
+  const bool dunT=t>=dive3::BANK_SLOT*4;Src ts;if(dunT){if(!dunTileSrc(dun,t,ts))continue;}else ts=layerSrc(L,t);
   const int dx=c*tw-offX,dy=r*th-offY;const Rect t0=Rect::intersect({dx,dy,tw,th},area);if(t0.empty())continue;
-  blitRegion(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y);
+  blitRegion(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,false,dunT?&lcId:&lc);
  }
 }
 inline void drawLayerTint(Surface&dst,const LayerView&L,float camX,float camY,const dive3::Tint&tn,const dive3::Tint*tl=nullptr,const dive3::Tint*tr=nullptr,int zoneW=0,const LayerView*const*dun=nullptr){
  const Rect area=dst.bounds();if(area.empty())return;
  const int offX=int(camX*L.parX/256.f),offY=int(camY*L.parY/256.f)-L.offY;const int tw=L.w,th=L.h;
- Src s;s.px=L.px;s.alpha=L.alpha;s.key=L.key;s.opaque=L.mode==ModeOpaque;s.stride=L.w;
+ PalLut lc,lcId;   // 描く呼び出しごと・描き手ごとのパレットの表（lc=この層・lcId=ダンジョンの建物の壁）。スタックに置くので 2 コアの帯でぶつからない
  const int c0=floorDivi(area.x+offX,tw),c1=floorDivi(area.x+area.w-1+offX,tw),r0=floorDivi(area.y+offY,th),r1=floorDivi(area.y+area.h-1+offY,th);
  for(int r=r0;r<=r1;r++)for(int c=c0;c<=c1;c++){
   const uint16_t t=L.tileAt(c,r);if(t==0xFFFF)continue;
-  Src ts=s;if(t>=dive3::BANK_SLOT*4){if(!dunTileSrc(s,dun,t,ts))continue;}else{ts.px=L.px+size_t(t)*tw*th*2;ts.alpha=L.alpha?L.alpha+size_t(t)*tw*th/2:nullptr;}
+  const bool dunT=t>=dive3::BANK_SLOT*4;Src ts;if(dunT){if(!dunTileSrc(dun,t,ts))continue;}else ts=layerSrc(L,t);
   const int dx=c*tw-offX,dy=r*th-offY;const Rect t0=Rect::intersect({dx,dy,tw,th},area);if(t0.empty())continue;
-  if(t>=dive3::BANK_SLOT*4){blitRegionTint(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,identityTint());continue;}   // ダンジョンの建物（入口の洞・ビル・船体）の壁は海の色替えを受けない（どの海でも同じ色で目立つ）
+  if(t>=dive3::BANK_SLOT*4){blitRegionTint(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,identityTint(),&lcId);continue;}   // ダンジョンの建物（入口の洞・ビル・船体）の壁は海の色替えを受けない（どの海でも同じ色で目立つ）
   if((tl||tr)&&(c*tw<EdgeBlend||(c+1)*tw>zoneW-EdgeBlend)){   // 境目のタイル: 隣の区の色と混ぜる
-   if(dst.swapped)blitTintEdgeT<true>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);else blitTintEdgeT<false>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);
-  }else blitRegionTint(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,tn);
+   if(ts.pal){if(dst.swapped)blitTintEdgePalT<true>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW,&lc);else blitTintEdgePalT<false>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW,&lc);}
+   else if(dst.swapped)blitTintEdgeT<true>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);else blitTintEdgeT<false>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);
+  }else blitRegionTint(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,tn,&lc);
  }
 }
 inline int ffloor(float v){const int i=int(v);return (v<0.f&&float(i)!=v)?i-1:i;}
@@ -694,7 +739,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  // 奥の海は 1 枚。深さで下へずらす（半透明の重ねは使わない）
  {int sw_=A.sea?A.sea->w-g.w:80,sh_=A.sea?A.sea->h-g.h:320;const float wwAll=G.sea12?float(G.nz)*WW:WW;int bx=-int(std::lround(clampf(G.cam.x/(wwAll-g.w),0,1)*sw_)),by=-int(std::lround(clampf(G.cam.y/(WH-g.h),0,1)*sh_));
   if(G.dun>=0){vGradient(g,g.full(),rgb565(0x0c,0x10,0x1e),rgb565(0x05,0x07,0x10));drawShipBack(g,V.sc,bc.ship,G,tm,cx,cy);}   // 船内: 海の背景でなく、船体の奥の壁（視差つき。素材が無くても壁と肋材は出る）
-  else if(A.sea){Src s;s.px=A.sea->px;s.stride=A.sea->w;s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.full(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
+  else if(A.sea){Src s=layerSrc(*A.sea);s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.full(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
  PM.m();   // 0 奥の海
  // 奥行き: 遠景の山並みと影（視差）→ 遠くの群れ → 水面からの光の筋。どれも地形の下
  if(G.dun<0){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない
