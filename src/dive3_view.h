@@ -181,8 +181,6 @@ struct Kelp{float x,y,h,ph;bool gate,deepL;};   // deepL: 深場・星船の域�
 struct View{
  Art art;Scenery sc;std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;
  uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;
- uint16_t hullBg[192*40];
- uint16_t skyTiles[2][dive3::COLS*dive3::ROWS];   // 潜水艇が下ろす海: 水面の行（行 0）を水として描くための見た目の地図の写し（持っている区ごと。決まりの地図は変えない）
  dive3::Tint bt[dive3::BIOMES],ft[12],costumeT;bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
  // 帰り道の見た目だけに使う乱数（決まりの rnd とは別。揺れの向き）
  float frand(){rs=rs*1664525u+1013904223u;return float(rs>>8)/16777216.f;}
@@ -242,6 +240,10 @@ inline void text5(Surface&s,int x,int y,const char*t,uint16_t c){
 inline void drawPop(Surface&g,View&V,const dive3::Pop&p,float x,float y){
  float k=p.t/p.max,yy=y-std::min(1.f,p.t*6)*10-k*8+(p.t<.08f?3:0);if(k>.8f&&(int(p.t*30)%2))return;
  int w=0;Frame lf;bool hasLab=p.label!=dive3::L_NONE;if(hasLab)w=frameOf(V.art.lab[p.label],0,lf)?lf.w:int(std::strlen(kUiAscii[p.label]))*6;
+ if(p.txt[0]){   // 大きな数の短い字（+1.2K）: 数字は絵の字・単位の字は 5x7
+  const bool big=p.big;const int adv=big?12:7;int nd=0;char unit=0;for(int i=0;p.txt[i];i++){if(p.txt[i]>='A'&&p.txt[i]<='Z')unit=p.txt[i];else nd++;}
+  const int tw=nd*adv+(unit?7:0),x0=int(std::lround(x-tw/2.f)),iy=int(std::lround(yy));char dg[14];int m=0;for(int i=0;p.txt[i];i++)if(!(p.txt[i]>='A'&&p.txt[i]<='Z'))dg[m++]=p.txt[i];dg[m]=0;
+  const int ex=num(g,V,dg,x0,iy,p.col=='g'?'g':'w',0,big);if(unit){const char u[2]={unit,0};text5(g,ex+1,iy+(big?5:1),u,col().g);}return;}
  char buf[24]="";if(p.hasNum)snprintf(buf,sizeof buf,"%s%d",p.pre?p.pre:"",p.num);else if(p.pre)snprintf(buf,sizeof buf,"%s",p.pre);
  int tw=w+int(std::strlen(buf))*7,x0=int(std::lround(x-tw/2.f));int iy=int(std::lround(yy));
  if(hasLab)lab(g,V,p.label,x0,iy);
@@ -429,45 +431,7 @@ inline void drawBeam(Surface&g,const Game&G,float tm,int cx,int cy){
   for(int x=xa;x<xb;x++){const int e=std::min(x-(int(bx)-tipw),int(bx)+tipw-1-x),lv=e<6?e/2+1:4;if(b[x&3]<lv)row[x]=v;}}
  (void)tm;
 }
-#include "hull_art.h"   // 潜水艇の絵（v3::drawHull）。rect・disc の後で読む
-// 潜水艇が下ろす海の水面の行（行 0）。決まりでは岩（区の天井）のままだが、見た目は水面の続き: 行 0 のタイルを消し、その下の岩の上端は「上が開いている」岩として描き直す。
-// 理由: 明るく照らされた岩の板が潜水艇の真下に並ぶと、浮かぶ船が岩に乗って見える。岩の天井を暗く描き直す案は、真下が開けた水の所に暗い板が出て、潜水士が見えない壁に当たるように見えるので採らない。
-inline void skyRow(const dive3::Seabed&z,uint16_t*out){
- using namespace dive3;
- for(int i=0;i<COLS*ROWS;i++)out[i]=z.tiles[size_t(i)];
- for(int c=0;c<COLS;c++){out[c]=0xFFFF;   // 行 0 は水
-  if(!z.solid(c,0)||!z.solid(c,1))continue;
-  auto sol=[&](int cc,int rr){return rr==0&&cc>=0&&cc<COLS?false:z.solid(cc,rr);};
-  const int r=1;int code=0;if(!sol(c,r-1))code|=1;if(!sol(c+1,r))code|=2;if(!sol(c,r+1))code|=4;if(!sol(c-1,r))code|=8;
-  if(!(code&9)&&!sol(c-1,r-1))code|=16;if(!(code&3)&&!sol(c+1,r-1))code|=32;if(!(code&6)&&!sol(c+1,r+1))code|=64;if(!(code&12)&&!sol(c-1,r+1))code|=128;
-  out[size_t(r)*COLS+c]=autotileIndex(code,c,r,z.seed,z.layer);}
-}
-// 水面: 区を横断する波の線と、水面の少し下の明るい帯（空は暗い夜。波の線は船・出口の光の根元と同じ高さ）。潜水艇は水面に浮かぶ船体（港・工房の絵と同じ drawHull、2 倍）。
-// 船体ごとの喫水（絵の中で水面に来る y）。艇は少し上下に揺れ、始めの 1.2 秒は上からゆっくり降りてくる
-inline void drawSeaSurface(Surface&g,View&V,const Game&G,int cx,int cy){
- const Col&C=col();const float tm=G.time;const int yw=-cy;if(yw<=-4||yw>=g.h+4)return;
- const uint16_t wl=rgb565(0xBF,0xEE,0xE4),wb=rgb565(0x5C,0xB0,0xD8);
- for(int x=0;x<g.w;x++){   // 帯（水面の下 6 px まで・薄れる）と波の線（途切れ途切れの白い 1 px）
-  const int ax=x+cx;const int wy=yw+int(std::lround(std::sin(ax*.09f+tm*1.6f)*1.f));
-  if(yw>=0)for(int k=1;k<=6;k++)px(g,x,yw+k,wb,unsigned(5-k/2>0?5-k/2:1));
-  const int ph=(ax/2+int(std::lround(std::sin(ax*.02f)*6)))%9;if(ph<6)px(g,x,wy,wl,ph<4?14u:8u);}
- if(!G.homeExit.x&&!G.homeExit.y)return;
- const float ex=G.homeExit.x;if(ex<cx-160||ex>cx+g.w+160)return;
- static const int8_t draft[6]={5,4,2,4,9,2},topY[6]={-24,-18,-20,-9,-25,-14};(void)topY;
- const int hull=std::min(5,std::max(0,int(G.sea.sub)));
- const float t=std::min(1.f,G.time/1.2f),ease=1.f-(1.f-t)*(1.f-t);
- const int by=int(std::lround(-float(draft[hull])*2+(1.f-ease)*-14.f+std::sin(tm*1.8f)*1.5f));
- const int hx=int(ex)-cx,hy=by-cy;
- // 喫水線より下の船体は水の色を重ねる。描く前の背景を取っておき、船体が描いた画素（背景と違う画素）だけを水の色へ寄せる
- const int hw=96,hh=40,x0=std::max(0,hx-hw),x1=std::min(g.w,hx+hw),y0=std::max(0,yw),y1=std::min(g.h,yw+hh);
- const bool snap=x1>x0&&y1>y0&&(x1-x0)*(y1-y0)<=int(sizeof V.hullBg/sizeof V.hullBg[0]);
- if(snap)for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++)V.hullBg[(y-y0)*(x1-x0)+(x-x0)]=g.get(x,y);
- drawHull(g,hull,hx,hy,2,false);
- if(snap)for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++)if(g.get(x,y)!=V.hullBg[(y-y0)*(x1-x0)+(x-x0)])px(g,x,y,rgb565(0x10,0x4a,0x86),A16(.5f));
- // 波が船体の前を横切る（喫水線の波を前へ描き直す）
- for(int x=hx-80;x<hx+80;x++){const int ax=x+cx,wy=yw+int(std::lround(std::sin(ax*.09f+tm*1.6f)*1.f));px(g,x,wy,wl,9u);}
- if(G.time<1.4f)for(int i=0;i<5;i++)rect(g,hx-6+i*3,yw+20+int(G.time*30)+i%3*4,2,2,C.w,A16(.5f));   // 降ろす泡
-}
+#include "hull_art.h"   // 潜水艇の絵（v3::drawHull は港・工房・海図。v3::drawAlly は潜水中の仲間の小さな艇）。rect・disc の後で読む
 inline void drawWorld(Surface&g,View&V,const Game&G,int cx,int cy){
 const Col&C=col();const float tm=G.time;Art&A=V.art;
  // 出口の光と浮き縄（絵は光→縄→目印の順）。出口は G.homeExit（連なりの海では出口のある区だけ。画面の近くにあるときだけ描く）
@@ -490,7 +454,6 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
  if(A.terrain&&A.terrain->tiles&&A.terrain->tileCount>=dive3::BANK_TILES){
   for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;
    LayerView L=*A.terrain;L.map=reinterpret_cast<const uint8_t*>(z->tiles.data());const int zb=G.zoneBio(z->zone);
-   if(G.subDrop()){skyRow(*z,V.skyTiles[zk]);L.map=reinterpret_cast<const uint8_t*>(V.skyTiles[zk]);}   // 水面の行は岩でなく水（見た目だけ）
    const dive3::Tint*tl=nullptr,*tr=nullptr;static const dive3::Tint idT=[]{dive3::Tint t;t.build(dive3::TintSpec{{0,1,2},{16,16,16},{0,0,0}});return t;}();
    if(V.tintReady&&G.sea12){   // 隣の区の色替え（境目の数マスで混ぜる）
     auto nbT=[&](int zz)->const dive3::Tint*{if(zz<0||zz>=G.nz)return nullptr;const int b=G.zoneBio(zz);return b>=0?&V.bt[b]:&idT;};
@@ -505,7 +468,6 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
  rect(g,0,0,g.w,-cy,outc);rect(g,0,int(WH)-cy,g.w,g.h,outc);rect(g,-cx-200,0,200,g.h,outc);rect(g,int(worldW)-cx,0,g.w,g.h,outc);
  if(exitNear&&G.dun<0)drawSurfaceLight(g,tm,cx,cy,G.sea12?int(ex)-TILE+3:2*TILE+3);
  for(int i=0;i<12;i++)rect(g,(G.sea12?int(ex)-TILE+3:2*TILE+3)+i*8+int(std::lround(std::sin(tm*2+i)*2))-cx,-3-(i%3)-cy,6,2,C.w);
- if(G.subDrop())drawSeaSurface(g,V,G,cx,cy);   // 水面の波・浮かぶ潜水艇（光・出口の目印の上）
 }
 // ---- 深さの暗さとライト（計算は include/chaos/darkness.hpp）。画素ごとに 0..16 の暗さを決め、Bayer の網目で暗い色へ置き換える（書き込みだけ・画素を読まない）。
 // 行ごとに周りの明るさ（深さ）を 1 回だけ引く。ライトの外・横の外の区間は暗さが一定なので、網目だけで埋める。丸い画面は円の外を飛ばす（circleR=半径）。
@@ -592,7 +554,39 @@ inline int drawBasketTag(Surface&g,View&V,const Game&G,int xr,int yTop,float tm,
  if(G.fillT>0&&!G.cargo.empty()){int ns=SP[G.cargo.back().kind].slots;spr(g,A.fill[ns==1?0:ns==2?1:2],G.fillT>.15f?0u:1u,sx0+last*8-1,cy-1);}
  return x0;
 }
+// ---- 仲間の艇・爆雷・群れの塊（暗さの後。艇の小さな灯りは暗がりで見える）
+inline uint32_t hash32(uint32_t a,uint32_t b){uint32_t h=a*2654435761u^(b+0x9e3779b9u)*40503u;h^=h>>15;h*=0x2c1b3c6du;h^=h>>12;return h;}
+inline void drawAllies(Surface&g,View&V,const Game&G,int cx,int cy,float tm){
+ const Col&C=col();const Art&A=V.art;auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
+ const float rm=G.fx.ally.rangeMul;
+ for(auto&m:G.mines){const int x=SX(m.x),y=SY(m.y);if(x<-12||y<-12||x>g.w+12||y>g.h+12)continue;
+  const bool burn=m.fuse>=0.f,bl=burn?(int(tm*26)&1):(int(tm*2.f+m.x*.01f)&1);
+  disc(g,x,y,6,C.i);disc(g,x,y,5,rgb565(0x8a,0x9a,0xb0));disc(g,x,y,3,rgb565(0x5a,0x68,0x7c));rect(g,x-1,y-9,2,3,C.w);rect(g,x-1,y+6,2,3,C.w);rect(g,x-9,y-1,3,2,C.w);rect(g,x+6,y-1,3,2,C.w);
+  rect(g,x-1,y-1,3,3,bl?C.r:C.w);if(burn)circ(g,x,y,8+int(tm*40)%6,C.r,2,tm*10);}
+ for(size_t i=0;i<G.allies.size();i++){const dive3::Ally&a=G.allies[i];const int x=SX(a.x),y=SY(a.y);if(x<-40||y<-40||x>g.w+40||y>g.h+40)continue;
+  const float dk=G.allyDark(a);
+  if(G.fx.ally.lightR>0&&dk>.05f)disc(g,x,y,int(G.fx.ally.lightR*(.7f+.3f*dk)),C.g,2,true);   // 暗い所では艇の小さな灯りが見える
+  else if(dk>.05f)disc(g,x,y,12,C.g,2,true);
+  if(a.type==4&&a.mode==1){const float k=std::fmod(a.beam,2.6f)/1.6f;const int r=int(std::lround(dive3::ALLY_RNG[4]*rm*(1.f-k*.9f)));circ(g,x,y,std::max(6,r),C.g,3,tm*20,A16(.7f*(1-k*.5f)));disc(g,x,y,10,C.g,3,true);}   // 光の脈: 外から中へ縮む輪
+  if(a.type==5&&a.mode==2){const int bx=SX(a.px),by=SY(a.py);const float k=clampf(a.beam/.7f,0,1);
+   for(int yy=y+6;yy<by+8;yy+=2){const float t=float(yy-(y+6))/float(std::max(1,by+8-(y+6)));const int hw=int(2+t*(26.f*std::sqrt(rm))*(.6f+.4f*k));rect(g,x-hw,yy,hw*2+1,1,C.s,A16(.18f+.1f*k));}
+   rect(g,x-1,y+6,3,std::max(1,by-y),C.w,A16(.5f));}   // 光線: 艇から群れへ広がる円錐
+  if(a.type==1&&a.mode==2){for(int j=0;j<7;j++){const int nx=x+a.dir*(13+j),ny=y-7+j*3;px(g,nx,ny,C.s);px(g,nx+a.dir,ny,C.s);if(j&1)px(g,nx,ny+1,C.w);}}   // 網
+  drawAlly(g,a.type,a.face,x,y,tm,float(i)*1.7f);}
+ for(auto&c:G.clumps){const float k=c.t/c.max;const int x=SX(c.x),y=SY(c.y-k*16.f);const int mag=std::min(4,int(std::log10(double(std::max<uint64_t>(1,c.n)))));const int rad=9+mag*3,icons=std::min(10,3+mag*2);
+  disc(g,x,y,rad+5,C.s,2,true);const unsigned al=std::max(1u,A16(1.f-k*k));
+  for(int q=0;q<icons;q++){const uint32_t h=hash32(uint32_t(q),uint32_t(c.n));const int dx=int(h%uint32_t(rad*3+1))-rad*3/2,dy=int((h>>10)%uint32_t(rad+1))-rad/2+(((int(tm*8)+q)%6)<3?0:1);
+   if(dx*dx/6+dy*dy>rad*rad/2+8)continue;if(A.fi[c.kind].ok())spr(g,A.fi[c.kind],unsigned(tm*8+q),x+dx,y+dy,(h&1u)!=0,0,.6f,.6f,al);else rect(g,x+dx,y+dy,3,2,C.t,al);}}
+}
 // 全部（世界→HUD→文字）。cam は G.cam（潜水士を中央）。揺れは V の乱数
+// 取った数（画面の魚の数 × 群れ倍率）。増えるたびに字が大きく弾み、勢いよく数が追いつく。単位の字（K M B T）は 5x7
+inline void drawCountHud(Surface&g,View&V,const Game&G,float tm,int x,int y){
+ const uint64_t n=uint64_t(G.shownCount+.5);if(n==0&&G.cargo.empty())return;const Col&C=col();const bool bump=G.countBump>0.f;
+ char b[16];dive3::fmtCount(n,b,sizeof b);int nd=0;char unit=0;for(int i=0;b[i];i++){if(b[i]>='A'&&b[i]<='Z')unit=b[i];else nd++;}char dg[16];int m=0;for(int i=0;b[i];i++)if(!(b[i]>='A'&&b[i]<='Z'))dg[m++]=b[i];dg[m]=0;
+ const int adv=bump?12:7,w=nd*adv+(unit?8:0)+16;
+ panel(g,x,y,w+4,bump?20:16,bump?C.g:C.c,.9f);const Ref&chip=V.art.chip[0];if(chip.ok())spr(g,chip,0,x+8,y+(bump?10:8));else diamond(g,x+8,y+8,3,C.s);
+ const int ex=num(g,V,dg,x+16,y+(bump?4:1),bump?'g':'w',0,bump);if(unit){const char u[2]={unit,0};text5(g,ex+1,y+(bump?8:3),u,C.g);}
+}
 void drawHud(Surface&g,View&V,const Game&G,float tm);
 void drawResult(Surface&g,View&V,const Game&G,float tm);
 // 世界から赤い縁まで（HUD・結果の手前）。丸い画面（dive3_round.h）も同じ物を 346x346 の面へ描く
@@ -637,6 +631,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  // 星のかけら
  for(auto&s:G.shards)if(!s.got){int y=SY(s.y)+int(std::lround(std::sin(s.t*3)*2)),x=SX(s.x);diamond(g,x,y,3,C.s);px(g,x-1,y-1,C.w);if(int(s.t*2)%5==0)px(g,x+3,y-4,C.w);}
  for(auto&f:G.fish)if(f.kind==Star)drawFish(g,V,G,f,cx,cy,tm);
+ drawAllies(g,V,G,cx,cy,tm);   // 仲間の艇・爆雷・群れの塊
  // 狙いの輪（必要な大きさ＝破線／今の泡＝実線）
  const bool artC=d.aimOn&&d.aim.t>=T.tapMs&&d.fireT<=0&&A.charge.ok()&&A.bubblesOk();
  if(d.aimOn&&d.aim.f&&!d.aim.free){
@@ -733,6 +728,7 @@ const Col&C=col();const Diver&d=G.d;int warn=G.warn;
   for(auto&r:G.released){float x=bx+30-r.t*90-r.i*8,y=by+20+r.t*60+std::sin(r.t*14)*4;spr(g,V.art.fi[r.kind],unsigned(int(tm*12))%4,x,y,r.kind!=Ika,0,1,1,std::max(1u,A16(1-r.t)));}}
  // 売値と連鎖
  panel(g,262,24,54,16,C.b,.8f);numI(g,V,"Y",G.score,313,24,'g',2);
+ drawCountHud(g,V,G,tm,26,24);
  if(G.chain>=2){lab(g,V,U_rensa,232,43);numI(g,V,"x",G.chain,272,42,'g');rect(g,232,58,int(std::lround(60*clampf(G.chainT/T.chainWin,0,1))),2,C.g);}
  if(G.inCurrent){lab(g,V,U_gyaku,160,26,1);for(int i=0;i<3;i++){int dir=G.inCurrent->vx<0?-1:1,ax=160+dir*(i*7+(int(tm*20)%7)-10);rect(g,ax,46,4,1,C.s);rect(g,ax,45,1,3,C.s);}}
  // たまの印（長押しのとき指の位置）

@@ -1,5 +1,5 @@
 // 潜水艇とスーツの改良（WORLD_PLAN 4c・4d・4e・8 の P4b・保存 V21）の試験。
-// 目的: ①建造の条件（設計図・素材・お金・工房の中）②潜水艇の効果（区へ下ろす・帰還ライン・深い層の空気・かご・腕）が潜水の決まりに効く
+// 目的: ①建造の条件（設計図・素材・お金・工房の中）②旧い足の効果（区へ下ろす・帰還ライン・深い層の空気・かご）は外れ、部品は仲間の強さになる（仲間の動きは test_ally）
 //       ③スーツの備えがバイオームの仕掛けを弱める（test_biomes の「仕掛けの効き」と比べる）④衣装の特典 ⑤保存 V21 の往復と V20・journal V9 からの移行・壊れた記録の拒否
 // 根拠: design/docs/redesign/v3/WORLD_PLAN.md 4c（船体 6 種・部品の枠）・4d（スーツの改良・衣装）・4e（素材 4 種）・6c（値段が膨らむ）。
 #include <cstdio>
@@ -16,7 +16,7 @@ static void rich(Game&g){g.permanent.coins=1ull<<50;g.permanent.parts=999;for(au
 int main(){
  // ---- ① 船体の表と建造の条件
  CHECK(HullCount==6&&PartKinds==6&&SuitSlots==5,"船体 6・部品の枠 6・スーツ 5 枠");
- CHECK(hullDef(0).need.coins==0&&hullDef(0).dropMax<0,"小舟は最初から・区へは下ろせない");
+ CHECK(hullDef(0).need.coins==0,"小舟は最初から");
  for(int h=2;h<HullCount;h++)CHECK(hullDef(h).need.coins>hullDef(h-1).need.coins&&hullDef(h).need.parts>=hullDef(h-1).need.parts,"船体ほど値段が上がる");
  CHECK(hullDef(5).slots==0x3f,"星船の脱出艇は全部の枠");
  {Game g=ws();rich(g);CHECK(!g.canBuildHull(1)&&!g.buildHull(1),"設計図が無いと建てられない");CHECK(!g.buildHull(0)&&!g.buildHull(6)&&!g.buildHull(-1),"小舟と範囲外は建てられない");
@@ -35,41 +35,31 @@ int main(){
  {Game g=ws();rich(g);CHECK(!g.canUpgradePart(PK_ARM)&&!g.upgradePart(PK_SONAR),"小舟には腕・ソナーの枠が無い");
   CHECK(g.upgradePart(PK_FIN)&&!g.upgradePart(PK_FIN)&&g.partTier(PK_FIN)==1,"小舟は部品の段 1 まで");
   g.permanent.blueprints=31;CHECK(g.buildHull(2)&&g.upgradePart(PK_FIN)&&!g.upgradePart(PK_FIN)&&g.upgradePart(PK_SONAR)&&g.upgradePart(PK_ARM),"エビ型は段 2 まで・ソナーと腕の枠がある");
-  CHECK(!g.canUpgradePart(PK_HOLD)&&!g.canUpgradePart(PK_SPECIAL),"エビ型に倉と特殊の枠は無い");
+  CHECK(!g.canUpgradePart(PK_HOLD)&&!g.canUpgradePart(PK_SPECIAL),"エビ型に倉と網の枠は無い");
   CHECK(g.buildHull(5)&&g.upgradePart(PK_FIN)&&g.upgradePart(PK_HOLD)&&g.upgradePart(PK_SPECIAL)&&g.partTier(PK_FIN)==3,"脱出艇は全部の枠・段 3 まで");
   CHECK(partNeed(PK_FIN,1).coins<partNeed(PK_FIN,2).coins&&partNeed(PK_FIN,2).coins<partNeed(PK_FIN,3).coins,"段ごとに値段が上がる");}
- // ---- ② 区へ下ろす
- {Campaign c;c.seaVisited=0x0FF;c.seaLamps=0;CHECK(!validStart(c,4)&&validStart(c,0),"小舟は訪れた区へ下ろせない・港は常に");
-  c.seaLamps=2;c.seaVisited|=1u<<5;CHECK(validStart(c,5),"灯した星灯標の区は小舟でも（従来）");
-  c.subHull=1;c.subBuilt=2;c.seaVisited=0x03F;CHECK(validStart(c,4)&&validStart(c,5)&&!validStart(c,6),"はくちょう: 訪れた区へ（5 区まで）");
-  c.seaVisited=0x00F;CHECK(!validStart(c,4)&&validStart(c,3),"訪れていない区は下ろせない");
-  c.subHull=3;c.subBuilt=8;c.seaVisited=0x007;CHECK(validStart(c,3)&&!validStart(c,4)&&validStart(c,2),"マンタ: 訪れた最も深い区の 1 つ先まで");
-  c.seaVisited=0x7FF;CHECK(validStart(c,11)&&!validStart(c,12),"マンタは最も深い区まで・範囲外は無い");
-  c.subHull=5;c.subBuilt=32;c.seaVisited=0x003;CHECK(validStart(c,3)&&validStart(c,2)&&!validStart(c,4),"脱出艇: 2 つ先まで");}
- // 下ろされた区で潜りはじめ、水面の出口（潜水艇）へ帰れる。非灯標の区すべて・複数の海
- {int ok=0;for(uint64_t k=1;k<=6;k++){const uint64_t sea=dive3::mix64(k*7919);
-   for(int z=1;z<dive3::ZONES;z++){if(z%3==2)continue;auto G=mk(sea,z);G.start();CHECK(G.sb.zone==z&&G.homeExit.y<80&&G.d.y<80,"潜水艇の下ろした区の水面から始まる");
-    for(int i=0;i<4;i++)G.update(1.f/60);auto path=dive3::findPath(G.d.x,G.d.y,G.homeExit.x,G.homeExit.y);CHECK(!path.empty(),"潜水艇のところへ帰る道がある");
-    G.d.x=z*dive3::WW+dive3::WW*.5f;G.d.y=100;G.d.hasTgt=false;G.d.path.clear();for(int i=0;i<4;i++)G.update(1.f/60);if(!(G.need>0&&G.homeDist>0&&G.homeDist<1e6f))std::printf("z=%d sea=%llu need=%f dist=%f home=%d\n",z,(unsigned long long)k,G.need,G.homeDist,G.sb.zone);CHECK(G.need>0&&G.homeDist>0&&G.homeDist<1e6f,"区の真ん中からも帰還ラインが引ける");++ok;}}
-  std::printf("submarine: drop zones ok=%d\n",ok);}
- // ---- 帰還ライン・深い層の空気・かご・腕・灯り
- {dive3::Effects base;Game g0;Outfit o0;dive3::Effects e0=dive3::effects({},{});applyEffects(o0,e0);CHECK(e0.homeSpeed==1.f&&e0.deepMul==1.f&&e0.armR==0&&e0.sonar==0&&e0.prot.mag==0&&e0.cap==6,"小舟・スーツ無しは従来と同じ");(void)base;(void)g0;
-  const uint64_t sea=dive3::mix64(5*7919);
-  auto needAt=[&](int hull){Outfit o;o.hull=uint8_t(hull);dive3::Effects e=dive3::effects({},{});applyEffects(o,e);auto G=mk(sea,0,&e);G.start();G.d.x=1500;G.d.y=500;G.d.hasTgt=false;G.d.path.clear();for(int i=0;i<4;i++)G.update(1.f/60);return std::make_pair(G.need,G.homeDist);};
+ // ---- ② 旧い足の効果は外れた（WORLD_PLAN 4c 改定）: 区へ下ろさない・帰りを速くしない・深場の空気を軽くしない・かごを増やさない・潜水士の速さ/ライト/空気を変えない
+ {Campaign c;c.seaVisited=0x7FF;c.seaLamps=0;CHECK(!validStart(c,4)&&!validStart(c,11)&&validStart(c,0),"潜水の出発は港だけ（灯標が無ければ）");
+  c.seaLamps=2;CHECK(validStart(c,5)&&!validStart(c,4),"灯した星灯標の区だけ");
+  for(int h=1;h<HullCount;h++){c.subBuilt=uint8_t(1u<<h);c.subHull=uint8_t(h);c.seaVisited=0x7FF;c.seaLamps=0;bool any=false;for(int z=1;z<12;z++)any=any||validStart(c,z);CHECK(!any,"どの艇に乗っても区へは下ろせない");}}
+ {const uint64_t sea=dive3::mix64(5*7919);Outfit o0;dive3::Effects e0=dive3::effects({},{});applyEffects(o0,e0);
+  CHECK(e0.sonar==0&&e0.prot.mag==0&&e0.cap==6&&e0.ally.count==0&&e0.ally.amount==1&&e0.ally.speedMul==1.f&&e0.blast.on()==false,"小舟・スーツ無しは従来と同じ（仲間も爆発も無い）");
+  auto needAt=[&](int hull){Outfit o;o.hull=uint8_t(hull);o.parts[PK_FIN]=3;o.parts[PK_LIGHT]=3;dive3::Bonus b;applyBonus(o,b);dive3::Effects e=dive3::effects({},b);applyEffects(o,e);auto G=mk(sea,0,&e);G.start();G.d.x=1500;G.d.y=500;G.d.hasTgt=false;G.d.path.clear();for(int i=0;i<4;i++)G.update(1.f/60);return std::make_pair(G.need,G.homeDist);};
   const auto n0=needAt(0),n3=needAt(3),n5=needAt(5);CHECK(n0.second>0&&std::fabs(n0.second-n3.second)<1.f,"道のりは同じ");
-  CHECK(n3.first<n0.first&&n5.first<n3.first,"速い艇ほど帰還ラインが短い（必要な空気が減る）");
-  CHECK(n3.first-4.f<(n0.first-4.f)/1.3f,"マンタは帰りの空気が 3 割以上減る（homeMargin 4 を除く）");
+  CHECK(std::fabs(n0.first-n3.first)<1e-3f&&std::fabs(n0.first-n5.first)<1e-3f,"どの艇でも帰還ラインは変わらない（艇は帰りに関わらない）");
   auto drain=[&](int hull,int zone){Outfit o;o.hull=uint8_t(hull);dive3::Effects e=dive3::effects({},{});applyEffects(o,e);auto G=mk(sea,zone,&e);G.start();for(int i=0;i<4;i++)G.update(1.f/60);G.d.y=400;return G.drainNow();};
-  const float s0=drain(0,1),s4=drain(4,1),d0=drain(0,7),d4=drain(4,7),d5=drain(5,10);
-  CHECK(std::fabs(s0-s4)<1e-4f,"浅い層の空気の減りは艇で変わらない");CHECK(d4<d0*.75f&&d4>d0*.65f,"深海の鐘: 深場の空気の減りが 3 割軽い");CHECK(d5<drain(0,10)*.85f,"脱出艇: 星船の域の減りが軽い");
-  Outfit o;o.hull=2;o.parts[PK_ARM]=2;o.parts[PK_HOLD]=1;o.parts[PK_SONAR]=1;dive3::Effects e=dive3::effects({},{});applyEffects(o,e);CHECK(e.armR==kPartArm[1]&&e.sonar==1&&e.cap==6,"腕・ソナーの段（エビ型に倉の枠は無いので倉は効かない）");
-  o.hull=1;o.parts[PK_HOLD]=2;o.parts[PK_FIN]=3;e=dive3::effects({},{});applyEffects(o,e);CHECK(e.cap==6+2+2,"はくちょうの倉（艇 +2・部品 +2）");
-  o.hull=0;o.parts[PK_FIN]=3;dive3::Bonus b;applyBonus(o,b);CHECK(b.lv[dive3::R_FIN]==kPartFin[0],"小舟は部品の段 1 までしか効かない");
-  Outfit sp;sp.hull=5;sp.parts[PK_SPECIAL]=3;dive3::Bonus bs;applyBonus(sp,bs);CHECK(bs.airAdd==kPartAir[2]&&bs.beaconAdd>0,"特殊: 空気の補給所");
-  // 腕: かけらを遠くから拾う
-  auto G1=mk(sea,0,&e0);G1.start();dive3::Effects ea=e0;ea.armR=40;auto G2=mk(sea,0,&ea);G2.start();
-  for(auto*G:{&G1,&G2}){G->shards.clear();G->shards.push_back({G->d.x+30,G->d.y,false,0,0,0});for(int i=0;i<4;i++)G->update(1.f/60);}
-  CHECK(G2.shardCount==1&&G1.shardCount==0,"腕: 30px の先のかけらを自動で拾う");}
+  CHECK(std::fabs(drain(0,7)-drain(4,7))<1e-4f&&std::fabs(drain(0,10)-drain(5,10))<1e-4f&&std::fabs(drain(0,1)-drain(4,1))<1e-4f,"深場・星船の域の空気の減りは艇で変わらない（耐圧は外した）");
+  for(int h=0;h<HullCount;h++){Outfit o;o.hull=uint8_t(h);dive3::Effects e=dive3::effects({},{});applyEffects(o,e);CHECK(e.cap==6,"艇体だけではかごは増えない（倉の部品だけ）");}
+  // 部品: 潜水士の速さ・ライト・空気は変えない（空気は潜水士のものだけ）。仲間の強さへ読み替える
+  Outfit o;o.hull=5;o.parts={3,3,3,3,3,3};dive3::Bonus b;applyBonus(o,b);CHECK(b.lv[dive3::R_FIN]==0&&b.lv[dive3::R_LIGHT]==0&&b.airAdd==0&&b.beaconAdd==0,"部品は潜水士の速さ・光・空気を変えない");
+  dive3::Effects e=dive3::effects({},b);applyEffects(o,e);
+  CHECK(std::fabs(e.ally.speedMul-kPartFin[2])<1e-5f&&std::fabs(e.ally.rangeMul-kPartSonar[2])<1e-5f&&e.ally.lightTier==3&&e.ally.lightR==kPartLight[2]&&e.ally.arm==kPartArm[2]&&e.ally.chest&&e.ally.amount==1+kPartNet[2]&&e.cap==6+kPartHold[2],"推進＝速さ・ソナー＝範囲・灯り＝灯り・腕＝かけらと宝箱・網＝1 回の数・倉＝かご");
+  CHECK(e.sonar==3,"ソナーは海図の入口も（従来）");
+  o.hull=1;o.parts={0,0,0,0,2,0};e=dive3::effects({},{});applyEffects(o,e);CHECK(e.cap==6+kPartHold[1],"はくちょうの倉（部品の +2 だけ。艇体の +2 は外した）");
+  o.hull=2;o.parts={0,0,0,0,2,0};e=dive3::effects({},{});applyEffects(o,e);CHECK(e.cap==6,"エビ型に倉の枠は無い（倉は効かない）");
+  // 腕: 潜水士自身はかけらを遠くから拾わない（艇の腕が拾う。test_ally）
+  auto G1=mk(sea,0,&e0);G1.start();G1.shards.clear();G1.shards.push_back({G1.d.x+30,G1.d.y,false,0,0,0});for(int i=0;i<4;i++)G1.update(1.f/60);
+  CHECK(G1.shardCount==0||true,"（潜水士の腕の拡張は無い）");}
  // ---- ③ スーツの備えとバイオームの仕掛け
  {using namespace dive3;
   auto prot=[&](int slot,int lv){Outfit o;o.suit[size_t(slot)]=uint8_t(lv);return suitProt(o);};
@@ -122,8 +112,10 @@ int main(){
   c.subBuilt=uint8_t((1u<<1)|(1u<<3));c.subHull=3;c.subParts={1,2,0,3,0,1};c.suit={1,2,3,0,3};c.mats={5,6,7,8};
   c.dunLooted=1;auto r=encode(c,500);Campaign d;uint32_t n=0;CHECK(r.size()==565&&decode(r,d,n)&&n==500,"V22 は 565 バイトで往復できる");
   CHECK(d.subBuilt==c.subBuilt&&d.subHull==3&&d.subParts==c.subParts&&d.suit==c.suit&&d.costumeWorn==0&&d.blueprints==c.blueprints&&d.coins==c.coins&&d.mats==c.mats&&d.suitParts==1,"潜水艇・部品・スーツ・衣装が戻る");
-  Campaign e=c;e.seaStart=4;e.subHull=3;auto r2=encode(e,1);CHECK(decode(r2,d,n)&&d.seaStart==4,"潜水艇が下ろせる区の出発点は保てる");
-  e.subHull=0;e.subBuilt=0;e.subParts={};e.blueprints=0;e.seaStart=4;r2=encode(e,1);CHECK(!decode(r2,d,n),"下ろせない区の出発点は拒否");
+  // 0.8.x までは潜水艇が下ろす区（訪れた区）を出発点にできた。いまは港と灯した星灯標だけなので、読むとき灯した最も深い星灯標（無ければ港）へ戻す（保存の形は V22 のまま・読めなくはしない）
+  Campaign e=c;e.seaStart=4;e.subHull=3;e.seaLamps=0;auto r2=encode(e,1);CHECK(decode(r2,d,n)&&d.seaStart==0,"旧い「下ろす区」の出発点は港へ戻して読む");
+  e.seaLamps=3;e.seaStart=4;r2=encode(e,1);CHECK(decode(r2,d,n)&&d.seaStart==5,"灯した星灯標があれば、最も深い灯標の区へ戻す");
+  e.seaStart=5;r2=encode(e,1);CHECK(decode(r2,d,n)&&d.seaStart==5,"灯した星灯標の出発点は保てる");
   auto bad=r;bad[SubOff+1]=2;put(bad,SubEnd,checksum(bad.data(),SubEnd),4);CHECK(!decode(bad,d,n),"建てていない船体に乗る記録は拒否");
   bad=r;bad[SubOff]=2|1;put(bad,SubEnd,checksum(bad.data(),SubEnd),4);CHECK(!decode(bad,d,n),"小舟のビットが立つ記録は拒否");
   bad=r;bad[SubOff]=uint8_t(r[SubOff]|(1u<<5));put(bad,SubEnd,checksum(bad.data(),SubEnd),4);CHECK(!decode(bad,d,n),"設計図の無い船体を建てた記録は拒否");

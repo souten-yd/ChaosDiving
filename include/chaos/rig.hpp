@@ -26,6 +26,20 @@ inline int rigParts(int k,int level){
 struct Bonus{std::array<float,R_COUNT> lv{};float airAdd=0,beaconAdd=0,areaAdd=0;};   // areaAdd: まとめ捕りの範囲の倍率への足し算（スキルツリー「1 発で捕まえる数」）   // beaconAdd: 空気の灯標 1 つで吸える空気の足し算（スキル「空気だまり」）
 // バイオームの仕掛けへの備え（スーツの改良。0=備え無し・1=仕掛けを完全に消す。submarine.hpp の suitProt が作る。biomes.hpp の biomeFx が引く）
 struct Prot{float rad=0,cool=0,ice=0,mag=0,grav=0,time=0,trench=0;};   // 放射の盾・冷却材の被膜（熱水）・氷のグリップ・磁石の遮り・重力の錨・時の錨・海溝の推進
+// 仲間の艇（WORLD_PLAN 4c）。type は艇の種類（0 小舟・1 はくちょう・2 エビ型・3 マンタ型・4 深海の鐘・5 星船の脱出艇）。count 隻が潜水に出る
+constexpr int AllyMax=7,AllyTypes=6;
+struct AllyFx{
+ int count=0;std::array<uint8_t,AllyMax> type{};   // 艇の数（スキルツリー「艇の数」の段）と、1 隻ずつの種類
+ float speedMul=1,rangeMul=1;                       // 速さ（スキル「艇の速さ」×部品の推進）・探す範囲（スキル「捕まえる範囲」×部品のソナー）
+ int amount=1;                                      // 1 回に捕まえる 1 匹ぶんの数 n（スキル「1 回に捕まえる数」＋部品の網）。かごの 1 枠が n 匹ぶん
+ int lightTier=0;float lightR=0;                    // 灯り: 暗い所・夜でも艇が働く度合い（段 0..3）と、艇の小さな灯りの半径(px)
+ float arm=0;bool chest=false;                      // 腕: 星のかけらを拾う距離(px)・宝箱を開けるか
+};
+// 爆発・爆雷（スキルツリー E_BLAST の arg 0..6 の段）。blast=泡の爆発の段・範囲・連鎖（爆発から次の群れへ）／mine=爆雷・数・誘爆・大爆雷
+struct BlastFx{
+ uint8_t blast=0,range=0,chain=0,mine=0,mines=0,link=0,big=0;
+ bool on()const{return blast>0;}
+};
 // 潜水の数値（基準は装備の段 0）。表の値は dive3.hpp の Tune T が持つ基準に掛ける
 struct Effects{
  float airMax=180;        // ボンベの容量（空気筒: 段 +30）
@@ -40,9 +54,10 @@ struct Effects{
 float beaconAir=40;      // 空気の灯標・星灯標 1 つで吸える空気（基準 40・スキルで増える）
  int autoLevel=0;         // 自動帰還の段（0 無し・1 半分・2 4 分の 3・3 全部を持ち帰る）
  // 潜水艇とスーツ（submarine.hpp。Game::diveEffects が足す。既定は「無し」で、従来の潜水と同じ）
- float homeSpeed=1;       // 帰りの速さの倍率（潜水艇。帰還ラインの空気換算も同じだけ短くなる）
- float deepMul=1;         // 深場・星船の域（層 III・IV）の空気の減りの倍率（潜水艇の耐圧）
- float armR=0;            // 星のかけらを自動で拾う距離の足し算(px)（潜水艇の腕）
+ // 潜水艇は「潜水中に一緒に動いて魚を自動で集める仲間」（WORLD_PLAN 4c 改定・P4e）。旧い足の効果（区へ下ろす・帰りが速い・深場の空気・かご＋）は外した。艇は空気を使わず、帰還ラインにも関わらない
+ AllyFx ally;             // 仲間の艇（艇の数・種類・速さ・範囲・1 回の数・部品の効き）
+ BlastFx blast;           // 爆発・爆雷（スキルツリーの爆発・爆雷の枝）
+ uint32_t herd=1;         // 群れ倍率（画面の魚 1 匹を何匹と数えるか）。決まりは掛けない。数の見せ方（塊の数字・取った数）だけが読む。売上へ掛かるのは 1 か所（Game::earn）
  int sonar=0;             // ソナーの段（海図にダンジョンの入口を出す）
  Prot prot;               // バイオームの仕掛けへの備え（スーツ）
 };

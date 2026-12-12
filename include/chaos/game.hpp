@@ -34,8 +34,7 @@ constexpr int lampZoneOf(int k){return 2+3*k;}   // k=0..2 → 区の添字 2・
 inline int lampIndexOf(int zone){return zone>=2&&zone<=8&&zone%3==2?(zone-2)/3:-1;}
 inline bool lampLit(const Campaign&c,int zone){int k=lampIndexOf(zone);return k>=0&&((c.seaLamps>>k)&1u);}
 inline uint16_t litZones(const Campaign&c){uint16_t m=0;for(int k=0;k<3;k++)if((c.seaLamps>>k)&1u)m|=uint16_t(1u<<lampZoneOf(k));return m;}
-inline bool dropOkNow(const Campaign&c,int zone){const int h=c.subHull;return dropOk(h>0&&((c.subBuilt>>h)&1u)?h:0,c.seaVisited,zone);}   // 乗っている潜水艇が、その区へ下ろせるか（訪れた区・先の区）
-inline bool validStart(const Campaign&c,int zone){return zone==0||lampLit(c,zone)||dropOkNow(c,zone);}
+inline bool validStart(const Campaign&c,int zone){return zone==0||lampLit(c,zone);}   // 潜水の出発は港と灯した星灯標だけ（潜水艇は区へ下ろさない。WORLD_PLAN 4c 改定）
 inline int deepestLamp(const Campaign&c){for(int k=2;k>=0;k--)if((c.seaLamps>>k)&1u)return lampZoneOf(k);return 0;}   // 灯した最も深い区（無ければ港＝0）。出発点の既定
 inline int startZone(const Campaign&c){return validStart(c,c.seaStart)?c.seaStart:deepestLamp(c);}
 inline uint64_t mix(uint64_t v){v+=0x9e3779b97f4a7c15ULL;v=(v^(v>>30))*0xbf58476d1ce4e5b9ULL;v=(v^(v>>27))*0x94d049bb133111ebULL;return v^(v>>31);}
@@ -290,7 +289,18 @@ public:
  static bool hullBuilt(const Campaign&c,int h){return h==0||(h>0&&h<HullCount&&((c.subBuilt>>h)&1u));}
  bool hullBuilt(int h)const{return hullBuilt(permanent,h);}
  dive3::Effects diveEffects()const{   // 潜水の効果 = 装備の段 + スキル・星の記憶 + 潜水艇・スーツ（submarine.hpp）。外からの補正はここで 1 か所に足す
-  const Outfit o=outfit();dive3::Bonus b=skillFx().dive;applyBonus(o,b);dive3::Effects e=dive3::effects(skillFx().rig,b);applyEffects(o,e);return e;
+  const Outfit o=outfit();dive3::Bonus b=skillFx().dive;applyBonus(o,b);dive3::Effects e=dive3::effects(skillFx().rig,b);applyEffects(o,e);applyAllies(e);return e;
+ }
+ // 仲間（潜水艇）と爆発・爆雷（スキルツリーの仲間・爆発・爆雷の枝）。艇の数・速さ・範囲・1 回の数はツリーの段、種類は工房で建てた艇体とツリーで覚えた艇体、強さの上乗せは部品（applyEffects）
+ // 艇の並び: 1 隻目は乗っている艇体（rideHull）、2 隻目から先は「建てて、ツリーで覚えた」艇体を順に回す（無ければ乗っている艇体）
+ void applyAllies(dive3::Effects&e)const{
+  const sk::Fx&f=skillFx();dive3::AllyFx&a=e.ally;const int lead=outfit().hull;
+  a.count=std::min<int>(int(f.sub[0]),dive3::AllyMax);
+  a.speedMul*=1.f+.12f*float(f.sub[1]);a.rangeMul*=1.f+.10f*float(f.sub[2]);a.amount+=int(f.sub[3])/2;   // 1 回の数は 2 段ごとに +1（部品の網と合わせて最大 1+3+3）
+  int roster[HullCount-1];int rn=0;for(int h=1;h<HullCount;h++)if(hullBuilt(h)&&((f.hulls>>(h-1))&1u))roster[rn++]=h;
+  for(int i=0;i<a.count;i++)a.type[size_t(i)]=uint8_t(i==0||rn==0?lead:roster[(i-1)%rn]);
+  dive3::BlastFx&b=e.blast;b.blast=f.blast[0];b.range=f.blast[1];b.chain=f.blast[2];b.mine=f.blast[3];b.mines=f.blast[4];b.link=f.blast[5];b.big=f.blast[6];
+  e.herd=f.herd;
  }
  // ---- 工房の「潜水艇」「スーツ」「衣装」の頁（P4b）。値段は段に合わせて膨らむ（skills.hpp の priceMul）。お金と素材 4 種と部品を払う
  uint64_t needCoinsNow(const Need&n)const{return sk::scaleWorkshop(n.coins,permanent.seasDone);}
@@ -299,7 +309,7 @@ public:
  bool hasBlueprint(int h)const{return h>=1&&h<HullCount&&((permanent.blueprints>>(h-1))&1u);}
  bool canBuildHull(int h)const{return scene==Scene::Workshop&&h>=1&&h<HullCount&&hasBlueprint(h)&&!hullBuilt(h)&&canPay(hullDef(h).need);}
  bool buildHull(int h){if(!canBuildHull(h))return false;pay(hullDef(h).need);permanent.subBuilt|=uint8_t(1u<<h);permanent.subHull=uint8_t(h);return true;}   // 建てたらそのまま乗る
- bool rideHull(int h){if(scene!=Scene::Workshop||!hullBuilt(h))return false;permanent.subHull=uint8_t(h);if(!validStart(permanent,permanent.seaStart))permanent.seaStart=0;return true;}
+ bool rideHull(int h){if(scene!=Scene::Workshop||!hullBuilt(h))return false;permanent.subHull=uint8_t(h);return true;}
  int partTier(int kind)const{return kind<0||kind>=PartKinds?0:permanent.subParts[size_t(kind)];}
  bool partFits(int kind)const{return kind>=0&&kind<PartKinds&&((hullDef(outfit().hull).slots>>kind)&1u);}   // いまの船体に枠がある
  int partCap()const{return hullDef(outfit().hull).tierCap;}

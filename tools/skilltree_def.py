@@ -70,26 +70,26 @@ _par = {'GLOW': 'hubU', 'WRECK': 'bGLOW', 'ICE': 'ju1', 'VENT': 'bICE', 'BONES':
 for j, (code, jp, bi, _) in enumerate(BIOMES):
     node('b' + code, jp + 'の恵み', f'{jp}を 知ると 売値 +15%', _par[code], 2, 'E_BIOME', 1.15, 3, D_MUL, 'biome', gate=(G_BIOME, bi), tier_add=1 + j // 3, arg=bi)
 
-# ---------------------------------------------------------------- 仲間（潜水艇）。中身は次の段（P4e）。段と保存の口だけ
-node('hubC', '仲間', '潜水艇が 一緒に 潜る', 'root', 3, icon='crew', cm=40)
-node('sub0', '艇の数', '一緒に 潜る 艇が 増える', 'hubC', 3, 'E_SUB', 1, 6, D_LV, 'sub', arg=0, tier_add=1)
-node('sub1', '艇の速さ', '艇が 速く 動く', 'sub0', 3, 'E_SUB', 1, 6, D_LV, 'sub', arg=1, tier_add=1)
-node('sub2', '捕まえる範囲', '艇が 広く 捕まえる', 'sub1', 3, 'E_SUB', 1, 6, D_LV, 'sub', arg=2, tier_add=2)
-node('sub3', '1 回に 捕まえる数', '艇が 一度に 数匹を 捕まえる', 'sub2', 3, 'E_SUB', 1, 6, D_LV, 'sub', arg=3, tier_add=2)
-HULLS = [('はくちょう', '網の艇: 群れを 網で まとめて'), ('エビ型探査艇', '岩の隙間・穴の魚と 宝箱'), ('マンタ型高速艇', '画面を 速く 往復して 広く取る'),
-         ('深海の鐘', '止まって 魚を 吸い寄せる'), ('星船の脱出艇', '光線で 群れを 吸い上げる')]
+# ---------------------------------------------------------------- 仲間（潜水艇・P4e）。潜水中に一緒に動いて魚を自動で集める。空気は使わず、帰還ラインにも関わらない
+node('hubC', '仲間', '艇が 魚を 自動で 集める', 'root', 3, icon='crew', cm=40)
+node('sub0', '艇の数', '艇が 1 隻 増える（最大 6）', 'hubC', 3, 'E_SUB', 1, 6, D_LV, 'sub', arg=0, tier_add=1)
+node('sub1', '艇の速さ', '艇が 12% 速く 動く', 'sub0', 3, 'E_SUB', 1, 6, D_LV, 'sub', arg=1, tier_add=1)
+node('sub2', '捕まえる範囲', '探す範囲が 10% 広がる', 'sub1', 3, 'E_SUB', 1, 6, D_LV, 'sub', arg=2, tier_add=2)
+node('sub3', '1 回に 捕まえる数', '2 段ごとに 1 匹ぶん 増える', 'sub2', 3, 'E_SUB', 1, 6, D_LV, 'sub', arg=3, tier_add=2)
+HULLS = [('はくちょう', '群れを 網でまとめる艇'), ('エビ型探査艇', '岩の隙間・穴と 宝箱の艇'), ('マンタ型高速艇', '画面を 速く 往復する艇'),
+         ('深海の鐘', '止まって 光で 吸い寄せる'), ('星船の脱出艇', '光線で 群れを 吸い上げる')]
 for i, (nm, ds) in enumerate(HULLS):
     node(f'hull{i}', nm, ds, ['sub0', 'sub1', 'sub2', 'sub2', 'sub3'][i], 3, 'E_HULL', 1, 1, D_LV, 'hull', gate=(G_BLUEPRINT, i), tier_add=2 + i, arg=i)
 
-# ---------------------------------------------------------------- 爆発・爆雷（中身は P4e。口だけ）
+# ---------------------------------------------------------------- 爆発・爆雷（P4e）。泡の一撃の爆発と、艇が撒く爆雷の誘爆の連鎖
 node('hubB', '爆発・爆雷', '泡で 魚群を 吹き飛ばす', 'root', 4, icon='blast', cm=40)
-node('bl0', '泡の爆発', '泡の一撃が 爆ぜる', 'hubB', 4, 'E_BLAST', 1, 5, D_LV, 'blast', arg=0, tier_add=1)
+node('bl0', '泡の爆発', '溜めた泡が 爆ぜて まとめ取り', 'hubB', 4, 'E_BLAST', 1, 5, D_LV, 'blast', arg=0, tier_add=1)
 node('bl1', '爆発の範囲', '爆発が 広がる', 'bl0', 4, 'E_BLAST', 1, 6, D_LV, 'blast', arg=1, tier_add=2)
 node('bl2', '連鎖の爆発', '爆発が 次の魚群へ 移る', 'bl1', 4, 'E_BLAST', 1, 6, D_LV, 'blast', arg=2, tier_add=3)
-node('bl3', '爆雷', '艇が 海に 爆雷を まく', 'bl0', 4, 'E_BLAST', 1, 5, D_LV, 'mine', arg=3, tier_add=2)
-node('bl4', '爆雷の数', '爆雷が 増える', 'bl3', 4, 'E_BLAST', 1, 6, D_LV, 'mine', arg=4, tier_add=3)
-node('bl5', '誘爆', '泡で 爆雷が 連鎖する', 'bl4', 4, 'E_BLAST', 1, 6, D_LV, 'mine', arg=5, tier_add=4)
-node('bl6', '大爆雷', '大きな 爆雷が 沈む', 'bl5', 4, 'E_BLAST', 1, 4, D_LV, 'mine', arg=6, tier_add=5)
+node('bl3', '爆雷', '艇が 爆雷を まく（泡で 爆発）', 'bl0', 4, 'E_BLAST', 1, 5, D_LV, 'mine', arg=3, tier_add=2)
+node('bl4', '爆雷の数', '同時に 2 つ 多く まける', 'bl3', 4, 'E_BLAST', 1, 6, D_LV, 'mine', arg=4, tier_add=3)
+node('bl5', '誘爆', '爆雷が 隣の爆雷へ 連鎖', 'bl4', 4, 'E_BLAST', 1, 6, D_LV, 'mine', arg=5, tier_add=4)
+node('bl6', '大爆雷', '爆雷が 大きく 強くなる', 'bl5', 4, 'E_BLAST', 1, 4, D_LV, 'mine', arg=6, tier_add=5)
 
 # ---------------------------------------------------------------- 釣り（糸と針・市場・寄せ餌・星船の技術）
 node('hubF', '釣り', '桟橋の 釣りを 伸ばす', 'root', 5, icon='rod', cm=40)

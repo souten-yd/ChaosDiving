@@ -268,7 +268,7 @@ inline bool decode(const RecordV21&r,Campaign&c,uint32_t&gen){
  Campaign next;uint32_t n;if(!decode(p,next,n))return false;
  for(int h=1;h<HullCount;h++)if(((built>>h)&1u)&&!((next.blueprints>>(h-1))&1u))return false;   // 建てた船体は設計図がある
  next.subBuilt=built;next.subHull=hull;next.subParts=parts;next.suit=suit;
- if(next.seaStart!=0&&!validStart(next,next.seaStart))return false;   // 出発点は星灯標か、乗っている潜水艇が下ろせる区
+ if(next.seaStart!=0&&!validStart(next,next.seaStart))next.seaStart=uint8_t(deepestLamp(next));   // 出発点は港か灯した星灯標だけ。0.8.x までの「潜水艇が下ろす区」は、灯した最も深い星灯標（無ければ港）へ戻す（保存の形は V22 のまま）
  c=next;gen=n;return true;
 }
 // V22: スキルツリー（お金で買う 1 枚の地図・WORLD_PLAN 6c 改定・P4d）。445〜: マスの段（skilltree_data.hpp の並び・1 バイトずつ）・551: 検査。

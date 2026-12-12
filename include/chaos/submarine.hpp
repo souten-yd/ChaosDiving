@@ -1,6 +1,7 @@
 // 潜水艇とスーツの改良（WORLD_PLAN 4c・4d・4e・8 の P4b）。Arduino・M5 に依存しない（firmware・host の試験・見本で同じコード）。
-//  - 潜水艇 … 船体 6 種（小舟は最初から。ほかは設計図の欠片＋素材 4 種＋お金で建造）と、部品 6 枠（推進・灯り・腕・ソナー・倉・特殊）× 3 段（普通・珍しい・星船製）。
-//             足として働く: 港から「訪れた区」まで空気を使わずに下ろす（hullDef の drop）／帰りが速い＝帰還ラインが短い／深い層の空気の減りを軽くする。
+//  - 潜水艇 … 船体 6 種（小舟は最初から。ほかは設計図の欠片＋素材 4 種＋お金で建造）と、部品 6 枠（推進・灯り・腕・ソナー・倉・網）× 3 段（普通・珍しい・星船製）。
+//             潜水中に一緒に動いて魚を自動で集める仲間（P4e。動きは dive3_ally.hpp）。部品は仲間の強さ（推進＝速さ・ソナー＝探す範囲・灯り＝暗い所と夜・腕＝かけらと宝箱・網＝1 回の数・倉＝かご）。
+//             旧い足の効果（区へ下ろす・帰りが速い・深場の空気・かご＋）は外した。艇は空気を使わず、帰還ラインにも関わらない。
 //  - スーツ … 5 枠（兜・空気筒・足ひれ・手袋・背負い）× 3 段。性能（光・空気・速さ・泡の力・かご）と、バイオームの仕掛けへの備え（biomes.hpp の biomeFx が Prot を引く）。
 //  - 衣装   … 見た目だけ（dungeon_loot.hpp の kCostumes）。着替えは Game::wear。
 // 効果の合算は 1 か所: Game::diveEffects が applyBonus（装備の段への足し算）→ dive3::effects → applyEffects（艇・スーツ固有の項目）の順で呼ぶ。
@@ -22,28 +23,24 @@ struct HullDef{
  const char*jp;
  uint8_t slots;        // 付けられる部品の種類（bit=PartKind）
  uint8_t tierCap;      // 部品の段の上限
- int8_t dropMax;       // 下ろせる最も深い区（訪れた区の中。-1=下ろせない＝星灯標の区だけ）
- uint8_t ahead;        // 訪れた最も深い区から、さらに先の区へ下ろせる数（出発の区が先になる）
- float homeSpeed;      // 帰りの速さの倍率（帰還ラインが 1/この倍率に短くなる）
- float deepMul;        // 深場・星船の域の空気の減りの倍率（耐圧）
- uint8_t capAdd;       // かごの枠（倉）
  Need need;            // 建造の値段（小舟は 0）
 };
 // 小舟は最初から。設計図は dungeon_loot.hpp の kBlueprints（添字 = 船体の番号 − 1）。D1 の看板の報酬は 1 番の漁船改。2〜5 番は後のダンジョン（D2〜）で手に入る
 inline constexpr HullDef kHulls[HullCount]={
- {"小舟",             0b000011,1,-1,0,1.00f,1.00f,0,{0,{0,0,0,0},0}},
- {"漁船改・はくちょう",0b010011,2, 5,0,1.10f,1.00f,2,{400,{4,2,0,3},3}},
- {"エビ型探査艇",      0b001111,2, 8,0,1.18f,0.95f,0,{800,{8,6,2,4},6}},
- {"マンタ型高速艇",    0b011011,3,11,1,1.45f,0.95f,0,{1500,{12,10,6,4},10}},
- {"深海の鐘",          0b110011,3,11,0,1.15f,0.70f,1,{2200,{10,6,14,8},14}},
- {"星船の脱出艇",      0b111111,3,11,2,1.60f,0.80f,2,{3200,{20,16,16,12},24}},
+ {"小舟",             0b000011,1,{0,{0,0,0,0},0}},
+ {"漁船改・はくちょう",0b010011,2,{400,{4,2,0,3},3}},
+ {"エビ型探査艇",      0b001111,2,{800,{8,6,2,4},6}},
+ {"マンタ型高速艇",    0b011011,3,{1500,{12,10,6,4},10}},
+ {"深海の鐘",          0b110011,3,{2200,{10,6,14,8},14}},
+ {"星船の脱出艇",      0b111111,3,{3200,{20,16,16,12},24}},
 };
 inline const HullDef& hullDef(int h){return kHulls[h<0||h>=HullCount?0:h];}
 // ---- 部品 6 枠 x 3 段。名前は 枠×段で札を作る（tools/make_screen_assets.py）
-inline constexpr const char* kPartKindJp[PartKinds]={"推進","灯り","腕","ソナー","倉","特殊"};
+inline constexpr const char* kPartKindJp[PartKinds]={"推進","灯り","腕","ソナー","倉","網"};
 inline constexpr const char* kPartTierJp[PartTiers]={"普通","珍しい","星船製"};
-// 段ごとの値（t=1..3）: 推進＝泳ぐ速さの段・灯り＝ライトの段・腕＝かけらを拾う距離・ソナー＝段・倉＝かごの枠・特殊＝空気の足し算
-inline constexpr float kPartFin[3]={1.f,2.f,3.f},kPartLight[3]={1.f,2.f,3.f},kPartArm[3]={16.f,30.f,48.f},kPartAir[3]={20.f,45.f,80.f};
+// 段ごとの値（t=1..3・仲間の強さ）: 推進＝艇の速さの倍率・灯り＝艇の小さな灯りの半径(px)・腕＝かけらを拾う距離(px)・ソナー＝探す範囲の倍率（と海図の入口）・倉＝かごの枠（潜水士と艇で共有）・網＝1 回の数
+inline constexpr float kPartFin[3]={1.15f,1.3f,1.5f},kPartLight[3]={22.f,32.f,44.f},kPartArm[3]={16.f,30.f,48.f},kPartSonar[3]={1.2f,1.4f,1.7f};
+inline constexpr int kPartNet[3]={1,2,3};
 inline constexpr int kPartHold[3]={1,2,3};
 inline Need partNeed(int kind,int tier){   // tier=作る段（1..3）。無ければ空
  Need n;if(kind<0||kind>=PartKinds||tier<1||tier>PartTiers)return n;
@@ -86,9 +83,8 @@ inline dive3::Prot suitProt(const Outfit&o){
 // 装備の段への足し算（dive3::effects の前に呼ぶ）
 inline void applyBonus(const Outfit&o,dive3::Bonus&b){
  auto t=[&](int k){return partTierEff(o,k);};
- if(t(PK_FIN))b.lv[dive3::R_FIN]+=kPartFin[t(PK_FIN)-1];
- if(t(PK_LIGHT))b.lv[dive3::R_LIGHT]+=kPartLight[t(PK_LIGHT)-1];
- if(t(PK_SPECIAL)){b.airAdd+=kPartAir[t(PK_SPECIAL)-1];if(t(PK_SPECIAL)>=3)b.beaconAdd+=20.f;}
+ // 艇の部品は仲間の強さへ（applyEffects）。潜水士の速さ・ライト・空気は変えない（空気は潜水士のものだけ）
+ (void)t;
  auto s=[&](int k){return suitLevelEff(o,k);};
  if(s(SS_HELM))b.lv[dive3::R_LIGHT]+=kSuitLight[s(SS_HELM)-1];
  if(s(SS_TANK))b.airAdd+=kSuitAir[s(SS_TANK)-1];
@@ -96,24 +92,18 @@ inline void applyBonus(const Outfit&o,dive3::Bonus&b){
  if(s(SS_GLOVE))b.lv[dive3::R_POWER]+=kSuitPower[s(SS_GLOVE)-1];
  if(o.captainGloves)b.lv[dive3::R_POWER]+=1.f;   // 船長の手袋（D1 の看板の報酬）: 泡の力 +1 段
 }
-// 艇・スーツ固有の項目（dive3::effects の後に呼ぶ）
+// 艇・スーツ固有の項目（dive3::effects の後に呼ぶ）。部品は仲間（ally）の強さ。艇の種類（fleet）は Game::diveEffects が決める
 inline void applyEffects(const Outfit&o,dive3::Effects&e){
- const HullDef&h=hullDef(o.hull);auto t=[&](int k){return partTierEff(o,k);};
- e.homeSpeed=h.homeSpeed;e.deepMul=h.deepMul;e.cap+=h.capAdd;
+ auto t=[&](int k){return partTierEff(o,k);};
+ dive3::AllyFx&a=e.ally;
  if(t(PK_HOLD))e.cap+=kPartHold[t(PK_HOLD)-1];
- if(t(PK_ARM))e.armR=kPartArm[t(PK_ARM)-1];
+ if(t(PK_FIN))a.speedMul*=kPartFin[t(PK_FIN)-1];
+ if(t(PK_SONAR))a.rangeMul*=kPartSonar[t(PK_SONAR)-1];
+ if(t(PK_LIGHT)){a.lightTier=t(PK_LIGHT);a.lightR=kPartLight[t(PK_LIGHT)-1];}
+ if(t(PK_ARM)){a.arm=kPartArm[t(PK_ARM)-1];a.chest=true;}
+ if(t(PK_SPECIAL))a.amount+=kPartNet[t(PK_SPECIAL)-1];
  e.sonar=t(PK_SONAR);
  const int pk=suitLevelEff(o,SS_PACK);if(pk)e.cap+=kSuitPack[pk-1];
  e.prot=suitProt(o);
 }
-// ---- 区へ下ろす（潜水艇の足）。visited=訪れた区（12bit）。小舟は下ろせない（星灯標の区だけ＝従来）。zone 0 は港
-inline int highestZone(uint32_t visited){int h=0;for(int z=0;z<SeaZonesN;z++)if((visited>>z)&1u)h=z;return h;}
-inline bool dropOk(int hull,uint32_t visited,int zone){
- const HullDef&h=hullDef(hull);if(zone<=0||zone>=SeaZonesN||h.dropMax<0)return false;
- if(((visited>>zone)&1u)&&zone<=h.dropMax)return true;
- return h.ahead>0&&zone<=h.dropMax&&zone<=highestZone(visited)+int(h.ahead);   // 先の区（マンタ・脱出艇）
-}
-// 帰還ラインが何割短くなるか（見せる用・%）
-inline int homeShortPct(int hull){return int((1.f-1.f/hullDef(hull).homeSpeed)*100.f+.5f);}
-inline int deepEasePct(int hull){return int((1.f-hullDef(hull).deepMul)*100.f+.5f);}
 }

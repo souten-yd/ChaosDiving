@@ -158,8 +158,7 @@ inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u
  {int x=87;x+=T(g,c,"c_seen",x,238)+4;char b[16];snprintf(b,sizeof b,"%d/%d",chaos::bitCount(gm.permanent.speciesSeen&chaos::DiveSpeciesMask),chaos::DiveSpeciesCount);x+=snum(g,c,b,x,238,'w')+4;T(g,c,"c_species",x,238);}
  {int x=87;x+=T(g,c,"z_lamp",x,254)+4;char b[16];snprintf(b,sizeof b,"%d/3",chaos::bitCount(gm.permanent.seaLamps));x+=snum(g,c,b,x,254,'g')+10;
   x+=T(g,c,"z_star",x,254)+4;snprintf(b,sizeof b,"%d/%d",chaos::bitCount(gm.permanent.seaStars),SeaZones);snum(g,c,b,x,254,'c');}
- if(chaos::lampIndexOf(zone)>=0&&seenZ&&!chaos::lampLit(gm.permanent,zone)&&!chaos::dropOkNow(gm.permanent,zone))T(g,c,"z_nolamp",87,271);
- else if(zone>0&&!chaos::lampLit(gm.permanent,zone)&&chaos::dropOkNow(gm.permanent,zone))T(g,c,"z_sub",87,271);   // 潜水艇が下ろす区
+ if(chaos::lampIndexOf(zone)>=0&&seenZ&&!chaos::lampLit(gm.permanent,zone))T(g,c,"z_nolamp",87,271);
  else T(g,c,tidePlate(gm,2),87,271);
  const bool ok=chaos::validStart(gm.permanent,zone);
  if(ok){boxHit(g,cGo,P.LT,P.NV,P.G1);T(g,c,"c_from",336,244,1);T(g,c,"c_dive",336,264,1);}

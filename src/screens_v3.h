@@ -321,8 +321,7 @@ inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiS
  if(page==2){
   if(rs.st==WsState::Unknown){T(g,c,"hs_u1",14,92);T(g,c,"hs_u2",14,106);}
   else{char b[12];int x;
-   x=14;x+=T(g,c,"hs_home",x,92)+4;snprintf(b,sizeof b,"-%d%%",homeShortPct(rs.id));snum(g,c,b,x,92+1,homeShortPct(rs.id)?'g':'w');
-   x=14;x+=T(g,c,"hs_deep",x,106)+4;snprintf(b,sizeof b,"-%d%%",deepEasePct(rs.id));snum(g,c,b,x,106+1,deepEasePct(rs.id)?'g':'w');}
+   (void)b;(void)x;snprintf(nm,sizeof nm,"hm%da",rs.id);T(g,c,nm,14,92);snprintf(nm,sizeof nm,"hm%db",rs.id);T(g,c,nm,14,106);}   // 仲間としての動き（2 行）
  }else if(page==3){
   const Outfit o=gm.outfit();char b[12];int x=14;x+=T(g,c,"hs_slot",x,92)+4;int cnt=0;for(int k=0;k<PartKinds;k++)if((hullDef(o.hull).slots>>k)&1u)++cnt;snprintf(b,sizeof b,"%d",cnt);snum(g,c,b,x,93,'w');
   snprintf(nm,sizeof nm,"pt%d",rs.lv);x=14;x+=T(g,c,"hs_now",x,106)+4;T(g,c,nm,x,106);
@@ -402,8 +401,7 @@ inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u
  {int x=24;x+=T(g,c,"c_seen",x,156)+4;char b[16];snprintf(b,sizeof b,"%d/%d",chaos::bitCount(gm.permanent.speciesSeen&chaos::DiveSpeciesMask),chaos::DiveSpeciesCount);x+=snum(g,c,b,x,156,'w')+4;T(g,c,"c_species",x,156);}
  {int x=24;x+=T(g,c,"z_lamp",x,172)+4;char b[16];snprintf(b,sizeof b,"%d/3",chaos::bitCount(gm.permanent.seaLamps));x+=snum(g,c,b,x,172,'g')+10;
   x+=T(g,c,"z_star",x,172)+4;snprintf(b,sizeof b,"%d/%d",chaos::bitCount(gm.permanent.seaStars),SeaZones);snum(g,c,b,x,172,'c');}
- if(chaos::lampIndexOf(zone)>=0&&seenZ&&!chaos::lampLit(gm.permanent,zone)&&!chaos::dropOkNow(gm.permanent,zone))T(g,c,"z_nolamp",24,186);
- else if(zone>0&&!chaos::lampLit(gm.permanent,zone)&&chaos::dropOkNow(gm.permanent,zone))T(g,c,"z_sub",24,186);   // 潜水艇が下ろす区
+ if(chaos::lampIndexOf(zone)>=0&&seenZ&&!chaos::lampLit(gm.permanent,zone))T(g,c,"z_nolamp",24,186);
  else T(g,c,tidePlate(gm,2),24,186);
  const bool ok=chaos::validStart(gm.permanent,zone);
  if(ok){box(g,cGo.x,cGo.y,cGo.x+cGo.w,cGo.y+cGo.h,P.LT,P.NV,P.G1);T(g,c,"c_from",255,158,1);T(g,c,"c_dive",255,176,1);}

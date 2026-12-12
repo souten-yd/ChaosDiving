@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -14,6 +15,7 @@
 #include <vector>
 #include "seabed.hpp"
 #include "rig.hpp"
+#include "darkness.hpp"
 namespace dive3 {
 constexpr int SW=320,SH=240;
 constexpr float WW=COLS*TILE,WH=ROWS*TILE;
@@ -135,6 +137,7 @@ struct Fish{
  Kind kind=Aji;int school=-1,i=0,n=0;float x=0,y=0,vx=0,vy=0;int face=1;FS state=FS::Swim;float st=0,anim=0;
  float turn=0;bool alert=false;float hx=0,hy=0,cx=0,cy=0,out=0,warn=0,ph=0;bool ghost=false;float ghostIn=1;
  bool wrapped=false;int lv=1;bool perfect=false,sneak=false;int multi=0;int val=0;float fx=0,fy=0;int zone=0;
+ bool ally=false,seen=true;int amt=1;uint8_t src=0;   // 仲間・爆発・爆雷が捕まえるとき: amt=その魚 1 匹が数える数 n・src=0 潜水士 1 艇 2 爆発 3 爆雷・seen=潜水士の画面に映っていたか（図鑑に載るのは映った魚だけ）
  uint8_t sp=0;   // 魚の種（species.hpp の番号）。連なりの海ではバイオームの表から（biomes.hpp）。単独の地図は kind と同じ番号
 };
 struct Shard{float x,y;bool got;float t,pull;int zone=0;};
@@ -145,9 +148,24 @@ struct Event{Ev t;const char* n;float v,rate;bool on;};
 enum class PK:uint8_t{Bub,Spark,Ring,Ink,Pop};   // Pop: 泡が弾ける絵（r=0..2 が小・中・大。決まりには関わらない見た目だけの粒）
 struct Part{PK k;float x,y,vx,vy,life,max;char col;float r,r0,r1;};
 enum Lab:uint8_t{L_NONE=0,L_full,L_matome,L_small,L_miss,L_pittari,L_fuiuchi,L_hoshi,L_rensa,L_kakushi,L_air,L_deta,L_COUNT};
-struct Pop{Lab label;float x,y,t,max;bool hasNum;int num;const char* pre;char col;bool big,screen;float sx,sy;};
+struct Pop{Lab label;float x,y,t,max;bool hasNum;int num;const char* pre;char col;bool big,screen;float sx,sy;char txt[14]{};};   // txt: 大きな数の短い字（"1.2K" など。あれば num の代わり）
 struct PopOpt{float max=1;bool hasNum=false;int num=0;const char* pre=nullptr;char col='w';bool big=false;};
-struct Cargo{Kind kind;int val;bool perfect,sneak;uint8_t sp=255;};   // sp: 魚の種（255=kind の番号）
+struct Cargo{Kind kind;int val;bool perfect,sneak;uint8_t sp=255;int n=1;bool dex=true;uint8_t src=0;};   // sp: 魚の種（255=kind の番号）。n: この 1 枠が数える魚の数（仲間・爆発・爆雷は束＝n 匹ぶん。val は束の合計）・dex: 図鑑に載せるか（潜水士に映った魚だけ）・src: 0 潜水士 1 艇 2 爆発 3 爆雷
+// ---- 仲間の艇・爆雷・群れの塊（WORLD_PLAN 4c）。動きの表は下の ALLY_*。艇は空気を使わず、帰還ラインにも関わらない
+struct Ally{float x=0,y=0,vx=0,vy=0;uint8_t type=0;int face=1;float cool=0,anim=0,beam=0,drop=0,stuck=0,wpT=0,wx=0,wy=0,px=0,py=0,sx=0,sy=0;int mode=0,dir=1;bool ready=false;};   // 艇 1 隻。mode: 動きの段（艇ごとに意味が違う）
+struct Mine{float x,y,vx,vy,t;float fuse=-1;int chain=0;bool big=false;};   // 爆雷。fuse>=0 の間は導火中（0 で爆発）・chain=連鎖の何番目か
+struct Clump{float x,y,t,max;uint64_t n;Kind kind;};   // 群れの塊の数字（見た目だけ）。n=数えた魚の数（群れ倍率込み）
+// 艇の種類ごとの表: 速さ(px/s)・探す範囲(px)・次の捕まえるまでの間(s)・1 回に捕まえる匹の束の数
+inline constexpr float ALLY_SPD[AllyTypes]={64,82,60,150,40,92},ALLY_RNG[AllyTypes]={140,84,130,50,110,150},ALLY_CD[AllyTypes]={1.5f,.32f,1.4f,.35f,.4f,2.4f};
+inline constexpr int ALLY_TAKE[AllyTypes]={1,4,2,3,2,6};
+inline uint64_t satMul64(uint64_t a,uint64_t b){return a&&b>~uint64_t(0)/a?~uint64_t(0):a*b;}
+// 数の短い字（999・1.2K・45M…）。出力は n 字まで
+inline void fmtCount(uint64_t v,char*o,size_t n){
+ static const char U[]=" KMBTQ";int u=0;double x=double(v);
+ if(v<10000){snprintf(o,n,"%u",unsigned(v));return;}
+ while(x>=1000&&u<5){x/=1000;++u;}
+ if(x<10)snprintf(o,n,"%.1f%c",x,U[u]);else snprintf(o,n,"%.0f%c",x,U[u]);
+}
 struct Released{Kind kind;float t;int i;};
 struct Ripple{float x,y,t;};
 enum class AimMode:uint8_t{Hold,Auto,Manual};
@@ -168,7 +186,7 @@ struct ViewSpec{int w,h;float bx,by,bw,bh;float basketX,basketY;float coinX,coin
 inline constexpr ViewSpec VIEW_CORE{SW,SH,BTN_X,BTN_Y,BTN_W,BTN_H,268,14,250,30};
 inline constexpr ViewSpec VIEW_ROUND{466,466,203,400,60,40,416,119,300,50};
 // 連なりの海（12 区）の指定。seed=海のシード・home=この潜水の出発の区（0=港・2/5/8=星灯標）・lit=すでに灯っている星灯標の区のビット。home が帰還の出口のある区（港の出口か、灯標の浮上口）
-struct SeaSpec{uint64_t seed=0;int home=0;uint16_t lit=0;uint8_t looted=0;uint8_t costume=255;uint8_t sub=0;};   // sub: 乗っている潜水艇の船体（0 小舟）。港以外・灯標以外の区で下ろされたときの出口に潜水艇の絵を描く   // looted: この海で取った宝箱（bit=dunId*2+Chest の tag。スペシャルダンジョンの宝は海に 1 回）
+struct SeaSpec{uint64_t seed=0;int home=0;uint16_t lit=0;uint8_t looted=0;uint8_t costume=255;};   // looted: この海で取った宝箱（bit=dunId*2+Chest の tag。スペシャルダンジョンの宝は海に 1 回）
 class Game{
 public:
  State state=State::Dive;float time=0,real=0,freeze=0,shake=0,flash=0;
@@ -182,6 +200,9 @@ public:
  struct Key{bool on=false,used=false;float t0=0;};Key ka,kb;   // 実機のボタン A・B（StopWatch）
  Pt cam;float basketBump=0,fillT=0,overT=0;   // fillT: かごへ入った直後の「埋まる光」／overT: 一杯で入らなかった直後の「あふれる」札（どちらも見た目だけ）
  Ptr ptr;bool lastTapOn=false;float lastTapT=0,lastTapSx=0,lastTapSy=0;float shardT=0;int shardStreak=0;float endT=0;
+ std::vector<Ally> allies;std::vector<Mine> mines;std::vector<Clump> clumps;   // 仲間の艇・爆雷・群れの塊の数字
+ uint64_t byDiver=0,byAlly=0,byBlast=0,byMine=0;int blasts=0,bestMineChain=0;   // 取った数（画面の魚の数。群れ倍率は掛けない）を取り手ごとに・爆発の回数・爆雷の連鎖の最大
+ double shownCount=0;float countBump=0;   // 取った数の見せ方（勢いよく増える字）
  Stats stats;Diver d;std::vector<Fish> fish;std::vector<Shard> shards;std::vector<Beacon> beacons;std::vector<Lamp> lamps;std::vector<School> schools;
  const Current* inCurrent=nullptr;Rng rnd;
  Game(const Game&)=delete;Game& operator=(const Game&)=delete;   // 魚へのポインタを持つので写さない
@@ -205,7 +226,6 @@ public:
  // ---- 連なりの海（12 区）。座標は海の左端からの絶対座標（区 z は x=z*WW から）。持つのは、いまの区 sb と、近づいている隣の区 nb（あれば）だけ。
  // 区は出入りの時に作り直す（1 区の生成は数 ms）。帰還ラインの道のりは、出口のある区（home）から外へ向けて区ごとに足す（gateCost）。
  std::array<int8_t,ZONES> zbio{};std::array<float,ZONES> zft{};BiomeFx bfx;   // 区ごとのバイオーム（連なりの海）・いまの区の仕掛けの効き（毎コマ update が決める）
- bool subDrop()const{return sea12&&dun<0&&sea.home>0&&sea.home%3!=2;}   // 潜水艇が下ろした区（港でも星灯標の区でもない出発の区。出口＝水面の潜水艇）
  int zoneBio(int z)const{return sea12&&z>=0&&z<ZONES?int(zbio[size_t(z)]):-1;}
  int bioNow()const{return zoneBio(sb.zone);}
  bool sea12=false;SeaSpec sea;Seabed nb;bool nbOn=false;int zoneSerial=0;int nz=ZONES;   // nz: 区（ダンジョンの中は部屋）の数
@@ -248,6 +268,7 @@ public:
  }
 
  int used()const{int s=pending;for(auto&c:cargo)s+=SP[c.kind].slots;return s;}
+ int usedSelf()const{int s=0;for(auto&c:cargo)if(!c.src)s+=SP[c.kind].slots;return s;}   // 潜水士自身が入れた分だけ（艇・爆発・爆雷が入れた分は泳ぎも帰還ラインも重くしない）
  bool catchable(const Fish&f)const{
   switch(f.state){case FS::Swim:case FS::Idle:case FS::Windup:case FS::Jet:case FS::Tired:case FS::Out:case FS::Scare:return !f.ghost;default:return false;}
  }
@@ -431,7 +452,7 @@ private:
     switch(it.kind){
      case ObjKind::Key:if(dd<30&&!R().keyTaken){R().keyTaken=R().hasKey=true;gone=true;ev("shard_pick",.8f,.8f);ev("beacon_chime",.8f);spawnSpark(px_,py_,14,'g',120);showBanner(0);}break;
      case ObjKind::Switch:if(dd<34&&!R().power){R().power=true;ev("beacon_ignite");ev("beacon_chime",.8f);spawnSpark(px_,py_,18,'s',120);ring(px_,py_,6,70,.6f,'s');showBanner(2);openDoor(1);showBanner(3);flash=.3f;return;}break;
-     case ObjKind::Chest:if(dd<34&&!(R().chests&(1u<<it.tag))){R().chests|=uint8_t(1u<<it.tag);R().lootNow|=uint8_t(1u<<it.tag);gone=true;ev("jingle.discovery");ev("beacon_chime",.9f);spawnSpark(px_,py_,26,'g',150);ring(px_,py_,8,90,.7f,'g');showBanner(it.tag==0?4:5,3.4f);flash=.4f;score+=it.tag==0?300:120;}break;
+     case ObjKind::Chest:if((dd<34||allyChestNear(px_,py_))&&!(R().chests&(1u<<it.tag))){R().chests|=uint8_t(1u<<it.tag);R().lootNow|=uint8_t(1u<<it.tag);gone=true;ev("jingle.discovery");ev("beacon_chime",.9f);spawnSpark(px_,py_,26,'g',150);ring(px_,py_,8,90,.7f,'g');showBanner(it.tag==0?4:5,3.4f);flash=.4f;score+=it.tag==0?300:120;}break;
      case ObjKind::Note:if(dd<38){if(noteId!=it.tag||noteT<=0){noteId=it.tag;noteT=6.f;if(!(R().notes&(1u<<it.tag)))ev("jingle.discovery",.5f);}else noteT=std::max(noteT,.8f);R().notes|=uint16_t(1u<<it.tag);}break;
      case ObjKind::DunExit:if(dd<32&&(dunArm||state==State::Auto)){leaveDungeon();return;}break;
      case ObjKind::Door:{
@@ -606,6 +627,7 @@ private:
    pending+=sp.slots;g->state=FS::Wrap;g->st=-n*0.07f;g->lv=std::max(sp.size,1);g->perfect=s.perfect&&g==s.hit&&sp.size==lv;g->sneak=g==s.hit&&s.sneak;g->multi=0;g->vx=g->vy=0;n++;
   }
   if(n>=2){for(Fish*g:hits)if(g->state==FS::Wrap)g->multi=n;bestMulti=std::max(bestMulti,n);ev("multi_catch",.8f);PopOpt o=numOpt(n,"x",1.3f);o.big=true;pop(L_matome,s.x,s.y-34,o);}
+  if(n&&s.manual&&lv>=2&&fx.blast.on())bubbleBlast(s.x,s.y);   // 溜めの泡の上位: 爆発
   if(n)ring(s.x,s.y,4,(s.manual?(T.area[lv]*fx.areaMul):0)+14,.22f,'w');else popFx(s.x,s.y,lv-1,4,(s.manual?(T.area[lv]*fx.areaMul):0)+14,.22f,'r');
   if(!n){   // 外れたら弾ける（連鎖は切らない。群れは散る）
    misses++;if(s.hit||s.dodged)ev("bubble_miss",.7f,1.2f);else ev("bubble_pop",.5f);spawnBub(s.x,s.y,5+lv*2,60);
@@ -621,6 +643,7 @@ private:
   if(wx==Wx::Storm&&g.multi>=2)mult*=1+.1f*float(std::min(g.multi,5)-1);   // 嵐: まとめ取りの加点（売値そのものは上げない）
   if(sea12&&g.zone>=0){const BiomeFx zf=biomeFx(zoneBio(g.zone));if(zf.depthValue>0){const float top=float((SEA_OFF+3)*TILE),span=float((ROWS-1)*TILE)-top;mult*=1.f+zf.depthValue*clampf((g.y-top)/span,0,1);}}   // 海溝: 深いほど高い魚
   g.val=int(std::lround(sp.value*mult/5))*5;
+  if(g.ally){g.val*=g.amt;spawnSpark(g.x,g.y,3,'w',60);spawnBub(g.x,g.y,2,40);ev("bubble_wrap",.3f,std::min(1.9f,1+.06f*float(chain-1)));return;}   // 仲間・爆発・爆雷の束: コンボには数えるが、止め・揺れ・札は出さない（潜水士の手応えを埋めない）
   if(g.perfect)perfects++;if(g.sneak)sneaks++;
   freeze=std::max(freeze,T.hitstop[sp.size]+(g.perfect?.03f:0));shake=std::max(shake,1.5f+sp.size*1.3f+(g.perfect?1:0));
   char col=g.kind==Star?'s':g.perfect?'g':'w';
@@ -629,15 +652,194 @@ private:
   if(g.kind==Star){flash=.5f;ev("starbubble_first");ev("jingle.discovery",.7f);PopOpt o;o.big=true;o.max=1.6f;pop(L_hoshi,g.x,g.y-40,o);}
   else if(g.perfect){PopOpt o;o.big=true;pop(L_pittari,g.x,g.y-30,o);ev("beacon_chime",.6f,1.3f);ev("perfect",.7f);}
   else if(g.sneak){PopOpt o;o.big=true;pop(L_fuiuchi,g.x,g.y-30,o);}
-  if(chain>=2)pop(L_rensa,g.x+4,g.y-46,numOpt(chain,"x",1,'g'));
+  if(chain>=2){pops.erase(std::remove_if(pops.begin(),pops.end(),[](const Pop&q){return q.label==L_rensa;}),pops.end());pop(L_rensa,g.x+4,g.y-46,numOpt(chain,"x",1,'g'));}   // れんさの札は 1 枚だけ（多くの魚を一度に取っても重ならない）
   if(stats.firstCatch<0)stats.firstCatch=time;stats.catches.push_back(time);
  }
  void onBasket(Fish&g){
-  const Spec&sp=SP[g.kind];pending-=sp.slots;cargo.push_back({g.kind,g.val,g.perfect,g.sneak,g.sp});score+=g.val;g.state=FS::Gone;
+  const Spec&sp=SP[g.kind];pending-=sp.slots;cargo.push_back({g.kind,g.val,g.perfect,g.sneak,g.sp,g.amt,g.seen,g.src});score+=g.val;g.state=FS::Gone;(g.src==1?byAlly:g.src==2?byBlast:g.src==3?byMine:byDiver)+=uint64_t(g.amt);
   if(g.kind==Star)starMask|=uint16_t(1u<<std::min(11,std::max(0,g.zone)));
-  basketBump=.28f;fillT=.3f;ev(g.kind==Star?"basket_star_leak":"basket_in",.8f,std::min(1.8f,1+.07f*float(chain-1)));
-  Pop p{};p.label=L_NONE;p.sx=vs.coinX;p.sy=vs.coinY;p.t=0;p.max=.9f;p.hasNum=true;p.num=g.val;p.pre="+Y";p.col='g';p.screen=true;pops.push_back(p);
+  basketBump=.28f;fillT=.3f;ev(g.kind==Star?"basket_star_leak":"basket_in",g.src?.4f:.8f,std::min(1.8f,1+.07f*float(chain-1)));
+  if(!(g.src&&pops.size()>10)){Pop p{};p.label=L_NONE;p.sx=vs.coinX;p.sy=vs.coinY;p.t=0;p.max=.9f;p.hasNum=true;p.num=g.val;p.pre="+Y";p.col='g';p.screen=true;pops.push_back(p);}
   if(used()>=cap)ev("jingle.catch",.6f);
+ }
+ // ---- 仲間の艇・爆発・爆雷（WORLD_PLAN 4c・P4e）。艇は潜水士と同じ「包む→飛ぶ→かご」の道で魚を入れる（コンボ・売上は同じ。図鑑は潜水士に映った魚だけ）。
+ // 艇は空気を使わず、帰還ラインにも関わらない。かごは潜水士と共有で、艇は「潜水士の分の枠（allyReserve）」を残して止まる。
+ // 数: 艇の 1 匹は n 匹ぶん（n=fx.ally.amount）。群れ倍率（fx.herd）は売るとき Game::earn が 1 回だけ掛ける。ここ（決まりの側）では掛けない（数の見せ方だけが読む）
+ int allyReserve()const{return std::max(2,cap/4);}
+ bool allyRoom(const Spec&sp)const{return used()+sp.slots+allyReserve()<=cap;}
+ bool inView(float x,float y)const{return x>=cam.x-8&&x<=cam.x+float(vs.w)+8&&y>=cam.y-8&&y<=cam.y+float(vs.h)+8;}
+ bool allyCatchable(const Fish&f,bool shrimp)const{   // 星ものは潜水士の大きな泡だけ。エビ型は穴に隠れたタコも
+  if(f.kind==Star||f.ghost)return false;if(catchable(f))return true;return shrimp&&f.kind==Tako&&f.state==FS::Hidden;
+ }
+ bool crevice(const Fish&f)const{return solidAt(f.x-30,f.y)||solidAt(f.x+30,f.y)||solidAt(f.x,f.y-30)||solidAt(f.x,f.y+30);}   // 岩の隙間
+ // 魚を包んで かごへ飛ばす。n=その魚 1 匹が数える数・delay=包むまでの待ち・reserve=潜水士の分の枠を残すか（艇・爆雷は残す／潜水士の爆発は残さない）
+ bool grab(Fish&f,int n,float delay,uint8_t src,bool reserve=true){
+  const Spec&sp=SP[f.kind];if(reserve?!allyRoom(sp):used()+sp.slots>cap)return false;
+  pending+=sp.slots;f.state=FS::Wrap;f.st=-delay;f.lv=std::max(sp.size,1);f.perfect=false;f.sneak=false;f.multi=0;f.vx=f.vy=0;
+  f.ally=true;f.amt=std::max(1,std::min(24,n));f.src=src;f.seen=inView(f.x,f.y);return true;
+ }
+ // 取った数の勢いのある字（+1.2K）。群れ倍率込みの数・多いときは魚の塊も
+ void countPop(float x,float y,uint64_t fishN,Kind k){
+  const uint64_t shown=satMul64(fishN,std::max<uint32_t>(1,fx.herd));if(shown<2||pops.size()>18)return;
+  Pop p{};p.label=L_NONE;p.x=x;p.y=y;p.t=0;p.max=shown>=100?1.4f:1.f;p.col='g';p.big=shown>=100;p.txt[0]='+';fmtCount(shown,p.txt+1,sizeof p.txt-1);pops.push_back(p);
+  if(shown>=10&&clumps.size()<5)clumps.push_back({x,y+8,0,1.1f,shown,k});
+ }
+ // (cx,cy) から r の中の魚を近い順に take 束まで捕まえる。戻りは捕まえた束の数
+ int allyGrabAround(const Ally&a,float cx,float cy,float r,int take,uint8_t src=1,int n=-1,bool reserve=true,float delay0=0.f){
+  const bool shrimp=a.type==2&&src==1;int got=0;Kind k=Aji;const int nn=n<0?fx.ally.amount:n;
+  for(int i=0;i<take;i++){
+   Fish*b=nullptr;float bd=r;for(auto&f:fish){if(!allyCatchable(f,shrimp))continue;const float dd=hyp(f.x-cx,f.y-cy);if(dd<bd){bd=dd;b=&f;}}
+   if(!b||!grab(*b,nn,delay0+float(got)*.06f,src,reserve))break;k=b->kind;++got;
+  }
+  if(got)countPop(cx,cy-18,uint64_t(got)*uint64_t(nn),k);
+  return got;
+ }
+ void initAllies(){
+  allies.clear();const AllyFx&A=fx.ally;
+  for(int i=0;i<A.count&&i<AllyMax;i++){Ally a;a.type=uint8_t(A.type[size_t(i)]%AllyTypes);a.dir=(i&1)?-1:1;a.drop=3.f+float(i)*1.3f;
+   const Pt p=nearestOpen(d.x+(float(i)-float(A.count)*.5f)*22.f,d.y-18.f);a.x=p.x;a.y=p.y;a.face=d.face;allies.push_back(a);}
+ }
+public:
+ float allyDark(const Ally&a)const{   // 暗い所・夜の働きの落ち（0..1）。灯りの段が高いほど軽い（段 3 で 16%）
+  if(!sea12)return 0.f;const float br=float(ambient16(a.y,darkNow()))/16.f;if(br>=.5f)return 0.f;return (.5f-br)*2.f*(1.f-.28f*float(fx.ally.lightTier));
+ }
+private:
+ void allyMoveTo(Ally&a,float tx,float ty,float spd,float dt){
+  if(a.wpT>0){a.wpT-=dt;tx=a.wx;ty=a.wy;}
+  const float dx=tx-a.x,dy=ty-a.y,L=hyp(dx,dy),want=L>1.f?std::min(spd,L*4.f+10.f):0.f,k=std::min(1.f,dt*5.f);
+  a.vx+=((L>0?dx/L*want:0.f)-a.vx)*k;a.vy+=((L>0?dy/L*want:0.f)-a.vy)*k;
+  const float nx=a.x+a.vx*dt,ny=a.y+a.vy*dt;
+  if(clearBox(nx,a.y,8))a.x=nx;else a.vx*=-.2f;if(clearBox(a.x,ny,8))a.y=ny;else a.vy*=-.2f;
+  if(std::fabs(a.vx)>10)a.face=a.vx>0?1:-1;
+  if(L>24&&hyp(a.vx,a.vy)<spd*.25f)a.stuck+=dt;else a.stuck=0;
+  if(a.stuck>.7f){a.stuck=0;const auto pth=findPath(a.x,a.y,tx,ty);if(!pth.empty()){a.wx=pth[0].x;a.wy=pth[0].y;a.wpT=.5f;}}   // 岩に詰まったら、経路の次の点へ少し寄り道
+ }
+ // 画面の中の、まとまった群れの中心の魚（kindOnly<0 なら種類を問わない）。max 個数を返す
+ Fish* denseFish(float cx,float cy,float r,float rad,int kindOnly,int&best){
+  Fish*t=nullptr;best=1;
+  for(auto&f:fish){if(!allyCatchable(f,false)||(kindOnly>=0&&int(f.kind)!=kindOnly)||hyp(f.x-cx,f.y-cy)>r)continue;
+   int c=0;for(auto&g:fish)if(allyCatchable(g,false)&&(kindOnly<0||int(g.kind)==kindOnly)&&hyp(g.x-f.x,g.y-f.y)<rad)++c;if(c>best){best=c;t=&f;}}
+  return t;
+ }
+ void updAlly(Ally&a,int idx,float dt){
+  const AllyFx&A=fx.ally;const int ty=a.type;a.anim+=dt;a.cool=std::max(0.f,a.cool-dt);
+  if(!clearBox(a.x,a.y,5)||hyp(a.x-d.x,a.y-d.y)>420){const Pt p=nearestOpen(d.x+(float(idx)-float(A.count)*.5f)*20.f,d.y-24.f);a.x=p.x;a.y=p.y;a.vx=a.vy=0;a.wpT=0;a.mode=0;a.ready=false;}   // 迷ったら潜水士のそばへ戻る
+  const float dk=allyDark(a),spd=ALLY_SPD[ty]*A.speedMul,rng=ALLY_RNG[ty]*A.rangeMul*(1.f-.55f*dk),take=float(ALLY_TAKE[ty]);(void)take;
+  const float ang=float(idx)*6.2832f/float(std::max(1,A.count))+time*.35f;
+  const float hx=d.x+std::cos(ang)*(44.f+float(idx)*5.f),hy=d.y-10.f+std::sin(ang)*(26.f+float(idx)*3.f);   // 付いて来る位置（潜水士のまわりを回る）
+  const int tk=ALLY_TAKE[ty];
+  switch(ty){
+   case 0:{   // 小舟: 潜水士のそばの、近くの 1 匹
+    Fish*t=nullptr;float bd=rng;
+    for(auto&f:fish)if(allyCatchable(f,false)){const float dd=hyp(f.x-d.x,f.y-d.y);if(dd<bd){bd=dd;t=&f;}}
+    if(t){allyMoveTo(a,t->x,t->y,spd,dt);if(a.cool<=0&&hyp(t->x-a.x,t->y-a.y)<16&&allyGrabAround(a,t->x,t->y,18,tk))a.cool=ALLY_CD[0];}
+    else allyMoveTo(a,hx,hy,spd,dt);
+    break;}
+   case 1:{   // はくちょう: 群れの端から端へ横切って、網でまとめる
+    a.beam+=dt;
+    if(a.mode==0){
+     a.sx-=dt;
+     if(a.sx<=0){a.sx=.3f;int bn;Fish*t=denseFish(d.x,d.y,rng*2.2f,44.f,Aji,bn);
+      if(t){a.dir=t->x>a.x?1:-1;a.px=t->x-float(a.dir)*62.f;a.py=t->y;a.sy=t->x+float(a.dir)*62.f;a.mode=1;a.beam=0;}}
+     if(a.mode==0)allyMoveTo(a,hx,hy,spd,dt);
+    }
+    if(a.mode==1){allyMoveTo(a,a.px,a.py,spd,dt);if(hyp(a.x-a.px,a.y-a.py)<12||a.beam>3.f){a.mode=2;a.beam=0;}}
+    if(a.mode==2){   // 網を引いて横切る
+     allyMoveTo(a,a.sy,a.py,spd*1.1f,dt);
+     if(a.cool<=0&&allyGrabAround(a,a.x+float(a.dir)*8.f,a.y,26.f,tk))a.cool=ALLY_CD[1];
+     if(std::fabs(a.x-a.sy)<10||a.beam>4.f){a.mode=0;a.sx=.5f;}}
+    break;}
+   case 2:{   // エビ型: 岩の隙間・穴の魚と宝箱
+    Fish*t=nullptr;float bs=1e9f;
+    for(auto&f:fish){if(!allyCatchable(f,true))continue;const float dd=hyp(f.x-d.x,f.y-d.y);if(dd>rng)continue;
+     const bool hole=f.kind==Tako||crevice(f);if(!hole&&dd>rng*.45f)continue;const float sc=dd+(hole?0.f:rng*.5f);if(sc<bs){bs=sc;t=&f;}}
+    if(t){allyMoveTo(a,t->x,t->y,spd,dt);if(a.cool<=0&&hyp(t->x-a.x,t->y-a.y)<17&&allyGrabAround(a,t->x,t->y,20,tk))a.cool=ALLY_CD[2];}
+    else allyMoveTo(a,hx,hy,spd,dt);
+    break;}
+   case 3:{   // マンタ型: 画面を速く往復して、触れた魚を取る
+    const float half=190.f*std::max(.7f,std::min(1.7f,A.rangeMul))*(1.f-.3f*dk),tx=d.x+float(a.dir)*half,tyy=d.y+std::sin(time*1.6f+float(idx))*55.f;
+    allyMoveTo(a,tx,tyy,spd,dt);if(std::fabs(a.x-tx)<24)a.dir=-a.dir;
+    if(a.cool<=0&&allyGrabAround(a,a.x,a.y,22.f*std::sqrt(A.rangeMul)*(1.f-.4f*dk),tk))a.cool=ALLY_CD[3];
+    break;}
+   case 4:{   // 深海の鐘: 止まって、光で周りの魚を吸い寄せる
+    if(!a.ready||hyp(a.px-d.x,a.py-d.y)>150){const Pt p=nearestOpen(d.x+float(idx%2?-1:1)*(62.f+float(idx)*8.f),d.y-34.f);a.px=p.x;a.py=p.y;a.ready=true;a.beam=0;}
+    allyMoveTo(a,a.px,a.py,spd,dt);a.beam+=dt;const bool pull=std::fmod(a.beam,2.6f)<1.6f;a.mode=pull?1:0;
+    if(pull){
+     for(auto&f:fish){if(!allyCatchable(f,false))continue;const float L=hyp(a.x-f.x,a.y-f.y);if(L>=rng||L<8.f)continue;
+      const float st=64.f*dt,nx=f.x+(a.x-f.x)/L*st,ny=f.y+(a.y-f.y)/L*st;if(clearBox(nx,f.y,6))f.x=nx;if(clearBox(f.x,ny,6))f.y=ny;}
+     if(a.cool<=0&&allyGrabAround(a,a.x,a.y,16.f,tk))a.cool=ALLY_CD[4];}
+    break;}
+   default:{   // 星船の脱出艇: 群れの上へ行き、光線で吸い上げる
+    a.beam+=dt;
+    if(a.mode==0){a.sx-=dt;
+     if(a.sx<=0&&a.cool<=0){a.sx=.35f;int bn;Fish*t=denseFish(d.x,d.y,rng,46.f,-1,bn);if(t){a.px=t->x;a.py=t->y;a.mode=1;a.beam=0;}}
+     if(a.mode==0)allyMoveTo(a,hx,hy,spd,dt);}
+    if(a.mode==1){allyMoveTo(a,a.px,a.py-54.f,spd,dt);if(hyp(a.x-a.px,a.y-(a.py-54.f))<10||a.beam>3.f){a.mode=2;a.beam=0;}}
+    if(a.mode==2){   // 光線: 0.7 秒かけて群れを寄せ、終わりにまとめて吸い上げる
+     a.vx*=.8f;a.vy*=.8f;const float rr=40.f*std::sqrt(A.rangeMul);
+     for(auto&f:fish){if(!allyCatchable(f,false))continue;const float L=hyp(a.px-f.x,a.py-f.y);if(L>=rr||L<4.f)continue;const float st=95.f*dt,nx=f.x+(a.px-f.x)/L*st,ny=f.y+(a.py-f.y)/L*st;if(clearBox(nx,f.y,6))f.x=nx;if(clearBox(f.x,ny,6))f.y=ny;}
+     if(a.beam>=.7f){allyGrabAround(a,a.px,a.py,rr*.8f,tk);a.mode=0;a.cool=ALLY_CD[5];a.sx=.4f;}}
+    break;}
+  }
+  // 腕: 星のかけらを拾う（エビ型は元から腕がある）
+  const float arm=A.arm+(ty==2?24.f:0.f);
+  if(arm>0)for(auto&sh:shards)if(!sh.got&&hyp(sh.x-a.x,sh.y-a.y)<arm){sh.got=true;shardCount++;score+=int(10*bfx.shardMul);ev("shard_pick",.3f,1.2f);spawnSpark(sh.x,sh.y,4,'s',60);}
+  // 爆雷をまく: 魚が近くにいるときだけ
+  if(fx.blast.mine>0){a.drop-=dt;
+   if(a.drop<=0){bool nearFish=false;for(auto&f:fish)if(allyCatchable(f,false)&&hyp(f.x-a.x,f.y-a.y)<100.f){nearFish=true;break;}
+    if(nearFish&&int(mines.size())<mineMax()){mines.push_back({a.x,a.y+6.f,0,0,0,-1.f,0,false});a.drop=6.5f;spawnBub(a.x,a.y+6.f,2,20);}else a.drop=.8f;}}
+ }
+ bool allyChestNear(float x,float y)const{for(auto&a:allies)if((fx.ally.chest||a.type==2)&&hyp(a.x-x,a.y-y)<30.f+fx.ally.arm+(a.type==2?24.f:0.f))return true;return false;}
+ // ---- 爆雷
+ int mineMax()const{return std::min(14,2+2*int(fx.blast.mines));}
+ float mineR()const{return 40.f+7.f*float(fx.blast.mine)+16.f*float(fx.blast.big);}
+ static float chainMul(int k){return std::min(5.f,1.f+.25f*float(std::max(1,k)-1));}   // 連鎖の k 番目の倍率（1 番目 ×1・5 番目 ×2・17 番目で ×5）
+ // 爆発 1 回: (x,y) から R の中の魚を take 束まで、n 匹ぶんずつ捕まえる。戻りは捕まえた匹の数（画面の魚の数）
+ uint64_t explodeAt(float x,float y,float R,int take,int n,uint8_t src,int chainNo,bool reserve,float delay0){
+  uint64_t got=0;int cnt=0;Kind kind=Aji;Ally dummy;
+  for(int i=0;i<take;i++){
+   Fish*b=nullptr;float bd=R;for(auto&f:fish){if(!allyCatchable(f,false))continue;const float dd=hyp(f.x-x,f.y-y);if(dd<bd){bd=dd;b=&f;}}
+   if(!b||!grab(*b,n,delay0+float(cnt)*.05f,src,reserve))break;kind=b->kind;got+=uint64_t(std::max(1,std::min(24,n)));++cnt;
+  }
+  (void)dummy;ring(x,y,6,R,.32f,'g');popFx(x,y,2,6,R,.3f,'w');spawnSpark(x,y,8,'g',130);   // 演出は軽く（輪 1・弾け 1・火花 8）
+  shake=std::max(shake,src==2?2.5f:1.6f);flash=std::max(flash,.12f);ev("wall_bump",.7f,.8f);ev("multi_catch",.5f);
+  if(cnt){countPop(x,y-22,got,kind);bestBlastFish=std::max<uint64_t>(bestBlastFish,got);}
+  for(auto&m:mines)if(m.fuse==-1.f&&hyp(m.x-x,m.y-y)<R){m.fuse=.1f;m.chain=chainNo+1;}   // 爆発は近くの爆雷を誘爆させる
+  return got;
+ }
+ uint64_t bestBlastFish=0;
+ void mineBoom(size_t i){
+  const Mine m=mines[i];const int k=std::max(1,m.chain);bestMineChain=std::max(bestMineChain,k);
+  const int n=std::max(1,int(std::lround(float(1+fx.blast.big)*chainMul(k))));
+  explodeAt(m.x,m.y,mineR(),5+int(fx.blast.mines),n,3,k,true,0.f);
+  if(fx.blast.link>0){const float lr=mineR()*(1.15f+.25f*float(fx.blast.link));   // 誘爆: 周りの爆雷へ連鎖
+   for(size_t j=0;j<mines.size();j++)if(j!=i&&mines[j].fuse==-1.f&&hyp(mines[j].x-m.x,mines[j].y-m.y)<lr){mines[j].fuse=.12f;mines[j].chain=k+1;}}
+ }
+ void updMines(float dt){
+  for(auto&m:mines){m.t+=dt;
+   if(m.fuse==-1.f){   // 漂う（ゆっくり上へ・横に揺れる）
+    m.vx=std::sin(m.t*.7f+m.y*.013f)*6.f;m.vy=-6.f+std::sin(m.t*1.3f+m.x*.01f)*4.f;
+    const float nx=m.x+m.vx*dt,ny=m.y+m.vy*dt;if(!solidAt(nx,m.y))m.x=nx;if(!solidAt(m.x,ny))m.y=ny;
+    if(m.t>45.f){m.fuse=-3.f;spawnBub(m.x,m.y,3,30);}   // 使われない爆雷は 45 秒で消える
+   }else if(m.fuse>=0.f){m.fuse-=dt;if(m.fuse<=0.f)m.fuse=-9.f;}
+  }
+  for(size_t i=0;i<mines.size();i++)if(mines[i].fuse==-9.f)mineBoom(i);
+  mines.erase(std::remove_if(mines.begin(),mines.end(),[](const Mine&m){return m.fuse==-9.f||m.fuse==-3.f;}),mines.end());
+ }
+ // 泡の爆発（溜めの泡の上位）: 当たった所を中心に周りの魚を吹き飛ばし、連鎖で次の群れへ移る
+ void bubbleBlast(float x,float y){
+  const BlastFx&B=fx.blast;float R=52.f+9.f*float(B.range);const int take=3+2*int(B.blast);const int n0=1+(int(B.blast)-1)/2;float cx=x,cy=y;++blasts;
+  for(int k=0;k<=int(B.chain);k++){
+   if(k>0){Fish*t=nullptr;int bn=0;const float cr=118.f+12.f*float(B.chain);
+    for(auto&f:fish)if(allyCatchable(f,false)){const float dd=hyp(f.x-cx,f.y-cy);if(dd>=cr||dd<R*.5f)continue;int c=0;for(auto&g:fish)if(allyCatchable(g,false)&&hyp(g.x-f.x,g.y-f.y)<R*.8f)++c;if(c>bn){bn=c;t=&f;}}
+    if(!t)break;cx=t->x;cy=t->y;R*=.92f;}
+   const int n=std::max(1,int(std::lround(float(n0)*chainMul(k+1))));
+   if(!explodeAt(cx,cy,R,take,n,2,k+1,false,float(k)*.12f)&&k>0)break;
+  }
+ }
+ void countTick(float dt){
+  uint64_t n=0;for(auto&c:cargo)n+=uint64_t(c.n);const double tgt=double(satMul64(n,std::max<uint32_t>(1,fx.herd)));
+  if(tgt>shownCount+.5)countBump=.45f;shownCount+=(tgt-shownCount)*std::min(1.0,double(dt)*7.0);if(std::fabs(tgt-shownCount)<.6)shownCount=tgt;countBump=std::max(0.f,countBump-dt);
  }
  // ---- 魚
  void moveFish(Fish&f,float dt,float h=6){
@@ -710,7 +912,7 @@ private:
 public:
  // 時間あたりの空気の減り: 基準 × 呼吸器 ×（星を持っていれば・嵐なら）×深さ。深さは海底の上（開けた水の底）から最下部へ向けて最大 +80%（深く潜るほど減りが早い）
  float depthDrain()const{const float top=float((SEA_OFF+3)*TILE),span=float((ROWS-1)*TILE)-top;return 1.f+T.depthDrain*clampf((d.y-top)/span,0,1);}
- float drainNow()const{bool hasStar=false;for(auto&c:cargo)if(c.kind==Star)hasStar=true;return T.drain*fx.drainMul*depthDrain()*(hasStar?T.starDrain:1.f)*(wx==Wx::Storm?StormDrain:1.f)*bfx.drain*(layerNow()>=2?fx.deepMul:1.f)*(inCurrent&&inCurrent->vy<-60.f?1.f+(VentDrain-1.f)*(1.f-fx.prot.cool):1.f);}
+ float drainNow()const{bool hasStar=false;for(auto&c:cargo)if(c.kind==Star)hasStar=true;return T.drain*fx.drainMul*depthDrain()*(hasStar?T.starDrain:1.f)*(wx==Wx::Storm?StormDrain:1.f)*bfx.drain*(inCurrent&&inCurrent->vy<-60.f?1.f+(VentDrain-1.f)*(1.f-fx.prot.cool):1.f);}
  float beamX()const{return zoneX(sb)+WW*(.5f+.42f*std::sin(6.2832f*time/BeamPeriod));}   // 星船の外殻: 見張りの光の中心（絶対の x）。区を横へ往復する
  void beamStep(){const float bx=beamX();for(auto&s:schools)if(s.zone==sb.zone&&std::fabs(s.cx-bx)<BeamHalf)s.scare=std::max(s.scare,.6f);
   for(auto&f:fish)if(f.zone==sb.zone&&f.kind==Ika&&f.state==FS::Idle&&std::fabs(f.x-bx)<BeamHalf){Pt aw{bx,f.y};jet(f,&aw);}}   // 光に入った群れは驚き、イカは逃げる
@@ -796,7 +998,7 @@ public:
    Pt wp=d.path[0];float dx=wp.x-d.x,dy=wp.y-d.y,L=hyp(dx,dy);bool last=d.path.size()==1;
    if(L<3&&last){d.path.clear();d.hasTgt=false;}
    else if(L<6&&!last)d.path.erase(d.path.begin());
-   else{float vmax=T.swim*fx.swimMul*bfx.swim*stickyMul()*(returning?T.returnSpeed*fx.homeSpeed:1.f)*(1-T.cargoSlow*used()),v=last?std::min(vmax,L*5+10):vmax;dvx=dx/L*v;dvy=dy/L*v;}
+   else{float vmax=T.swim*fx.swimMul*bfx.swim*stickyMul()*(returning?T.returnSpeed:1.f)*(1-T.cargoSlow*usedSelf()),v=last?std::min(vmax,L*5+10):vmax;dvx=dx/L*v;dvy=dy/L*v;}
   }
   float k=1-std::exp(-dt*T.accel*bfx.accel);d.vx+=(dvx-d.vx)*k;d.vy+=(dvy-d.vy)*k;
   float bd=std::exp(-dt*T.dashDecay*bfx.dashDecay);d.bx*=bd;d.by*=bd;
@@ -828,20 +1030,25 @@ public:
     if(g.kind==Ika&&g.alert&&(g.state==FS::Idle||g.state==FS::Windup)&&dd<64&&(g.x-s.x)*s.vx+(g.y-s.y)*s.vy>0){Pt a{s.x,s.y};jet(g,&a);s.lost=true;s.dodged=true;s.life=std::min(s.life,s.t+.2f);continue;}
     if(dd<SP[g.kind].r+br&&catchable(g)){s.hit=&g;s.sneak=g.kind==Ika&&!g.alert&&g.state==FS::Idle;break;}
    }
+   for(auto&m:mines)if(m.fuse==-1.f&&hyp(m.x-s.x,m.y-s.y)<16+br){m.fuse=.05f;m.chain=1;}   // 泡が爆雷に触れると誘爆
    if(s.hit||solidAt(s.x,s.y)||s.t>s.life){resolve(s);s.dead=true;}
    if(rnd()<dt*30){Part p{};p.k=PK::Bub;p.x=s.x;p.y=s.y;p.vy=-12;p.max=.35f;p.r=1;addPart(p);}
   }
   shotsLive.erase(std::remove_if(shotsLive.begin(),shotsLive.end(),[](const Shot&s){return s.dead;}),shotsLive.end());
   for(auto&s:schools)updSchool(s,dt*(sea12?zft[size_t(s.zone)]:1.f));
   for(auto&f:fish){if(sea12&&std::fabs(f.x-d.x)>760.f&&f.state!=FS::Wrap&&f.state!=FS::Fly)continue;updFish(f,(sea12&&f.state!=FS::Wrap&&f.state!=FS::Fly)?dt*zft[size_t(f.zone)]:dt);}   // 時の淀み: 魚の時間が遅い
-  if(bfx.beam)beamStep();   // 連なりの海: 遠い区の魚は止めておく（画面の外・数が多い）
+  if(bfx.beam)beamStep();
+  if(state==State::Dive){   // 仲間の艇・爆雷（空気も帰還ラインも使わない）
+   if(int(allies.size())!=std::min(fx.ally.count,AllyMax))initAllies();
+   for(size_t i=0;i<allies.size();i++)updAlly(allies[i],int(i),dt);updMines(dt);}
+  for(auto&c:clumps)c.t+=dt;clumps.erase(std::remove_if(clumps.begin(),clumps.end(),[](const Clump&c){return c.t>=c.max;}),clumps.end());countTick(dt);   // 連なりの海: 遠い区の魚は止めておく（画面の外・数が多い）
 
   // 拾い物・灯標・隠し部屋
   shardT-=dt;if(shardT<=0)shardStreak=0;
   for(auto&s:shards)if(!s.got){
    s.t+=dt;float dd=hyp(s.x-d.x,s.y-d.y);
-   if(dd<34+fx.armR){s.pull=std::min(1.f,s.pull+dt*5);s.x+=(d.x-s.x)*s.pull*dt*12;s.y+=(d.y-s.y)*s.pull*dt*12;}
-   if(dd<12+fx.armR){s.got=true;shardCount++;score+=int(10*bfx.shardMul);shardStreak++;shardT=1.3f;ev("shard_pick",.5f,std::min(2.f,.9f+shardStreak*.12f));spawnSpark(s.x,s.y,5,'s',60);}
+   if(dd<34){s.pull=std::min(1.f,s.pull+dt*5);s.x+=(d.x-s.x)*s.pull*dt*12;s.y+=(d.y-s.y)*s.pull*dt*12;}
+   if(dd<12){s.got=true;shardCount++;score+=int(10*bfx.shardMul);shardStreak++;shardT=1.3f;ev("shard_pick",.5f,std::min(2.f,.9f+shardStreak*.12f));spawnSpark(s.x,s.y,5,'s',60);}
   }
   for(auto&b:beacons){b.t+=dt;
    if(!b.on&&hyp(b.x-d.x,b.y-30-d.y)<34){b.on=true;b.t=0;beaconMask|=1u<<(b.zone*2+b.slot);air=std::min(fx.airMax,air+fx.beaconAir);ev("beacon_ignite");ev("beacon_air",.8f);pop(L_air,b.x-10,b.y-70,numOpt(int(T.beaconAir),"+",1.4f));ring(b.x,b.y-50,6,60,.5f,'s');spawnSpark(b.x,b.y-50,16,'s',110);flash=.25f;}}
@@ -856,7 +1063,7 @@ public:
   // 帰還ライン: 出口までの道のり（exitField）を、泳ぐ速さ（推進）・かごの重さ・減り（呼吸器・星・嵐）から空気に換算した量。空気がこれを切ると、帰りの途中で尽きる
   const Field&ef=exitField();const int hc=int(clampf(std::floor((d.x-zoneX(sb))/TILE),0,COLS-1)),hr=int(clampf(std::floor(d.y/TILE),0,ROWS-1));float fd=ef.d[size_t(hr*COLS+hc)];
   homeDist=std::max(0.f,fd);
-  need=homeDist/(T.swim*fx.swimMul*T.returnSpeed*fx.homeSpeed*(1-T.cargoSlow*used()))*drain*1.08f+T.homeMargin;
+  need=homeDist/(T.swim*fx.swimMul*T.returnSpeed*(1-T.cargoSlow*usedSelf()))*drain*1.08f+T.homeMargin;
   {static const int DC[8]={1,-1,0,0,1,1,-1,-1},DR[8]={0,0,1,-1,1,-1,1,-1};float bd=fd<0?1e9f:fd;int bk=-1;   // 出口へ下る向き（隣のマスで距離が一番小さい所）
    for(int k=0;k<8;k++){int nc=hc+DC[k],nr=hr+DR[k];if(nc<0||nr<0||nc>=COLS||nr>=ROWS)continue;float v=ef.d[size_t(nr*COLS+nc)];if(v>=0&&v<bd){bd=v;bk=k;}}
    float hx=bk>=0?float(DC[bk]):homeExit.x-d.x,hy=bk>=0?float(DR[bk]):homeExit.y-d.y,hl=hyp(hx,hy);if(hl>0){homeDx=hx/hl;homeDy=hy/hl;}}
@@ -870,7 +1077,7 @@ public:
   syncZones();bindWorld();dunStep(dt);updFx(dt);camera();
  }
  Result result()const{
-  Result r;for(auto&c:cargo){r.n[c.kind]++;r.val[c.kind]+=c.val;}
+  Result r;for(auto&c:cargo){r.n[c.kind]+=c.n;r.val[c.kind]+=c.val;}
   r.score=score;r.shards=shardCount;r.bestChain=bestChain;r.time=time;r.perfects=perfects;r.sneaks=sneaks;r.bestMulti=bestMulti;r.rescued=rescued;
   r.autoReturned=autoReturned;r.autoKept=autoKept;r.autoLost=autoLost;r.repair=repair;
   r.stars=rescued?0:autoReturned?1:score>=900?3:score>=450?2:1;   // 自動帰還は星 1（代償）

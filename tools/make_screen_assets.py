@@ -236,25 +236,27 @@ DIVE_LABELS = {'l_auto': ('自動帰還', 12, 'WA'), 'l_kanki': ('帰還', 10, '
 plate('dn_t0', '遺棄船「白鳥丸」', 12, 'LT'); plate('dn_first', '初踏破', 12, 'WA'); plate('dn_xc0', '白鳥丸の船長服', 12, 'WH'); plate('dn_xb0', '漁船改・はくちょうの設計図', 12, 'WH')
 plate('dn_xs0', '船長の手袋', 12, 'WH'); plate('dn_rep', '素材と お金', 12, 'WH'); plate('dn_side', '脇の宝箱: 素材', 12, 'WH'); plate('dn_h', '白鳥丸', 10, 'LT')
 # 工房の「潜水艇」「艇の部品」「スーツ」「衣装」の頁（P4b・include/chaos/submarine.hpp・workshop_rows.hpp）。名前は 28 文字まで・行の効果は 13 文字ほど
-HULLS = [('小舟', '星灯標の区へ 下ろす'), ('漁船改・はくちょう', '訪れた区へ・かご +2'), ('エビ型探査艇', '腕とソナー・訪れた区へ'), ('マンタ型高速艇', '帰りが速い・先の区へ'), ('深海の鐘', '耐圧・深場の空気が楽'), ('星船の脱出艇', '全部の枠・2 つ先の区へ')]
-PARTS = [('推進', '泳ぐ速さが 上がる'), ('灯り', 'ライトが 広く 明るい'), ('腕', '遠くの かけらを 拾う'), ('ソナー', '海図に 入口が 出る'), ('倉', 'かごの枠が 増える'), ('特殊', '出発の空気が 増える')]
+HULLS = [('小舟', '付いて来て 近くの 1 匹'), ('漁船改・はくちょう', '群れを 網で まとめる'), ('エビ型探査艇', '岩の隙間・穴と 宝箱'), ('マンタ型高速艇', '画面を 速く 往復'), ('深海の鐘', '止まって 光で 吸い寄せる'), ('星船の脱出艇', '光線で 群れを 吸い上げる')]
+HULL_MOVE = [('付いて来て', '近くの 1 匹'), ('群れを 横切り', '網で まとめる'), ('岩の隙間・穴', '宝箱も 拾う'), ('画面を 往復', '速く 広く'), ('止まって 光で', '吸い寄せる'), ('光線で 群れを', '吸い上げる')]
+PARTS = [('推進', '艇の速さが 上がる'), ('灯り', '艇の灯り・夜も働く'), ('腕', 'かけらと 宝箱を 拾う'), ('ソナー', '探す範囲・海図の入口'), ('倉', 'かごの枠が 増える'), ('網', '1 回に 捕まえる数')]
 SUITS = [('兜', 'ライト・放射の盾'), ('空気筒', 'ボンベ・熱水の冷却'), ('足ひれ', '速さ・氷と海溝の備え'), ('手袋', '泡の力・磁石の遮り'), ('背負い', 'かご・重力と時の錨')]
 SUIT_PERK = ['ライトが 明るい', '空気が 増える', '泳ぎが 速い', '泡の力が 増す', 'かごが 広がる']
 SUIT_GUARD = ['放射の盾（墜落痕）', '冷却の被膜（熱水）', '氷のグリップ・海溝', '磁石の遮り', '重力の錨・時の錨']
 COSTUMES = [('ふつうの潜水服', '特典は なし'), ('白鳥丸の船長服', '売値 +5%')]
 for _i, _t in enumerate(['工房・潜水艇', '工房・艇の部品', '工房・スーツ', '工房・衣装']): plate(f'g_tp{_i + 2}', _t, 13, 'CR')
 for _i, (_n, _e) in enumerate(HULLS): plate(f'hn{_i}', _n, 12, 'WH'); plate(f'hn{_i}h', _n, 12, 'LT'); plate(f'he{_i}', _e, 10, 'GY')
+for _i, (_a, _b) in enumerate(HULL_MOVE): plate(f'hm{_i}a', _a, 10, 'C1'); plate(f'hm{_i}b', _b, 10, 'C1')
 for _i, (_n, _e) in enumerate(PARTS): plate(f'pk{_i}', _n, 12, 'WH'); plate(f'pk{_i}h', _n, 12, 'LT'); plate(f'pe{_i}', _e, 10, 'GY')
 for _i, (_n, _e) in enumerate(SUITS): plate(f'su{_i}', _n, 12, 'WH'); plate(f'su{_i}h', _n, 12, 'LT'); plate(f'ue{_i}', _e, 10, 'GY'); plate(f'sp{_i}', SUIT_PERK[_i], 10, 'WH'); plate(f'sg{_i}', SUIT_GUARD[_i], 10, 'C2')
 for _i, (_n, _e) in enumerate(COSTUMES): plate(f'cw{_i}', _n, 12, 'WH'); plate(f'cw{_i}h', _n, 12, 'LT'); plate(f'ce{_i}', _e, 10, 'GY')
 plate('hn_u', '？？？', 12, 'GY'); plate('he_u', '設計図を まだ 持っていない', 10, 'GY'); plate('cw_u', '？？？', 12, 'GY'); plate('ce_u', 'ダンジョンで 手に入る', 10, 'GY'); plate('pk_no', 'この艇には 枠が ない', 10, 'GY')
 for _i, (_t, _c) in enumerate([('なし', 'GY'), ('普通', 'WH'), ('珍しい', 'C2'), ('星船製', 'LT')]): plate(f'pt{_i}', _t, 10, _c)
-plate('hs_u1', '設計図が まだ ない', 10, 'GY'); plate('hs_u2', 'ダンジョンで 探す', 10, 'GY'); plate('hs_home', '帰りの空気', 10, 'C1'); plate('hs_deep', '深場の空気', 10, 'C1'); plate('hs_lamp', '星灯標の区だけ', 10, 'WH')
-plate('hs_drop', '下ろせる 第', 10, 'C1'); plate('hs_ku', '区まで', 10, 'C1'); plate('hs_slot', '部品の枠', 10, 'C1'); plate('hs_cap2', '部品の段 〜', 10, 'C1'); plate('hs_now', 'いまの段', 10, 'C1'); plate('hs_guard', '備えの強さ', 10, 'C1')
+plate('hs_u1', '設計図が まだ ない', 10, 'GY'); plate('hs_u2', 'ダンジョンで 探す', 10, 'GY'); 
+plate('hs_slot', '部品の枠', 10, 'C1'); plate('hs_cap2', '部品の段 〜', 10, 'C1'); plate('hs_now', 'いまの段', 10, 'C1'); plate('hs_guard', '備えの強さ', 10, 'C1')
 plate('hs_cos', '衣装', 10, 'C1'); plate('hs_cosn', '見た目だけ・特典あり', 10, 'GY')
 plate('ws_own', '建造済み', 10, 'C1'); plate('ws_ride', '乗船中', 10, 'LT'); plate('ws_worn', '着用中', 10, 'LT'); plate('ws_has', '持っている', 10, 'C1')
 plate('g_build', 'つくる', 13, 'LT'); plate('g_ride', 'のる', 13, 'LT'); plate('g_riding', '乗っています', 12, 'GY'); plate('g_unk', 'まだ ない', 13, 'GY'); plate('g_noslot', '枠が ない', 13, 'GY'); plate('g_wear', '着る', 13, 'LT'); plate('g_worn', '着ています', 12, 'GY')
-plate('z_sub', '潜水艇で 下ろす', 10, 'C1'); plate('z_sonar', '入口', 10, 'LT'); plate('h_sub', '潜水艇', 10, 'LT')
+plate('z_sonar', '入口', 10, 'LT'); plate('h_sub', '潜水艇', 10, 'LT')
 def dive_labels():
     from PIL import ImageFilter
     for name, (text, size, col) in DIVE_LABELS.items():

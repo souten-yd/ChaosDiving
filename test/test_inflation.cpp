@@ -4,6 +4,8 @@
 #include "chaos/game.hpp"
 #include "chaos/save.hpp"
 #include "bot_dive.hpp"
+#include "chaos/dive3.hpp"
+#include "chaos/dive_result.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -35,7 +37,7 @@ static double weight(int i){
   case sk::E_TREASURE:case sk::E_PREMIUM:case sk::E_REQUEST:case sk::E_FSELL:case sk::E_STARPRICE:case sk::E_BIOME:case sk::E_LAYER:return 4;
   case sk::E_FLINE:case sk::E_FMARKET:case sk::E_FBAIT:case sk::E_FSTAR:case sk::E_CATCH:case sk::E_HOOK:return 3;
   case sk::E_NONE:return 2;
-  case sk::E_SUB:case sk::E_BLAST:case sk::E_HULL:return .6;
+  case sk::E_SUB:case sk::E_BLAST:case sk::E_HULL:return getenv("WSUB")?atof(getenv("WSUB")):8;   // 仲間と爆発は第二の稼ぎ手。人間は稼ぎの根元と同じくらい早めに買う
   default:return 1.5;
  }
 }
@@ -57,7 +59,31 @@ static void spendSub(Game&g){
  for(int round=0;round<3;round++){for(int s=0;s<SuitSlots;s++)g.upgradeSuit(s);for(int k=0;k<PartKinds;k++)g.upgradePart(k);}
  g.permanent.mats=keepMats;g.permanent.parts=keepParts;g.next();
 }
-struct Sea{uint64_t earnedSum=0,coinsEnd=0,earned=0,diveLast=0,castLast=0,fishLast=0,diveFish=0,diveFishMax=0,castFishMax=0,diveFirst=0,castFirst=0;int owned=0,levels=0;uint32_t memGain=0,memories=0;double sellMul=0;uint64_t dayIncome[7]{};};
+
+// v3 の潜水（仲間・爆発つき）のボット: 実際の dive3::Game を実際の効果（diveEffects）で動かし、潜水士は最寄りの魚へ泡を撃つだけ（爆発の木があれば中の泡）。
+// 空気が帰還ラインの手前・かごが満杯・150 秒で浮上。結果は finishDive3 で従来の Game へ移す（売上・図鑑・保存はそのまま）。取り手ごとの匹数（潜水士・仲間・爆発・爆雷）を返す。
+struct DiveShare{uint64_t diver=0,ally=0,blast=0,mine=0;};
+static DiveShare v3Dive(Game&g,int day){
+ using namespace dive3;g.start();const Effects fx=g.diveEffects();
+ const SeaSpec sea{chaos::seaSeedOf(g.permanent),chaos::startZone(g.permanent),chaos::litZones(g.permanent),uint8_t(g.permanent.dunLooted&0xffu),g.permanent.costumeWorn};
+ dive3::Game G(uint32_t(day*131+7),fx.cap+2,nullptr,int(g.permanent.day),1.f,1.f,nullptr,Wx::Clear,&fx,&sea);G.start();
+ const int lv=fx.blast.on()?2:1;
+ for(int step=0;step<60*150&&G.state==State::Dive;step++){
+  G.update(1.f/60);G.events.clear();Diver&d=G.d;
+  if(G.returning)continue;
+  const int free_=G.cap-G.used();
+  if(G.air<G.need+8||free_<=0){G.toggleReturn();continue;}
+  dive3::Fish*tgt=nullptr;float bd=1e9f;
+  for(auto&f:G.fish)if(G.catchable(f)&&SP[f.kind].slots<=free_&&!(f.kind==Star&&f.ghost)){const float dd=hyp(f.x-d.x,f.y-d.y);if(dd<bd){bd=dd;tgt=&f;}}
+  if(tgt&&bd<T.reach[1]*fx.reachMul-30&&los(d.x,d.y,tgt->x,tgt->y,3)){if(d.cool<=0&&!d.aimOn)G.shootFree(tgt->x-d.x,tgt->y-d.y,std::max(lv,SP[tgt->kind].size),false);continue;}
+  if(tgt){if(!d.hasTgt||hyp(d.tgt.x-tgt->x,d.tgt.y-tgt->y)>40)G.goTo(tgt->x,tgt->y);continue;}
+  if(!d.hasTgt)G.toggleReturn();
+ }
+ for(int i=0;i<60*60&&G.state!=State::Result&&G.state!=State::Surface;i++){G.update(1.f/60);G.events.clear();if(!G.returning)G.toggleReturn();}
+ chaos::finishDive3(g,G);
+ return {G.byDiver,G.byAlly,G.byBlast,G.byMine};
+}
+struct Sea{uint64_t earnedSum=0,coinsEnd=0,earned=0,diveLast=0,castLast=0,fishLast=0,diveFish=0,diveFishMax=0,castFishMax=0,diveFirst=0,castFirst=0;int owned=0,levels=0;uint32_t memGain=0,memories=0;double sellMul=0;uint64_t dayIncome[7]{};DiveShare share;};
 int main(int argc,char**argv){
  const bool quiet=argc>1&&!std::strcmp(argv[1],"quiet");
  if(getenv("QD"))sk::QuadDiv=atof(getenv("QD"));if(getenv("BASE"))sk::BaseCost=atoi(getenv("BASE"));if(getenv("TIER"))sk::TierPm=atoi(getenv("TIER"));if(getenv("LEVEL"))sk::LevelPm=atoi(getenv("LEVEL"));   // TUNE
@@ -72,10 +98,8 @@ int main(int argc,char**argv){
    for(int n=0;n<CASTS;n++){auto k=castOnce(g);castCoins+=k.coins;castFish+=k.fish;}
    spendTree(g);
    const uint64_t before=g.permanent.coins;
-   // 潜水（v3 の潜水の代表値: かけらの直接の収入 120）
-   g.start();g.facilityCoins=uint16_t(120);
-   unsigned ticks=0;while(g.cargo<g.capacity()&&captureNearest(g,ticks)){}
-   g.goHome();for(unsigned i=0;i<3000&&g.scene==Scene::Dive;i++)g.tick();
+   // 潜水（v3 の実際の潜水: 仲間・爆発つき。かけらの直接の収入は finishDive3 が足す）
+   const DiveShare sh=v3Dive(g,sea*7+day);seas[sea].share.diver+=sh.diver;seas[sea].share.ally+=sh.ally;seas[sea].share.blast+=sh.blast;seas[sea].share.mine+=sh.mine;
    assert(g.scene==Scene::Result);
    seas[sea].dayIncome[day]=g.permanent.coins-before;seas[sea].earnedSum+=g.permanent.coins-before+castCoins;
    if(day==0){seas[sea].diveFirst=g.permanent.coins-before;seas[sea].castFirst=castCoins/CASTS;}
@@ -92,6 +116,7 @@ int main(int argc,char**argv){
  std::printf("海  マス  段合計  この海の稼ぎ  所持金      最後の日の潜水の売上  1 投の売上  1 投の匹数  1 潜水の匹数  星の記憶(得)  売値の倍率\n");
  for(int i=0;i<10;i++){char a[24],b[24],d[24],e[24],f[24];sn(seas[i].earnedSum,a);sn(seas[i].coinsEnd,b);sn(seas[i].diveLast,d);sn(seas[i].castLast,e);sn(seas[i].fishLast,f);
   std::printf("%2d  %3d  %5d  %-11s  %-10s  %-20s  %-10s  %-9s  %-11llu  %u(+%u)  x%.1f\n",i+1,seas[i].owned,seas[i].levels,a,b,d,e,f,(unsigned long long)seas[i].diveFish,seas[i].memories,seas[i].memGain,seas[i].sellMul);}
+ for(int i=0;i<10;i++){const auto&h=seas[i].share;const uint64_t t=std::max<uint64_t>(1,h.diver+h.ally+h.blast+h.mine);std::printf("  海 %d の 7 日間の潜水: 潜水士 %llu・仲間 %llu・爆発 %llu・爆雷 %llu（潜水士の割合 %.0f%%）\n",i+1,(unsigned long long)h.diver,(unsigned long long)h.ally,(unsigned long long)h.blast,(unsigned long long)h.mine,100.0*double(h.diver)/double(t));}
  {char a[24],b[24];sn(seas[0].diveFirst,a);sn(seas[0].castFirst,b);std::printf("最初の海の 1 日目: 潜水の売上 %s・1 投の売上 %s・買ったマス %d（2 日目 %d・3 日目 %d）\n",a,b,firstDay[0],firstDay[1],firstDay[2]);}
  if(quiet)return 0;
  // ---- 釣り合いの確かめ（定数を変えて外れたら落ちる）
@@ -103,6 +128,9 @@ int main(int argc,char**argv){
  for(int i=1;i<10;i++){CHECK(seas[i].owned>=seas[i-1].owned,"マスは減らない");CHECK(seas[i].memories>seas[i-1].memories,"星の記憶は海ごとに増える");}
  CHECK(firstCast>=1&&firstCast<=9&&firstDive>=1&&firstDive<=9,"第 1 の海の最初の日の 1 投・1 潜水の匹数は 1〜数匹");
  {uint64_t dm=0,cm=0;for(int i=0;i<10;i++){dm=std::max(dm,seas[i].diveFishMax);cm=std::max(cm,seas[i].castFishMax);}CHECK(dm>=1000&&cm>=1000,"10 の海までに 1 回の潜水・1 投の匹数が 1000 匹以上に届く");}
+ // 潜水士が要らなくならない（P4e）: 潜水士の手（泡と溜めの爆発）が取る匹数の割合が 40% 以上・泡で直に取る割合が 15% 以上（艇と爆雷が 6 割を越えない）
+ for(int i=0;i<10;i++){const auto&h=seas[i].share;const double t=double(std::max<uint64_t>(1,h.diver+h.ally+h.blast+h.mine));
+  CHECK(double(h.diver+h.blast)/t>=.40,"潜水士の手（泡と爆発）の割合が 4 割以上");CHECK(double(h.diver)/t>=.15,"泡で直に取る割合が 1.5 割以上");}
  CHECK(seas[0].memGain>=3,"最初の海のリセットでも星の記憶が入る");
  CHECK(firstDay[0]>=4&&firstDay[0]<=14,"1 日目で数マス（旧い工房の最初の買い物と近い）");
  std::printf("inflation ok\n");return 0;

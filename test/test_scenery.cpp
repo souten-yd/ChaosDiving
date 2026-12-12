@@ -106,17 +106,6 @@ int main(){
   CHECK(guardOk,"船内を描いても面の前後へ書き出さない（素材あり・なし／320x240・丸い 466x466・部屋の境）");
   CHECK(sameOk,"船内の同じ状態を 2 度描くと同じ絵になる");
   CHECK(pools>0&&lights>0,"暗い部屋（コンテナ群）で、非常灯の明かりの円と奥の光が使われる");}
- {   // 潜水艇が下ろす海の水面: 行 0 は見た目だけ水（決まりの岩は変えない）。目的: 水面の行が明るい岩の板に見えない／当たり判定・他の行の絵は変わらない（根拠: 区の見た目の不具合の修正）
-  using namespace dive3;SeaSpec ssp;ssp.seed=5*0x9E3779B97F4A7C15ULL;ssp.home=4;
-  bool rowOk=true,belowOk=true,solidKept=true;int capped=0;
-  for(int z=0;z<12;z++){Seabed sb=generateSeaZone(ssp.seed,z);std::vector<uint16_t> out(size_t(COLS*ROWS));const Seabed ref=sb;v3::skyRow(sb,out.data());
-   for(int c=0;c<COLS;c++){if(out[size_t(c)]!=0xFFFF)rowOk=false;
-    for(int r=2;r<ROWS;r++)if(out[size_t(r)*COLS+c]!=sb.tiles[size_t(r)*COLS+c])belowOk=false;
-    if(sb.solid(c,0)!=ref.solid(c,0))solidKept=false;
-    if(sb.solid(c,0)&&sb.solid(c,1)&&out[size_t(COLS+c)]!=sb.tiles[size_t(COLS+c)])capped++;}}
-  CHECK(rowOk,"潜水艇の海: 水面の行（行 0）は全マス水（0xFFFF）として描く");
-  CHECK(belowOk&&solidKept,"潜水艇の海: 行 2 より下の絵と決まりの地図（solid）は変えない");
-  CHECK(capped>0,"潜水艇の海: 水面の真下の岩は、上が開いた岩の絵へ描き直される");}
  if(fails){printf("%d 件の不一致\n",fails);return 1;}
  puts("scenery ok");return 0;
 }

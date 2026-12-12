@@ -4,6 +4,7 @@
 #pragma once
 #include "dive3_view.h"
 #include "dive3_round.h"
+#include "chaos/dive_result.hpp"
 #include <esp_heap_caps.h>
 namespace v3fw {
 using namespace engine;
@@ -43,7 +44,7 @@ inline void enter(const chaos::Game&gm){
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);
  // 海底は海のシード（campaign.seed と epoch）から作る。同じ海（同じ epoch）の 7 日間は同じ海底で、7 日目の帰港か死で epoch が進むと変わる。魚の置き場所は日ごとに変わる。seed（時刻）は動きの乱数だけ
  // 海は 12 区が横につながる。出発の区は港（0）か、灯した星灯標（区 3・6・9）。潜水の中で区の出入りに合わせて、いまの区と隣の区だけを作る
- const dive3::SeaSpec sea{chaos::seaSeedOf(gm.permanent),chaos::startZone(gm.permanent),chaos::litZones(gm.permanent),uint8_t(gm.permanent.dunLooted&0xffu),gm.permanent.costumeWorn,gm.outfit().hull};
+ const dive3::SeaSpec sea{chaos::seaSeedOf(gm.permanent),chaos::startZone(gm.permanent),chaos::litZones(gm.permanent),uint8_t(gm.permanent.dunLooted&0xffu),gm.permanent.costumeWorn};
  {const auto td=chaos::tide(gm.permanent);const dive3::Wx wx=gm.permanent.day==7?dive3::Wx::Storm:td==chaos::Tide::Clear?dive3::Wx::Clear:td==chaos::Tide::Haze?dive3::Wx::Haze:dive3::Wx::Rain;   // 天気（潮と日から。一枚絵と同じ決まり）
   const dive3::Effects fx=gm.diveEffects();   // 装備の効果（rig.hpp。外からの補正はここで足す）
   D.g=new dive3::Game(seed?seed:1,fx.cap+2,nullptr,int(gm.permanent.day),1.f,1.f,nullptr,wx,&fx,&sea);}if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
@@ -105,21 +106,7 @@ inline const char* bgm(uint32_t now){
  if(b!=D.candBand){D.candBand=b;D.candSince=now;}else if(b!=D.band&&now-D.candSince>=1500)D.band=b;
  return D.low?"bgm_lowair_layer":N[D.band];
 }
-// 潜水の結果を従来の game へ移し、売上へ（finish）。戻りは game.scene==Result
-inline void finishInto(chaos::Game&gm){
- using namespace chaos;const dive3::Game&g=*D.g;
- gm.cargo=0;gm.stars=0;gm.value=0;gm.haul.fill(0);gm.premiumHaul.fill(0);gm.speciesHaul=0;
- for(auto&c:g.cargo){int k=int(c.kind);if(gm.haul[k]<255)gm.haul[k]++;if(c.perfect&&gm.premiumHaul[k]<255)gm.premiumHaul[k]++;gm.cargo++;gm.stars+=(k==3);gm.value+=price(k);gm.speciesHaul|=speciesBit(unsigned(c.sp<chaos::DiveSpeciesCount&&chaos::species[c.sp].kind==k?c.sp:k));}   // 連なりの海では、バイオームの表で決まった種（biomes.hpp）。種の kind が魚の kind と違うとき（単独の地図）は kind の番号   // 魚の kind は 0 AJI・1 TAI（絵は ika）・2 TAKO・3 STAR（species の 0..3）
- gm.facilityCoins=uint16_t(std::min(60000,g.shardCount*10+g.secrets*50));   // 星のかけらと隠し部屋（区ごとに 1 つ）は直接の収入
- {auto&p=gm.permanent;   // 海の記録（訪れた区・星を捕った区・灯した星灯標）。海のリセット（嵐の帰還）では finish が全部消す
-  p.seaVisited|=g.visitedMask;p.seaStars|=uint16_t(g.starMask&g.visitedMask);
-  for(int k=0;k<3;k++)if(g.litNow&(1u<<chaos::lampZoneOf(k)))p.seaLamps|=uint8_t(1u<<k);
-  p.seaStart=uint8_t(chaos::startZone(p));}
- {auto&p=gm.permanent;p.dunEntered|=g.dunEnteredNow;gm.dunGrant=chaos::DunGrant{};gm.dunGrantId=-1;   // スペシャルダンジョン: 入った記録は常に・宝と記録は無事に帰ったときだけ（Lost は中の獲物を失う）
-  for(int k=0;k<dive3::DUN_COUNT;k++){const auto&r=g.runs[size_t(k)];if(!g.rescued&&(r.lootNow||r.notes)){auto gr=chaos::grantDungeon(p,k,r.lootNow,r.notes);if(gr.chests||gr.first){gm.dunGrant=gr;gm.dunGrantId=k;}}}}
- gm.farthest=uint32_t(g.deepest);gm.finish(false);
- if(g.autoReturned){auto&coins=gm.permanent.coins;coins-=std::min<uint64_t>(coins,std::max<uint64_t>(uint64_t(dive3::autoRepairFee(g.score)),gm.lastValue*15/100));}   // 修理代は売上の 15%（売値が桁で伸びても代償が軽くならない。下限は従来の点数の 15%）   // 自動帰還の修理代（海のリセットはしない＝finish(false)）
-}
+inline void finishInto(chaos::Game&gm){chaos::finishDive3(gm,*D.g);}   // 結果の移し方は include/chaos/dive_result.hpp（host の試験と同じ道）
 // 1 ループ分。戻りは「潜水が終わり、game を Result へ進めた」とき true
 inline bool frame(uint32_t now,chaos::Game&gm){
  if(!D.on||!D.g)return false;

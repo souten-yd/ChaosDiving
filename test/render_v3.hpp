@@ -15,14 +15,17 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
  V.art.terrain=lay(ter,"terrain.cdl");V.art.sea=lay(sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();V.init();
  Seabed gen;const Seabed*sp=nullptr;if(scene.rfind("sea",0)==0){gen=generateZone(std::strtoull(scene.c_str()+3,nullptr,10),0);sp=&gen;}   // sea<海のシード>: 生成した海底（stop/sim などの場面の指定は swim と同じ）
  const float OY=float(SEA_OFF*TILE);   // 従来の 13 行の海（手描きの地図）の座標を、開けた水の分だけ下げる
- std::map<std::string,float> kv;{std::string sc=scene;const bool isBio=sc.rfind("bio,",0)==0||sc.rfind("dun,",0)==0;if(sc.rfind("dv,",0)==0||sc.rfind("zn,",0)==0||isBio){size_t i=isBio?4:3;while(i<sc.size()){size_t j=sc.find(',',i);if(j==std::string::npos)j=sc.size();std::string t=sc.substr(i,j-i);size_t e=t.find('=');if(e!=std::string::npos)kv[t.substr(0,e)]=std::strtof(t.c_str()+e+1,nullptr);i=j+1;}}}   // dv,seed=5,row=10,light=3,auto=2,line=1,...: 生成した海の好きな深さ・装備・帰還ラインの場面
+ std::map<std::string,float> kv;{std::string sc=scene;const bool isBio=sc.rfind("bio,",0)==0||sc.rfind("dun,",0)==0||sc.rfind("al,",0)==0;if(sc.rfind("dv,",0)==0||sc.rfind("zn,",0)==0||isBio){size_t i=(sc.rfind("al,",0)==0)?3:isBio?4:3;while(i<sc.size()){size_t j=sc.find(',',i);if(j==std::string::npos)j=sc.size();std::string t=sc.substr(i,j-i);size_t e=t.find('=');if(e!=std::string::npos)kv[t.substr(0,e)]=std::strtof(t.c_str()+e+1,nullptr);i=j+1;}}}   // dv,seed=5,row=10,light=3,auto=2,line=1,...: 生成した海の好きな深さ・装備・帰還ラインの場面
  bool dvScene=scene.rfind("dv,",0)==0;if(dvScene){gen=generateZone(uint64_t(kv.count("seed")?kv["seed"]:5),0);sp=&gen;}
  Effects fxd;{RigLevels rg{};rg[R_LIGHT]=uint8_t(kv.count("light")?kv["light"]:0);rg[R_AUTO]=uint8_t(kv.count("auto")?kv["auto"]:0);rg[R_TANK]=uint8_t(kv.count("tank")?kv["tank"]:0);fxd=effects(rg);if(kv.count("prot")){const float v=kv["prot"];fxd.prot={v,v,v,v,v,v,v};}}   // prot=0..1: スーツの備え全部（見本用）
- const bool bioScene=scene.rfind("bio,",0)==0;const bool dunScene=scene.rfind("dun,",0)==0;const bool znScene=scene.rfind("zn,",0)==0||bioScene||dunScene;SeaSpec ssp;ssp.seed=uint64_t(kv.count("sea")?kv["sea"]:5)*0x9E3779B97F4A7C15ULL;
+ if(scene.rfind("al,",0)==0){   // al,ty=0..5,n=艇の数,amt=1 回の数,blast=1,mine=2,mines=2,link=2,big=1,clump=12345,herd=50,z=,x=,y=: 仲間の艇・爆発・爆雷の見本。魚と爆雷は潜水士のまわりへ集める
+  fxd.ally.count=int(kv.count("n")?kv["n"]:2);for(int q=0;q<AllyMax;q++)fxd.ally.type[size_t(q)]=uint8_t(kv.count("ty")?int(kv["ty"])+(kv.count("mix")?q:0):q)%AllyTypes;fxd.ally.amount=int(kv.count("amt")?kv["amt"]:1);fxd.ally.lightR=kv.count("lamp")?44:0;fxd.ally.lightTier=kv.count("lamp")?3:0;
+  fxd.blast.blast=uint8_t(kv.count("blast")?kv["blast"]:0);fxd.blast.range=uint8_t(kv.count("brange")?kv["brange"]:0);fxd.blast.mine=uint8_t(kv.count("mine")?kv["mine"]:0);fxd.blast.mines=uint8_t(kv.count("mines")?kv["mines"]:0);fxd.blast.link=uint8_t(kv.count("link")?kv["link"]:0);fxd.blast.big=uint8_t(kv.count("big")?kv["big"]:0);fxd.herd=uint32_t(kv.count("herd")?kv["herd"]:1);fxd.cap=16;}
+ const bool bioScene=scene.rfind("bio,",0)==0;const bool dunScene=scene.rfind("dun,",0)==0;const bool alScene=scene.rfind("al,",0)==0;const bool znScene=scene.rfind("zn,",0)==0||bioScene||dunScene||alScene;SeaSpec ssp;ssp.seed=uint64_t(kv.count("sea")?kv["sea"]:5)*0x9E3779B97F4A7C15ULL;
  if(bioScene){   // bio,b=N,row=..,col=..: バイオーム N（0..19）が出る海を探して、その区へ置く（見本用）
   const int bb=int(kv["b"]);bool found=false;for(uint64_t k=1;k<4000&&!found;k++){const uint64_t sd=k*0x9E3779B97F4A7C15ULL;for(int z=bb/5*3;z<bb/5*3+3;z++)if(zoneBiome(sd,z)==bb){ssp.seed=sd;kv["z"]=float(z);found=true;break;}}
   if(!kv.count("lit"))ssp.lit=0;ssp.home=0;}
-ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("sub"))ssp.sub=uint8_t(kv["sub"]);if(kv.count("costume"))ssp.costume=0;ssp.lit=uint16_t(kv.count("lit")?kv["lit"]:0);   // zn,sea=5,home=0,lit=0,z=2,x=..: 12 区の海（x は区の左端からの px）
+ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("costume"))ssp.costume=0;ssp.lit=uint16_t(kv.count("lit")?kv["lit"]:0);   // zn,sea=5,home=0,lit=0,z=2,x=..: 12 区の海（x は区の左端からの px）
  std::unique_ptr<Game> gp(new Game(7,T.cap,znScene?nullptr:sp,1,1,1,nullptr,Wx::Clear,&fxd,znScene?&ssp:nullptr));Game&G=*gp;if(round)G.setView(VIEW_ROUND);G.start();const float DT=1.f/60;const int ox=(G.vs.w-320)/2,oy=(G.vs.h-240)/2;   // 画面の大きさが違うとき、画面の座標で渡す物はずらす
  auto sim=[&](float sec){for(float t=0;t<sec;t+=DT){G.update(DT);G.events.clear();}};
  auto toS=[&](float x,float y){return Pt{x-G.cam.x,y-G.cam.y};};
@@ -82,6 +85,15 @@ ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("sub"))ssp.sub=uint8_t(k
   if(kv.count("lamp")&&!G.lamps.empty()){const auto&L=G.lamps[0];G.d.x=L.x-kv["lamp"];G.d.y=L.y-40;stop();sim(.05f);G.goTo(L.x,L.y-34);}
   if(kv.count("swimx")){G.goTo(G.d.x+kv["swimx"],G.d.y);}
   sim(kv.count("sec")?kv["sec"]:.5f);
+  if(alScene){   // 魚を潜水士のまわりへ集め、爆雷・群れの塊を置いて少し動かす
+   stop();const float cx=G.d.x,cy=G.d.y;int k=0;const int nf=int(kv.count("fish")?kv["fish"]:14);
+   for(auto&f:G.fish){if(f.kind!=Aji&&f.kind!=Ika)continue;if(k>=nf)break;const float a=float(k)*2.399f;f.x=cx+60+std::cos(a)*70.f*(.3f+.7f*float(k%4)/3.f);f.y=cy+std::sin(a)*36.f;f.state=FS::Swim;f.vx=f.vy=0;f.school=-1;++k;}
+   for(int q=0;q<int(kv.count("nm")?kv["nm"]:0);q++)G.mines.push_back({cx+30+float(q)*70,cy-6+float(q%2)*14,0,0,0,-1.f,0,false});
+   if(kv.count("clump")){G.clumps.push_back({cx+40,cy-30,0,9.f,uint64_t(kv["clump"]),Aji});G.countBump=.4f;}
+   if(kv.count("fire")&&!G.mines.empty()){G.mines[0].fuse=.05f;}
+   if(kv.count("shoot")){G.shootFree(80,0,3,false);}
+   G.shownCount=double(kv.count("shown")?kv["shown"]:G.shownCount);
+   sim(kv.count("run")?kv["run"]:1.2f);}
  }
  else if(N=="fly"){}
  // 見本の場面（絵の確かめ用。決まりは動かさず、魚の状態と位置だけを直に置いて 1 コマ描く）
