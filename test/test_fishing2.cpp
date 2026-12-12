@@ -313,7 +313,7 @@ int main(){
   bad=r;put(bad,289,5,8);put(bad,309,checksum(bad.data(),309),4);CHECK(!decode(bad,d,n),"V18: a time that is not a real clock rejected");
   bad=r;bad[300]^=1;CHECK(!decode(bad,d,n),"V18: checksum");
   Campaign z;z.fishStar=1;auto rz=encode(z,1);CHECK(decode(rz,d,n)&&d.fishStar==1&&d.fishSeenAt==0,"star 1 without a clock round trip");
-  auto jn=encodeJournal(c,902);auto sn=inspectSlot(true,jn.data(),jn.size());CHECK(jn.size()==321&&sn.valid&&sn.campaign.fishStar==4&&sn.campaign.fishAwayFish==123456&&sn.generation==902,"journal V7 keeps the F3 fields");
+  auto jn=encodeJournal(c,902);auto sn=inspectSlot(true,jn.data(),jn.size());CHECK(jn.size()==427&&sn.valid&&sn.campaign.fishStar==4&&sn.campaign.fishAwayFish==123456&&sn.generation==902,"journal V8 keeps the F3 fields");
   JournalV6 j6{};put(j6,0,JournalMagicV6,4);std::copy(v17.begin(),v17.end(),j6.begin()+4);put(j6,292,checksum(j6.data(),292),4);auto s6=inspectSlot(true,j6.data(),j6.size());CHECK(s6.valid&&s6.campaign.coins==88&&s6.campaign.fishStar==0&&s6.generation==899,"journal V6（V17 の記録）が読める");
   for(unsigned i=0;i<jn.size();i+=7){auto x=jn;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal V7 corruption");}
   CHECK(decodeStored(r.data(),r.size(),e,n)&&e.fishStar==4&&decodeStored(v17.data(),v17.size(),e,n)&&e.fishStar==0,"bare V18 and V17 records are read");}
