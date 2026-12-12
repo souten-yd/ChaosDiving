@@ -62,7 +62,20 @@ template<bool Sw> void blitT(Surface&dst,const Src&src,int sx,int sy,int w,int h
   size_t nib0=size_t(sy+y)*src.stride;
   if(src.opaque&&!src.alpha&&ga>=16&&!flip&&!additive){
    if(!Sw){std::memcpy(d+cx0,sp+size_t(sx+cx0)*2,size_t(cx1-cx0)*2);}
-   else for(int x=cx0;x<cx1;x++){const uint8_t*q=sp+size_t(sx+x)*2;d[x]=swap16(uint16_t(q[0]|(q[1]<<8)));}
+   else{   // 軽量化（2026-12-12）: 2 画素ずつ 32 ビットで読んで上下のバイトを入れ替える（1 バイトずつ読むと CoreS3 の海の背景 1 枚で約 9ms）
+    uint16_t*o=d+cx0;const uint8_t*qb=sp+size_t(sx+cx0)*2;int n=cx1-cx0;
+    if(!(uintptr_t(qb)&1)&&((uintptr_t(o)^uintptr_t(qb))&2)==0){
+     const uint16_t*q=reinterpret_cast<const uint16_t*>(qb);
+     if(uintptr_t(o)&2){*o++=__builtin_bswap16(*q++);--n;}
+     uint32_t*o32=reinterpret_cast<uint32_t*>(o);const uint32_t*q32=reinterpret_cast<const uint32_t*>(q);const int m=n>>1;
+     for(int i=0;i<m;i++){const uint32_t w2=q32[i];o32[i]=((w2&0x00FF00FFu)<<8)|((w2>>8)&0x00FF00FFu);}
+     if(n&1)o[n-1]=__builtin_bswap16(q[n-1]);
+    }else if(!(uintptr_t(qb)&1)&&!(uintptr_t(o)&3)&&n>=2){   // 写し先が 4 の倍数・元が 2 ずれ（背景を奇数 px ずらしたとき）: 揃った 32 ビットを 2 つ読んで組む
+     const uint32_t*q32=reinterpret_cast<const uint32_t*>(qb-2);uint32_t*o32=reinterpret_cast<uint32_t*>(o);const int m=n>>1;uint32_t prev=q32[0];
+     for(int i=0;i<m;i++){const uint32_t nx=q32[i+1];const uint32_t w2=(prev>>16)|(nx<<16);o32[i]=((w2&0x00FF00FFu)<<8)|((w2>>8)&0x00FF00FFu);prev=nx;}
+     if(n&1){const uint16_t*q=reinterpret_cast<const uint16_t*>(qb);o[n-1]=__builtin_bswap16(q[n-1]);}
+    }else for(int x=cx0;x<cx1;x++){const uint8_t*q=sp+size_t(sx+x)*2;d[x]=swap16(uint16_t(q[0]|(q[1]<<8)));}
+   }
    continue;
   }
   for(int x=cx0;x<cx1;x++){

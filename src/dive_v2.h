@@ -35,10 +35,21 @@ inline void init(chaos::Performance*perf){
  C.store.init(&C.reader,&C.builtinMem,edev::psramAllocator(),size_t(6)*1024*1024);C.store.begin();
  C.audioReady=C.out.begin();M5.Speaker.setChannelVolume(edev::AudioOut::kChannel,255);C.mixer.outRate=edev::AudioOut::kRate;
  for(int i=0;i<8;i++)C.sfxOk[i]=C.store.clip(kSfxNames[i],C.sfx[i]);
- size_t need=size_t(cw)*ch*2;bool internal=!board::round&&heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>=need+90*1024;
- C.ready=makeCanvas(internal);
+ if(C.canvas.getBuffer()){C.ready=true;C.pres.attach(C.canvas,cw,ch,board::ox()+cx0,board::oy()+cy0);}   // reserveCanvas で先に取った面を使う
+ else{size_t need=size_t(cw)*ch*2;bool internal=!board::round&&heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>=need+90*1024;
+  C.ready=makeCanvas(internal);}
  if(C.ready&&!C.pres.setMode(edev::PresentMode::DbufDiff))C.pres.setMode(edev::PresentMode::Full);
  Serial.printf("[engine] canvas=%s %dx%d ready=%d present=%s store=%s pack=v%lu sfx=%d%d%d%d\n",C.canvasInternal?"internal":"psram",cw,ch,C.ready,edev::presentName(C.pres.mode()),C.store.externalManifest()?"external":"builtin",(unsigned long)C.store.packVersion(),C.sfxOk[0],C.sfxOk[1],C.sfxOk[3],C.sfxOk[5]);
+}
+// 描く面を起動の最初（Wi-Fi・音の箱が内蔵 RAM を細切れにする前）に内蔵 RAM へ取る。PSRAM の面より描くのが速い（軽量化・2026-12-12）。
+// 取れなければ何もしない（init が従来どおり PSRAM に取る）。残す余裕は Wi-Fi と音の分（実測で起動後に約 60KB を使う）
+inline void reserveCanvas(){
+ if(board::round||C.canvas.getBuffer())return;
+ {uint32_t n=0;if(!launcher::assets::size("terrain.cdl",n)||launcher::assets::lastRoute()!=0)return;}   // 素材が SD から取れるときだけ（SD が無い＝Wi-Fi で取るので、その分の内蔵 RAM を残す・従来どおり）。launcher::assets::begin の後に呼ぶ
+ const size_t need=size_t(cw)*ch*2;
+ if(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)<need+16*1024)return;
+ C.canvas.setColorDepth(16);C.canvas.setPsram(false);if(C.canvas.createSprite(cw,ch))C.canvasInternal=true;
+ Serial.printf("[engine] reserve canvas internal=%d largest_after=%u free_internal=%u\n",C.canvasInternal,unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
 }
 bool active(){return C.enabled&&C.ready;}
 // ---- 場面の始まり・終わり
