@@ -126,7 +126,7 @@ inline void syncDunTiles(){
  for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);
   if(!need[k]&&A.dunT[k]){A.dunT[k]=nullptr;v2::C.store.release(fn);}}
  for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);
-  if(need[k]&&!A.dunT[k]){const size_t keep=v2::C.store.keepFreeAll;if(k==G.dun)v2::C.store.keepFreeAll=size_t(64)*1024;A.dunT[k]=v2::C.store.layer(fn);v2::C.store.keepFreeAll=keep;}}   // 入っているダンジョンの壁は要る物（空きの下限を下げる）
+  if(need[k]&&!A.dunT[k]){const size_t keep=v2::C.store.keepFreeAll;if(k==G.dun)v2::C.store.keepFreeAll=size_t(64)*1024;A.dunT[k]=v2::C.store.layer(fn);v2::C.store.keepFreeAll=keep;if(A.dunT[k])A.bindDunOpaque(k);}}   // 読めた壁の帯は、不透明なタイルの印を作り直す（海の背景を省く判断。読み直しで食い違う印は使わない）   // 入っているダンジョンの壁は要る物（空きの下限を下げる）
 }
 // ---- core 0 で帯を描くタスク（2026-12-12）。core 1 が beginDiveFrame の後に帯を渡し（タスク通知）、描き終えたら知らせ返す。
 // 描く間は V・G を誰も書かない。描き手ごとに別の BandCtx（core 0 は W.bc）。SD・画面には触らない（描く関数は触らないと点検済み）

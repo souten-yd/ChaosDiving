@@ -207,6 +207,18 @@ inline const BioPick& shipPick(int room,int place){return dunPick(0,room,place);
 constexpr uint8_t DECO_SEEP=255;   // 絵の無い飾り: 床から泡が立ちのぼる所
 struct DecoItem{float x,y;uint8_t kind,ph;bool flip;};
 enum Far:uint8_t{FAR_SHIP,FAR_WHALE,FAR_MANTA,FAR_STARSHIP,FAR_RUIN,FAR_COUNT};
+// ---- 不透明な地形タイルが覆う所（1 コマに 1 回 beginDiveFrame が作り、帯の中では読むだけ）。地形はこの升の画素を全部上書きするので、その下に描く物は描かなくても絵が同じ
+// 画面を地形のタイルの行（48px）に分け、行ごとに「覆われた x の区間」（隣り合う升はつなぐ）を持つ。上限を超えたら捨てる（覆いが減るだけで絵は同じ）
+struct Occ{
+ static constexpr int MR=12,MI=12;
+ bool on=false;int w=0,h=0,nr=0;int16_t ry0[MR],ry1[MR];uint8_t ni[MR];int16_t xa[MR][MI],xb[MR][MI];
+ // 画面の中の矩形 [x0,x1)x[y0,y1) が、不透明な升だけで全部覆われているか（画面の外は見ない。中が空なら true＝描くものが無い）
+ bool covers(int x0,int y0,int x1,int y1)const{
+  if(!on)return false;x0=std::max(x0,0);y0=std::max(y0,0);x1=std::min(x1,w);y1=std::min(y1,h);if(x0>=x1||y0>=y1)return true;
+  for(int k=0;k<nr;k++){if(ry1[k]<=y0||ry0[k]>=y1)continue;bool ok=false;for(int i=0;i<int(ni[k]);i++)if(xa[k][i]<=x0&&x1<=xb[k][i]){ok=true;break;}if(!ok)return false;}
+  return true;
+ }
+};
 constexpr int FAR_RANGES=4,FAR_COLS=120;   // 遠景の山並み 4 本（開けた水の奥に 2 枚・洞の奥に 2 枚）・4px 幅の柱（丸い画面 466px まで）
 // 遠景の山並み: 世界の高さ Y（行）に根を持ち、視差 par でゆっくり動く。thick: 根より下の厚み
 struct FarRange{float row,par;int hmax,thick;};
@@ -235,6 +247,12 @@ struct Scenery{
  int16_t top[FAR_RANGES][FAR_COLS];int bot[FAR_RANGES],off[FAR_RANGES],minTop[FAR_RANGES],ncol=0,tintL=0;bool farOn=false;
  // 帯ごとに描くとき、柱の高さなどの画面全体の計算は 1 コマに 1 回だけ（beginDiveFrame が prepareFar を呼ぶ。描く間は読むだけ）
  int farBase[FAR_RANGES],farFx0[FAR_RANGES],farMaxTop[FAR_RANGES];bool farOnK[FAR_RANGES];uint8_t farLay[FAR_RANGES][FAR_COLS];
+ // 柱ごとの 1 コマに 1 回の結果（prepareFar が作り、drawFar は読むだけ）。bot: 手前の山並みに隠れない下の端・m1: 肩の下の端・rim/mid/body/dark: 色（rgb565）・hh: 柱の乱数・ly0/ly1: 棚の線の y
+ // flags: 1=どこかの帯に描く物がある（無い柱は計算しない）・2=本体（縁・肩・地）を描く・4/8=棚の線 0/1 を描く
+ struct FarColInfo{int16_t bot,m1,ly0,ly1;uint16_t rim,mid,body,dark;uint32_t hh;uint8_t flags;};
+ FarColInfo fci[FAR_RANGES][FAR_COLS];bool farHid[FAR_RANGES];uint16_t farEdge[FAR_RANGES];   // farHid: 下の端のぼかしが手前の山並みに全部隠れる・farEdge: ぼかしの色（rgb565・swap 前）
+ // 画面に入る飾り（番号）の一覧。1 コマに 1 回 prepareDeco が作り（beginDiveFrame）、drawDeco は帯の中でこの一覧だけを見る（帯ごとに全部の飾りを調べない）。visOn=false のときは全部を調べる
+ std::vector<uint16_t> vis;bool visOn=false;
  int decoMargin=0;   // 飾りの絵・光のにじみが、置いた点（sy）から縦にはみ出す最大の画素数（帯の外の飾りを飛ばす判断に使う）
  void bind(const SpriteSet*s){
   ok=s!=nullptr;for(int i=0;i<DECO_KINDS;i++)dk[i]=findIn(s,kDeco[i].name);
@@ -307,10 +325,16 @@ inline float coreBeat(float tm){
  const float ph=pmodf(tm,3.6f);auto bump=[](float x){return x<0.f||x>1.f?0.f:std::sin(x*3.14159f);};
  return std::max(bump(ph/1.0f),.55f*bump((ph-.95f)/1.0f));
 }
+// 画面（幅 w・高さ h・カメラ cx,cy）に入る飾りの一覧を作る。drawDeco の「画面の外」の判断（帯でなく画面全体で見る分）と同じ。飾りを作り直したら visOn=false にして、次の beginDiveFrame で作り直す
+inline void prepareDeco(Scenery&S,int cx,int cy,int w,int h){
+ S.vis.clear();S.visOn=S.items.size()<=65535;if(!S.visOn)return;
+ for(size_t i=0;i<S.items.size();i++){const DecoItem&d=S.items[i];if(d.x<cx-40||d.x>cx+w+40||d.y<cy-60||d.y>cy+h+200)continue;S.vis.push_back(uint16_t(i));}
+}
 // ---- 飾りを描く。glowPass=false: 暗さの前（光らない物）・true: 暗さの後（光る物と、そのにじみ）
 inline void drawDeco(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int cy,bool glowPass){
  if(!S.ok)return;const Col&C=col();
- for(auto&d:S.items){
+ const size_t nItems=S.visOn?S.vis.size():S.items.size();
+ for(size_t ii=0;ii<nItems;ii++){const DecoItem&d=S.items[S.visOn?size_t(S.vis[ii]):ii];
   if(d.x<cx-40||d.x>cx+g.w+40||d.y<cy-60||d.y>cy+g.h+200)continue;
   const int sx=int(d.x)-cx,sy=int(d.y)-cy;
   if(d.kind==DECO_SEEP){if(sy-172>=g.y1||sy+4<g.y0)continue;}   // 帯の外（泡は置いた点から上へ 166px まで）
@@ -355,9 +379,34 @@ inline void prepareFar(Scenery&S,const Game&G,int cx,int cy,int w,int h){
   for(int i=0;i<S.ncol;i++){const int L=layerAtX(G,float(cx+i*4-S.off[k]));lay[k][i]=uint8_t(L);const int top=base[k]-farHeight(k,col0+i,L);
    S.top[k][i]=int16_t(top);if(top<S.minTop[k])S.minTop[k]=top;if(top>maxTop[k])maxTop[k]=top;}
  }
+ // 2) 柱ごとの描く内容（手前の山並みに隠れない下の端・色・乱数）。帯ごとに繰り返さず 1 コマに 1 回。どの帯にも描く物が無い柱（上から 70px 先が画面の下・下の端が画面の上）は作らない
+ for(int k=0;k<FAR_RANGES;k++){
+  S.farHid[k]=false;if(!on[k]){for(int i=0;i<S.ncol;i++)S.fci[k][i].flags=0;continue;}
+  const int col0=fdiv(fx0[k],4);
+  for(int i=0;i<S.ncol;i++){
+   Scenery::FarColInfo&ci=S.fci[k][i];const int top=S.top[k][i];ci.flags=0;
+   if(top-70>=h||S.bot[k]+4<=0)continue;
+   const int sx=i*4-S.off[k],cn=col0+i,L=lay[k][i];const FarCol&fc=farCol(k,L);
+   int bot=S.bot[k];   // 手前の山並み（下の端がこの山並みより下まである物）の柱の上の端まで。柱のずれの分、隣の柱も見て低い方に合わせる
+   for(int k2=k+1;k2<FAR_RANGES;k2++)if(on[k2]&&S.bot[k2]>=S.bot[k]){const int j=(sx+S.off[k2])>>2;
+    const int j0=std::max(0,j-1),j1=std::min(S.ncol-1,j+1);if(j<0||j>=S.ncol)continue;
+    const int t=std::max(int(S.top[k2][j0]),std::max(int(S.top[k2][std::min(j,S.ncol-1)]),int(S.top[k2][j1])));if(t<bot)bot=t;}
+   ci.flags=1;ci.bot=int16_t(bot);ci.hh=sh2(uint32_t(cn+(1<<20)),uint32_t(k*7+5));
+   if(top<h&&bot>0&&bot>top){   // 上の縁 2px（明）→ 肩 6〜15px（中間）→ 地。地には 16px 幅の棚の線を所々に入れる
+    ci.flags|=2;ci.rim=rgb565(fc.rim[0],fc.rim[1],fc.rim[2]);ci.body=rgb565(fc.body[0],fc.body[1],fc.body[2]);ci.mid=rgb565((fc.rim[0]+fc.body[0])/2,(fc.rim[1]+fc.body[1])/2,(fc.rim[2]+fc.body[2])/2);
+    ci.dark=rgb565(fc.body[0]*3/4,fc.body[1]*3/4,fc.body[2]*3/4);
+    const int sh=6+int((sh2(uint32_t((cn>>1)+(1<<20)),uint32_t(k*7+9))>>4)%10u);ci.m1=int16_t(std::min(bot,top+2+sh));
+    const uint32_t lg=sh2(uint32_t((cn>>2)+(1<<20)),uint32_t(k*7+11));
+    for(int q=0;q<2;q++)if(((lg>>(q*3))&3)!=0){const int ly=top+16+int((lg>>(8+q*8))%56u)+q*9;if(ly<bot-1){ci.flags|=uint8_t(4<<q);(q?ci.ly1:ci.ly0)=int16_t(ly);}}
+   }
+  }
+  // 下の端: 手前の山並みに全部隠れるときはぼかしを省く
+  bool hidden=false;for(int k2=k+1;k2<FAR_RANGES;k2++)if(on[k2]&&maxTop[k2]<=S.bot[k]&&S.bot[k2]>=S.bot[k]+20)hidden=true;
+  S.farHid[k]=hidden;{const FarCol&fc=farCol(k,S.tintL);S.farEdge[k]=rgb565(fc.body[0],fc.body[1],fc.body[2]);}
+ }
 }
 // 遠景を描く（奥の海の 1 枚絵の上・地形の下）。山並み→沈んだ船や星船の影→中層の昆布の森→星船の域の窓の光。prepareFar の後（S は読むだけ）
-inline void drawFar(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int cy){
+inline void drawFar(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int cy,const Occ*O=nullptr){
  const int (&base)[FAR_RANGES]=S.farBase;const int (&fx0)[FAR_RANGES]=S.farFx0;const int (&maxTop)[FAR_RANGES]=S.farMaxTop;const bool (&on)[FAR_RANGES]=S.farOnK;const uint8_t (&lay)[FAR_RANGES][FAR_COLS]=S.farLay;
  // 2) 奥から描く。手前の山並みに隠れる所は塗らない（重ね塗りを減らす）
  for(int k=0;k<FAR_RANGES;k++){
@@ -369,20 +418,15 @@ inline void drawFar(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int c
    const int kind=L==3?FAR_STARSHIP:L==2?FAR_RUIN:(k==1||L==1)?FAR_SHIP:-1;if(kind<0||(kind==FAR_SHIP&&(h>>4)%3==0))continue;
    spr(g,S.far[kind],0u,float(sx),float(base[k]-farHeight(k,fdiv(fxw,4),L)+10),bool((h>>3)&1));}
   for(int i=0;i<S.ncol;i++){
+   const Scenery::FarColInfo&ci=S.fci[k][i];if(!(ci.flags&1))continue;
    const int sx=i*4-S.off[k],cn=col0+i,L=lay[k][i],top=S.top[k][i];
    if(top-70>=g.y1||S.bot[k]+4<=g.y0)continue;   // この柱の描く行（上は昆布の影まで 65px・下は山並みの下の端）が帯の外
-   const FarCol&fc=farCol(k,L);
-   int bot=S.bot[k];   // 手前の山並み（下の端がこの山並みより下まである物）の柱の上の端まで。柱のずれの分、隣の柱も見て低い方に合わせる
-   for(int k2=k+1;k2<FAR_RANGES;k2++)if(on[k2]&&S.bot[k2]>=S.bot[k]){const int j=(sx+S.off[k2])>>2;
-    const int j0=std::max(0,j-1),j1=std::min(S.ncol-1,j+1);if(j<0||j>=S.ncol)continue;
-    const int t=std::max(int(S.top[k2][j0]),std::max(int(S.top[k2][std::min(j,S.ncol-1)]),int(S.top[k2][j1])));if(t<bot)bot=t;}
-   const uint32_t hh=sh2(uint32_t(cn+(1<<20)),uint32_t(k*7+5));
-   if(top<g.h&&bot>0&&bot>top){   // 上の縁 2px（明）→ 肩 6〜15px（中間）→ 地。地には 16px 幅の棚の線を所々に入れる（大きな平らな面にしない）
-    const uint16_t rim=rgb565(fc.rim[0],fc.rim[1],fc.rim[2]),body=rgb565(fc.body[0],fc.body[1],fc.body[2]),mid=rgb565((fc.rim[0]+fc.body[0])/2,(fc.rim[1]+fc.body[1])/2,(fc.rim[2]+fc.body[2])/2);
-    const int sh=6+int((sh2(uint32_t((cn>>1)+(1<<20)),uint32_t(k*7+9))>>4)%10u),m1=std::min(bot,top+2+sh);
-    fillRect(g,{sx,top,4,std::min(2,bot-top)},rim);if(m1>top+2)fillRect(g,{sx,top+2,4,m1-top-2},mid);if(bot>m1)fillRect(g,{sx,m1,4,bot-m1},body);
-    const uint32_t lg=sh2(uint32_t((cn>>2)+(1<<20)),uint32_t(k*7+11));
-    for(int q=0;q<2;q++)if(((lg>>(q*3))&3)!=0){const int ly=top+16+int((lg>>(8+q*8))%56u)+q*9;if(ly<bot-1){fillRect(g,{sx,ly,4,1},mid);fillRect(g,{sx,ly+1,4,1},rgb565(fc.body[0]*3/4,fc.body[1]*3/4,fc.body[2]*3/4));}}
+   const int bot=ci.bot;const uint32_t hh=ci.hh;
+   if((ci.flags&2)&&!(O&&O->covers(sx,top,sx+4,bot))){   // 本体。不透明な地形の升に全部覆われるなら描かない（後で地形が上書きする）
+    const int m1=ci.m1;
+    fillRect(g,{sx,top,4,std::min(2,bot-top)},ci.rim);if(m1>top+2)fillRect(g,{sx,top+2,4,m1-top-2},ci.mid);if(bot>m1)fillRect(g,{sx,m1,4,bot-m1},ci.body);
+    if(ci.flags&4){fillRect(g,{sx,ci.ly0,4,1},ci.mid);fillRect(g,{sx,ci.ly0+1,4,1},ci.dark);}
+    if(ci.flags&8){fillRect(g,{sx,ci.ly1,4,1},ci.mid);fillRect(g,{sx,ci.ly1+1,4,1},ci.dark);}
    }
    if(L==1&&k>0&&hh%5==0){   // 中層: 昆布の森の影（2px 幅の茎が 4 節でゆれる）
     const int len=22+int((hh>>8)%44u);const uint16_t kc=rgb565(0x10,0x3A,0x4C);
@@ -393,9 +437,8 @@ inline void drawFar(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int c
     const bool lon=((int(tm*.7f)+int(hh>>16))&3)!=0;px(g,sx+1,ly,(hh>>4)&1?C_P2():col().t,lon?16u:6u);px(g,sx+2,ly,(hh>>4)&1?C_P2():col().t,lon?12u:4u);
     if((hh>>5)%3==0)for(int q=1;q<7;q++)px(g,sx+2+q,ly+((hh>>6)&1?q/2:0),col().t,5u);}
   }
-  // 下の端: 20px を Bayer で薄く（奥の海へ溶かす）。手前の山並みに全部隠れるときは省く
-  bool hidden=false;for(int k2=k+1;k2<FAR_RANGES;k2++)if(on[k2]&&maxTop[k2]<=S.bot[k]&&S.bot[k2]>=S.bot[k]+20)hidden=true;
-  if(!hidden){const FarCol&fc=farCol(k,S.tintL);const uint16_t body=rgb565(fc.body[0],fc.body[1],fc.body[2]);const uint16_t v=g.swapped?swap16(body):body;
+  // 下の端: 20px を Bayer で薄く（奥の海へ溶かす）。手前の山並みに全部隠れるときは省く（prepareFar が判断）
+  if(!S.farHid[k]){const uint16_t body=S.farEdge[k];const uint16_t v=g.swapped?swap16(body):body;
    for(int y=std::max(g.y0,S.bot[k]);y<std::min(g.y1,S.bot[k]+20);y++){const int lvl=16-(y-S.bot[k])*16/20;const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);for(int x=0;x<g.w;x++)if(b[x&3]<lvl)row[x]=v;}}
  }
 }

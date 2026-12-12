@@ -227,10 +227,45 @@ struct Art{
   {int e=0;auto ext=[&](const Ref&r){const unsigned n=countOf(r);for(unsigned q=0;q<n;q++){Frame fr;if(frameOf(r,q,fr))e=std::max(e,std::max(std::max(int(fr.oy),int(fr.h)-int(fr.oy)),std::max(int(fr.ox),int(fr.w)-int(fr.ox))));}};
    for(int i=0;i<4;i++){ext(fi[i]);ext(wrapF[i]);}for(int i=0;i<3;i++)ext(bWrap[i]);ext(core);ext(ajiSur);ext(ikaSur);ext(ikaTir);ext(ikaJet);ext(starFade);ext(takoHole);
    fishMargin=int(float(e)*1.3f)+110;}   // 拡大は 1.22 倍まで・置いた点からのずれ（タコの穴の底 +48・包む輪 31・核の光の上 +37）の余裕
+  bindOpaque();
+ }
+ // ---- 不透明な地形タイル（描くと全画素を書くタイル。透明色もアルファの透けも無い）。その升が覆う所は、下に描く物（海の背景・遠景）を描かなくても絵は同じ
+ // 求めるのは素材を読んだとき 1 度だけ（bind。ダンジョンの壁の帯は読み込みのたびに bindDunOpaque）。印は小さい（地形 312 枚=39B・壁 8 帯=80B）。素材の読み直しで食い違うときは使わない（opaqueT/opaqueD が見張る）
+ uint8_t opqT[(dive3::BANK_SLOT*4+7)/8]={};const LayerView*opqTFor=nullptr;const uint8_t*opqTPx=nullptr;
+ uint8_t opqD[dive3::DUN_BANDS][(dive3::BANK_SLOT+7)/8]={};const LayerView*opqDFor[dive3::DUN_BANDS]={};const uint8_t*opqDPx[dive3::DUN_BANDS]={};
+ // 元画像 s の n 画素（タイルの左上から）が、blitRegion・blitRegionTint・blitTintEdgeT で必ず書かれるか（それらの「a>=16」「透明色でない」と同じ判断）
+ static bool tileFull(const Src&s,int n){
+  if(s.alpha){for(int i=0;i<n;i++){unsigned v=s.alpha[size_t(i)>>1];v=(i&1)?(v&15):(v>>4);if(v!=15)return false;}return true;}   // 網は 15 のとき 16（全部書く）。それ未満は混ぜるだけ
+  if(s.opaque)return true;
+  for(int i=0;i<n;i++){const uint16_t c=uint16_t(s.px[size_t(i)*2]|(s.px[size_t(i)*2+1]<<8));if(c==s.key)return false;}return true;
+ }
+ static Src baseSrc(const LayerView&L){Src s;s.px=L.px;s.alpha=L.alpha;s.key=L.key;s.opaque=L.mode==ModeOpaque;s.stride=L.w;return s;}
+ void bindDunOpaque(int k){
+  std::memset(opqD[k],0,sizeof opqD[k]);opqDFor[k]=nullptr;opqDPx[k]=nullptr;
+  if(!terrain||!terrain->tiles||terrain->tileCount<dive3::BANK_SLOT*4||!dunT[k]||!dunT[k]->px)return;
+  const Src s0=baseSrc(*terrain);const int n=int(terrain->w)*int(terrain->h);
+  for(int j=0;j<dive3::BANK_SLOT;j++){Src ts;if(dunTileSrc(s0,dunT,uint16_t((4+k)*dive3::BANK_SLOT+j),ts)&&tileFull(ts,n))opqD[k][j>>3]|=uint8_t(1u<<(j&7));}
+  opqDFor[k]=dunT[k];opqDPx[k]=dunT[k]->px;
+ }
+ void bindOpaque(){
+  std::memset(opqT,0,sizeof opqT);opqTFor=nullptr;opqTPx=nullptr;
+  if(terrain&&terrain->tiles&&terrain->tileCount>=dive3::BANK_SLOT*4&&terrain->px){
+   const int n=int(terrain->w)*int(terrain->h);
+   for(int t=0;t<dive3::BANK_SLOT*4;t++)if(tileFull(tileSrc(*terrain,unsigned(t)),n))opqT[t>>3]|=uint8_t(1u<<(t&7));
+   opqTFor=terrain;opqTPx=terrain->px;}
+  for(int k=0;k<dive3::DUN_BANDS;k++)bindDunOpaque(k);
+ }
+ // タイル t（地形の番号。312 以降は壁の帯）が不透明か。印が今の素材に合っているときだけ true
+ bool opaqueTile(unsigned t)const{
+  if(t<unsigned(dive3::BANK_SLOT*4))return terrain&&opqTFor==terrain&&opqTPx==terrain->px&&(opqT[t>>3]>>(t&7)&1);
+  const unsigned b=t/dive3::BANK_SLOT-4,j=t%dive3::BANK_SLOT;
+  return b<unsigned(dive3::DUN_BANDS)&&terrain&&opqTFor==terrain&&dunT[b]&&opqDFor[b]==dunT[b]&&opqDPx[b]==dunT[b]->px&&(opqD[b][j>>3]>>(j&7)&1);
  }
 };
 // ---- 段ごとの描く時間の計測（実機の t prof）。帯の作業場（BandCtx）ごとに数え、描き終えてから d3prof へ足し合わせる（core 0 の分も別に数えられる）
-struct D3Prof{uint64_t us[12]{};uint32_t n=0;void add(const D3Prof&o){for(int i=0;i<12;i++)us[i]+=o.us[i];n+=o.n;}void clear(){*this=D3Prof{};}};
+// 段の番号（実機の t prof の並び。main.cpp の名前の表と同じ順）。P_PREP: 帯の入口〜海を描き始める前の準備・P_BEGIN: beginDiveFrame（1 コマに 1 回・帯に入らない）・P_HUD: 世界の後の HUD など
+enum D3Phase{P_PREP,P_SEA,P_FAR,P_LIFE,P_SHAFT,P_JELLY,P_WASH,P_TERRAIN,P_DECO,P_FISH,P_DARK,P_GLOW,P_OBJS,P_DIVER,P_KELP,P_PARTS,P_HUD,P_BEGIN,P_COUNT};
+struct D3Prof{uint64_t us[P_COUNT]{};uint32_t n=0,bands=0;void add(const D3Prof&o){for(int i=0;i<P_COUNT;i++)us[i]+=o.us[i];n+=o.n;bands+=o.bands;}void clear(){*this=D3Prof{};}};   // n: コマ数（最初の帯だけが数える）・bands: 描いた帯の数
 inline uint32_t (*d3clock)()=nullptr;
 inline D3Prof d3prof;   // 全部の帯の合計（mergeProf が足す）。描く間は誰も書かない
 // ---- 帯の作業場。drawDiveBand を呼ぶ「描き手」（コア・タスク）ごとに 1 つ持ち、帯ごとに drawDiveBand へ渡す。描く途中に書く物は全部ここ（グローバルの static へ書かない）
@@ -243,8 +278,10 @@ struct BandCtx{
 // 場面の描画の持ち物（素材から作る物・揺れの乱数）
 struct Kelp{float x,y,h,ph;bool gate,deepL;};   // deepL: 深場・星船の域の区（緑でなく青紫の藻にする）
 struct View{
- Art art;Scenery sc;BandCtx bc0;   // bc0: 1 つの描き手で描くとき（drawDive・BandCtx を渡さない drawDiveBand）の作業場
- std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;
+ Art art;Scenery sc;BandCtx bc0;Occ occ;   // occ: 不透明な地形タイルが覆う所（beginDiveFrame だけが書く）
+   // bc0: 1 つの描き手で描くとき（drawDive・BandCtx を渡さない drawDiveBand）の作業場
+ std::vector<Kelp> kelp;std::vector<uint16_t> kelpVis,fishVis;bool kelpVisOn=false,fishVisOn=false;   // kelpVis・fishVis: 画面に入る海藻・魚の番号（beginDiveFrame が 1 コマに 1 回作る。帯の中は読むだけ）
+ uint16_t shaft[88*150];bool shaftReady=false;
  uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;int fcx=0,fcy=0;   // fcx・fcy: 1 コマの最初に決めるカメラ位置（揺れを含む。帯ごとに描いても同じ）
 
  dive3::Tint bt[dive3::BIOMES],ft[12],costumeT[8];bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
@@ -252,7 +289,7 @@ struct View{
  float frand(){rs=rs*1664525u+1013904223u;return float(rs>>8)/16777216.f;}
  void init(){
   if(!tintReady){for(int i=0;i<dive3::BIOMES;i++)bt[i].build(dive3::biomeDefs()[size_t(i)].tint);for(int i=0;i<12;i++)ft[i].build(dive3::fishTints()[size_t(i)]);{const dive3::TintSpec cs[8]={{{1,2,0},{26,17,16},{0,0,0}},{{2,1,0},{16,15,13},{0,0,0}},{{0,1,2},{10,11,12},{10,11,11}},{{2,0,1},{14,14,18},{0,0,0}},{{0,1,2},{12,15,16},{12,14,16}},{{2,0,1},{6,12,30},{0,2,6}},{{0,1,2},{14,11,10},{6,5,3}},{{2,1,0},{26,8,6},{2,0,0}}};for(int i=0;i<8;i++)costumeT[i].build(cs[i]);}tintReady=true;}   // 衣装 0 船長服（青緑→金）・1 洞窟探検服（橙＝R と B の入れ替え）・2 白衣スーツ（白く淡い）。tools/make_screen_assets.py の COSTUME_TINT と同じ値。衣装「白鳥丸の船長服」: 青緑のスーツを金へ（G・B・R の入れ替え）
-  kelp.clear();   // 海藻: いま持っている区（連なりでは隣の区も）の床の上。座標は絶対（区 z は x=z*WW から）
+  kelp.clear();kelpVisOn=false;   // 海藻: いま持っている区（連なりでは隣の区も）の床の上。座標は絶対（区 z は x=z*WW から）
   {const dive3::World&w=dive3::world();
    auto build=[&](const dive3::Seabed&z,int col0){
     if(z.layer<4)for(int r=1;r<dive3::ROWS-1;r++)for(int c=1;c<dive3::COLS-1;c++)if(!z.solid(c,r)&&z.solid(c,r+1)){
@@ -261,7 +298,7 @@ struct View{
     }};
    build(dive3::seabedNow(),w.ca);if(w.b)build(*w.b,w.cb);}
   // 飾り（珊瑚・貝・結晶・つらら石など）: 持っている区の床と天井。層ごとの組み合わせは dive3_decor.h の kDeco
-  {const dive3::World&w=dive3::world();sc.bind(art.deco);sc.items.clear();sc.build(dive3::seabedNow(),w.ca);if(w.b)sc.build(*w.b,w.cb);}
+  {const dive3::World&w=dive3::world();sc.bind(art.deco);sc.items.clear();sc.visOn=false;sc.build(dive3::seabedNow(),w.ca);if(w.b)sc.build(*w.b,w.cb);}
   // 出口の光（Bayer の点描。半透明は使わない）。透過色は 0xF81F
   if(shaftReady)return;
   static const int B4[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
@@ -501,6 +538,19 @@ inline void drawBeam(Surface&g,const Game&G,float tm,int cx,int cy){
  (void)tm;
 }
 #include "hull_art.h"   // 潜水艇の絵（v3::drawHull は港・工房・海図。v3::drawAlly は潜水中の仲間の小さな艇）。rect・disc の後で読む
+// 地形 1 区ぶんの描き方（drawWorld と、不透明な升を求める buildOcc が同じ判断を使う）。mode 0: バイオームの色替え・1: 色替えなし（隣の区の混ぜだけ）・2: 壁の帯つき・3: そのまま
+struct TerrZone{LayerView L;const dive3::Tint*tl=nullptr,*tr=nullptr;int zb=-1,mode=3;float camX=0;};
+inline void terrainZone(const View&V,const Game&G,const dive3::Seabed&z,int cx,TerrZone&o){
+ const Art&A=V.art;o.L=*A.terrain;o.L.map=reinterpret_cast<const uint8_t*>(z.tiles.data());o.zb=G.zoneBio(z.zone);o.camX=float(cx)-G.zoneX(z);
+ const dive3::Tint*tl=nullptr,*tr=nullptr;const dive3::Tint&idT=identityTint();
+ if(V.tintReady&&G.sea12){   // 隣の区の色替え（境目の数マスで混ぜる）
+  auto nbT=[&](int zz)->const dive3::Tint*{if(zz<0||zz>=G.nz)return nullptr;const int b=G.zoneBio(zz);return b>=0?&V.bt[b]:&idT;};
+  tl=nbT(z.zone-1);tr=nbT(z.zone+1);if((tl&&tl->ident)&&(tr&&tr->ident))tl=tr=nullptr;
+  if(tl&&tl->ident&&(o.zb<0||V.bt[o.zb].ident))tl=nullptr;if(tr&&tr->ident&&(o.zb<0||V.bt[o.zb].ident))tr=nullptr;}
+ bool dg=z.layer>=4;if(!dg)for(auto&it:z.items)if(it.kind==dive3::ObjKind::DunGate){dg=true;break;}   // 入口の建物か、ダンジョンの部屋: 壁の帯は別ファイル
+ o.tl=tl;o.tr=tr;
+ if(o.zb>=0&&V.tintReady&&(!V.bt[o.zb].ident||tl||tr))o.mode=0;else if(V.tintReady&&(tl||tr))o.mode=1;else if(dg)o.mode=2;else o.mode=3;
+}
 inline void drawWorld(Surface&g,View&V,const Game&G,int cx,int cy){
 const Col&C=col();const float tm=G.time;Art&A=V.art;
  // 出口の光と浮き縄（絵は光→縄→目印の順）。出口は G.homeExit（連なりの海では出口のある区だけ。画面の近くにあるときだけ描く）
@@ -527,17 +577,12 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
  // 岩（持っている区を並べて描く。連なりの海では隣の区が見える）
  if(A.terrain&&A.terrain->tiles&&A.terrain->tileCount>=dive3::BANK_SLOT*4){
   for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;
-   LayerView L=*A.terrain;L.map=reinterpret_cast<const uint8_t*>(z->tiles.data());const int zb=G.zoneBio(z->zone);
-   const dive3::Tint*tl=nullptr,*tr=nullptr;const dive3::Tint&idT=identityTint();
-   if(V.tintReady&&G.sea12){   // 隣の区の色替え（境目の数マスで混ぜる）
-    auto nbT=[&](int zz)->const dive3::Tint*{if(zz<0||zz>=G.nz)return nullptr;const int b=G.zoneBio(zz);return b>=0?&V.bt[b]:&idT;};
-    tl=nbT(z->zone-1);tr=nbT(z->zone+1);if((tl&&tl->ident)&&(tr&&tr->ident))tl=tr=nullptr;
-    if(tl&&tl->ident&&(zb<0||V.bt[zb].ident))tl=nullptr;if(tr&&tr->ident&&(zb<0||V.bt[zb].ident))tr=nullptr;}
-   bool dg=z->layer>=4;if(!dg)for(auto&o:z->items)if(o.kind==dive3::ObjKind::DunGate){dg=true;break;}   // 入口の建物か、ダンジョンの部屋: 壁の帯は別ファイル
-   if(zb>=0&&V.tintReady&&(!V.bt[zb].ident||tl||tr))drawLayerTint(g,L,float(cx)-G.zoneX(*z),float(cy),V.bt[zb],tl,tr,int(WW),A.dunT);
-   else if(V.tintReady&&(tl||tr))drawLayerTint(g,L,float(cx)-G.zoneX(*z),float(cy),idT,tl,tr,int(WW),A.dunT);
-   else if(dg)drawLayerDun(g,L,A.dunT,float(cx)-G.zoneX(*z),float(cy));
-   else drawLayer(g,L,float(cx)-G.zoneX(*z),float(cy));}   // バイオームの色替え   // 見た目の地図は海底から本体で作った RAM の配列（tileset の絵はそのまま使う）
+   TerrZone Z;terrainZone(V,G,*z,cx,Z);
+   switch(Z.mode){
+    case 0:drawLayerTint(g,Z.L,Z.camX,float(cy),V.bt[Z.zb],Z.tl,Z.tr,int(WW),A.dunT);break;
+    case 1:drawLayerTint(g,Z.L,Z.camX,float(cy),identityTint(),Z.tl,Z.tr,int(WW),A.dunT);break;
+    case 2:drawLayerDun(g,Z.L,A.dunT,Z.camX,float(cy));break;
+    default:drawLayer(g,Z.L,Z.camX,float(cy));}}   // バイオームの色替え   // 見た目の地図は海底から本体で作った RAM の配列（tileset の絵はそのまま使う）
  }else drawTerrainFallback(g,cx,cy);
  // 世界の外（出口の柱だけ光る）。連なりの海の左右の端は、区 1 の左と区 12 の右だけ
  uint16_t outc=rgb565(0x10,0x1e,0x3a);const float worldW=G.sea12?float(G.nz)*WW:WW;
@@ -605,12 +650,12 @@ inline void drawHomeArrow(Surface&g,View&V,const Game&G,float tm,float cxs,float
  lab(g,V,U_kanki,int(x-dx*30)-10,int(y-dy*30)-6);
 }
 inline void drawKelp(Surface&g,View&V,float tm,int cx,int cy,bool gate){
-
- for(auto&k:V.kelp)if(k.gate==gate&&k.x>cx-10&&k.x<cx+g.w+10&&int(k.y)-cy-int(k.h)-4<g.y1&&int(k.y)-cy>=g.y0-4){bool deep=k.deepL||k.y>dive3::deepY();
+ const size_t nk=V.kelpVisOn?V.kelpVis.size():V.kelp.size();
+ for(size_t ki=0;ki<nk;ki++){const Kelp&k=V.kelp[V.kelpVisOn?size_t(V.kelpVis[ki]):ki];if(k.gate==gate&&k.x>cx-10&&k.x<cx+g.w+10&&int(k.y)-cy-int(k.h)-4<g.y1&&int(k.y)-cy>=g.y0-4){bool deep=k.deepL||k.y>dive3::deepY();
   for(int j=0;j<int(k.h);j+=2){int sw=int(std::lround(std::sin(tm*1.6f+k.ph+j*.14f)*(j/k.h)*4));
    uint16_t c1=j%6<3?(deep?rgb565(0x2b,0x5f,0x7a):rgb565(0x3f,0x9a,0x5a)):(deep?rgb565(0x41,0x3A,0x72):rgb565(0x23,0x6c,0x4a));
    rect(g,int(k.x)+sw-cx,int(k.y)-j-2-cy,2,2,c1);
-   if(j%8==4)rect(g,int(k.x)+sw+(j%16?2:-2)-cx,int(k.y)-j-2-cy,2,1,deep?rgb565(0x8B,0x70,0xBE):rgb565(0x70,0xB9,0x6A));}}
+   if(j%8==4)rect(g,int(k.x)+sw+(j%16?2:-2)-cx,int(k.y)-j-2-cy,2,1,deep?rgb565(0x8B,0x70,0xBE):rgb565(0x70,0xB9,0x6A));}}}
 }
 inline void drawBubbleShot(Surface&g,const Art&A,const dive3::Shot&s,int cx,int cy,float tm){
  const Col&C=col();int sx=int(std::lround(s.x))-cx,sy=int(std::lround(s.y))-cy;
@@ -668,9 +713,53 @@ void drawHud(Surface&g,View&V,const Game&G,float tm);
 void drawResult(Surface&g,View&V,const Game&G,float tm);
 // 世界から赤い縁まで（HUD・結果の手前）。丸い画面（dive3_round.h）も同じ物を 346x346 の面へ描く
 // 段ごとの描く時間（実機の t prof）。d3clock を板が入れたときだけ測る
-struct D3Mark{D3Prof*p;uint32_t t=0;int i=0;explicit D3Mark(D3Prof&pp):p(&pp){}void m(){if(!d3clock)return;uint32_t now=d3clock();if(i>0)p->us[i-1]+=now-t;t=now;++i;}};
+struct D3Mark{D3Prof*p;uint32_t t=0;explicit D3Mark(D3Prof&pp):p(&pp){if(d3clock)t=d3clock();}void m(int slot){if(!d3clock)return;const uint32_t now=d3clock();p->us[slot]+=now-t;t=now;}};   // 作った時から数え、m(slot) までの時間を slot へ足す
 // 描き終えた帯の作業場の計測を d3prof へ足して 0 に戻す（全部の描き手が描き終えてから 1 つのスレッドで呼ぶ）
 inline void mergeProf(BandCtx&bc){d3prof.add(bc.prof);bc.prof.clear();}
+// 画面に入る魚・海藻の一覧を作る（beginDiveFrame から 1 コマに 1 回）。drawFish・drawKelp の「帯の外」の判断を、帯でなく画面全体（0..h）で行った物と同じ（帯は画面の中なので、
+// ここで外れた物は、どの帯でも描かない）。帯の中は一覧だけを見る（帯ごとに全部の魚・海藻を調べない）
+inline void buildVisible(View&V,const Game&G,int cx,int cy,int w,int h){
+ V.fishVis.clear();V.kelpVis.clear();V.fishVisOn=G.fish.size()<=65535;V.kelpVisOn=V.kelp.size()<=65535;
+ if(V.fishVisOn){const int M=V.art.fishMargin;
+  for(size_t i=0;i<G.fish.size();i++){const dive3::Fish&f=G.fish[i];
+   if(f.state!=FS::Fly){const int ay=int(std::lround(f.y))-cy,ah=int(std::lround(f.hy))-cy;const bool outA=ay<0-M||ay>h+M,outH=f.kind!=Tako||ah<0-M||ah>h+M;if(outA&&outH)continue;}
+   V.fishVis.push_back(uint16_t(i));}}
+ if(V.kelpVisOn){for(size_t i=0;i<V.kelp.size();i++){const Kelp&k=V.kelp[i];if(k.x>cx-10&&k.x<cx+w+10&&int(k.y)-cy-int(k.h)-4<h&&int(k.y)-cy>=0-4)V.kelpVis.push_back(uint16_t(i));}}
+}
+// 不透明な升が覆う所を求める（beginDiveFrame から。drawWorld が地形を描く並べ方と同じ判断: terrainZone・drawLayerTint/Dun/drawLayer のタイルの並べ方）。
+// 海の中だけ（船内は海の背景・遠景を描かない）。折り返す地形や、並べ方が違う入力のときは何も覆わない（on=false）
+inline void buildOcc(View&V,const Game&G,int cx,int cy,int w,int h){
+ Occ&O=V.occ;O.on=false;O.nr=0;O.w=w;O.h=h;const Art&A=V.art;
+ if(G.dun>=0||!A.terrain||!A.terrain->tiles||A.terrain->tileCount<dive3::BANK_SLOT*4||A.terrain->wrapX()||A.terrain->wrapY()||A.terrain->w<=0||A.terrain->h<=0)return;
+ const int tw=A.terrain->w,th=A.terrain->h;const int offY=int(float(cy)*A.terrain->parY/256.f)-A.terrain->offY;
+ const int r0=floorDivi(offY,th),r1=floorDivi(h-1+offY,th),nr=r1-r0+1;if(nr<1||nr>Occ::MR)return;
+ constexpr int TI=24;int16_t ta[Occ::MR][TI],tb[Occ::MR][TI];uint8_t tn[Occ::MR]={};
+ for(int k=0;k<nr;k++){O.ry0[k]=int16_t(std::max(0,(r0+k)*th-offY));O.ry1[k]=int16_t(std::min(h,(r0+k)*th-offY+th));}
+ for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;
+  TerrZone Z;terrainZone(V,G,*z,cx,Z);const int offX=int(Z.camX*Z.L.parX/256.f);
+  const int c0=floorDivi(offX,tw),c1=floorDivi(w-1+offX,tw);
+  for(int r=r0;r<=r1;r++)for(int c=c0;c<=c1;c++){
+   const uint16_t t=Z.L.tileAt(c,r);if(t==0xFFFF)continue;
+   if(t>=dive3::BANK_SLOT*4&&Z.mode==3)continue;   // そのまま描く道（drawLayer）は壁の帯を引かない
+   if(!A.opaqueTile(t))continue;
+   const int xa=std::max(0,c*tw-offX),xb=std::min(w,c*tw-offX+tw);if(xa>=xb)continue;
+   const int k=r-r0;if(tn[k]<TI){ta[k][tn[k]]=int16_t(xa);tb[k][tn[k]]=int16_t(xb);++tn[k];}}}
+ for(int k=0;k<nr;k++){   // x の順に並べ、重なる・隣り合う区間をつなぐ
+  for(int i=1;i<tn[k];i++){const int16_t a=ta[k][i],b=tb[k][i];int j=i-1;while(j>=0&&ta[k][j]>a){ta[k][j+1]=ta[k][j];tb[k][j+1]=tb[k][j];--j;}ta[k][j+1]=a;tb[k][j+1]=b;}
+  int n=0;for(int i=0;i<tn[k];i++){if(n>0&&ta[k][i]<=O.xb[k][n-1]){if(tb[k][i]>O.xb[k][n-1])O.xb[k][n-1]=tb[k][i];}else if(n<Occ::MI){O.xa[k][n]=ta[k][i];O.xb[k][n]=tb[k][i];++n;}}
+  O.ni[k]=uint8_t(n);}
+ O.nr=nr;O.on=true;
+}
+// 海の背景（画像 s の iw x ih を (bx,by) へ）のうち、不透明な地形が覆わない所だけを描く。覆う升は後で地形が全画素を上書きする
+inline void blitSeaGaps(Surface&g,const Src&s,int iw,int ih,int bx,int by,const Occ&O){
+ for(int k=0;k<O.nr;k++){
+  const int ya=std::max(int(O.ry0[k]),std::max(g.y0,by)),yb=std::min(int(O.ry1[k]),std::min(g.y1,by+ih));if(ya>=yb)continue;
+  int x=0;for(int i=0;i<=int(O.ni[k]);i++){
+   const int gx0=std::max(x,bx),gx1=std::min(i<int(O.ni[k])?int(O.xa[k][i]):g.w,bx+iw);
+   if(gx0<gx1)blitRegion(g,s,gx0-bx,ya-by,gx1-gx0,yb-ya,gx0,ya);
+   if(i<int(O.ni[k]))x=O.xb[k][i];}
+ }
+}
 // ---- 帯ごとの描画（CoreS3: 画面を横長の帯に分け、1 本を DMA で送りながら次の帯を描く）
 // 1 コマに 1 回だけ進める状態（揺れの乱数 V.frand・世界の束ね・海藻の作り直し）は beginDiveFrame に分けてある。
 // 使い方: beginDiveFrame(V,G) を 1 コマに 1 回呼び、そのあと帯を 1 本ずつ drawDiveBand（帯は順不同でよい。1 本ずつ全部描くと drawDive と 1 画素も違わない）
@@ -678,45 +767,51 @@ inline void mergeProf(BandCtx&bc){d3prof.add(bc.prof);bc.prof.clear();}
 //   描く途中にグローバルや V へ書く物はない（遠景の柱・揺れの乱数・世界の束ね・色替えの表は beginDiveFrame が先に作る。船内の光・計測・捨て場は BandCtx）。両方が描き終えてから次のコマの準備（beginDiveFrame・update）
 // w・h: 描く面全体の幅・高さ（帯でなく画面全体。遠景の計算に使う）
 inline void beginDiveFrame(View&V,const Game&G,int w=SW,int h=SH){
+ D3Mark BM(V.bc0.prof);   // beginDiveFrame の時間（P_BEGIN。V.bc0 へ。1 コマに 1 回・帯を描く前なので誰とも競合しない）
  (void)col();(void)identityTint();   // 関数内 static は初めて呼ぶときに作られる。描く間に（2 つのコアが同時に）初めて呼ばないよう先に作る
  G.bindWorld();if(V.kelpFor!=&G.sb||V.kelpSerial!=G.zoneSerial){V.init();V.kelpFor=&G.sb;V.kelpSerial=G.zoneSerial;}   // 海底・持っている区が変わったら、海底から決まる飾り（海藻）を作り直す
  int shx=0,shy=0;if(G.shake>0){shx=int((V.frand()-.5f)*2*G.shake);shy=int((V.frand()-.5f)*2*G.shake);}
  V.fcx=int(std::lround(G.cam.x))+shx;V.fcy=int(std::lround(G.cam.y))+shy;
  if(G.dun<0)prepareFar(V.sc,G,V.fcx,V.fcy,w,h);   // 遠景の画面全体の計算は 1 コマに 1 回（船内は遠景を描かない・前の値のまま）
+ prepareDeco(V.sc,V.fcx,V.fcy,w,h);
+ buildVisible(V,G,V.fcx,V.fcy,w,h);
+ buildOcc(V,G,V.fcx,V.fcy,w,h);   // 不透明な地形タイルが覆う所（海の背景・遠景を描かない所）も 1 コマに 1 回
+ BM.m(P_BEGIN);
 }
 // 世界から赤い縁まで。面 g の帯（g.y0..g.y1）だけを描く。beginDiveFrame の後に呼ぶ
 inline Pt drawSceneBand(Surface&g,View&V,BandCtx&bc,const Game&G,bool border){
- D3Mark PM(bc.prof);PM.m();
+ D3Mark PM(bc.prof);if(d3clock)++bc.prof.bands;
 const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  const int cx=V.fcx,cy=V.fcy;
  auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
  float deep=clampf((d.y-(dive3::SEA_OFF+7)*TILE)/130.f,0,1);
+const Occ*occ=V.occ.on&&V.occ.w==g.w&&V.occ.h==g.h?&V.occ:nullptr;   // 不透明な地形タイルが覆う所（この面の大きさで作った物だけ使う）
+ PM.m(P_PREP);   // 帯の入口〜海の前の準備
  // 奥の海は 1 枚。深さで下へずらす（半透明の重ねは使わない）
  {int sw_=A.sea?A.sea->w-g.w:80,sh_=A.sea?A.sea->h-g.h:320;const float wwAll=G.sea12?float(G.nz)*WW:WW;int bx=-int(std::lround(clampf(G.cam.x/(wwAll-g.w),0,1)*sw_)),by=-int(std::lround(clampf(G.cam.y/(WH-g.h),0,1)*sh_));
   if(G.dun>=0){vGradient(g,g.full(),rgb565(0x0c,0x10,0x1e),rgb565(0x05,0x07,0x10));drawShipBack(g,V.sc,bc.ship,G,tm,cx,cy);}   // 船内: 海の背景でなく、船体の奥の壁（視差つき。素材が無くても壁と肋材は出る）
-  else if(A.sea){Src s;s.px=A.sea->px;s.stride=A.sea->w;s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.full(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
- PM.m();   // 0 奥の海
+  else if(A.sea){Src s;s.px=A.sea->px;s.stride=A.sea->w;s.opaque=true;
+   if(occ)blitSeaGaps(g,s,A.sea->w,A.sea->h,bx,by,*occ);else blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.full(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
+ PM.m(P_SEA);   // 奥の海
  // 奥行き: 遠景の山並みと影（視差）→ 遠くの群れ → 水面からの光の筋。どれも地形の下
- if(G.dun<0){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない
- PM.m();   // 1 遠景
- drawJelly(g,G,tm,cx,cy,false);
- drawWash(g,G,cx,cy,g.w>400?g.w/2:0);   // バイオームの水の色
- PM.m();   // 2 水の色
- drawWorld(g,V,G,cx,cy);PM.m();   // 3 地形
+ if(G.dun<0){drawFar(g,V.sc,G,tm,cx,cy,occ);PM.m(P_FAR);drawFarLife(g,V.sc,G,tm,cx,cy);PM.m(P_LIFE);drawShafts(g,G,tm,cx,cy);PM.m(P_SHAFT);}   // 船内は海の景色・光の筋を描かない
+ drawJelly(g,G,tm,cx,cy,false);PM.m(P_JELLY);
+ drawWash(g,G,cx,cy,g.w>400?g.w/2:0);PM.m(P_WASH);   // バイオームの水の色
+ drawWorld(g,V,G,cx,cy);PM.m(P_TERRAIN);   // 地形
   drawDunBack(g,V.art.dun,G,tm,cx,cy);
  drawDeco(g,V.sc,G,tm,cx,cy,false);   // 床と天井の飾り（光らない物）・床から立つ泡
  drawKelp(g,V,tm,cx,cy,false);
- drawSnow(g,G,tm,cx,cy);PM.m();   // 4 飾り・海藻
+ drawSnow(g,G,tm,cx,cy);PM.m(P_DECO);   // 飾り・海藻
  // 魚（星の魚は暗い所でも見えるよう、暗さの後で描く）→ 暗さ → 光る物（星灯標・星のかけら・星の魚）。暗さはライト（潜水士の周り）の外を暗くする
- for(auto&f:G.fish)if(f.kind!=Star)drawFish(g,V,G,f,cx,cy,tm);
+ {const size_t nf=V.fishVisOn?V.fishVis.size():G.fish.size();for(size_t i=0;i<nf;i++){const dive3::Fish&f=G.fish[V.fishVisOn?size_t(V.fishVis[i]):i];if(f.kind!=Star)drawFish(g,V,G,f,cx,cy,tm);}}
  if(G.dun>=0)shipPoolsSave(g,V.sc,bc.ship,tm,cx,cy);else bc.ship.npool=0;   // 非常灯の周りの画素を、暗さの前に取っておく
- PM.m();   // 5 魚
+ PM.m(P_FISH);   // 魚
  drawDarkness(g,G,cx,cy,tm,g.w>400?g.w/2:0,&V.sc);
  if(G.dun>=0){shipPoolsRestore(g,V.sc,bc.ship,tm);drawShipGlow(g,bc.ship,G,tm,cx,cy);}else drawGateRims(g,G,tm,cx,cy);   // 船内: 非常灯の明かりと奥の光／海: 入口の船体の縁光
- PM.m();   // 6 暗さ
+ PM.m(P_DARK);   // 暗さ
  // 暗がりでも見える景色: 光る結晶・茸・苔・星船の光る六角、遠い回路の光、夜光の粒と遠くの目
  drawDunGlow(g,V.art.dun,G,tm,cx,cy);if(G.dun<0)drawFarLights(g,V.sc,G,tm,cx,cy);drawDeco(g,V.sc,G,tm,cx,cy,true);drawJelly(g,G,tm,cx,cy,true);drawDarkLife(g,G,tm,cx,cy);drawBeam(g,G,tm,cx,cy);
- PM.m();   // 7 光る物
+ PM.m(P_GLOW);   // 光る物
  // 星灯標（空気だまり）
  for(auto&b:G.beacons){int bx=SX(b.x),by=SY(b.y);if(by-160>=g.y1||by+40<g.y0)continue;   // 帯の外（絵・光は by-34 を中心に ±80px 以内）
   if(b.on){glow(g,bx,by-61,26+int(std::lround(std::sin(tm*3)*2)),C.s,.09f);spr(g,A.beaconOn,unsigned(int(tm*6))%4,bx,by-34);}
@@ -730,7 +825,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
   rect(g,bx-12,by-3,25,3,l.on?C.g:rgb565(0x8a,0x7a,0x4a));}   // 台座の金の帯
  // 星のかけら
  for(auto&s:G.shards)if(!s.got){int y=SY(s.y)+int(std::lround(std::sin(s.t*3)*2)),x=SX(s.x);if(y-10>=g.y1||y+6<g.y0)continue;diamond(g,x,y,3,C.s);px(g,x-1,y-1,C.w);if(int(s.t*2)%5==0)px(g,x+3,y-4,C.w);}
- for(auto&f:G.fish)if(f.kind==Star)drawFish(g,V,G,f,cx,cy,tm);
+ {const size_t nf=V.fishVisOn?V.fishVis.size():G.fish.size();for(size_t i=0;i<nf;i++){const dive3::Fish&f=G.fish[V.fishVisOn?size_t(V.fishVis[i]):i];if(f.kind==Star)drawFish(g,V,G,f,cx,cy,tm);}}
  drawAllies(g,V,G,cx,cy,tm);   // 仲間の艇・爆雷・群れの塊
  // 狙いの輪（必要な大きさ＝破線／今の泡＝実線）
  const bool artC=d.aimOn&&d.aim.t>=T.tapMs&&d.fireT<=0&&A.charge.ok()&&A.bubblesOk();
@@ -770,9 +865,9 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
   int tx=SX(d.tgt.x),ty=SY(d.tgt.y);static const int U4[4][2]={{-1,-1},{1,-1},{-1,1},{1,1}};
   for(auto&u:U4){px(g,tx+u[0]*5,ty+u[1]*5,C.w);px(g,tx+u[0]*4,ty+u[1]*5,C.w);px(g,tx+u[0]*5,ty+u[1]*4,C.w);}
  }
- PM.m();   // 8 灯標・星の魚・仲間・狙い
- drawDiver(g,V,G,cx,cy,tm);PM.m();   // 9 潜水士
- drawKelp(g,V,tm,cx,cy,true);PM.m();   // 10 手前の海藻
+ PM.m(P_OBJS);   // 灯標・星の魚・仲間・狙い
+ drawDiver(g,V,G,cx,cy,tm);PM.m(P_DIVER);   // 潜水士
+ drawKelp(g,V,tm,cx,cy,true);PM.m(P_KELP);   // 手前の海藻
  for(auto&s:G.shotsLive)drawBubbleShot(g,A,s,cx,cy,tm);
  // 粒
  for(auto&p:G.parts){float k=p.life/p.max;int x=SX(p.x),y=SY(p.y);
@@ -792,14 +887,14 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  if(G.flash>0)rect(g,0,0,g.w,g.h,C.w,std::min(16u,A16(G.flash*.7f)));
  if(border&&G.warn&&G.state==State::Dive){float a2=(G.warn==2?.28f:.14f)*(.6f+.4f*std::sin(tm*(G.warn==2?10:5)));unsigned a=A16(a2);
   rect(g,0,0,SW,3,C.r,a);rect(g,0,SH-3,SW,3,C.r,a);rect(g,0,0,3,SH,C.r,a);rect(g,SW-3,0,3,SH,C.r,a);}
- PM.m();if(d3clock&&g.y0==0)++bc.prof.n;   // 11 粒・霞（コマ数は最初の帯だけで数える）
+ PM.m(P_PARTS);if(d3clock&&g.y0==0)++bc.prof.n;   // 粒・霞（コマ数は最初の帯だけで数える）
  return {float(cx),float(cy)};
 }
 inline Pt drawScene(Surface&g,View&V,const Game&G,bool border){beginDiveFrame(V,G,g.w,g.h);const Pt r=drawSceneBand(g,V,V.bc0,G,border);if(d3clock)mergeProf(V.bc0);return r;}
 // 面 g の帯だけを描く（beginDiveFrame の後）。全部の帯を描くと drawDive と同じ絵になる
 inline void drawDiveBandWith(Surface&g,View&V,BandCtx&bc,const Game&G){
 const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
- Pt c0=drawSceneBand(g,V,bc,G,true);int cx=int(c0.x),cy=int(c0.y);
+ Pt c0=drawSceneBand(g,V,bc,G,true);D3Mark HM(bc.prof);int cx=int(c0.x),cy=int(c0.y);
  auto SX=[&](float wx){return int(std::lround(wx))-cx;};auto SY=[&](float wy){return int(std::lround(wy))-cy;};
  if(G.state==State::Dive||G.state==State::Surface||G.state==State::Rescue||G.state==State::Auto)drawHud(g,V,G,tm);
  if(G.state==State::Dive||G.state==State::Auto)drawDunHud(g,V.art.dun,G);
@@ -811,6 +906,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
   for(int i=0;i<5;i++)rect(g,SX(d.x)-d.face*(30+i*7)-2,SY(d.y)+int(std::lround(std::sin(tm*20+i)*3)),4,2,i&1?C.g:C.w,A16(.9f-i*.15f));}   // 推進器の炎
  if(G.state==State::Surface){rect(g,0,0,SW,SH,C.w,std::min(16u,A16(clampf(G.endT/1.5f,0,1)*.85f)));lab(g,V,U_kikan,160,104,1);}
  if(G.state==State::Result)drawResult(g,V,G,tm);
+ HM.m(P_HUD);   // 世界の後（HUD・結果・手前の札）
 }
 // 帯の指定つき: band は画面全体（高さ band.h）のうち y0..y1 の行だけを持つ面（px は y0 の行の先頭）。band の y0・y1 をここで決める
 inline void drawDiveBand(Surface&g,View&V,const Game&G){drawDiveBandWith(g,V,V.bc0,G);if(d3clock)mergeProf(V.bc0);}   // 1 つの描き手（V.bc0）で描く。計測はすぐ d3prof へ
