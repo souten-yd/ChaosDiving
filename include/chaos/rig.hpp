@@ -28,7 +28,7 @@ struct Bonus{std::array<float,R_COUNT> lv{};float airAdd=0;};
 struct Effects{
  float airMax=180;        // ボンベの容量（空気筒: 段 +30）
  float drainMul=1;        // 時間あたりの減りの倍率（呼吸器: 段 -8%・下限 0.45）
- float lightR=64,lightPow=.62f;   // ライトの照らす半径(px)と明るさ 0..1（ライト: 半径 +20・明るさ +0.095/段）
+ float lightR=80,lightPow=.18f;   // ライトの照らす半径(px)と明るさ 0..1（ライト: 半径 +20・明るさ +0.095/段）
  float chargeMul=1;       // ためる時間の倍率（泡の力: 段 -7%・下限 0.6）
  float areaMul=1,assist=.2f,hitR=0;   // まとめ捕りの範囲の倍率・狙いの補助の角度(rad)・泡の当たりの半径の足し算（泡の力）
  float reachMul=1,shotMul=1,rangeMul=1;   // 泡の届く距離・飛ぶ速さ・自動で狙う距離の倍率（泡の距離: 段 +9%・+7%・+9%）
@@ -42,7 +42,7 @@ inline Effects effects(const RigLevels&g,const Bonus&b={}){
  Effects e;
  e.airMax=180+30*L(R_TANK)+b.airAdd;
  e.drainMul=std::max(.45f,1-.08f*L(R_REG));
- e.lightR=64+20*L(R_LIGHT);e.lightPow=std::min(1.f,.62f+.095f*L(R_LIGHT));
+ e.lightR=80+22*L(R_LIGHT);e.lightPow=.18f+.07f*L(R_LIGHT);
  e.chargeMul=std::max(.6f,1-.07f*L(R_POWER));e.areaMul=1+.08f*L(R_POWER);e.assist=.2f+.025f*L(R_POWER);e.hitR=.75f*L(R_POWER);
  e.reachMul=1+.09f*L(R_REACH);e.shotMul=1+.07f*L(R_REACH);e.rangeMul=1+.09f*L(R_REACH);
  e.costMul=std::max(.5f,1-.1f*L(R_THRIFT));

@@ -216,7 +216,7 @@ def icons():
 
 
 # ------------------------------------------------------------ 潜水の札（ui/l_*.png）。海の上に重ねるので、暗い縁を 1 画素つける
-DIVE_LABELS = {'l_auto': ('自動帰還', 12, 'WA'), 'l_kanki': ('帰還', 10, 'LT'), 'l_repair': ('修理代', 10, 'WH')}
+DIVE_LABELS = {'l_auto': ('自動帰還', 12, 'WA'), 'l_kanki': ('帰還', 10, 'LT'), 'l_repair': ('修理代 −', 10, 'WH')}
 def dive_labels():
     from PIL import ImageFilter
     for name, (text, size, col) in DIVE_LABELS.items():

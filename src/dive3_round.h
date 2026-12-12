@@ -81,7 +81,7 @@ inline void drawResultRound(Surface&g,View&V,const Game&G,float tm){
  fillRect(g,g.bounds(),C.i);disc(g,RC,RC,176,rgb565(0x13,0x22,0x4a),A16(.55f));disc(g,RC,RC,110,rgb565(0x1a,0x2e,0x5e),A16(.35f));
  for(int r=228;r<=231;r++)circ(g,RC,RC,r,C.b,12,0);   // ふちの破線
  lab(g,V,R.autoReturned?U_auto:R.rescued?U_rescue:U_result,RC,40,1,K);
- if(R.autoReturned){lab(g,V,U_repair,150,66);numI(g,V,"Y",R.repair,196,65,'r');char b[16];snprintf(b,sizeof b,"%d/%d",R.autoKept,R.autoKept+R.autoLost);num(g,V,b,300,65,'g',2);}
+ if(R.autoReturned){char b[16];snprintf(b,sizeof b,"%d/%d",R.autoKept,R.autoKept+R.autoLost);num(g,V,b,RC+68,41,'g',1);}   // 上の行は「自動帰還 5/6」だけ
  int rows=0;for(int k=0;k<4;k++)if(R.n[k])rows++;rows++;   // 魚の種類の行 + かけらの行
  int rowH=rows<=3?50:34,y0=rows<=3?77:76,i=0,shown=0;static const int kU[4]={U_aji,U_ika,U_tako,U_star};
  for(int k=0;k<4;k++)if(R.n[k]){int cy=y0+i*rowH+rowH/2;
@@ -89,8 +89,9 @@ inline void drawResultRound(Surface&g,View&V,const Game&G,float tm){
   i++;}
  {int cy=y0+i*rowH+rowH/2;if(t>.3f+i*.28f){diamond(g,138,cy,7,C.s);lab(g,V,U_shard,164,cy-11,0,K);numI(g,V,"x",R.shards,252,cy-15,'w',0,false,K);int rest=R.score-shown;numI(g,V,"Y",rest>0?rest:0,349,cy-15,'g',2,false,K);}i++;}
  int dv=y0+i*rowH+(rows<=3?23:12);float t2=.6f+i*.28f;
+ if(R.autoReturned&&t>t2){lab(g,V,U_repair,118,dv+40,0,K);numI(g,V,"Y",R.repair,349,dv+38,'r',2,false,K);}   // 修理代 −¥42（合計の下の別の行）
  if(t>t2){rect(g,110,dv,247,1,C.b);lab(g,V,U_total,118,dv+14,0,K);int sc=int(std::lround(R.score*clampf((t-t2)/.8f,0,1)));numI(g,V,"Y",sc,349,dv+8,'w',2,true,1.5f);}
- if(t>t2+.9f){int y=dv+53;int w=lab(g,V,U_bestchain,150,y);numI(g,V,"x",R.bestChain,150+w+4,y-1,'g');int x2=150+w+4+numWidth("x0")+10;lab(g,V,U_time,x2,y);numI(g,V,"",int(R.time),x2+34,y-1);
+ if(t>t2+.9f){int y=dv+(R.autoReturned?64:53);int w=lab(g,V,U_bestchain,150,y);numI(g,V,"x",R.bestChain,150+w+4,y-1,'g');int x2=150+w+4+numWidth("x0")+10;lab(g,V,U_time,x2,y);numI(g,V,"",int(R.time),x2+34,y-1);
   for(int s=0;s<3;s++){bool on=s<R.stars;diamond(g,RC-28+s*28,dv+95,11,on?C.g:rgb565(0x41,0x3A,0x72));if(on)diamond(g,RC-28+s*28,dv+95,5,C.w);}}
  if(t>t2+1.4f){int by=dv+126;bool b=(int(tm*2)%2)==0;panel(g,RC-66,by,132,28,b?C.g:C.b,.95f);if(V.art.again.ok())labRef(g,V.art.again,0,RC,by+6,1,1);else text5(g,RC-9,by+10,"TAP",C.g);}   // 「タップでもう一度」（見本の「港へ帰る」の札はまだ無い）}
 }

@@ -356,7 +356,7 @@ inline void darkRun(uint16_t*row,int y,int xa,int xb,int lvl,uint16_t v){
 inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circleR=0){
  if(dive3::ambient16(float(cy+g.h-1))>=16)return;   // 画面の一番下まで明るい（浅場）
  const Diver&d=G.d;dive3::LightTable lt;const float R=G.fx.lightR*(1.f+.015f*std::sin(tm*6.f));lt.build(R,G.fx.lightPow);
- const int lx=int(std::lround(d.x))-cx+d.face*10,ly=int(std::lround(d.y))-cy-2,Ri=int(R),x0=lx-Ri,x1=lx+Ri+1;
+ const int lx=int(std::lround(d.x))-cx+d.face*10,ly=int(std::lround(d.y))-cy-2,Ri=int(R*1.5f*1.25f),x0=lx-Ri,x1=lx+Ri+1;   // 外の端は 1.5R（後ろ側は楕円で 1.25 倍）
  for(int y=0;y<g.h;y++){
   const float wy=float(y+cy);if(wy<0)continue;
   const int amb=dive3::ambient16(wy);if(amb>=16)continue;
@@ -367,7 +367,7 @@ inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circl
   const int a0=std::max(xa,x0),a1=std::min(xb,x1);
   darkRun(row,y,xa,a0,full,v);darkRun(row,y,a1,xb,full,v);
   const uint8_t*b=dive3::kBayer4[y&3];const int dy2=dy*dy;
-  for(int x=a0;x<a1;x++){const int dx=x-lx;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&3])row[x]=v;}
+  for(int x=a0;x<a1;x++){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&3])row[x]=v;}   // dx: 向いている側へ伸びる楕円（懐中電灯）
  }
 }
 // 帰還ライン（空気がラインを切った）のとき、出口の向きを画面の端に矢印で示す。cxs,cys=画面の中心・rx,ry=中心から置く位置までの幅・高さ（丸い画面は円）
@@ -544,13 +544,14 @@ inline void drawResult(Surface&g,View&V,const Game&G,float tm){
 const Col&C=col();Result R=G.result();float t=G.endT;
  rect(g,0,0,SW,SH,C.i,A16(.86f));panel(g,14,8,292,224,C.c,.6f);rect(g,18,12,284,1,C.b);rect(g,18,227,284,1,C.b);
  lab(g,V,R.autoReturned?U_auto:R.rescued?U_rescue:U_result,160,16,1);
- if(R.autoReturned){lab(g,V,U_repair,24,15);numI(g,V,"Y",R.repair,100,14,'r');char b[16];snprintf(b,sizeof b,"%d/%d",R.autoKept,R.autoKept+R.autoLost);num(g,V,b,282,14,'g',2);}   // 自動帰還: 修理代と、持ち帰った数/かごの数
+ if(R.autoReturned){char b[16];snprintf(b,sizeof b,"%d/%d",R.autoKept,R.autoKept+R.autoLost);num(g,V,b,236,16,'g',1);}   // 上の行は「自動帰還 5/6」だけ（修理代は合計の上の行）
  int y=44,i=0,shown=0;static const int kU[4]={U_aji,U_ika,U_tako,U_star};
  for(int k=0;k<4;k++)if(R.n[k]){
   if(t>.3f+i*.28f){spr(g,V.art.sushi[k],0,44,y+4);lab(g,V,kU[k],70,y-2);numI(g,V,"x",R.n[k],128,y-3);numI(g,V,"Y",R.val[k],290,y-3,'g',2);shown+=R.val[k];}
   y+=30;i++;}
  if(t>.3f+i*.28f){diamond(g,44,y+6,5,C.s);lab(g,V,U_shard,70,y-2);numI(g,V,"x",R.shards,150,y-3);int rest=R.score-shown;numI(g,V,"Y",rest>0?rest:0,290,y-3,'g',2);}
  y+=22;float t2=.6f+i*.28f;
+ if(R.autoReturned&&t>t2){lab(g,V,U_repair,34,y+32);numI(g,V,"Y",R.repair,290,y+31,'r',2);}   // 修理代 −¥42（合計の下の別の行）
  if(t>t2){rect(g,30,y,260,1,C.b);lab(g,V,U_total,34,y+8);int sc=int(std::lround(R.score*clampf((t-t2)/.8f,0,1)));numI(g,V,"Y",sc,290,y+2,'w',2,true);}
  if(t>t2+.9f){lab(g,V,U_bestchain,34,190);numI(g,V,"x",R.bestChain,100,189,'g');lab(g,V,U_time,150,190);numI(g,V,"",int(R.time),180,189);
   for(int s=0;s<3;s++){bool on=s<R.stars;diamond(g,232+s*22,197,8,on?C.g:rgb565(0x41,0x3A,0x72));if(on)diamond(g,232+s*22,197,4,C.w);}}

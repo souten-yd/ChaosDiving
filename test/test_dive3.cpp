@@ -229,10 +229,10 @@ int main(){
  // 11) 装備の効果（rig.hpp の effects 1 か所で決まる。装備の段 + 外からの補正）
  {char m[220];RigLevels z{};auto lv=[&](int k,int v){RigLevels r{};r[size_t(k)]=uint8_t(v);return effects(r);};
   const Effects e0=effects(z);
-  CHECK(e0.airMax==180&&e0.drainMul==1&&e0.lightR==64&&e0.costMul==1&&e0.reachMul==1&&e0.chargeMul==1&&e0.swimMul==1&&e0.cap==6&&e0.autoLevel==0,"装備なしは基準の値（空気 180・ライト半径 64・かご 6・自動帰還なし）");
+  CHECK(e0.airMax==180&&e0.drainMul==1&&e0.lightR==80&&e0.costMul==1&&e0.reachMul==1&&e0.chargeMul==1&&e0.swimMul==1&&e0.cap==6&&e0.autoLevel==0,"装備なしは基準の値（空気 180・ライト半径 80・かご 6・自動帰還なし）");
   CHECK(lv(R_TANK,4).airMax==300&&lv(R_TANK,2).airMax==240,"空気筒: 段ごとに +30（0〜4 で 180→300）");
   CHECK(lv(R_REG,4).drainMul<lv(R_REG,2).drainMul&&lv(R_REG,2).drainMul<1&&std::fabs(lv(R_REG,4).drainMul-.68f)<1e-4f,"呼吸器: 段ごとに減りが 8% 減る（4 段で ×0.68）");
-  CHECK(lv(R_LIGHT,4).lightR==144&&lv(R_LIGHT,1).lightR==84&&lv(R_LIGHT,4).lightPow==1.f&&lv(R_LIGHT,0).lightPow<lv(R_LIGHT,2).lightPow,"ライト: 半径 64→144・明るさ .62→1");
+  CHECK(lv(R_LIGHT,4).lightR==168&&lv(R_LIGHT,1).lightR==102&&lv(R_LIGHT,4).lightPow>lv(R_LIGHT,0).lightPow,"ライト: 半径 80→168（元の明るさの芯は 0.7 倍）・外への漏れも段で増える");
   CHECK(lv(R_POWER,4).chargeMul<1&&lv(R_POWER,4).areaMul>1&&lv(R_POWER,4).assist>e0.assist&&lv(R_POWER,4).hitR>0,"泡の力: ため時間が短い・まとめ捕りの範囲・狙いの補助・当たりが広い");
   CHECK(lv(R_REACH,4).reachMul>1.3f&&lv(R_REACH,4).shotMul>1.2f&&lv(R_REACH,4).rangeMul>1.3f,"泡の距離: 届く距離・飛ぶ速さ・自動で狙う距離が伸びる");
   CHECK(std::fabs(lv(R_THRIFT,4).costMul-.6f)<1e-4f&&lv(R_THRIFT,1).costMul==.9f,"泡の節約: 1 発の消費が段ごとに 10% 減る");
@@ -255,9 +255,9 @@ int main(){
    float a=rch(0),b=rch(3);printf("   3 秒で泳ぐ距離 推進 0 段 %.0f・3 段 %.0f px\n",a,b);CHECK(b>a*1.1f,"推進 3 段は泳ぐのが速い");}
   // ライトと暗さ（darkness.hpp）
   {bool mono=true;int prev=16;for(float y=0;y<float(ROWS*TILE);y+=8){int a=ambient16(y);if(a>prev)mono=false;prev=a;}
-   CHECK(mono&&ambient16(100)==16&&ambient16(float((SEA_OFF-4)*TILE))>=10&&ambient16(float((SEA_OFF+4)*TILE))<=8&&ambient16(float((SEA_OFF+7)*TILE))<=6&&ambient16(float((SEA_OFF+11)*TILE))<=3&&ambient16(float((ROWS-1)*TILE))<=2,"深さで暗くなる（浅場 16→中層 約 12→岩礁 約 5→深場 3→最下部 2。上から下へ増えない）");
-   LightTable t;t.build(100,1);LightTable w;w.build(100,.6f);
-   CHECK(t.at(0)==256&&t.at(50*50)>t.at(90*90)&&t.at(101*101)==0&&w.at(0)<t.at(0),"ライトは中心が一番明るく半径の外は 0。明るさが弱いと中心も暗い");
+   CHECK(mono&&ambient16(100)==16&&ambient16(float((SEA_OFF-4)*TILE))>=10&&ambient16(float((SEA_OFF+4)*TILE))<=9&&ambient16(float((SEA_OFF+7)*TILE))<=6&&ambient16(float((SEA_OFF+11)*TILE))<=3&&ambient16(float((ROWS-1)*TILE))<=2,"深さで暗くなる（浅場 16→中層 約 12→岩礁 約 5→深場 3→最下部 2。上から下へ増えない）");
+   LightTable t;t.build(100,.5f);LightTable w;w.build(100,.2f);
+   CHECK(t.at(0)==256&&t.at(65*65)==256&&t.at(90*90)<256&&t.at(90*90)>t.at(99*99)&&t.at(120*120)>0&&t.at(151*151)==0&&t.at(120*120)>w.at(120*120),"ライト: 半径の 0.7 倍までは元の明るさ・縁へなめらかに暗く・外は薄明かりが 1.5 倍まで漏れ、強いほど広い");
    int amb=ambient16(float((SEA_OFF+11)*TILE));
    CHECK(darkLevel(amb,256)==0&&darkLevel(amb,0)==16-amb&&darkLevel(16,0)==0,"暗さの段: ライトの中心は暗さ 0・外は周りの明るさだけ・浅場は暗さなし");
    RigLevels r0{},r4{};r4[R_LIGHT]=4;LightTable a0,a4;a0.build(effects(r0).lightR,effects(r0).lightPow);a4.build(effects(r4).lightR,effects(r4).lightPow);
