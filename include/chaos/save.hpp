@@ -19,11 +19,12 @@ using RecordV14=std::array<uint8_t,236>;
 using RecordV15=std::array<uint8_t,249>;   // V15: 潜水の装備 rig（9 段）を足した
 using RecordV16=std::array<uint8_t,259>;   // V16: 海（12 区）の記録（訪れた区・星を捕った区・灯した星灯標・出発点）を足した
 using RecordV17=std::array<uint8_t,288>;   // V17: 釣り F2（この海の魚の残り・釣り尽くした記録・素材 4 種・寄せ餌の段）を足した
-using Record=std::array<uint8_t,313>;   // V18: 釣り F3（星船の技術の段・ウキの群れが最後に数えた時刻・留守の間の釣果）を足した
+using RecordV18=std::array<uint8_t,313>;   // V18: 釣り F3（星船の技術の段・ウキの群れが最後に数えた時刻・留守の間の釣果）を足した
+using Record=std::array<uint8_t,419>;   // V19: スキル・経験・星の記憶・64bit のお金（インフレ感 6c）を足した
 template<class R> inline void put(R&r,int off,uint64_t v,int n){for(int i=0;i<n;i++)r[off+i]=uint8_t(v>>(8*i));}
 template<class R> inline uint64_t get(const R&r,int off,int n){uint64_t v=0;for(int i=0;i<n;i++)v|=uint64_t(r[off+i])<<(8*i);return v;}
 inline uint32_t checksum(const uint8_t*p,size_t n){uint32_t crc=0xffffffffu;while(n--){crc^=*p++;for(int i=0;i<8;i++)crc=(crc>>1)^(0xedb88320u & (0u-(crc&1u)));}return ~crc;}
-inline RecordV3 encodeV3(const Campaign&c,uint32_t gen){RecordV3 r{};put(r,0,0x33445643,4);put(r,4,gen,4);put(r,8,c.seed,8);put(r,16,c.epoch,4);put(r,20,c.coins,4);put(r,24,c.best,4);r[28]=c.day;put(r,29,c.beacon,4);for(int i=0;i<4;i++)put(r,33+2*i,c.stock[i],2);r[41]=c.excluded;r[42]=c.discovered;r[43]=c.research;
+inline RecordV3 encodeV3(const Campaign&c,uint32_t gen){RecordV3 r{};put(r,0,0x33445643,4);put(r,4,gen,4);put(r,8,c.seed,8);put(r,16,c.epoch,4);put(r,20,std::min<uint64_t>(c.coins,0xffffffffu),4);put(r,24,c.best,4);r[28]=c.day;put(r,29,c.beacon,4);for(int i=0;i<4;i++)put(r,33+2*i,c.stock[i],2);r[41]=c.excluded;r[42]=c.discovered;r[43]=c.research;
  r[44]=c.worldVersion;for(int i=0;i<4;i++)r[45+i]=c.gear[i];put(r,49,c.parts,2);put(r,51,c.serial,4);
  const auto&m=c.mission;r[55]=m.active;r[56]=m.mode;r[57]=m.duration;r[58]=m.excluded;r[59]=m.known;put(r,60,m.epoch,4);put(r,64,m.region,4);put(r,68,m.serial,4);put(r,72,m.elapsed,4);put(r,76,m.started,8);put(r,84,m.seed,8);
  r[92]=c.rewardReady;for(int i=0;i<3;i++)r[93+i]=c.pending.fish[i];r[96]=c.pending.parts;r[97]=c.pending.rooms;r[98]=c.pending.obstacle;
@@ -196,15 +197,34 @@ inline bool decode(const RecordV17&r,Campaign&c,uint32_t&gen){
 }
 // V18: 釣りの F3。星船の技術の段（0〜6）・ウキの群れが最後に数えた時刻（機器の時計・秒。0=まだ）・留守の間の釣果（受け取り待ちの匹数とお金）。古い保存（V17 以前）は段 0・時刻 0・釣果 0 で読む。
 // 受け取り待ちの釣果はウキの群れ（段 2）を持つときだけある（持たないのに釣果があれば壊れた記録）
-inline Record encode(const Campaign&c,uint32_t gen){
- Record r{};auto p=encodeV17(c,gen);std::copy(p.begin(),p.end(),r.begin());
+inline RecordV18 encodeV18(const Campaign&c,uint32_t gen){
+ RecordV18 r{};auto p=encodeV17(c,gen);std::copy(p.begin(),p.end(),r.begin());
  r[288]=c.fishStar;put(r,289,c.fishSeenAt,8);put(r,297,c.fishAwayFish,4);put(r,301,c.fishAwayCoins,8);put(r,309,checksum(r.data(),309),4);return r;
 }
-inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+inline bool decode(const RecordV18&r,Campaign&c,uint32_t&gen){
  if(get(r,309,4)!=checksum(r.data(),309))return false;
  const uint8_t star=r[288];const uint64_t seen=get(r,289,8),awayFish=get(r,297,4),awayCoins=get(r,301,8);
  if(star>fish2::MaxLevel||(seen&&!validClock(seen))||((awayFish||awayCoins)&&star<2))return false;
  RecordV17 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
  next.fishStar=star;next.fishSeenAt=seen;next.fishAwayFish=uint32_t(awayFish);next.fishAwayCoins=awayCoins;c=next;gen=n;return true;
+}
+// V19: スキル・経験・星の記憶（転生）・64bit のお金（WORLD_PLAN 6c）。
+// 313: coins（64bit。V3 の 4 バイトは 0xffffffff で頭打ちの写しとして残し、食い違えば壊れた記録）・321: xp（積み上げ経験）・329: seaEarned（この海の稼ぎ）・337: memories（星の記憶）・341: seasDone・345: respecs・349: skill[sk::SkillCount]（2 バイトずつ）・415: checksum。
+// 古い保存（V18 以前）は 経験 0・スキル 0・星の記憶 0・お金は 4 バイトの値のまま で読む。
+constexpr int SkillOff=349,RecordEnd=SkillOff+2*sk::SkillCount;
+static_assert(RecordEnd+4==419,"V19 の大きさ（スキルを足したら Record の大きさと journal を直す）");
+inline Record encode(const Campaign&c,uint32_t gen){
+ Record r{};auto p=encodeV18(c,gen);std::copy(p.begin(),p.end(),r.begin());
+ put(r,313,c.coins,8);put(r,321,c.xp,8);put(r,329,c.seaEarned,8);put(r,337,c.memories,4);put(r,341,c.seasDone,4);put(r,345,c.respecs,4);
+ for(int i=0;i<sk::SkillCount;i++)put(r,SkillOff+2*i,c.skill[size_t(i)],2);put(r,RecordEnd,checksum(r.data(),RecordEnd),4);return r;
+}
+inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+ if(get(r,RecordEnd,4)!=checksum(r.data(),RecordEnd))return false;
+ const uint64_t coins=get(r,313,8),xp=get(r,321,8),earned=get(r,329,8),memories=get(r,337,4),seas=get(r,341,4),respecs=get(r,345,4);
+ if(get(r,20,4)!=std::min<uint64_t>(coins,0xffffffffu)||xp>sk::xpMax()||memories>sk::MemoryMax||(memories&&!seas))return false;
+ sk::Levels lv{};for(int i=0;i<sk::SkillCount;i++)lv[size_t(i)]=uint16_t(get(r,SkillOff+2*i,2));
+ if(!sk::validLevels(lv,uint32_t(memories),sk::levelOf(xp)))return false;
+ RecordV18 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
+ next.coins=coins;next.xp=xp;next.seaEarned=earned;next.memories=uint32_t(memories);next.seasDone=uint32_t(seas);next.respecs=uint32_t(respecs);next.skill=lv;c=next;gen=n;return true;
 }
 }

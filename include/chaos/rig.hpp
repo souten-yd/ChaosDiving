@@ -23,7 +23,7 @@ inline int rigParts(int k,int level){
  return k==R_AUTO?autoP[level]:base[level];
 }
 // 外からの補正。lv[k] は装備 k の段への足し算（小数も可。将来のスキル・スーツの改良がここへ入る）。airAdd は空気の足し算
-struct Bonus{std::array<float,R_COUNT> lv{};float airAdd=0;};
+struct Bonus{std::array<float,R_COUNT> lv{};float airAdd=0,beaconAdd=0;};   // beaconAdd: 空気の灯標 1 つで吸える空気の足し算（スキル「空気だまり」）
 // 潜水の数値（基準は装備の段 0）。表の値は dive3.hpp の Tune T が持つ基準に掛ける
 struct Effects{
  float airMax=180;        // ボンベの容量（空気筒: 段 +30）
@@ -35,6 +35,7 @@ struct Effects{
  float costMul=1;         // 泡 1 発の空気の消費の倍率（泡の節約: 段 -10%・下限 0.5）
  float swimMul=1;         // 泳ぐ速さの倍率（推進: 段 +5%）
  int cap=6;               // かごの枠（かご: 段 +2。潜水では +2 して使う＝dive_v3.h）
+float beaconAir=40;      // 空気の灯標・星灯標 1 つで吸える空気（基準 40・スキルで増える）
  int autoLevel=0;         // 自動帰還の段（0 無し・1 半分・2 4 分の 3・3 全部を持ち帰る）
 };
 inline Effects effects(const RigLevels&g,const Bonus&b={}){
@@ -48,6 +49,7 @@ inline Effects effects(const RigLevels&g,const Bonus&b={}){
  e.costMul=std::max(.5f,1-.1f*L(R_THRIFT));
  e.swimMul=1+.05f*L(R_FIN);
  e.cap=6+2*int(L(R_BASKET));
+ e.beaconAir=40+b.beaconAdd;
  e.autoLevel=std::min<int>(g[R_AUTO],3);
  return e;
 }

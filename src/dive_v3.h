@@ -115,8 +115,9 @@ inline void finishInto(chaos::Game&gm){
   p.seaVisited|=g.visitedMask;p.seaStars|=uint16_t(g.starMask&g.visitedMask);
   for(int k=0;k<3;k++)if(g.litNow&(1u<<chaos::lampZoneOf(k)))p.seaLamps|=uint8_t(1u<<k);
   p.seaStart=uint8_t(chaos::startZone(p));}
+ gm.xpShards=uint32_t(g.shardCount);gm.xpSecrets=uint32_t(g.secrets);gm.xpChain=uint32_t(g.bestChain);gm.xpPerfects=uint32_t(g.perfects);gm.xpDeepest=uint32_t(g.deepest);gm.xpDeepestSet=true;   // 経験の元（獲物の値は haul から・深さ・コンボ・ちょうど・星のかけら・隠し部屋）
  gm.farthest=uint32_t(g.deepest);gm.finish(false);
- if(g.autoReturned){auto&coins=gm.permanent.coins;coins-=std::min<uint32_t>(coins,uint32_t(dive3::autoRepairFee(g.score)));}   // 自動帰還の修理代（海のリセットはしない＝finish(false)）
+ if(g.autoReturned){auto&coins=gm.permanent.coins;coins-=std::min<uint64_t>(coins,std::max<uint64_t>(uint64_t(dive3::autoRepairFee(g.score)),gm.lastValue*15/100));}   // 修理代は売上の 15%（売値が桁で伸びても代償が軽くならない。下限は従来の点数の 15%）   // 自動帰還の修理代（海のリセットはしない＝finish(false)）
 }
 // 1 ループ分。戻りは「潜水が終わり、game を Result へ進めた」とき true
 inline bool frame(uint32_t now,chaos::Game&gm){

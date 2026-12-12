@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstdio>
 #include "species.hpp"
+#include "numfmt.hpp"
 namespace chaos::fish2 {
 constexpr int FieldW=320,LayerH=125,LayerCount=6,OpenLayers0=3,MaxDepth=LayerH*LayerCount+10,MaxFish=80,MaxCatch=64,AirTicks=24,TickMs=50;   // 6 層（各 125 画素）。寄せ餌なしは上の 3 層（OpenLayers0）だけ
 constexpr int StartX=FieldW/2;
@@ -24,12 +25,12 @@ enum Event:uint8_t{EvCast=1,EvHook=2,EvPop=4,EvLand=8,EvDone=16,EvSweep=32};   /
 struct Levels{uint8_t line=0,market=0,bait=0,star=0;};
 constexpr int MaxLevel=6,Branches=4;   // 枝: 0 糸と針・1 市場・2 寄せ餌・3 星船の技術（F3）
 // 外から足される補正。0 のままなら何も変わらない（F1 の既定）。後でスキル（WORLD_PLAN 6b）がここへ足す
-struct Bonus{int radius=0,cap=0,depth=0,dropSpeed=0,reelSpeed=0,slip=0,comboStep=0,comboWindow=0;int sellPermille=0;int xpPermille=0;uint32_t yieldPermille=1000;};
+struct Bonus{int radius=0,cap=0,depth=0,dropSpeed=0,reelSpeed=0,slip=0,comboStep=0,comboWindow=0;int sellPermille=0;int xpPermille=0;uint64_t yieldPermille=1000;int chestPermille=0,rarePermille=0;};
 // 天気（scenefx の W_CLEAR 0・W_FOG 1・W_RAIN 2・W_STORM 3 と同じ番号）。嵐=湧き ×2・深い層の魚が浅く上がる・霧=珍しい魚・風雨=群れが速い・夜=光る魚
 enum Wx2:uint8_t{WxClear=0,WxHaze=1,WxRain=2,WxStorm=3};
 // 海の側の事情。seaLeft=この海の残りの魚（0 で何も釣れない）・layers=開いている層（3〜6・寄せ餌）・schoolPermille=群れの大きさ・rarePermille=珍しい魚の出やすさ（足す分）
 struct Env{uint64_t seaLeft=~uint64_t(0);int spawnPermille=1000,chestPermille=0;uint8_t weather=WxClear;bool night=false;int layers=OpenLayers0,schoolPermille=1000,rarePermille=0;};
-struct Effects{int hookRadius,catchCap,depthCap,dropSpeed,reelSpeed,slip,comboStep,comboWindow,comboCap,kindsBonus;uint32_t sellPermille,yieldPermille,xpPermille;int reach=0,sonar=0,bulkLayers=0,swarmMul=0,starLevel=0;};   // F3: reach=引き上げ中の網の広がり・sonar=魚が針へ寄る 1 コマの画素・bulkLayers=まとめて掛ける層の数・swarmMul=画面の魚 1 匹が表す匹数
+struct Effects{int hookRadius,catchCap,depthCap,dropSpeed,reelSpeed,slip,comboStep,comboWindow,comboCap,kindsBonus;uint32_t sellPermille,xpPermille;uint64_t yieldPermille;int chestPermille=0,rarePermille=0;int reach=0,sonar=0,bulkLayers=0,swarmMul=0,starLevel=0;};   // F3: reach=引き上げ中の網の広がり・sonar=魚が針へ寄る 1 コマの画素・bulkLayers=まとめて掛ける層の数・swarmMul=画面の魚 1 匹が表す匹数
 // 道具の段（0..6）ごとの値。枝「糸と針」と「市場」
 inline constexpr uint8_t kRadius[7]={6,9,9,9,9,11,13},kCap[7]={1,1,3,3,8,8,20},kDropSpd[7]={2,2,2,2,2,3,3},kReelSpd[7]={3,3,3,3,3,4,4},kSlip[7]={0,0,0,0,0,0,1};
 inline constexpr uint16_t kDepth[7]={330,330,330,520,520,520,740};
@@ -72,12 +73,15 @@ struct ClearReward{std::array<uint16_t,4> mats{};uint16_t parts=0;uint8_t title=
 inline ClearReward clearReward(int nth){ClearReward r;r.mats={uint16_t(60+10*std::min(nth,4)),uint16_t(40+8*std::min(nth,4)),uint16_t(40+8*std::min(nth,4)),uint16_t(30+6*std::min(nth,4))};r.parts=30;return r;}
 constexpr int MatMax=9999;   // 素材 1 種の持てる数
 constexpr uint32_t SeaTotalMax=16000000;   // 保存で認める海の総数の上限
+// 64bit の掛け算（permille 倍・飽和）。インフレ（スキル・星の記憶）の倍率で溢れさせない
+inline uint64_t mulPermille(uint64_t v,uint64_t permille){unsigned __int128 r=(unsigned __int128)v*permille/1000;return r>~uint64_t(0)?~uint64_t(0):uint64_t(r);}
 inline Effects effects(Levels l,const Bonus&b=Bonus{}){
  int a=std::min<int>(l.line,MaxLevel),m=std::min<int>(l.market,MaxLevel),st=std::min<int>(l.star,MaxLevel);Effects e{};
  e.hookRadius=kRadius[a]+b.radius;e.catchCap=std::clamp(kCap[a]+kStarCap[st]+b.cap,1,MaxCatch);e.depthCap=std::clamp(kDepth[a]+b.depth,200,LayerH*LayerCount);
  e.dropSpeed=std::clamp(kDropSpd[a]+b.dropSpeed,1,12);e.reelSpeed=std::clamp(kReelSpd[a]+b.reelSpeed,2,18);e.slip=kSlip[a]+b.slip;
  e.comboStep=kComboStep[m]+b.comboStep;e.comboWindow=kWindow[m]+b.comboWindow;e.comboCap=40;e.kindsBonus=kKinds[m];
  e.reach=kReach[st];e.sonar=kSonar[st];e.bulkLayers=kBulkLayers[st];e.swarmMul=kSwarmMul[st];e.starLevel=st;
+ e.chestPermille=b.chestPermille;e.rarePermille=b.rarePermille;
  e.sellPermille=uint32_t(std::max<int>(100,int(kSell[m])+b.sellPermille));e.yieldPermille=b.yieldPermille;e.xpPermille=uint32_t(std::max(0,1000+b.xpPermille));
  return e;
 }
@@ -87,20 +91,13 @@ inline constexpr uint16_t kFloatFish[7]={0,0,4,6,15,40,1500};   // 段ごとの 
 inline constexpr uint16_t kFloatValue=30;   // 放置で釣った 1 匹の値（売値の倍率は市場の段）
 struct Away{uint64_t periods=0,fish=0,coins=0,usedSec=0;bool capped=false;};
 // 経過秒 sec（時計の差・上限で切る前）から放置の釣果を数える。海の残り seaLeft を超えない。usedSec=使い切った秒（端数は次へ持ち越す）
-inline Away awayCatch(int star,uint64_t sec,uint64_t seaLeft,uint32_t sellPermille){
+inline Away awayCatch(int star,uint64_t sec,uint64_t seaLeft,uint32_t sellPermille,uint64_t yieldPermille=1000,uint32_t countPermille=1000){
  Away a;star=std::clamp(star,0,MaxLevel);if(star<2||kFloatFish[star]==0)return a;
  a.capped=sec>AwayCapSec;uint64_t use=std::min(sec,AwayCapSec);a.periods=use/FloatPeriodSec;a.usedSec=a.periods*FloatPeriodSec;
- a.fish=std::min<uint64_t>(a.periods*kFloatFish[star],seaLeft);a.coins=a.fish*kFloatValue*sellPermille/1000;return a;
+ a.fish=std::min<uint64_t>(mulPermille(a.periods*kFloatFish[star],countPermille),seaLeft);a.coins=mulPermille(a.fish*kFloatValue*sellPermille/1000,yieldPermille);return a;
 }
-// ---- 数の短い表し方（64bit）。10000 未満はそのまま・万 億 兆 京。最初の 2 桁を見せる（1.2万・35万・1.4億）
-struct ShortNum{char text[12]{};uint8_t unit=0;};   // unit: 0 なし・1 万・2 億・3 兆・4 京
-inline ShortNum shortNum(uint64_t v){
- ShortNum s;if(v<10000){snprintf(s.text,sizeof s.text,"%u",unsigned(v));return s;}
- uint64_t div=10000;int unit=1;while(unit<4&&v>=div*10000){div*=10000;++unit;}
- uint64_t q=v/div;s.unit=uint8_t(unit);
- if(q<10){unsigned d=unsigned(v/(div/10)%10);snprintf(s.text,sizeof s.text,"%u.%u",unsigned(q),d);}else snprintf(s.text,sizeof s.text,"%u",unsigned(q));
- return s;
-}
+// ---- 数の短い表し方は numfmt.hpp（全画面の共通・万 億 兆 京 垓）。ここは名前を引き込むだけ
+using chaos::ShortNum;using chaos::shortNum;
 // ---- 魚。6 層（浅い → 深い）。層ごとに群れる魚・跳ねる魚・珍しい魚（種は species.hpp の番号。絵は kind の 4 種）
 inline constexpr uint8_t kSchool[LayerCount][4]={{0,16,10,22},{25,6,19,45},{1,32,29,46},{26,30,31,8},{12,34,35,24},{14,40,41,13}};
 inline constexpr uint8_t species_kind(unsigned id){return id<SpeciesCount?chaos::species[id].kind:0;}
@@ -282,7 +279,7 @@ int layerCount[LayerCount]{};
   for(int s=0;s<50;s++)r.species+=uint32_t(r.speciesMask>>s&1);
   uint64_t total=coins;
   if(r.species>=3&&fx.kindsBonus)total+=total*uint64_t(fx.kindsBonus)/1000;   // 1 投で 3 種以上: 種類の上乗せ（市場の段 4〜）
-  total=total*fx.yieldPermille/1000;
+  total=mulPermille(total,fx.yieldPermille);
   r.coins=total;
   r.xp=(uint64_t(r.catches)+uint64_t(r.swarm)/100+uint64_t(r.species)*2+uint64_t(r.deepest)/100+uint64_t(r.bestCombo)/2+uint64_t(r.chests)*5)*fx.xpPermille/1000;
   result=r;phase=Phase::Done;phaseTick=0;events|=EvDone;++castCount;

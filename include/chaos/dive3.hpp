@@ -714,9 +714,9 @@ public:
    if(dd<12){s.got=true;shardCount++;score+=10;shardStreak++;shardT=1.3f;ev("shard_pick",.5f,std::min(2.f,.9f+shardStreak*.12f));spawnSpark(s.x,s.y,5,'s',60);}
   }
   for(auto&b:beacons){b.t+=dt;
-   if(!b.on&&hyp(b.x-d.x,b.y-30-d.y)<34){b.on=true;b.t=0;beaconMask|=1u<<(b.zone*2+b.slot);air=std::min(fx.airMax,air+T.beaconAir);ev("beacon_ignite");ev("beacon_air",.8f);pop(L_air,b.x-10,b.y-70,numOpt(int(T.beaconAir),"+",1.4f));ring(b.x,b.y-50,6,60,.5f,'s');spawnSpark(b.x,b.y-50,16,'s',110);flash=.25f;}}
+   if(!b.on&&hyp(b.x-d.x,b.y-30-d.y)<34){b.on=true;b.t=0;beaconMask|=1u<<(b.zone*2+b.slot);air=std::min(fx.airMax,air+fx.beaconAir);ev("beacon_ignite");ev("beacon_air",.8f);pop(L_air,b.x-10,b.y-70,numOpt(int(T.beaconAir),"+",1.4f));ring(b.x,b.y-50,6,60,.5f,'s');spawnSpark(b.x,b.y-50,16,'s',110);flash=.25f;}}
   for(auto&l:lamps){l.t+=dt;   // 星灯標: 灯すと空気が足され、海に記録される（次の潜水の出発点にできる）
-   if(!l.on&&hyp(l.x-d.x,l.y-30-d.y)<38){l.on=true;l.t=0;litNow|=uint16_t(1u<<l.zone);air=std::min(fx.airMax,air+T.beaconAir);ev("beacon_ignite");ev("beacon_chime",.8f);ev("jingle.discovery",.7f);pop(L_air,l.x-10,l.y-96,numOpt(int(T.beaconAir),"+",1.6f));ring(l.x,l.y-50,6,80,.6f,'g');spawnSpark(l.x,l.y-50,24,'g',130);flash=.4f;}}
+   if(!l.on&&hyp(l.x-d.x,l.y-30-d.y)<38){l.on=true;l.t=0;litNow|=uint16_t(1u<<l.zone);air=std::min(fx.airMax,air+fx.beaconAir);ev("beacon_ignite");ev("beacon_chime",.8f);ev("jingle.discovery",.7f);pop(L_air,l.x-10,l.y-96,numOpt(int(T.beaconAir),"+",1.6f));ring(l.x,l.y-50,6,80,.6f,'g');spawnSpark(l.x,l.y-50,24,'g',130);flash=.4f;}}
   {auto sec=[&](const Seabed&z){
     const int bit=sea12?z.zone:0;const float o=zoneX(z);
     if(z.hasSecret&&!(secretMask&(1u<<bit))&&d.x>o+z.secX0&&d.x<o+z.secX1-6&&d.y>z.secY0&&d.y<z.secY1){secretMask|=uint16_t(1u<<bit);secretFound=true;secrets++;ev("secret_room",.6f);ev("jingle.discovery",.7f);PopOpt po;po.big=true;po.max=1.8f;pop(L_kakushi,d.x+30,d.y-34,po);score+=50;shake=2;}};

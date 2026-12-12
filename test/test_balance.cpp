@@ -1,5 +1,6 @@
 #include "chaos/game.hpp"
 #include "chaos/save.hpp"
+#include "bot_dive.hpp"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -7,23 +8,6 @@ using namespace chaos;
 // Runs the actual tick/return/sales/upgrade code. A trial action is simulated
 // on a copy before choosing it; this is an ideal informed policy, not a human benchmark.
 struct Totals{unsigned dives=0,lost=0,storms=0,ticks=0,fish=0,beacons=0,records=0,gear=0,drone=0,modules=0;uint64_t sales=0,parts=0;};
-bool move(Game&g,int cell,unsigned& ticks,bool precise=false){
- Game trial=g;auto before=trial.region;int oldCargo=trial.cargo;
- if(precise){if(!trial.beginBubble(cell))return false;int size=trial.fishSize(trial.selectedFish);trial.releaseBubble(size==1?350:size==2?700:1000);}
- else trial.tap(cell);
- unsigned n=0;while(trial.scene==Scene::Dive&&trial.target>=0&&n<60){trial.tick();++n;}
- if(trial.scene!=Scene::Dive||trial.target>=0||trial.air<trial.reserve()+12)return false;
- if(cell==EXIT&&trial.region==before)return false;
- if(precise&&trial.cargo==oldCargo)return false;
- g=trial;ticks+=n;return true;
-}
-bool captureNearest(Game&g,unsigned& ticks){
- auto d=distances(g.map,g.pos);
- std::array<int,FishCount> ids{};for(int j=0;j<FishCount;j++)ids[j]=j;
- std::sort(ids.begin(),ids.end(),[&](int a,int b){return d[g.map.fish[a].cell]<d[g.map.fish[b].cell];});
- for(auto i:ids)if(g.present(i)&&move(g,g.map.fish[i].cell,ticks,true))return true;
- return false;
-}
 void harbor(Game&g,uint64_t& clock){
  g.observeClock(clock);
  if(g.permanent.beacon){

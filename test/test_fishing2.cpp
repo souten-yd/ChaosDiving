@@ -306,7 +306,7 @@ int main(){
   std::printf("  casts at stage n to pay for stage n+1 (gold only, bot income):\n");for(int st=0;st<6;st++)std::printf("    star %d -> %d: %.0f gold / %.0f per cast = %.0f casts\n",st,st+1,double(kStarNeed[st].gold),coinsCast[st],kStarNeed[st].gold/std::max(1.0,coinsCast[st]));}
  // ---- 保存 V18: 往復・V17 からの移行・不正な値は断る
  {Campaign c;c.coins=88;c.fishLine=3;c.fishBait=2;c.mats={5,6,7,8};c.fishStar=4;c.fishSeenAt=chaos::ClockMin+777;c.fishAwayFish=123456;c.fishAwayCoins=9876543210ULL;
-  auto r=encode(c,900);Campaign d;uint32_t n=0;CHECK(r.size()==313&&decode(r,d,n)&&n==900&&d.fishStar==4&&d.fishSeenAt==c.fishSeenAt&&d.fishAwayFish==123456&&d.fishAwayCoins==9876543210ULL&&d.mats==c.mats&&d.coins==88&&d.fishBait==2,"V18 round trip");
+  auto r=encode(c,900);Campaign d;uint32_t n=0;CHECK(r.size()==419&&decode(r,d,n)&&n==900&&d.fishStar==4&&d.fishSeenAt==c.fishSeenAt&&d.fishAwayFish==123456&&d.fishAwayCoins==9876543210ULL&&d.mats==c.mats&&d.coins==88&&d.fishBait==2,"V18 round trip");
   auto v17=encodeV17(c,899);Campaign e;CHECK(decode(v17,e,n)&&n==899&&e.coins==88&&e.fishBait==2&&e.fishStar==0&&e.fishSeenAt==0&&e.fishAwayFish==0&&e.fishAwayCoins==0,"V17 reads: star 0, no clock, no catch");
   auto bad=r;bad[288]=7;put(bad,309,checksum(bad.data(),309),4);CHECK(!decode(bad,d,n),"V18: star out of range rejected");
   bad=r;bad[288]=1;put(bad,309,checksum(bad.data(),309),4);CHECK(!decode(bad,d,n),"V18: a waiting catch without the floats rejected");
