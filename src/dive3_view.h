@@ -77,13 +77,16 @@ inline bool spr(Surface&dst,const Ref&r,unsigned index,float x,float y,bool flip
  if(rot==0&&sx==1&&sy==1)blitFrame(dst,f,r.set->key(),ix,iy,flip,ga);else blitXform(dst,f,r.set->key(),ix,iy,flip,rot,sx,sy,ga);
  return true;
 }
+}
+#include "dive3_decor.h"   // 景色（飾り・遠景・光の筋・粒）。px・spr・Ref を使うのでここで読む
+namespace v3 {
 // ---- 札・数字（spr_ui.cds）
 enum U:uint8_t{U_NONE=0,U_full,U_matome,U_small,U_miss,U_pittari,U_fuiuchi,U_hoshi,U_rensa,U_kakushi,U_air,U_deta,   // dive3::Lab と同じ並び
  U_tide,U_tide_haze,U_kago,U_fujo,U_modoru,U_ato,U_rescue,U_kikan,U_aji,U_ika,U_tako,U_star,U_shard,U_total,U_bestchain,U_time,U_result,U_gyaku,U_auto,U_kanki,U_repair,U_COUNT};
 static const char* const kUiName[U_COUNT]={"","l_full","l_matome","l_small","l_miss","l_pittari","l_fuiuchi","l_hoshi","l_rensa","l_kakushi","l_air","l_deta",
  "l_tide","l_tide_haze","l_kago","l_fujo","l_modoru","l_ato","l_rescue","l_kikan","l_aji","l_ika","l_tako","l_star","l_shard","l_total","l_bestchain","l_time","l_result","l_gyaku","l_auto","l_kanki","l_repair"};
 struct Art{
- const SpriteSet *ui=nullptr,*diver=nullptr,*fish=nullptr,*props=nullptr,*main=nullptr,*fx=nullptr;const LayerView *terrain=nullptr,*sea=nullptr;
+ const SpriteSet *ui=nullptr,*diver=nullptr,*fish=nullptr,*props=nullptr,*main=nullptr,*fx=nullptr,*deco=nullptr;const LayerView *terrain=nullptr,*sea=nullptr;   // deco: 飾りと遠景の影（spr_deco.cds。無ければ飾りなしで動く）
  Ref lab[U_COUNT],num[4],mv[6],fi[4],core,beaconOn,beaconOff,uki,sushi[4],again;
  // 描き上がったドット絵（外の素材。取れないものは従来の円・回転の描き方へ戻る）
  Ref bShot[3],bPop[3],bWrap[3],ink;                  // 泡の弾・弾ける・包む輪（小・中・大）／イカの墨
@@ -114,9 +117,9 @@ struct Art{
  }
 };
 // ---- 場面の描画の持ち物（素材から作る物・揺れの乱数）
-struct Kelp{float x,y,h,ph;bool gate;};
+struct Kelp{float x,y,h,ph;bool gate,deepL;};   // deepL: 深場・星船の域の区（緑でなく青紫の藻にする）
 struct View{
- Art art;std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;
+ Art art;Scenery sc;std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;
  // 帰り道の見た目だけに使う乱数（決まりの rnd とは別。揺れの向き）
  float frand(){rs=rs*1664525u+1013904223u;return float(rs>>8)/16777216.f;}
  void init(){
@@ -125,9 +128,11 @@ struct View{
    auto build=[&](const dive3::Seabed&z,int col0){
     for(int r=1;r<dive3::ROWS-1;r++)for(int c=1;c<dive3::COLS-1;c++)if(!z.solid(c,r)&&z.solid(c,r+1)){
      const int ac=col0+c;int h=(ac*7919+r*104729)%11;bool gate=c==z.gateC&&r==z.gateR;
-     if(h<5||gate)for(int i=0;i<(gate?9:1+h%3);i++)kelp.push_back({float(ac*TILE+(gate?3+i*5:8+(h*13+i*17)%32)),float((r+1)*TILE-2),float(gate?40+(i*7)%9:14+(h*5+i*9)%22),ac+i*1.7f,gate});
+     if(h<5||gate)for(int i=0;i<(gate?9:1+h%3);i++)kelp.push_back({float(ac*TILE+(gate?3+i*5:8+(h*13+i*17)%32)),float((r+1)*TILE-2),float(gate?40+(i*7)%9:14+(h*5+i*9)%22),ac+i*1.7f,gate,z.layer>=2});
     }};
    build(dive3::seabedNow(),w.ca);if(w.b)build(*w.b,w.cb);}
+  // 飾り（珊瑚・貝・結晶・つらら石など）: 持っている区の床と天井。層ごとの組み合わせは dive3_decor.h の kDeco
+  {const dive3::World&w=dive3::world();sc.bind(art.deco);sc.items.clear();sc.build(dive3::seabedNow(),w.ca);if(w.b)sc.build(*w.b,w.cb);}
   // 出口の光（Bayer の点描。半透明は使わない）。透過色は 0xF81F
   if(shaftReady)return;
   static const int B4[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
@@ -363,21 +368,38 @@ inline void darkRun(uint16_t*row,int y,int xa,int xb,int lvl,uint16_t v){
  const uint8_t*b=dive3::kBayer4[y&3];
  for(int x=xa;x<xb;x++)if(b[x&3]<lvl)row[x]=v;
 }
-inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circleR=0){
+inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circleR=0,const Scenery*S=nullptr){
  const float dk=G.darkNow();
  if(dive3::ambient16(float(cy+g.h-1),dk)>=16)return;   // 画面の一番下まで明るい（浅場）
  const Diver&d=G.d;dive3::LightTable lt;const float R=G.fx.lightR*(1.f+.015f*std::sin(tm*6.f));lt.build(R,G.fx.lightPow);
  const int lx=int(std::lround(d.x))-cx+d.face*10,ly=int(std::lround(d.y))-cy-2,Ri=int(R*1.5f*1.25f),x0=lx-Ri,x1=lx+Ri+1;   // 外の端は 1.5R（後ろ側は楕円で 1.25 倍）
+ const bool farTint=S&&S->farOn&&g.w<=FAR_COLS*4;uint16_t vcol[FAR_COLS];const int ncs=(g.w+3)/4;   // vcol: 4px 幅の列ごとの暗い色（遠景の影の所は少し明るい）
  for(int y=0;y<g.h;y++){
   const float wy=float(y+cy);if(wy<0)continue;
   const int amb=dive3::ambient16(wy,dk);if(amb>=16)continue;
   const dive3::Rgb dc=dive3::darkColor(wy);uint16_t v=rgb565(dc.r,dc.g,dc.b);if(g.swapped)v=swap16(v);
   int xa=0,xb=g.w;if(circleR){int dy=y-circleR;int h2=circleR*circleR-dy*dy;if(h2<=0)continue;int hw=int(std::sqrt(float(h2)));xa=circleR-hw;xb=circleR+hw;}
   uint16_t*row=g.row(y);const int dy=y-ly,full=16-amb;
+  const uint8_t*b=dive3::kBayer4[y&3];
+  // 遠景の影がある行（かなり暗い所だけ）: 影の所は暗い色を少し明るくする（暗がりが真っ黒の面にならず、遠い岩や塔の形がうっすら残る）。
+  // 列は画面の 4px の升で見る（山並みごとの柱のずれ 0〜3px は暗がりでは見分けられないので無視して、行ごとの手間を列の数だけにする）
+  if(farTint&&full>=9){
+   int act[FAR_RANGES],na=0;for(int k=0;k<FAR_RANGES;k++)if(y<S->bot[k]&&y>=S->minTop[k])act[na++]=k;
+   if(na){
+    uint16_t vf=S->tintL==3?rgb565(dc.r+9,dc.g+6,dc.b+22):rgb565(dc.r+5,dc.g+10,dc.b+22);if(g.swapped)vf=swap16(vf);
+    for(int i=0;i<ncs;i++){bool in=false;for(int a=0;a<na;a++)if(y>=S->top[act[a]][i]){in=true;break;}vcol[i]=in?vf:v;}
+    const bool lit=!(dy*dy>=Ri*Ri||x1<=xa||x0>=xb);const int a0=lit?std::max(xa,x0):xb,a1=lit?std::min(xb,x1):xb;
+    for(int i=xa>>2;i<ncs&&i*4<xb;){int j=i+1;while(j<ncs&&j*4<xb&&vcol[j]==vcol[i])j++;   // 同じ色の列をまとめて、ライトの外の左右を網目で埋める
+     const int s0=std::max(xa,i*4),s1=std::min(xb,j*4);darkRun(row,y,s0,std::min(s1,a0),full,vcol[i]);darkRun(row,y,std::max(s0,a1),s1,full,vcol[i]);i=j;}
+    const int dy2=dy*dy;
+    for(int x=a0;x<a1;x++){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&3])row[x]=vcol[x>>2];}
+    continue;
+   }
+  }
   if(dy*dy>=Ri*Ri||x1<=xa||x0>=xb){darkRun(row,y,xa,xb,full,v);continue;}
   const int a0=std::max(xa,x0),a1=std::min(xb,x1);
   darkRun(row,y,xa,a0,full,v);darkRun(row,y,a1,xb,full,v);
-  const uint8_t*b=dive3::kBayer4[y&3];const int dy2=dy*dy;
+  const int dy2=dy*dy;
   for(int x=a0;x<a1;x++){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&3])row[x]=v;}   // dx: 向いている側へ伸びる楕円（懐中電灯）
  }
 }
@@ -394,7 +416,7 @@ inline void drawHomeArrow(Surface&g,View&V,const Game&G,float tm,float cxs,float
  lab(g,V,U_kanki,int(x-dx*30)-10,int(y-dy*30)-6);
 }
 inline void drawKelp(Surface&g,View&V,float tm,int cx,int cy,bool gate){
- for(auto&k:V.kelp)if(k.gate==gate&&k.x>cx-10&&k.x<cx+g.w+10){bool deep=k.y>dive3::deepY();
+ for(auto&k:V.kelp)if(k.gate==gate&&k.x>cx-10&&k.x<cx+g.w+10){bool deep=k.deepL||k.y>dive3::deepY();
   for(int j=0;j<int(k.h);j+=2){int sw=int(std::lround(std::sin(tm*1.6f+k.ph+j*.14f)*(j/k.h)*4));
    uint16_t c1=j%6<3?(deep?rgb565(0x2b,0x5f,0x7a):rgb565(0x3f,0x9a,0x5a)):(deep?rgb565(0x41,0x3A,0x72):rgb565(0x23,0x6c,0x4a));
    rect(g,int(k.x)+sw-cx,int(k.y)-j-2-cy,2,2,c1);
@@ -433,11 +455,17 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  // 奥の海は 1 枚。深さで下へずらす（半透明の重ねは使わない）
  {int sw_=A.sea?A.sea->w-g.w:80,sh_=A.sea?A.sea->h-g.h:320;const float wwAll=G.sea12?float(ZONES)*WW:WW;int bx=-int(std::lround(clampf(G.cam.x/(wwAll-g.w),0,1)*sw_)),by=-int(std::lround(clampf(G.cam.y/(WH-g.h),0,1)*sh_));
   if(A.sea){Src s;s.px=A.sea->px;s.stride=A.sea->w;s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.bounds(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
+ // 奥行き: 遠景の山並みと影（視差）→ 遠くの群れ → 水面からの光の筋。どれも地形の下
+ drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);drawShafts(g,G,tm,cx,cy);drawJelly(g,G,tm,cx,cy,false);
  drawWorld(g,V,G,cx,cy);
+ drawDeco(g,V.sc,G,tm,cx,cy,false);   // 床と天井の飾り（光らない物）・床から立つ泡
  drawKelp(g,V,tm,cx,cy,false);
+ drawSnow(g,G,tm,cx,cy);
  // 魚（星の魚は暗い所でも見えるよう、暗さの後で描く）→ 暗さ → 光る物（星灯標・星のかけら・星の魚）。暗さはライト（潜水士の周り）の外を暗くする
  for(auto&f:G.fish)if(f.kind!=Star)drawFish(g,V,G,f,cx,cy,tm);
- drawDarkness(g,G,cx,cy,tm,g.w>400?g.w/2:0);
+ drawDarkness(g,G,cx,cy,tm,g.w>400?g.w/2:0,&V.sc);
+ // 暗がりでも見える景色: 光る結晶・茸・苔・星船の光る六角、遠い回路の光、夜光の粒と遠くの目
+ drawFarLights(g,V.sc,G,tm,cx,cy);drawDeco(g,V.sc,G,tm,cx,cy,true);drawJelly(g,G,tm,cx,cy,true);drawDarkLife(g,G,tm,cx,cy);
  // 星灯標（空気だまり）
  for(auto&b:G.beacons){int bx=SX(b.x),by=SY(b.y);
   if(b.on){glow(g,bx,by-61,26+int(std::lround(std::sin(tm*3)*2)),C.s,.09f);spr(g,A.beaconOn,unsigned(int(tm*6))%4,bx,by-34);}

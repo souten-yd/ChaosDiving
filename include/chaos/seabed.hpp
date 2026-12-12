@@ -87,8 +87,9 @@ inline BiomeParams zoneParams(uint64_t seaSeed,int zone){
 }
 // ---- 自動で並べる絵（autotile）の決まり。tools/terrain_autotile.py と同じ（試験で突き合わせる）
 // 岩のマスごとに、水（開き）の向き 4 つ（北1・東2・南4・西8）と、斜めの角の水 4 つ（左上16・右上32・右下64・左下128。両隣が岩のときだけ）で 47 通り。
-// 帯は行で 3 つ（0: 〜7 行・1: 8 行・2: 9 行〜。素材の色の変わり目）。
-constexpr int BANK_SLOT=98,BANK_BANDS=3,BANK_TILES=BANK_SLOT*BANK_BANDS;
+// 帯は層で 4 つ（0 浅場: 砂と珊瑚の岩・1 中層: 青い岩と藻・2 深場: 玄武岩と光る苔・3 星船の域: 金属板と回路）。区の層（BiomeParams::layer）で決まる。
+// 1 帯 78 枚: 素の岩 8 変種・まっすぐな縁（北・東・南・西）は 4 変種ずつ・薄い板（北と南）と細い柱（東と西）は 3 変種ずつ・外の角（2 辺）と内の角（斜め 1 つ）は 2 変種ずつ・残りは 1 つ。計 312 枚
+constexpr int BANK_SLOT=78,BANK_BANDS=4,BANK_TILES=BANK_SLOT*BANK_BANDS,BANK_PLAIN=8;
 inline const std::array<uint8_t,256>& clsTable(){
  static std::array<uint8_t,256> t=[]{std::array<uint8_t,256> a;a.fill(255);int n=0;
   for(int code=0;code<256;code++){int o=code&15,d=code>>4;bool ok=true;
@@ -97,16 +98,30 @@ inline const std::array<uint8_t,256>& clsTable(){
   return a;}();
  return t;
 }
-inline int bandOfRow(int r){r-=SEA_OFF;return r<=7?0:r==8?1:2;}   // 海底（下の 13 行）の行で見る。開けた水と海底の上の部分は帯 0
-inline uint16_t autotileIndex(int code,int c,int r,uint64_t seed){
+// その型（code）の変種の数
+inline int autotileVariants(int code){
+ if(code==0)return BANK_PLAIN;
+ if(code==1||code==2||code==4||code==8)return 4;
+ if(code==5||code==10)return 3;
+ if(code==3||code==6||code==12||code==9||code==16||code==32||code==64||code==128)return 2;
+ return 1;
+}
+// 型（code）の最初の番号（帯の中）。型の順（clsTable）に変種の数だけ並ぶ
+inline const std::array<uint8_t,256>& slotBaseTable(){
+ static std::array<uint8_t,256> t=[]{std::array<uint8_t,256> a;a.fill(255);int n=0;
+  for(int ord=0;ord<47;ord++)for(int code=0;code<256;code++)if(clsTable()[size_t(code)]==ord){a[size_t(code)]=uint8_t(n);n+=autotileVariants(code);break;}
+  return a;}();
+ return t;
+}
+inline int bandOfLayer(int layer){return layer<0?0:layer>=BANK_BANDS?BANK_BANDS-1:layer;}
+inline uint16_t autotileIndex(int code,int c,int r,uint64_t seed,int layer=0){
  uint32_t h=uint32_t(c)*73856093u^uint32_t(r)*19349663u^(uint32_t(seed)*2654435761u);h^=h>>13;h*=0x5bd1e995u;h^=h>>15;
- int ord=clsTable()[code],slot;
- if(ord==0)slot=int(h%6);else slot=6+(ord-1)*2+int((h>>7)&1);
- return uint16_t(bandOfRow(r)*BANK_SLOT+slot);
+ const int slot=int(slotBaseTable()[size_t(code)])+int((h>>7)%uint32_t(autotileVariants(code)));
+ return uint16_t(bandOfLayer(layer)*BANK_SLOT+slot);
 }
 // ---- 海底
 template<int R> struct SeabedT{
- std::array<char,COLS*R> m;uint64_t seed=0;int zone=0;bool hand=false,lamp=false;
+ std::array<char,COLS*R> m;uint64_t seed=0;int zone=0,layer=0;bool hand=false,lamp=false;   // layer: 層 0..3（地形の絵の帯・飾りの組み合わせ）
  int exitCol=3;Pt exit,start;
  std::vector<Placed> items;       // 地形が決める置き物（Current・Secret・Beacon・Star・Entrance）
  std::vector<Current> currents;   // items の Current から（決まりが引く）
@@ -135,7 +150,7 @@ template<int R> struct SeabedT{
    if(!solid(c,r)){tiles[size_t(r)*COLS+c]=0xFFFF;continue;}
    int code=0;if(!solid(c,r-1))code|=1;if(!solid(c+1,r))code|=2;if(!solid(c,r+1))code|=4;if(!solid(c-1,r))code|=8;
    if(!(code&9)&&!solid(c-1,r-1))code|=16;if(!(code&3)&&!solid(c+1,r-1))code|=32;if(!(code&6)&&!solid(c+1,r+1))code|=64;if(!(code&12)&&!solid(c-1,r+1))code|=128;
-   tiles[size_t(r)*COLS+c]=autotileIndex(code,c,r,seed);
+   tiles[size_t(r)*COLS+c]=autotileIndex(code,c,r,seed,layer);
   }
  }
  int openCount()const{int n=0;for(char ch:m)n+=ch=='.';return n;}
@@ -352,7 +367,7 @@ inline void placeLamp(Seabed&sb){
 // 海底の核の 3 行目（ここでは SEA_OFF+3 行目）から下を核の行そのままに置く。核の 1・2 行目（浅場の天井）は開けた水になる。海底から数本の岩の柱が水の中へ伸びる。
 inline Seabed generateZone(uint64_t seaSeed,int zoneIndex,const BiomeParams&p=defaultBiome()){
  const CoreSeabed cs=generateCore(seaSeed,zoneIndex,p);
- Seabed sb;sb.seed=cs.seed;sb.zone=cs.zone;sb.lamp=cs.lamp;sb.exitCol=cs.exitCol;sb.exit=cs.exit;sb.start=cs.start;sb.gateC=cs.gateC;sb.gateR=cs.gateR>=0?cs.gateR+SEA_OFF:-1;
+ Seabed sb;sb.seed=cs.seed;sb.zone=cs.zone;sb.layer=p.layer;sb.lamp=cs.lamp;sb.exitCol=cs.exitCol;sb.exit=cs.exit;sb.start=cs.start;sb.gateC=cs.gateC;sb.gateR=cs.gateR>=0?cs.gateR+SEA_OFF:-1;
  for(int r=0;r<ROWS;r++)for(int c=0;c<COLS;c++){
   const int cr=r<=0?r:r<3+SEA_OFF?-1:r-SEA_OFF;   // 行 0 は水面の枠・行 1〜2+SEA_OFF は開けた水
   const size_t i=size_t(r)*COLS+size_t(c);

@@ -7,10 +7,10 @@
 #include <map>
 inline int render_v3(const std::string&dir,const char*out,const std::string&scene,bool round=false){
  using namespace dive3;using namespace engine;static std::vector<Blob> blobs;
- v3::View V;static SpriteSet ui,dv,fh,pr,mn,fxs;static LayerView ter,sea;
+ v3::View V;static SpriteSet ui,dv,fh,pr,mn,fxs,dc;static LayerView ter,sea;
  auto spr=[&](SpriteSet&s,const char*n)->const SpriteSet*{std::string p=dir+"/"+n;if(!exists(p))return nullptr;blobs.push_back(loadFile(p));return s.parse(blobs.back().data(),blobs.back().size())?&s:nullptr;};
  auto lay=[&](LayerView&l,const char*n)->const LayerView*{std::string p=dir+"/"+n;if(!exists(p))return nullptr;blobs.push_back(loadFile(p));return l.parse(blobs.back().data(),blobs.back().size())?&l:nullptr;};
- V.art.ui=spr(ui,"spr_ui.cds");V.art.diver=spr(dv,"spr_diver.cds");V.art.fish=spr(fh,"spr_fish.cds");V.art.props=spr(pr,"spr_props.cds");V.art.main=spr(mn,"spr_main.cds");V.art.fx=spr(fxs,"spr_bub.cds");
+ V.art.ui=spr(ui,"spr_ui.cds");V.art.diver=spr(dv,"spr_diver.cds");V.art.fish=spr(fh,"spr_fish.cds");V.art.props=spr(pr,"spr_props.cds");V.art.main=spr(mn,"spr_main.cds");V.art.fx=spr(fxs,"spr_bub.cds");V.art.deco=spr(dc,"spr_deco.cds");
  V.art.terrain=lay(ter,"terrain.cdl");V.art.sea=lay(sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();V.init();
  Seabed gen;const Seabed*sp=nullptr;if(scene.rfind("sea",0)==0){gen=generateZone(std::strtoull(scene.c_str()+3,nullptr,10),0);sp=&gen;}   // sea<海のシード>: 生成した海底（stop/sim などの場面の指定は swim と同じ）
  const float OY=float(SEA_OFF*TILE);   // 従来の 13 行の海（手描きの地図）の座標を、開けた水の分だけ下げる
@@ -53,7 +53,12 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
   if(kv.count("result")){for(int i=0;i<1200&&G.state!=State::Result;i++)sim(DT);sim(3.f);}
  }
  else if(znScene){   // 区の連なりの場面。z=区（0..11）x=区の左端からの px・y=px。lamp=1: 灯標のすぐ手前まで泳いで灯す・sec=秒
-  stop();G.d.x=float(kv.count("z")?kv["z"]:0)*WW+float(kv.count("x")?kv["x"]:300);G.d.y=kv.count("y")?kv["y"]:300;G.air=G.fx.airMax;sim(.1f);
+  stop();G.d.x=float(kv.count("z")?kv["z"]:0)*WW+float(kv.count("x")?kv["x"]:300);G.d.y=kv.count("y")?kv["y"]:300;
+  if(kv.count("row")){   // row=行・col=列: その区の、行と列に一番近い開けたマスへ置く（絵の見本用）
+   const int zi=int(kv.count("z")?kv["z"]:0);Seabed zz=generateSeaZone(ssp.seed,zi);int tr=int(kv["row"]),tc=int(kv.count("col")?kv["col"]:20),bc=-1,br=-1,bd=1<<30;
+   for(int r=1;r<ROWS-1;r++)for(int c=3;c<COLS-3;c++)if(!zz.solid(c,r)&&!zz.solid(c+1,r)){int dd=std::abs(r-tr)*4+std::abs(c-tc);if(dd<bd){bd=dd;bc=c;br=r;}}
+   G.d.x=zi*WW+bc*48.f+40;G.d.y=br*48.f+24;}
+  G.air=G.fx.airMax;sim(.1f);
   if(kv.count("lamp")&&!G.lamps.empty()){const auto&L=G.lamps[0];G.d.x=L.x-kv["lamp"];G.d.y=L.y-40;stop();sim(.05f);G.goTo(L.x,L.y-34);}
   if(kv.count("swimx")){G.goTo(G.d.x+kv["swimx"],G.d.y);}
   sim(kv.count("sec")?kv["sec"]:.5f);

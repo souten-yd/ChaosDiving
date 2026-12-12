@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""潜水の飾りの小さな絵（床・天井に置く珊瑚・海藻・貝・骨・残骸・結晶・光る苔・星船の破片と、遠景の影）。
+1 ドットずつコードで描く（ART.md: 平らな色面・光は左上・植物は輪郭なし・機械と生き物は濃紺の輪郭）。
+出力: assets/v2/deco/<名前>_<コマ>.png と deco.json（名前・原点・コマ数・1 コマの ms）。pack へは tools/gen_pack_json.py が spr_deco.cds として入れる。
+置き場所と層ごとの組み合わせは src/dive3_view.h の kDeco（名前で引く）。使い方: python tools/make_dive_deco.py [見本の PNG]"""
+import json, math, pathlib, sys
+import numpy as np
+from PIL import Image
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+OUT = ROOT / 'assets/v2/deco'
+def hexc(s): return (int(s[1:3], 16), int(s[3:5], 16), int(s[5:7], 16))
+C = {k: hexc(v) for k, v in dict(
+    K0='#050A1A', K1='#0B1732', B1='#12264F', B2='#17407A', B3='#236CA0', B4='#2C97BC', C1='#38C9CB', C2='#81F5DB', WH='#F2FFF4',
+    P0='#241A4A', P1='#4A349A', P2='#8A6BE8', P3='#C4B0FF', H0='#141A36', H1='#232C55', H2='#3A477C', H3='#5C6CA6',
+    TL='#3B4A6B', GD='#56657E', GY='#8FA3B8', WK='#5E3229', WD='#A86142', WL='#D48C5A', LT='#FFD181', CR='#FFF1C9',
+    WA='#FF685C', RD='#B8344A', PK='#F7A4A0', OR='#F08A3C', AL='#70B96A', AD='#2F6B58', SD='#D2B780', SS='#9C8660', BN='#E9D5AA').items()}
+class Cv:
+    def __init__(self, w, h): self.w, self.h = w, h; self.a = np.zeros((h, w, 4), np.uint8)
+    def p(self, x, y, c):
+        x, y = int(x), int(y)
+        if 0 <= x < self.w and 0 <= y < self.h: self.a[y, x] = (*c, 255)
+    def get(self, x, y): return self.a[y, x, 3] > 0 if 0 <= x < self.w and 0 <= y < self.h else False
+    def rect(self, x, y, w, h, c):
+        for yy in range(y, y + h):
+            for xx in range(x, x + w): self.p(xx, yy, c)
+    def hl(self, x0, x1, y, c):
+        for x in range(min(x0, x1), max(x0, x1) + 1): self.p(x, y, c)
+    def vl(self, x, y0, y1, c):
+        for y in range(min(y0, y1), max(y0, y1) + 1): self.p(x, y, c)
+    def line(self, x0, y0, x1, y1, c):
+        n = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for i in range(n + 1): self.p(round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n), c)
+    def ell(self, cx, cy, rx, ry, c):
+        for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
+            for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
+                if ((x - cx) / max(rx, .5)) ** 2 + ((y - cy) / max(ry, .5)) ** 2 <= 1.0: self.p(x, y, c)
+    def outline(self, c):
+        m = self.a[..., 3] > 0; o = np.zeros_like(m)
+        o[1:] |= m[:-1]; o[:-1] |= m[1:]; o[:, 1:] |= m[:, :-1]; o[:, :-1] |= m[:, 1:]
+        o &= ~m; self.a[o] = (*c, 255)
+    def image(self): return Image.fromarray(self.a, 'RGBA')
+SPR = {}   # 名前 -> {'frames':[Cv], 'origin':[x,y], 'ms':int}
+def add(name, frames, origin, ms=1000): SPR[name] = {'frames': frames, 'origin': origin, 'ms': ms}
+def rng(seed): return np.random.RandomState(seed)
+# ================= 浅場 =================
+def coral_branch(col_hi, col, col_lo, seed, w=22, h=22):
+    """枝珊瑚: 太い幹から 2px の枝が左右へ段々に伸び、先は丸い明るい点"""
+    cv = Cv(w, h); r = rng(seed)
+    def br(x, y, L, dx, depth):
+        for i in range(L):
+            cv.p(x, y, col_hi if dx <= 0 else col); cv.p(x + 1, y, col if dx <= 0 else col_lo)
+            y -= 1
+            if dx and i % 2 == 1: x += dx
+            if not (1 <= x < w - 2 and y > 1): break
+        cv.rect(x - (0 if dx >= 0 else 0), y, 2, 1, col_hi); cv.p(x, y - 1, col_hi) if depth == 0 else None
+        if depth > 0 and y > 4:
+            L2 = max(3, L - r.randint(0, 2))
+            br(x - 1, y, L2, -1, depth - 1); br(x + 1, y, L2 - r.randint(0, 2), 1, depth - 1)
+            if depth > 1: br(x, y, L2, 0, 0)
+    cx = w // 2 - 1
+    cv.rect(cx - 1, h - 5, 4, 5, col); cv.vl(cx - 1, h - 5, h - 1, col_hi); cv.vl(cx + 2, h - 5, h - 1, col_lo)
+    br(cx - 2, h - 5, 5, -1, 2); br(cx + 2, h - 5, 4, 1, 2); br(cx, h - 5, 6, 0, 1)
+    return cv
+def coral_fan(seed):
+    cv = Cv(24, 20); cx, by = 12, 19
+    for y in range(20):
+        for x in range(24):
+            dx, dy = x - cx, by - y; d = math.hypot(dx, dy * 1.15)
+            if dy >= 2 and d <= 17 and abs(dx) <= dy * 1.1 + 2:
+                ang = math.atan2(dx, dy); rib = int((ang + 1.2) * 9) % 2 == 0; ring = int(d) % 5 == 0
+                if rib or ring: cv.p(x, y, C['P2'] if (ring and not rib) else C['P1'] if d < 11 else C['P2'])
+                if d > 15.5: cv.p(x, y, C['P3'])
+    cv.rect(cx - 1, by - 2, 2, 3, C['P0'])
+    return cv
+def coral_mound(col_hi, col, col_lo):
+    cv = Cv(20, 12)
+    for y in range(12):
+        for x in range(20):
+            if ((x - 9.5) / 9.5) ** 2 + ((y - 11) / 10.5) ** 2 <= 1:
+                c = col
+                if (x + y * 2) % 5 == 0 or (x * 2 - y) % 7 == 0: c = col_lo     # 脳珊瑚の溝
+                if y < 4 and x < 12 and (x + y) % 3: c = col_hi
+                if x > 14 or y > 9: c = col_lo if c == col else c
+                cv.p(x, y, c)
+    return cv
+def anemone(frame):
+    cv = Cv(16, 14); sway = [-1, 0, 1, 0][frame]
+    cv.rect(5, 10, 6, 4, C['RD']); cv.rect(5, 10, 2, 4, C['WA']); cv.hl(5, 10, 13, C['K1'])
+    for i, x in enumerate(range(3, 13, 2)):
+        L = 6 + (i % 2) * 2; s = sway if i % 2 == 0 else -sway
+        for k in range(L):
+            xx = x + (s if k > L // 2 else 0) + (1 if k == L - 1 and i > 2 else 0)
+            cv.p(xx, 10 - k, C['PK'] if k < L - 1 else C['CR'])
+    return cv
+def shell():
+    cv = Cv(10, 7)
+    for y in range(7):
+        for x in range(10):
+            if ((x - 4.5) / 4.6) ** 2 + ((y - 6) / 6) ** 2 <= 1: cv.p(x, y, C['BN'] if x % 2 == 0 else C['SD'])
+    cv.hl(3, 6, 6, C['SS']); cv.p(4, 1, C['WH']); cv.outline(C['K1']); return cv
+def starfish():
+    cv = Cv(11, 9)
+    for (dx, dy) in ((0, -4), (4, -1), (3, 4), (-3, 4), (-4, -1)):
+        cv.line(5, 4, 5 + dx, 4 + dy, C['OR']); cv.line(5, 5, 5 + dx, 4 + dy, C['WA'])
+    cv.rect(4, 3, 3, 3, C['OR']); cv.p(5, 4, C['LT']); cv.p(5, 1, C['LT']); return cv
+def seagrass(frame, col=('AL', 'AD'), n=5, w=16, h=18, seed=3):
+    cv = Cv(w, h); r = rng(seed)
+    for i in range(n):
+        x = 2 + i * (w - 4) // max(1, n - 1); L = r.randint(h // 2, h - 1); ph = r.randint(0, 4)
+        for k in range(L):
+            s = round(math.sin((frame + ph) * math.pi / 2 + k * .25) * (k / L) * 2.2)
+            cv.p(x + s, h - 1 - k, C[col[0]] if (k + i) % 4 < 2 else C[col[1]])
+            if k % 5 == 3: cv.p(x + s + (1 if i % 2 else -1), h - 1 - k, C[col[0]])
+    return cv
+def pebbles(ramp, seed):
+    """小石: 丸い石 2〜3 個（上が明るく下が暗い）"""
+    cv = Cv(20, 9); r = rng(seed); x = 0
+    for k in range(3):
+        w = r.randint(5, 8); h = r.randint(4, 7)
+        if x + w > 20: break
+        for yy in range(h):
+            for xx in range(w):
+                if ((xx - (w - 1) / 2) / (w / 2)) ** 2 + ((yy - (h - 1)) / h) ** 2 <= 1.05:
+                    c = ramp[2] if yy == 0 or (yy == 1 and xx < w // 2) else ramp[0] if yy >= h - 1 or xx >= w - 1 else ramp[1]
+                    cv.p(x + xx, 9 - h + yy, c)
+        x += w + r.randint(-1, 2)
+    return cv
+# ================= 中層 =================
+def kelp(frame, seed, h=46, w=18):
+    cv = Cv(w, h); r = rng(seed)
+    for st in range(2):
+        x0 = 6 + st * 6; L = h - 2 - st * 9; ph = st * 1.7
+        for k in range(L):
+            s = round(math.sin(frame * math.pi / 2 + ph + k * .16) * (k / L) * 3.2)
+            x = x0 + s; y = h - 1 - k
+            cv.p(x, y, C['AD']); cv.p(x + 1, y, C['AL'] if k % 6 < 3 else C['AD'])
+            if k % 7 == 3 and k > 4:   # 葉
+                d = 1 if (k // 7 + st) % 2 else -1
+                for q in range(1, 5): cv.p(x + d * q + (1 if d > 0 else 0), y - (q // 2), C['AL'] if q < 4 else C['C2'] if r.randint(0, 3) == 0 else C['AL'])
+                cv.p(x + d * 2 + (1 if d > 0 else 0), y + 1, C['AD'])
+    return cv
+def sponge():
+    cv = Cv(16, 18)
+    for (x, hh, wd) in ((1, 10, 4), (6, 16, 5), (11, 8, 4)):
+        cv.rect(x, 18 - hh, wd, hh, C['OR']); cv.vl(x, 18 - hh, 17, C['LT']); cv.vl(x + wd - 1, 18 - hh, 17, C['WD'])
+        cv.hl(x, x + wd - 1, 18 - hh, C['LT']); cv.hl(x + 1, x + wd - 2, 18 - hh + 1, C['WK'])
+        for k in range(18 - hh + 4, 17, 4): cv.p(x + 1 + (k % 2), k, C['WD'])
+    return cv
+def fishbone():
+    cv = Cv(24, 9); c = C['BN']; s = C['SS']
+    cv.hl(6, 20, 4, c)
+    for x in range(8, 19, 2): L = 3 - abs(x - 12) // 4; cv.vl(x, 4 - L, 4 + L, c); cv.p(x, 4 + L, s)
+    cv.rect(1, 2, 5, 5, c); cv.p(1, 2, (0, 0, 0)); cv.a[2, 1] = 0; cv.a[6, 1] = 0; cv.p(3, 3, C['K1']); cv.hl(1, 3, 5, C['K1'])
+    cv.line(20, 4, 23, 1, c); cv.line(20, 4, 23, 7, c); cv.hl(2, 5, 6, s)
+    return cv
+def barrel():
+    cv = Cv(18, 15)
+    for y in range(3, 15):
+        for x in range(2, 16):
+            if ((x - 8.5) / 7) ** 2 + ((y - 8.5) / 7.5) ** 4 <= 1: cv.p(x, y, C['WD'] if x < 11 else C['WK'])
+    for y in (5, 11): cv.hl(2, 15, y, C['TL']); cv.hl(3, 8, y, C['GY'])
+    cv.vl(6, 3, 14, C['WL']); cv.vl(10, 3, 14, C['WK']); cv.rect(11, 7, 3, 3, C['K0']); cv.outline(C['K1'])
+    for x in (3, 4, 12): cv.p(x, 2, C['AL'])   # 藻が付く
+    return cv
+def anchor():
+    cv = Cv(18, 22); m, d, l = C['GD'], C['TL'], C['GY']
+    cv.rect(8, 3, 2, 15, m); cv.vl(8, 3, 17, l); cv.rect(5, 6, 8, 2, m); cv.hl(5, 12, 6, l)
+    for x in range(2, 16):
+        y = 18 - abs(x - 8.5) ** 1.5 / 4.2
+        cv.p(x, round(y) + 1, m); cv.p(x, round(y) + 2, d)
+    cv.rect(1, 14, 2, 3, m); cv.rect(15, 14, 2, 3, d)
+    for (x, y) in ((7, 1), (10, 1), (8, 0), (9, 0), (7, 2), (10, 2)): cv.p(x, y, m)
+    cv.outline(C['K1']); cv.p(6, 9, C['AD']); cv.p(11, 12, C['AL']); cv.p(12, 13, C['AD'])
+    return cv
+def amphora():
+    cv = Cv(14, 16)
+    for y in range(3, 16):
+        rx = [2, 2, 3, 5, 6, 6, 6, 6, 5, 5, 4, 3, 2][y - 3]
+        for x in range(7 - rx, 7 + rx): cv.p(x, y, C['WL'] if x < 6 else C['WD'] if x < 10 else C['WK'])
+    cv.hl(4, 9, 3, C['LT']); cv.hl(2, 11, 8, C['WK']); cv.rect(8, 10, 3, 2, C['K0']); cv.p(9, 12, C['K0'])   # 割れ目
+    cv.outline(C['K1']); cv.p(3, 2, C['AL']); cv.p(4, 2, C['AD'])
+    return cv
+def mussels():
+    cv = Cv(18, 8)
+    for i, x in enumerate((1, 5, 8, 12, 14)):
+        hh = 4 + (i * 3) % 3
+        for k in range(hh): cv.hl(x + (k // 3), x + 3 - (k // 3), 7 - k, C['H1'] if k else C['K1'])
+        cv.p(x + 1, 8 - hh, C['H3']); cv.p(x + 1, 9 - hh, C['H2'])
+    return cv
+# ================= 深場 =================
+def crystal(cols, seed, w=20, h=28):
+    cv = Cv(w, h); r = rng(seed)
+    specs = [(w // 2 - 2, h - 1, 5, h - 3), (2, h - 1, 4, h // 2), (w - 7, h - 1, 4, h // 2 + 4), (w // 2 + 3, h - 1, 3, h // 3)]
+    for i, (x, by, wd, hh) in enumerate(sorted(specs, key=lambda s: s[3])):
+        hi, mid, lo = cols[i % len(cols)]
+        for k in range(hh):
+            y = by - k; inset = max(0, (k - (hh - wd)) + 1) // 1 if k > hh - wd - 1 else 0   # 先が尖る
+            for xx in range(x + inset // 2, x + wd - (inset + 1) // 2):
+                cv.p(xx, y, hi if xx == x + inset // 2 else lo if xx == x + wd - (inset + 1) // 2 - 1 and wd > 2 else mid)
+        cv.p(x + 1, by - hh + 2, C['WH']);
+        for k in range(3, hh - 4, 5): cv.p(x + 1, by - k, C['WH'] if (k // 5) % 2 else hi)
+    return cv
+def glowshroom(frame):
+    cv = Cv(16, 12); pul = frame % 2
+    for (x, hh, rr) in ((3, 6, 3), (9, 9, 4), (13, 4, 2)):
+        cv.vl(x, 12 - hh, 11, C['B3']);
+        for dx in range(-rr, rr + 1):
+            top = 12 - hh - (2 if abs(dx) < rr - 1 else 1 if abs(dx) < rr else 0)
+            for y in range(top, 12 - hh + 1): cv.p(x + dx, y, C['C2'] if (y == top and pul) else C['C1'] if y < 12 - hh else C['B4'])
+        cv.p(x - 1, 12 - hh - 1, C['WH'] if pul else C['C2'])
+    return cv
+def glowmoss(frame, seed, w=20, h=6, cols=('C1', 'C2', 'B3')):
+    cv = Cv(w, h); r = rng(seed)
+    for x in range(w):
+        t = r.randint(0, 100)
+        if t < 62:
+            hh = 1 + (t % 3);
+            for k in range(hh): cv.p(x, h - 1 - k, C[cols[2]] if k == 0 else C[cols[0]])
+            if (x + frame) % 3 == 0: cv.p(x, h - 1 - hh, C[cols[1]])
+    return cv
+def ribs():
+    cv = Cv(30, 20); c, s = C['BN'], C['SS']
+    cv.hl(2, 27, 18, c); cv.hl(2, 27, 19, s)
+    for i, x in enumerate(range(4, 27, 4)):
+        hh = 14 - abs(i - 2.5) * 2.2
+        for k in range(int(hh)):
+            xx = x + round(math.sin(k / hh * 2.6) * 3) - 1
+            cv.p(xx, 17 - k, c);
+            if k % 4 == 1: cv.p(xx + 1, 17 - k, s)
+    return cv
+def vent(frame):
+    cv = Cv(16, 26);
+    for y in range(12, 26):
+        rx = 2 + (y - 12) // 3
+        for x in range(8 - rx, 8 + rx): cv.p(x, y, C['H1'] if x < 8 else C['H0'])
+        cv.p(8 - rx, y, C['H2'])
+    cv.hl(6, 9, 12, C['OR']); cv.hl(7, 8, 13, C['WA'])
+    for i in range(4):   # 立ちのぼる熱い水の粒
+        y = 10 - ((i * 3 + frame * 2) % 11); x = 7 + round(math.sin(i * 2 + frame) * 2)
+        cv.p(x, y, C['GY'] if y > 4 else C['TL']);
+        if i % 2: cv.p(x + 1, y, C['TL'])
+    return cv
+def tubeworm(frame):
+    cv = Cv(14, 16)
+    for i, (x, hh) in enumerate(((2, 9), (5, 13), (8, 10), (11, 7))):
+        cv.vl(x, 16 - hh, 15, C['BN']); cv.vl(x + 1, 16 - hh, 15, C['SS'])
+        s = [0, 1, 0, -1][(frame + i) % 4]
+        cv.p(x + s, 16 - hh - 1, C['WA']); cv.p(x + 1 + s, 16 - hh - 1, C['RD']); cv.p(x + s, 16 - hh - 2, C['WA']); cv.p(x + 1 + s, 16 - hh - 2, C['PK'])
+    return cv
+# ================= 星船の域 =================
+def hull_shard(seed):
+    cv = Cv(26, 18); r = rng(seed)
+    pts = [(2, 17), (5, 6), (12, 2), (22, 7), (24, 17)]
+    for y in range(18):
+        for x in range(26):
+            # 多角形の中（左の斜面・右の斜面の下）
+            l = 17 - (x - 2) * 11 / 3 if x < 5 else 6 - (x - 5) * 4 / 7 if x < 12 else 2 + (x - 12) * 5 / 10 if x < 22 else 7 + (x - 22) * 5
+            if y >= l and 2 <= x <= 24: cv.p(x, y, C['H2'] if x < 12 else C['H1'])
+    for x in range(26):
+        col = [y for y in range(18) if cv.get(x, y)]
+        if col: cv.p(x, col[0], C['H3'])
+    cv.line(8, 8, 8, 17, C['H0']); cv.line(16, 6, 16, 17, C['H0']); cv.hl(5, 22, 12, C['H0'])   # 目地
+    cv.line(10, 15, 14, 15, C['C1']); cv.line(14, 15, 17, 12, C['C1']); cv.rect(17, 11, 2, 2, C['C2'])   # 回路
+    cv.outline(C['K1']); return cv
+def conduit(frame):
+    cv = Cv(18, 14)
+    cv.rect(1, 9, 10, 4, C['H2']); cv.hl(1, 10, 9, C['H3']); cv.hl(1, 10, 12, C['H0']); cv.vl(4, 9, 12, C['H0']); cv.vl(8, 9, 12, C['H0'])
+    cv.rect(11, 10, 2, 2, C['H1']); cv.outline(C['K1'])
+    for (dx, dy) in (((2, -2), (4, -1), (3, 1)), ((3, -3), (5, 0), (2, 2), (4, -4)), ((1, -1), (4, 1)))[frame % 3]: cv.p(12 + dx, 10 + dy, C['WH'] if (dx + dy) % 2 else C['C2'])   # 火花
+    cv.p(12, 10, C['C2'] if frame % 3 != 2 else C['C1'])
+    return cv
+def hexnode(frame):
+    cv = Cv(16, 10); lv = frame % 3
+    for y in range(10):
+        for x in range(16):
+            dx, dy = abs(x - 7.5), abs(y - 5.5)
+            d = max(dy, dx * 0.6 + dy * 0.5)
+            if d <= 4.6: cv.p(x, y, C['P0'] if d > 3.4 else C['P1'] if d > 2.2 else C['C1'] if d > 1.0 or lv == 0 else C['WH'])
+    cv.outline(C['H3'] if lv == 2 else C['H2']); cv.hl(3, 12, 9, C['K1'])
+    return cv
+def antenna(frame):
+    cv = Cv(10, 30)
+    cv.rect(4, 6, 2, 24, C['H2']); cv.vl(4, 6, 29, C['H3']); cv.rect(2, 26, 6, 4, C['H1']); cv.hl(2, 7, 26, C['H3'])
+    cv.hl(1, 8, 14, C['H2']); cv.hl(2, 7, 20, C['H2']); cv.outline(C['K1'])
+    on = frame % 2
+    cv.rect(4, 3, 2, 3, C['C2'] if on else C['B3']);
+    if on: cv.p(3, 4, C['C1']); cv.p(6, 4, C['C1']); cv.p(4, 2, C['WH']); cv.p(5, 1, C['C1'])
+    return cv
+# ================= 天井 =================
+def stalactite(ramp, seed, w=12, h=20):
+    cv = Cv(w, h); r = rng(seed); x0, x1 = 1, w - 2
+    for y in range(h):
+        if x1 < x0: break
+        for x in range(x0, x1 + 1): cv.p(x, y, ramp[2] if x == x0 else ramp[0] if x == x1 and x1 > x0 else ramp[1])
+        if y % 3 == 2: cv.p(x0 + 1, y, ramp[0])   # 横の筋
+        step = r.randint(0, 3)
+        if y > 1 and step == 0: x0 += 1
+        elif y > 1 and step == 1: x1 -= 1
+        elif y > h * .6: x0 += 1 if (y % 2) else 0; x1 -= 0 if (y % 2) else 1
+    return cv
+def hangvine(frame, seed, cols=('AL', 'AD', 'C2'), w=12, h=24):
+    cv = Cv(w, h); r = rng(seed)
+    for i, x in enumerate((2, 5, 9)):
+        L = r.randint(h // 2, h - 1)
+        for k in range(L):
+            s = round(math.sin(frame * math.pi / 2 + i * 1.3 + k * .22) * (k / L) * 2)
+            cv.p(x + s, k, C[cols[0]] if (k + i) % 5 < 3 else C[cols[1]])
+            if k % 6 == 4: cv.p(x + s + (1 if i % 2 else -1), k, C[cols[0]])
+        cv.p(x + round(math.sin(frame * math.pi / 2 + i * 1.3 + L * .22) * 2), L, C[cols[2]])
+    return cv
+def glowfringe(frame, seed, col=('C1', 'C2', 'B3'), w=24, h=16):
+    """深場の天井から垂れる光る苔の房（鍵絵 03 の青緑と紫の垂れ幕）"""
+    cv = Cv(w, h); r = rng(seed)
+    cv.hl(0, w - 1, 0, C[col[1]]); cv.hl(0, w - 1, 1, C[col[0]])
+    for x in range(w):
+        L = r.randint(2, h - 1) if r.randint(0, 3) else 2
+        for k in range(2, L): cv.p(x, k, C[col[0]] if k < L * .55 else C[col[2]])
+        if (x + frame) % 4 == 0 and L > 4: cv.p(x, L, C[col[1]])
+    return cv
+def cable(frame):
+    cv = Cv(12, 28)
+    for k in range(24):
+        x = 3 + round(math.sin(k * .21) * 2); cv.p(x, k, C['H2']); cv.p(x + 1, k, C['H0'])
+        x2 = 8 - round(math.sin(k * .17 + 1) * 2)
+        if k < 17: cv.p(x2, k, C['H1']);
+    x = 3 + round(math.sin(24 * .21) * 2)
+    cv.rect(x - 1, 24, 4, 3, C['H3']); cv.hl(x - 1, x + 2, 26, C['H0']); cv.p(x, 27, C['C2'] if frame % 2 else C['C1']); cv.p(x + 1, 27, C['C1'] if frame % 2 else C['B3'])
+    return cv
+# ================= 遠景の影（平らな 2 色。奥の水の色より 1〜2 段暗い） =================
+def far_ship():
+    cv = Cv(104, 50); a, b = hexc('#143462'), hexc('#102A54')   # 沈んだ船: 傾いた船体・折れた帆柱
+    for x in range(8, 98):
+        top = 30 + (x - 8) * 6 // 90 + (4 if x < 20 else 0) - (6 if x > 84 else 0); bot = 46 + (x - 8) * 3 // 90
+        bot -= max(0, (16 - (x - 8))) // 2 + max(0, (x - 88)) // 1
+        for y in range(top, min(50, bot)): cv.p(x, y, a if y < top + 3 else b)
+    for (x, h) in ((34, 26), (62, 20)):
+        cv.rect(x, 32 - h, 2, h + 2, b); cv.hl(x - 8, x + 9, 32 - h + 5, b); cv.hl(x - 5, x + 6, 32 - h + 12, b)
+    cv.line(36, 8, 60, 16, b); cv.line(20, 34, 34, 10, b)
+    for x in (30, 44, 58, 72): cv.rect(x, 38 + (x - 8) * 6 // 90 - 3, 3, 2, hexc('#0B1F44'))   # 舷窓
+    for x in range(12, 96, 7): cv.p(x, 29 + (x - 8) * 6 // 90 + (4 if x < 20 else 0) - (6 if x > 84 else 0), a)
+    return cv
+def far_whale(frame):
+    cv = Cv(72, 26); a, b = hexc('#16386A'), hexc('#112C58'); t = [0, 1, 2, 1][frame]
+    for x in range(4, 56):
+        u = (x - 4) / 52; top = 12 - math.sin(u * math.pi) * 7 - u * 2; bot = 14 + math.sin(u * math.pi) ** .7 * 6
+        for y in range(round(top), round(bot)): cv.p(x, y, a if y < top + 2 else b)
+    for x in range(54, 66): cv.rect(x, 11 - (x - 54) // 3 + t - 1, 1, 4 - (x - 54) // 5, b)
+    for k in range(6): cv.hl(64, 66 + k // 2, 6 + t - k // 2, b); cv.hl(64, 66 + k // 2, 12 + t + k // 2 - 1, b)
+    for k in range(7): cv.hl(22 + k, 30 + k // 2, 19 + k, b)   # 胸びれ
+    cv.p(10, 12, hexc('#0B1F44'))
+    return cv
+def far_manta(frame):
+    cv = Cv(46, 20); a = hexc('#143462'); t = [0, 2, 4, 2][frame]
+    for x in range(46):
+        d = abs(x - 22)
+        if d <= 21:
+            yc = 8 + (d * d) // 60 - (t * d) // 22 + t // 2
+            th = max(1, 5 - d // 5)
+            for y in range(yc, yc + th): cv.p(x, y, a)
+    for k in range(10): cv.p(22, 13 + k // 1 if k < 7 else 19, a)
+    return cv
+def far_starship():
+    cv = Cv(120, 64); a, b, c = hexc('#1A2150'), hexc('#141A40'), hexc('#0E1232')   # 星船の肋骨と塔: 弧＋柱＋窓の光
+    for x in range(120):
+        u = (x - 60) / 60
+        top = 62 - math.sqrt(max(0, 1 - u * u)) * 44
+        for y in range(round(top), 64):
+            cv.p(x, y, a if y < top + 3 else b)
+    for x in range(14, 110, 16):   # 肋骨の間を抜く
+        u = (x - 60) / 60; top = 62 - math.sqrt(max(0, 1 - u * u)) * 44
+        for y in range(round(top) + 8, 64):
+            for xx in range(x, x + 9): cv.a[y, xx] = 0
+    cv.rect(52, 6, 6, 20, b); cv.rect(54, 0, 2, 8, b); cv.rect(84, 22, 5, 14, b); cv.rect(26, 26, 5, 12, b)
+    for x in range(120):
+        for y in range(64):
+            if cv.get(x, y) and ((x - 60) ** 2 + (y - 62) ** 2) ** .5 < 30: cv.a[y, x] = 0
+    for (x, y) in ((54, 10), (54, 16), (86, 26), (27, 30), (40, 24), (70, 23), (100, 40), (12, 46)): cv.rect(x, y, 2, 1, C['C1'])
+    for (x, y) in ((55, 2), (62, 20), (20, 38)): cv.p(x, y, C['P2'])
+    return cv
+def far_ruin(seed):
+    cv = Cv(90, 60); a, b = hexc('#121C44'), hexc('#0C1434'); r = rng(seed); x = 2   # 深場: 遠い塔の群れ（鍵絵 03）
+    while x < 84:
+        w = r.randint(6, 13); h = r.randint(18, 58)
+        cv.rect(x, 60 - h, w, h, b); cv.vl(x, 60 - h, 59, a); cv.hl(x, x + w - 1, 60 - h, a)
+        if r.randint(0, 2) == 0: cv.rect(x + 2, 60 - h - 4, max(2, w - 5), 4, b)
+        for yy in range(60 - h + 5, 58, 7):
+            if r.randint(0, 3) == 0: cv.p(x + 2 + r.randint(0, max(1, w - 4)), yy, C['P1'])
+        x += w + r.randint(-2, 4)
+    return cv
+def build():
+    R0 = [hexc(c) for c in ('#27344F', '#56657E', '#9DB1C6')]; R1 = [hexc(c) for c in ('#17224A', '#3A477C', '#8A9BD0')]
+    R2 = [hexc(c) for c in ('#0B1430', '#1F2850', '#4C5C96')]; R3 = [hexc(c) for c in ('#141A36', '#3A477C', '#8FA3B8')]
+    # 床（原点は下の中央。2px 沈める）
+    def F(name, frames, ms=1000, sink=2): add(name, frames, [frames[0].w // 2, frames[0].h - 1 - sink], ms)
+    def Ce(name, frames, ms=1000): add(name, frames, [frames[0].w // 2, 1], ms)
+    F('d_coral_p', [coral_branch(C['CR'], C['PK'], C['WA'], 1)]); F('d_coral_o', [coral_branch(C['LT'], C['OR'], C['WD'], 2, 20, 18)]); F('d_coral_r', [coral_branch(C['PK'], C['WA'], C['RD'], 5, 18, 24)])
+    F('d_fan', [coral_fan(1)]); F('d_mound', [coral_mound(C['PK'], C['WA'], C['RD'])], sink=1); F('d_mound_y', [coral_mound(C['CR'], C['LT'], C['OR'])], sink=1)
+    F('d_anemone', [anemone(i) for i in range(4)], 260); F('d_shell', [shell()], sink=0); F('d_starfish', [starfish()], sink=0)
+    F('d_grass', [seagrass(i) for i in range(4)], 300); F('d_pebble0', [pebbles(R0, 1)], sink=1)
+    F('d_kelp', [kelp(i, 1) for i in range(4)], 320); F('d_kelp_s', [kelp(i, 2, 30, 16) for i in range(4)], 320)
+    F('d_sponge', [sponge()]); F('d_fishbone', [fishbone()], sink=1); F('d_barrel', [barrel()]); F('d_anchor', [anchor()], sink=3); F('d_amphora', [amphora()]); F('d_mussel', [mussels()], sink=1); F('d_pebble1', [pebbles(R1, 2)], sink=1)
+    F('d_grass_b', [seagrass(i, ('B4', 'B3'), 4, 14, 14, 7) for i in range(4)], 300)
+    TEAL = (C['C2'], C['C1'], C['B3']); PURP = (C['P3'], C['P2'], C['P1'])
+    F('d_crystal_t', [crystal([TEAL, PURP, TEAL, TEAL], 1)]); F('d_crystal_p', [crystal([PURP, PURP, TEAL, PURP], 2, 16, 20)]); F('d_crystal_s', [crystal([TEAL, PURP], 3, 12, 14)])
+    F('d_shroom', [glowshroom(i) for i in range(2)], 600); F('d_moss_t', [glowmoss(i, 1) for i in range(3)], 500, sink=0); F('d_moss_p', [glowmoss(i, 2, 16, 5, ('P2', 'P3', 'P1')) for i in range(3)], 500, sink=0)
+    F('d_ribs', [ribs()]); F('d_vent', [vent(i) for i in range(4)], 180); F('d_tubeworm', [tubeworm(i) for i in range(4)], 280); F('d_pebble2', [pebbles(R2, 3)], sink=1)
+    F('d_shard', [hull_shard(1)]); F('d_conduit', [conduit(i) for i in range(3)], 140); F('d_hexnode', [hexnode(i) for i in range(3)], 420, sink=0); F('d_antenna', [antenna(i) for i in range(2)], 700); F('d_pebble3', [pebbles(R3, 4)], sink=1)
+    # 天井
+    for k, rp in enumerate((R0, R1, R2)): Ce(f'c_stal{k}', [stalactite(rp, 10 + k)]); Ce(f'c_stal{k}s', [stalactite(rp, 20 + k, 8, 11)])
+    Ce('c_vine', [hangvine(i, 1) for i in range(4)], 320); Ce('c_vine_s', [hangvine(i, 2, w=10, h=14) for i in range(4)], 320)
+    Ce('c_fringe_t', [glowfringe(i, 1) for i in range(4)], 450); Ce('c_fringe_p', [glowfringe(i, 2, ('P2', 'P3', 'P1'), 20, 12) for i in range(4)], 450)
+    Ce('c_cable', [cable(i) for i in range(2)], 800)
+    # 遠景
+    add('far_ship', [far_ship()], [52, 49]); add('far_whale', [far_whale(i) for i in range(4)], [36, 13], 500); add('far_manta', [far_manta(i) for i in range(4)], [23, 10], 400)
+    add('far_starship', [far_starship()], [60, 63]); add('far_ruin', [far_ruin(4)], [45, 59])
+def main():
+    build(); OUT.mkdir(parents=True, exist_ok=True)
+    for f in OUT.glob('*.png'): f.unlink()
+    meta = {}
+    for name, s in SPR.items():
+        for i, cv in enumerate(s['frames']): cv.image().save(OUT / f'{name}_{i}.png')
+        meta[name] = {'origin': s['origin'], 'frames': len(s['frames']), 'ms': s['ms']}
+    (OUT / 'deco.json').write_text(json.dumps(meta, indent=1))
+    px = sum(cv.w * cv.h for s in SPR.values() for cv in s['frames'])
+    print('deco sprites', len(SPR), 'frames', sum(len(s['frames']) for s in SPR.values()), 'pixels', px)
+    if len(sys.argv) > 1:   # 見本（4 倍）
+        sh = Image.new('RGBA', (640, 300), (18, 38, 79, 255)); x = y = 4; rowh = 0
+        for name, s in SPR.items():
+            im = s['frames'][0].image()
+            if x + im.width > 636: x = 4; y += rowh + 4; rowh = 0
+            sh.alpha_composite(im, (x, y)); x += im.width + 4; rowh = max(rowh, im.height)
+        sh.crop((0, 0, 640, y + rowh + 4)).resize((2560, (y + rowh + 4) * 4), Image.NEAREST).convert('RGB').save(sys.argv[1])
+if __name__ == '__main__': main()

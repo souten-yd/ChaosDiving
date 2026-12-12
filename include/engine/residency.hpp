@@ -9,7 +9,7 @@
 #include "store.hpp"
 namespace engine{
 namespace residency{
-static const char* const kDiveFiles[]={"terrain.cdl","bg_sea.cdl","bg_sea_r.cdl","spr_diver.cds","spr_fish.cds","spr_props.cds","spr_main.cds","spr_bub.cds",
+static const char* const kDiveFiles[]={"terrain.cdl","bg_sea.cdl","bg_sea_r.cdl","spr_diver.cds","spr_fish.cds","spr_props.cds","spr_main.cds","spr_bub.cds","spr_deco.cds",
  "spr_fx.cds","spr_hazard.cds","bg_far.cdl","bg_mid.cdl","tiles.cdl","bg_wide.cdl","bg_wide_r.cdl"};   // 後半 7 つは従来の潜水（v2）の分
 // 潜水へ入る前: 画面の素材を手放す。持ち手側（札・下地のポインタ）は先に忘れておくこと
 inline int releaseScreens(Store&s){int n=s.releasePrefix("scr_");if(s.release("spr_scr.cds"))++n;return n;}
