@@ -696,10 +696,13 @@ static void testCommand(const char*c){
  else if(!strcmp(c,"leave")){auto*g=v3fw::D.g;if(g){g->testLeaveDungeon();Serial.println("T LEAVE OK");}}
  else if(!strcmp(c,"stack")){Serial.printf("T STACK free_min=%u heap=%u psram=%u\n",unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(ESP.getFreeHeap()),unsigned(ESP.getFreePsram()));}
  else if(!strncmp(c,"rspan",5)){if(c[5]==' ')v3fw::roundSpanUse=atoi(c+6)!=0;Serial.printf("T RSPAN use=%d\n",int(v3fw::roundSpanUse));}
+ else if(!strncmp(c,"rdma",4)){if(c[4]==' ')v2::C.pres.sendDma(atoi(c+5)!=0);Serial.printf("T RDMA on=%d\n",int(v2::C.pres.sendDmaOn()));}   // 丸い画面の送りを内蔵 RAM の 2 つの入れ物で DMA（試し）
+ else if(!strncmp(c,"gfxsend",7)){if(c[7]==' '){v3fw::gfxCompose=atoi(c+8)!=0;v3fw::applyGfx();}Serial.printf("T GFXSEND compose=%d on=%d\n",int(v3fw::gfxCompose),int(v3fw::HS.compose));}   // 中・軽の送り方の試し
+ else if(!strncmp(c,"gfx",3)){if(c[3]==' '){const int g=atoi(c+4);if(g>=0&&g<=2){v3fw::gfxLevel=uint8_t(g);v3fw::applyGfx();if(c[5]=='s'){Preferences p;if(p.begin("chaosdiving",false)){p.putUChar("gfx",uint8_t(g));p.end();}}}}Serial.printf("T GFX level=%d half=%d lite=%d\n",int(v3fw::gfxLevel),int(v3fw::halfOn()),v3fw::D.V?int(v3fw::D.V->lite):-1);}   // 画質の試し: t gfx 0|1|2（潜水中も効く）・t gfx 1s（NVS にも残す）
  else if(!strncmp(c,"rsend",5)){auto&P=v2::C.pres;if(c[5]==' '){v3fw::roundSendSpan=atoi(c+6)!=0;P.settle();P.sendSpan=v3fw::roundSendSpan&&v3fw::D.roundCv?v3::roundSpan():nullptr;}else if(c[5]=='r')P.sendReset();Serial.printf("T RSEND use=%d send_avg_us=%lu n=%lu\n",int(v3fw::roundSendSpan),(unsigned long)(P.sendN()?P.sendUs()/P.sendN():0),(unsigned long)P.sendN());}
  else if(!strcmp(c,"state")){auto*g=v3fw::D.g;Serial.printf("T STATE scene=%d dive3=%d dun=%d day=%d\n",int(game.scene),int(v3fw::active()),g?g->dun:-9,int(game.permanent.day));}
  else if(!strcmp(c,"prof")){static const char*nm[12]={"sea","far","wash","terrain","deco","fish","dark","glow","objs","diver","kelp","parts"};auto&P=v3::d3prof;uint32_t n=P.n?P.n:1;uint64_t tot=0;for(int i=0;i<12;i++)tot+=P.us[i];
-  Serial.printf("T PROF frames=%u total_avg_us=%u",unsigned(P.n),unsigned(tot/n));for(int i=0;i<12;i++)Serial.printf(" %s=%u",nm[i],unsigned(P.us[i]/n));Serial.println();}
+  Serial.printf("T PROF frames=%u total_avg_us=%u",unsigned(P.n),unsigned(tot/n));for(int i=0;i<12;i++)Serial.printf(" %s=%u",nm[i],unsigned(P.us[i]/n));Serial.printf(" up=%u tiles=%u hud=%u",unsigned(v3::roundProfUs[0]/n),unsigned(v3::roundProfUs[2]/n),unsigned(v3::roundProfUs[1]/n));Serial.println();}
  else if(!strcmp(c,"dual")){auto&W=v3fw::DW;Serial.printf("T DUAL c1jobs=%lu task=%d jobs=%lu work_avg_us=%lu wait_avg_us=%lu stack_free=%u\n",(unsigned long)W.c1jobs,W.task!=nullptr,(unsigned long)W.jobs,(unsigned long)(W.jobs?W.workUs/W.jobs:0),(unsigned long)(W.jobs?W.waitUs/W.jobs:0),W.task?unsigned(uxTaskGetStackHighWaterMark(W.task)):0u);W.jobs=W.c1jobs=0;W.workUs=W.waitUs=0;}
  else if(!strcmp(c,"heapmap")){   // 診断: PSRAM の 16KB 以上の塊を並べる（大きな素材が入らないとき、真ん中に居座る物を探す。2026-12-13）
   struct HB{uint32_t p,n;uint8_t u;};static HB hb[96];static int hn;hn=0;
@@ -707,7 +710,7 @@ static void testCommand(const char*c){
   for(int i=0;i<hn;i++)Serial.printf("T HB %08lx %8lu %s\n",(unsigned long)hb[i].p,(unsigned long)hb[i].n,hb[i].u?"used":"FREE");
   v2::C.store.each([](const char*n,const void*p,size_t sz,const void*ring){if(sz>=16384)Serial.printf("T HS %08lx %8lu %s%s\n",(unsigned long)uintptr_t(p?p:ring),(unsigned long)sz,n,ring?" (ring)":"");});
   Serial.println("T HB end");}
- else if(!strcmp(c,"prof reset")){v3::d3clock=[]()->uint32_t{return uint32_t(micros());};v3::d3prof=v3::D3Prof{};Serial.println("T PROF RESET");}
+ else if(!strcmp(c,"prof reset")){v3::d3clock=[]()->uint32_t{return uint32_t(micros());};v3::d3prof=v3::D3Prof{};v3::roundProfUs[0]=v3::roundProfUs[1]=v3::roundProfUs[2]=0;Serial.println("T PROF RESET");}
  else Serial.println("T ERR commands: dive | dun N | leave | end | back | stack | state | prof | prof reset");
 }
 #ifndef M5OS_ELF_APP
@@ -720,7 +723,8 @@ void setup(){
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
  v2::reserveCanvas();   // 素材の道（SD）が決まった直後・音や絵の読み込みより前に、描く面を内蔵 RAM へ
- loadPalette();loadArt();loadAudio();v2::init(&performance);v2::startAudioTask();saveOK=restoreCampaign();scrfw::Z.title=saveOK&&scrfw::ready();draw();lastTick=millis();v2::audioUnlock();
+ loadPalette();loadArt();loadAudio();{Preferences p;if(p.begin("chaosdiving",true)){const uint8_t g=p.getUChar("gfx",1);p.end();v3fw::gfxLevel=g<=2?g:1;}}   // 画質（StopWatch。dive_v3.h）
+ v2::init(&performance);v2::startAudioTask();saveOK=restoreCampaign();scrfw::Z.title=saveOK&&scrfw::ready();draw();lastTick=millis();v2::audioUnlock();
 }
 void loop(){
  v2::AudioGuard audioGuard;   // 音の錠（描く・送る間だけ外す。dive_v2.h）

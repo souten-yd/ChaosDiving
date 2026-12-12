@@ -13,7 +13,7 @@ static std::vector<Blob> blobs;
 static const uint8_t* keep(const std::string&p){blobs.push_back(loadFile(p));return blobs.back().data();}
 int main(int argc,char**argv){
  if(argc<4){fprintf(stderr,"usage\n");return 2;}
- if(argc>4&&!strcmp(argv[3],"v3"))return render_v3(argv[1],argv[2],argv[4],argc>5&&!strcmp(argv[5],"round"));   // 新しい潜水（src/dive3_view.h）。場面名は test/render_v3.hpp
+ if(argc>4&&!strcmp(argv[3],"v3")){const char*m=argc>5?argv[5]:"";const bool r=!strncmp(m,"round",5);return render_v3(argv[1],argv[2],argv[4],r,r&&m[5]?atoi(m+5):0);}   // round・round1（中）・round2（軽）   // 新しい潜水（src/dive3_view.h）。場面名は test/render_v3.hpp
  std::string dir=argv[1];bool round=!strcmp(argv[3],"stopwatch");
  std::string rs=argc>4?argv[4]:"3";uint32_t region=0;
  {chaos::Game t;t.start();int best=-1;

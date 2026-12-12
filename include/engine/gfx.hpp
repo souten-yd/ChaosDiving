@@ -40,12 +40,19 @@ struct Surface{
  // 範囲の内側の画素は span の有無で変わらない（外の画素は描かない＝前のまま）。大きな写し（blit・塗り）だけが見る。cols・view・window では外す（座標が変わるため）
  const int16_t* span=nullptr;
  bool spanClip(int y,int dx,int&a,int&b)const{if(!span)return true;a=std::max(a,int(span[2*y])-dx);b=std::min(b,int(span[2*y+1])-dx);return a<b;}
+ // 書く所の印（丸い画面の画質「中・軽」の HUD・2026-12-13）。mark があれば、書く範囲の升（横 16・縦 8 画素）に 1 を立てる。dry なら書かずに印だけ。
+ // 印は put・fillRect・半透明の rect・blit の入口で立てる（band はそのまま引き継ぐ。cols・view・window では外れる＝HUD の道では使わない）
+ static constexpr int kMarkW=16,kMarkH=8;
+ uint8_t* mark=nullptr;bool dry=false;
+ int markCols()const{return (w+kMarkW-1)/kMarkW;}
+ void markRect(int x,int y,int ww,int hh)const{const int xa=std::max(0,x),xb=std::min(w,x+ww),ya=std::max(y0,y),yb=std::min(y1,y+hh);if(xa>=xb||ya>=yb)return;const int nc=markCols();
+  for(int ty=ya/kMarkH;ty<=(yb-1)/kMarkH;ty++)for(int tx=xa/kMarkW;tx<=(xb-1)/kMarkW;tx++)mark[ty*nc+tx]=1;}
  Surface()=default;
  Surface(uint16_t*p,int w_,int h_,bool sw=false,int stride_=0):px(p),w(w_),h(h_),stride(stride_?stride_:w_),swapped(sw),y0(0),y1(h_){}
  uint16_t* row(int y){if(unsigned(y-y0)>=unsigned(y1-y0)){if(scr){++scr->stray;return scr->row;}++bandStray;return bandScratch;}return px+size_t(y-y0)*stride;}
  const uint16_t* row(int y)const{if(unsigned(y-y0)>=unsigned(y1-y0)){if(scr){++scr->stray;return scr->row;}++bandStray;return bandScratch;}return px+size_t(y-y0)*stride;}
  uint16_t get(int x,int y)const{uint16_t v=row(y)[x];return swapped?swap16(v):v;}
- void put(int x,int y,uint16_t c){if(x>=0&&y>=y0&&x<w&&y<y1)row(y)[x]=swapped?swap16(c):c;}
+ void put(int x,int y,uint16_t c){if(x>=0&&y>=y0&&x<w&&y<y1){if(mark){mark[(y/kMarkH)*markCols()+x/kMarkW]=1;if(dry)return;}row(y)[x]=swapped?swap16(c):c;}}
  Rect bounds()const{return {0,y0,w,y1-y0};}   // 描ける範囲（帯の中）。はみ出しの切り取りはこれで行う
  Rect full()const{return {0,0,w,h};}          // 画面全体（配置の基準。グラデーションなど、帯をまたいで同じ結果にする計算に使う）
  // 帯 a..b（画面の y）だけの面。座標は同じまま（元の帯の外へは出ない）
@@ -59,7 +66,7 @@ struct Surface{
  Surface view(Rect r)const{r=Rect::intersect(r,bounds());Surface s;s.swapped=swapped;s.scr=scr;s.stride=stride;if(r.empty())return s;s.px=px+size_t(r.y-y0)*stride+r.x;s.w=r.w;s.h=r.h;s.y0=0;s.y1=r.h;return s;}
 };
 inline void fillRect(Surface&s,Rect r,uint16_t c){
- r=Rect::intersect(r,s.bounds());if(r.empty())return;uint16_t v=s.swapped?swap16(c):c;
+ r=Rect::intersect(r,s.bounds());if(r.empty())return;if(s.mark){s.markRect(r.x,r.y,r.w,r.h);if(s.dry)return;}uint16_t v=s.swapped?swap16(c):c;
  if(s.span){for(int y=r.y;y<r.y+r.h;y++){int a=r.x,b=r.x+r.w;if(!s.spanClip(y,0,a,b))continue;uint16_t*p=s.row(y);for(int x=a;x<b;x++)p[x]=v;}return;}
  for(int y=r.y;y<r.y+r.h;y++){uint16_t*p=s.row(y)+r.x;for(int x=0;x<r.w;x++)p[x]=v;}
 }
@@ -91,6 +98,7 @@ template<bool Sw> void blitT(Surface&dst,const Src&src,int sx,int sy,int w,int h
  // クリップ
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
+ if(dst.mark){dst.markRect(dx+cx0,dy+cy0,cx1-cx0,cy1-cy0);if(dst.dry)return;}
  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
   uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;
   size_t nib0=size_t(sy+y)*src.stride;
@@ -135,6 +143,7 @@ template<bool Sw> const uint16_t* palLutFor(const Src&src,PalLut*lc,PalLut&tmp){
 template<bool Sw> void blitPalT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,bool additive,PalLut*lc){
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
+ if(dst.mark){dst.markRect(dx+cx0,dy+cy0,cx1-cx0,cy1-cy0);if(dst.dry)return;}
  PalLut tmp;const uint16_t*lut=palLutFor<Sw>(src,lc,tmp);
  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
   uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;

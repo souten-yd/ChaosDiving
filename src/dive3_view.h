@@ -32,7 +32,7 @@ inline void px(Surface&s,int x,int y,uint16_t c,unsigned a=16){
 }
 inline void rect(Surface&s,int x,int y,int w,int h,uint16_t c,unsigned a=16){
  if(a>=16){fillRect(s,{x,y,w,h},c);return;}
- if(!a)return;Rect r=Rect::intersect({x,y,w,h},s.bounds());if(r.empty())return;   // 行ごとに直接混ぜる（px を 1 画素ずつ呼ぶと HUD だけで 1 コマ 5ms・2026-12-12 実測）。計算は px と同じ blend565
+ if(!a)return;Rect r=Rect::intersect({x,y,w,h},s.bounds());if(r.empty())return;if(s.mark){s.markRect(r.x,r.y,r.w,r.h);if(s.dry)return;}   // 行ごとに直接混ぜる（px を 1 画素ずつ呼ぶと HUD だけで 1 コマ 5ms・2026-12-12 実測）。計算は px と同じ blend565
  for(int j=r.y;j<r.y+r.h;j++){int xa=r.x,xb=r.x+r.w;if(!s.spanClip(j,0,xa,xb))continue;uint16_t*p=s.row(j)+xa;const int nw=xb-xa;
   if(s.swapped)for(int i=0;i<nw;i++)p[i]=swap16(blend565(c,swap16(p[i]),a));else for(int i=0;i<nw;i++)p[i]=blend565(c,p[i],a);}
 }
@@ -124,6 +124,7 @@ template<bool Sw> void blitTintT(Surface&dst,const Src&src,int sx,int sy,int w,i
 }
 inline void blitRegionTint(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn,PalLut*lc=nullptr){
  if(!dst.px||!src.px||w<=0||h<=0)return;
+ if(dst.mark){dst.markRect(dx,dy,w,h);if(dst.dry)return;}
  if(src.pal){if(dst.swapped)blitTintPalT<true>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn,lc);else blitTintPalT<false>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn,lc);return;}
  if(dst.swapped)blitTintT<true>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn);else blitTintT<false>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn);
 }
@@ -292,6 +293,7 @@ struct Kelp{float x,y,h,ph;bool gate,deepL;};   // deepL: 深場・星船の域�
 struct View{
  Art art;Scenery sc;BandCtx bc0;   // bc0: 1 つの描き手で描くとき（drawDive・BandCtx を渡さない drawDiveBand）の作業場
  std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;
+ uint8_t lite=0;   // 画質「軽」（StopWatch）: 1=光の筋を描かない・2=水の色を描かない
  uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;int fcx=0,fcy=0;   // fcx・fcy: 1 コマの最初に決めるカメラ位置（揺れを含む。帯ごとに描いても同じ）
 
  dive3::Tint bt[dive3::BIOMES],ft[12],costumeT[8];bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
@@ -540,6 +542,7 @@ inline void drawWash(Surface&g,const Game&G,int cx,int cy,int circleR=0){
   const int lvl=(B.wash+3)/4;   // 16 段のうち 1〜2（およそ 6〜13%）。色は地形・飾り・粒で語らせる
   for(int y=std::max(g.y0,-cy);y<g.y1;y++){
    int ya=xa,yb=xb;if(circleR){const int dy=y-circleR,h2=circleR*circleR-dy*dy;if(h2<=0)continue;const int hw=int(std::sqrt(float(h2)));ya=std::max(xa,circleR-hw);yb=std::min(xb,circleR+hw);}
+   if(!g.spanClip(y,0,ya,yb))continue;   // 丸い画面の見えない四隅（半分の面も）
    uint16_t*row=g.row(y);const uint8_t*b=dive3::kBayer4[y&3];
    for(int k=0;k<4;k++)if(float(b[k])<float(lvl))for(int x=ya+((k-ya)&3);x<yb;x+=4){   // 軽量化: その列の Bayer の値が lvl 以上なら薄れても届かない（lv<=lvl）。全画素を回さない   // 区の境目は両側とも薄れて 0 へ（境目の縦の線を出さない。世界の端は薄れない）
     float lv=float(lvl);if(G.sea12){const int lx=x+cx-int(float(z)*WW);const int dl=z>0?lx:1<<20,dr=z+1<G.nz?int(WW)-1-lx:1<<20,dd=std::min(dl,dr);if(dd<WashFade)lv=lv*float(dd)/float(WashFade);}
@@ -624,6 +627,7 @@ inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circl
    dc.r=uint8_t(std::min(255,std::max(0,dc.r+int(da[0]*t))));dc.g=uint8_t(std::min(255,std::max(0,dc.g+int(da[1]*t))));dc.b=uint8_t(std::min(255,std::max(0,dc.b+int(da[2]*t))));}
   uint16_t v=rgb565(dc.r,dc.g,dc.b);if(g.swapped)v=swap16(v);
   int xa=0,xb=g.w;if(circleR){int dy=y-circleR;int h2=circleR*circleR-dy*dy;if(h2<=0)continue;int hw=int(std::sqrt(float(h2)));xa=circleR-hw;xb=circleR+hw;}
+  if(!g.spanClip(y,0,xa,xb))continue;
   uint16_t*row=g.row(y);const int dy=y-ly,full=16-amb;
   const uint8_t*b=dive3::kBayer4[y&3];
   // 遠景の影がある行（かなり暗い所だけ）: 影の所は暗い色を少し明るくする（暗がりが真っ黒の面にならず、遠い岩や塔の形がうっすら残る）。
@@ -754,10 +758,10 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
   else if(A.sea){Src s=layerSrc(*A.sea);s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.full(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
  PM.m();   // 0 奥の海
  // 奥行き: 遠景の山並みと影（視差）→ 遠くの群れ → 水面からの光の筋。どれも地形の下
- if(G.dun<0){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない
+ if(G.dun<0){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);if(!(V.lite&1))drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない
  PM.m();   // 1 遠景
  drawJelly(g,G,tm,cx,cy,false);
- drawWash(g,G,cx,cy,g.w>400?g.w/2:0);   // バイオームの水の色
+ if(!(V.lite&2))drawWash(g,G,cx,cy,g.w>400?g.w/2:0);   // バイオームの水の色
  PM.m();   // 2 水の色
  drawWorld(g,V,G,cx,cy);PM.m();   // 3 地形
   drawDunBack(g,V.art.dun,G,tm,cx,cy);

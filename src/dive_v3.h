@@ -19,6 +19,33 @@ struct S{dive3::Game*g=nullptr;uint32_t dunSerial=~0u;v3::View*V=nullptr;bool on
 static S D;
 inline bool roundSpanUse=true;   // 丸い画面の四隅へ書かない（試し: t rspan 0/1）
 inline bool roundSendSpan=true;   // 丸い画面の見えない四隅を送らない（試し: t rsend 0/1）
+// 画質（StopWatch だけ。2026-12-13 利用者の決定）: 0=高（等倍 466）・1=中（世界を 233 で描いて 2 倍・A1）・2=軽（中から光の筋と水の色を省く）。
+// NVS chaosdiving/gfx（機器ごとの設定。セーブの同期から外す）。潜水の始め（enter）に効く。CoreS3 は効き目なし
+inline uint8_t gfxLevel=1;
+inline bool gfxCompose=true;   // 中・軽の送り方: HUD の升だけを丸い面へ広げ、ほかは送るときに半分の面から作る（試し: t gfxsend 0/1。0 は世界を丸い面へ全部広げる）
+// 半分の面（233x233・PSRAM 約 106KB）と HUD の升の印を 2 組。core 0 が 1 組を読んで送る間に、core 1 がもう 1 組へ次のコマを描く。中・軽の潜水の間だけ持つ
+struct ComposeCtx{const uint16_t*H=nullptr;const v3::HudMask*M=nullptr;};
+struct HalfSet{uint16_t*buf[2]{};v3::HudMask*mask[2]{};ComposeCtx ctx[2];int cur=0;bool compose=false;};
+inline HalfSet HS;
+inline void composeCb(void*c,const uint16_t*F,uint16_t*out,int y,int x0,int x1){const auto*k=static_cast<const ComposeCtx*>(c);v3::composeRow(out,y,x0,x1,F,k->H,*k->M);}
+inline bool halfOn(){return board::round&&D.roundCv&&HS.buf[0];}
+inline void freeHalf(){
+ if(!HS.buf[0]&&!HS.buf[1]&&!HS.mask[0]&&!HS.mask[1])return;
+ v2::C.pres.settle();   // core 0 が読んでいる最中に手放さない
+ for(int i=0;i<2;i++){if(HS.buf[i])heap_caps_free(HS.buf[i]);if(HS.mask[i])heap_caps_free(HS.mask[i]);HS.buf[i]=nullptr;HS.mask[i]=nullptr;}
+ HS.compose=false;HS.cur=0;v2::C.pres.sendBuffersFree();
+}
+// 今の画質を潜水へ当てる（enter・試しの t gfx）。作業場が取れなければ、その潜水は高で遊ぶ
+inline void applyGfx(){
+ if(!board::round||!D.g||!D.V)return;
+ const bool want=gfxLevel>=1&&D.roundCv;
+ freeHalf();
+ if(want){bool ok=true;
+  for(int i=0;i<2&&ok;i++){HS.buf[i]=(uint16_t*)heap_caps_malloc(size_t(v3::HW)*v3::HW*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);HS.mask[i]=(v3::HudMask*)heap_caps_malloc(sizeof(v3::HudMask),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);ok=HS.buf[i]&&HS.mask[i];}
+  if(!ok){freeHalf();Serial.println("[dive3] half canvas failed -> gfx high");}
+  else HS.compose=gfxCompose&&v2::C.pres.asyncSend&&v2::C.pres.startAsync()&&v2::C.pres.composeReady();}
+ D.g->setView(halfOn()?dive3::VIEW_ROUND_HALF:dive3::VIEW_ROUND);D.V->lite=halfOn()&&gfxLevel>=2?3:0;
+}
 inline bool wanted(){return v2::active()&&!D.roundFail;}   // 丸い画面の面が取れなかったときは、その潜水だけ従来の絵で遊ぶ
 inline bool active(){return D.on;}
 // 丸い画面: 面を 466x466（PSRAM）に取り直す。leave で従来の面（384x342）へ戻す
@@ -33,7 +60,7 @@ inline void roundEnd(){
  v2::C.pres.settle();v2::C.pres.sendSpan=nullptr;
  if(D.roundCv){D.roundCv=false;v2::makeCanvas(false);if(!v2::C.pres.setMode(edev::PresentMode::DbufDiff))v2::C.pres.setMode(edev::PresentMode::Full);}
 }
-inline void leave(){if(D.g){delete D.g;D.g=nullptr;}D.on=false;D.bgmOn=D.low=false;D.down=false;D.keyA=D.keyB=false;D.roundFail=false;roundEnd();}
+inline void leave(){freeHalf();if(D.g){delete D.g;D.g=nullptr;}D.on=false;D.bgmOn=D.low=false;D.down=false;D.keyA=D.keyB=false;D.roundFail=false;roundEnd();}
 inline void enter(const chaos::Game&gm){
  auto&C=v2::C;C.pres.settle();leave();
  if(board::round){   // StopWatch: 素材は Wi-Fi で取る（数 MB・数秒）ので、取る前に読み込みの表示を出す。決まりは 346x346 の画面を見る
@@ -54,7 +81,7 @@ inline void enter(const chaos::Game&gm){
  const dive3::SeaSpec sea{chaos::seaSeedOf(gm.permanent),chaos::startZone(gm.permanent),chaos::litZones(gm.permanent),uint16_t(gm.permanent.dunLooted),gm.permanent.costumeWorn};
  {const auto td=chaos::tide(gm.permanent);const dive3::Wx wx=gm.permanent.day==7?dive3::Wx::Storm:td==chaos::Tide::Clear?dive3::Wx::Clear:td==chaos::Tide::Haze?dive3::Wx::Haze:dive3::Wx::Rain;   // 天気（潮と日から。一枚絵と同じ決まり）
   const dive3::Effects fx=gm.diveEffects();   // 装備の効果（rig.hpp。外からの補正はここで足す）
-  D.g=new dive3::Game(seed?seed:1,fx.cap+2,nullptr,int(gm.permanent.day),1.f,1.f,nullptr,wx,&fx,&sea);}if(board::round)D.g->setView(dive3::VIEW_ROUND);D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
+  D.g=new dive3::Game(seed?seed:1,fx.cap+2,nullptr,int(gm.permanent.day),1.f,1.f,nullptr,wx,&fx,&sea);}if(board::round){D.g->setView(dive3::VIEW_ROUND);applyGfx();}D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
  // 効果音は潜水の本体（Game）を作った後に読む（PSRAM が足りなければ読まずに鳴らさない。store の keepFreeSfx）
  for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';strncat(p,".cda",sizeof p-strlen(p)-1);   /* 拡張子の "." は残す（前は sfx_jingle_return_cda を探して失敗していた） */D.ok[i]=C.store.clip(p,D.clip[i]);D.playedAt[i]=0;}
  // 飾り（spr_deco 1.6MB）は最後に、曲の分（約 1MB）を残せるときだけ読む。足りなければ飾りなしで動く（StopWatch の ELF: 効果音と曲を先に）
@@ -79,7 +106,7 @@ inline void pollTouch(){
  auto d=M5.Touch.getDetail();
  // 画面の座標（決まりの画面）へ。丸い画面は 466 の画素のまま（1 倍）。指の最初の置き場は円の内側（半径 217）だけ
  float fx,fy;bool inside;
- if(board::round){float px_=float(d.x-(M5.Display.width()-v3::RW)/2),py_=float(d.y-(M5.Display.height()-v3::RH)/2);fx=px_;fy=py_;
+ if(board::round){float px_=float(d.x-(M5.Display.width()-v3::RW)/2),py_=float(d.y-(M5.Display.height()-v3::RH)/2);const float k=halfOn()?.5f:1.f;fx=px_*k;fy=py_*k;   // 中・軽は決まりの画面が半分（233）
   float dx=px_-v3::RC,dy=py_-v3::RC;inside=dx*dx+dy*dy<=217.f*217.f;}
  else{int x=d.x-board::ox(),y=d.y-board::oy();fx=float(x);fy=float(y);inside=x>=0&&x<dive3::SW&&y>=0&&y<dive3::SH;}
  const float VW=float(D.g->vs.w),VH=float(D.g->vs.h);
@@ -171,7 +198,12 @@ inline bool frame(uint32_t now,chaos::Game&gm){
  {uint32_t ts=micros();if(!C.pres.overlaps()||(C.bands>1&&!D.roundCv))C.pres.settle();if(C.bands>1&&C.canvasInternal)C.store.pump(6);if(auto*pf=C.pres.perf)pf->stats[chaos::Compose].add(micros()-ts);}   // 帯の形はコマの始めに送り出しの区切りを閉じる（開いたまま SD を読むと、次の pushImageDMA が DMA でなく送り終わるまで待つ形になる・2026-12-12 実測）
  auto*buf=D.roundCv?C.pres.drawBuffer():(uint16_t*)C.canvas.getBuffer();if(!buf)return false;   // 丸い画面は Flip の送っていない方の面へ描く
  v2::audioUnlock();   // 描く・送る間は core 0 が音を混ぜる（dive_v2.h の音の錠）
- if(board::round){Surface out(buf,v3::RW,v3::RH,true);if(roundSpanUse)out.span=v3::roundSpan();v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();v2::audioLock();return false;}
+ if(board::round){Surface out(buf,v3::RW,v3::RH,true);if(roundSpanUse)out.span=v3::roundSpan();
+  if(halfOn()){const int c=HS.cur;Surface h(HS.buf[c],v3::HW,v3::HW,true);if(roundSpanUse)h.span=v3::roundSpanHalf();
+   if(HS.compose){v3::drawDiveRound(out,*D.V,*D.g,&h,HS.mask[c]);HS.ctx[c]={HS.buf[c],HS.mask[c]};C.pres.setCompose(composeCb,&HS.ctx[c]);}   // 送りが HUD の升以外を半分の面から作る
+   else v3::drawDiveRound(out,*D.V,*D.g,&h);
+   HS.cur^=1;}
+  else v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();v2::audioLock();return false;}
  if(C.bands>1&&C.canvasInternal&&C.dual&&startDrawWorker()){   // 2 つのコアで帯を描き分ける: 両方のコアが次の帯を早い者勝ちで取る（takeBand）。画面への命令は core 1 だけ
   // core 1 は自分の帯を 1 本描くたびに、送り出しが空いていれば、できている帯を上から順に送る（空いていなければ待たずに描き進める）。描き終えたら残りを順に送る
   v3::beginDiveFrame(*D.V,*D.g,v2::cw,v2::ch);const int n=std::min(32,(C.bands+1)&~1),H=v2::ch;auto&W=DW;
