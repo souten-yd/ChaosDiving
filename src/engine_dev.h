@@ -30,10 +30,18 @@ enum class PresentMode:uint8_t{Full,Diff,Dma,Dbuf,DbufDiff,Flip};
 inline const char* presentName(PresentMode m){return m==PresentMode::Diff?"diff":m==PresentMode::Dma?"dma":m==PresentMode::Dbuf?"dbuf":m==PresentMode::DbufDiff?"dbufdiff":m==PresentMode::Flip?"flip":"full";}
 // Flip の送り出しを core 0 のタスクで行う（PSRAM の面は LovyanGFX が内蔵 RAM の小さな入れ物へ写しながら送り、呼んだコアが送り終わるまで待つ。
 // StopWatch の 466x466 で約 38ms。別のコアで送れば、その間に core 1 がもう 1 枚の面へ次のコマを描ける。2026-12-13）
-struct AsyncSend{TaskHandle_t task=nullptr;M5Canvas* src=nullptr;int x=0,y=0;volatile bool busy=false;};
+// span: 送る横の範囲（行 y の [span[2y], span[2y+1])。null なら全部）。丸い画面は見えない四隅を送らない（送りで読む PSRAM を減らす・2026-12-13）。
+// 8 行ずつ、その中の一番広い範囲を窓にして送る（窓の左右は偶数: AMOLED は奇数の始点で崩れることがある）。送らない所は画面に前の絵が残る（見えない）
+struct AsyncSend{TaskHandle_t task=nullptr;M5Canvas* src=nullptr;int x=0,y=0;const int16_t* span=nullptr;volatile bool busy=false;uint32_t us=0,n=0;};
 inline void asyncSendBody(void*arg){auto*a=static_cast<AsyncSend*>(arg);
  for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);if(!a->busy)continue;
-  M5.Display.startWrite();a->src->pushSprite(a->x,a->y);M5.Display.endWrite();
+  const uint32_t t0=micros();M5.Display.startWrite();
+  if(a->span){const int W=a->src->width(),H=a->src->height();constexpr int kBlk=8;
+   for(int y0=0;y0<H;y0+=kBlk){const int y1=std::min(H,y0+kBlk);int x0=W,x1=0;for(int y=y0;y<y1;y++){if(a->span[2*y]<a->span[2*y+1]){x0=std::min(x0,int(a->span[2*y]));x1=std::max(x1,int(a->span[2*y+1]));}}
+    if(x0>=x1)continue;x0&=~1;x1=std::min(W,(x1+1)&~1);M5.Display.setClipRect(a->x+x0,a->y+y0,x1-x0,y1-y0);a->src->pushSprite(a->x,a->y);}
+   M5.Display.clearClipRect();}
+  else a->src->pushSprite(a->x,a->y);
+  M5.Display.endWrite();a->us+=micros()-t0;++a->n;
   __asm__ __volatile__("memw":::"memory");a->busy=false;}}
 class Presenter{
  AsyncSend as_;
@@ -51,6 +59,8 @@ class Presenter{
  // 描画の前に呼ぶ（canvas へ書く前・SD に触る前）。DMA 転送中の canvas を壊さない
  bool sending()const{return dmaOpen_&&M5.Display.dmaBusy();}   // 送り出しの DMA がまだ動いている
  void settle(){while(as_.busy)vTaskDelay(1);if(dmaOpen_){M5.Display.waitDMA();M5.Display.endWrite();dmaOpen_=false;}}   // 別のタスクの送り出しも終わるまで待つ
+ const int16_t* sendSpan=nullptr;   // 送る横の範囲（AsyncSend::span）
+ uint32_t sendUs()const{return as_.us;} uint32_t sendN()const{return as_.n;} void sendReset(){as_.us=0;as_.n=0;}
  bool asyncSend=false;   // Flip の送り出しを core 0 のタスクで行う（StopWatch の丸い画面）
  bool startAsync(){if(as_.task)return true;return xTaskCreatePinnedToCore(asyncSendBody,"cdsend",4096,&as_,4,&as_.task,0)==pdPASS;}
  void release(){if(prev_){heap_caps_free(prev_);prev_=nullptr;}if(shadow_){shadowCanvas_.deleteSprite();heap_caps_free(shadow_);shadow_=nullptr;}}
@@ -91,7 +101,7 @@ class Presenter{
    case PresentMode::Dma:settle();fullPush(*cv_,true);break;
    case PresentMode::Dbuf:if(!shadow_){fullPush(*cv_,false);break;}settle();std::memcpy(shadow_,cur,bytes);fullPush(shadowCanvas_,true);break;
    case PresentMode::Flip:if(!shadow_){fullPush(*cv_,false);break;}settle();
-    if(asyncSend&&startAsync()){as_.src=flip_?&shadowCanvas_:cv_;as_.x=sx_;as_.y=sy_;__asm__ __volatile__("memw":::"memory");as_.busy=true;xTaskNotifyGive(as_.task);if(perf){++perf->presentFull;perf->presentBytes+=bytes;}}
+    if(asyncSend&&startAsync()){as_.src=flip_?&shadowCanvas_:cv_;as_.x=sx_;as_.y=sy_;as_.span=sendSpan;__asm__ __volatile__("memw":::"memory");as_.busy=true;xTaskNotifyGive(as_.task);if(perf){++perf->presentFull;perf->presentBytes+=bytes;}}
     else fullPush(flip_?shadowCanvas_:*cv_,true);
     flip_=!flip_;break;   // 描き終えた面を送り、次はもう 1 枚へ
    case PresentMode::Diff:{

@@ -18,6 +18,7 @@ constexpr int kSfxN=int(sizeof(kSfx)/sizeof(kSfx[0]));
 struct S{dive3::Game*g=nullptr;uint32_t dunSerial=~0u;v3::View*V=nullptr;bool on=false,down=false,done=false,keyA=false,keyB=false,roundCv=false,roundFail=false,bgmOn=false,low=false;uint32_t last=0;float lx=0,ly=0;ClipHandle clip[kSfxN];bool ok[kSfxN]{};uint32_t playedAt[kSfxN]{};int band=0,candBand=0;uint32_t candSince=0;};
 static S D;
 inline bool roundSpanUse=true;   // 丸い画面の四隅へ書かない（試し: t rspan 0/1）
+inline bool roundSendSpan=true;   // 丸い画面の見えない四隅を送らない（試し: t rsend 0/1）
 inline bool wanted(){return v2::active()&&!D.roundFail;}   // 丸い画面の面が取れなかったときは、その潜水だけ従来の絵で遊ぶ
 inline bool active(){return D.on;}
 // 丸い画面: 面を 466x466（PSRAM）に取り直す。leave で従来の面（384x342）へ戻す
@@ -25,10 +26,11 @@ inline bool roundBegin(bool flip=false){   // flip: 潜水だけ（2 枚の面�
  auto&C=v2::C;C.pres.settle();C.canvas.deleteSprite();C.canvas.setColorDepth(16);C.canvas.setPsram(true);
  if(!C.canvas.createSprite(v3::RW,v3::RH))return false;C.canvasInternal=false;
  C.pres.attach(C.canvas,v3::RW,v3::RH,(M5.Display.width()-v3::RW)/2,(M5.Display.height()-v3::RH)/2);
- C.pres.asyncSend=flip; if(!(flip&&C.pres.setMode(edev::PresentMode::Flip))&&!C.pres.setMode(edev::PresentMode::Dbuf))C.pres.setMode(edev::PresentMode::Full);   // Flip: 2 枚の面を交互に描いて送る（写しなし）。取れなければ Dbuf: 描き終えた面を転送用の写しへ移して DMA。次のコマを描く間に転送が進む（perf の present で実機の最良を確かめる）
+ C.pres.asyncSend=flip;C.pres.sendSpan=flip&&roundSendSpan?v3::roundSpan():nullptr; if(!(flip&&C.pres.setMode(edev::PresentMode::Flip))&&!C.pres.setMode(edev::PresentMode::Dbuf))C.pres.setMode(edev::PresentMode::Full);   // Flip: 2 枚の面を交互に描いて送る（写しなし）。取れなければ Dbuf: 描き終えた面を転送用の写しへ移して DMA。次のコマを描く間に転送が進む（perf の present で実機の最良を確かめる）
  D.roundCv=true;return true;
 }
 inline void roundEnd(){
+ v2::C.pres.settle();v2::C.pres.sendSpan=nullptr;
  if(D.roundCv){D.roundCv=false;v2::makeCanvas(false);if(!v2::C.pres.setMode(edev::PresentMode::DbufDiff))v2::C.pres.setMode(edev::PresentMode::Full);}
 }
 inline void leave(){if(D.g){delete D.g;D.g=nullptr;}D.on=false;D.bgmOn=D.low=false;D.down=false;D.keyA=D.keyB=false;D.roundFail=false;roundEnd();}
