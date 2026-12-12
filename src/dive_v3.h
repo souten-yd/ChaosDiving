@@ -126,7 +126,7 @@ inline void syncDunTiles(){
  for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);
   if(!need[k]&&A.dunT[k]){A.dunT[k]=nullptr;v2::C.store.release(fn);}}
  for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);
-  if(need[k]&&!A.dunT[k])A.dunT[k]=v2::C.store.layer(fn);}
+  if(need[k]&&!A.dunT[k]){const size_t keep=v2::C.store.keepFreeAll;if(k==G.dun)v2::C.store.keepFreeAll=size_t(64)*1024;A.dunT[k]=v2::C.store.layer(fn);v2::C.store.keepFreeAll=keep;}}   // 入っているダンジョンの壁は要る物（空きの下限を下げる）
 }
 inline bool frame(uint32_t now,chaos::Game&gm){
  if(!D.on||!D.g)return false;
