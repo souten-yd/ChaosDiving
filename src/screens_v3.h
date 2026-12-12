@@ -204,11 +204,11 @@ inline void harborSub(Surface&g,const chaos::Game&gm,int cx,int cy){
  drawHull(g,h,cx,cy,1);
  v3::rect(g,cx-34,cy+9,22,1,P.B3);v3::rect(g,cx+10,cy+11,26,1,P.B3);v3::rect(g,cx-20,cy+13,14,1,P.C1);v3::rect(g,cx+16,cy+14,12,1,P.C1);
 }
-// スペシャルダンジョン D1 の集めた物（衣装・設計図の欠片・スーツの部品）。1 つでも持っているときだけ。持っている物のひし形が点く
+// スペシャルダンジョンの踏破の印（D1 白鳥丸・D2 鳴き洞・D3 旧・海洋研究所の 3 つのひし形）。1 つでも集めたときだけ。初踏破したダンジョンのひし形が点く
 inline void dunChip(Surface&g,const Ctx&c,const chaos::Game&gm,int x,int y){
  const auto&p=gm.permanent;if(!p.dunCleared&&!p.costumes&&!p.blueprints&&!p.suitParts)return;const Pal&P=pal();
  box(g,x,y,x+78,y+18,P.CR,P.K1);T(g,c,"dn_h",x+6,y+3);
- const bool own[3]={(p.costumes&1)!=0,(p.blueprints&1)!=0,(p.suitParts&1)!=0};
+ const bool own[3]={(p.dunCleared&1)!=0,(p.dunCleared&2)!=0,(p.dunCleared&4)!=0};
  for(int i=0;i<3;i++){const int cx=x+50+i*10;v3::diamond(g,cx,y+9,4,own[i]?P.LT:P.H2);if(own[i])v3::diamond(g,cx,y+9,1,P.WH);}
 }
 inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
@@ -316,7 +316,7 @@ inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiS
  box(g,8,26,118,86,P.CR,P.K1);
  if(page==2||page==3){const int h=page==2?rs.id:gm.outfit().hull;drawHull(g,h,63,52,1,page==2&&rs.st==WsState::Unknown);v3::rect(g,16,72,94,1,P.H2);}
  else if(page==4)put(g,c,"i_diver",63,56);
- else put(g,c,rs.id==255?"i_diver":"i_diver_c0",63,56);
+ else{char dv[12];snprintf(dv,sizeof dv,"i_diver_c%d",rs.id);put(g,c,rs.id>=0&&rs.id<chaos::CostumeCount?dv:"i_diver",63,56);}
  box(g,8,90,118,122,P.CR,P.K1);
  if(page==2){
   if(rs.st==WsState::Unknown){T(g,c,"hs_u1",14,92);T(g,c,"hs_u2",14,106);}

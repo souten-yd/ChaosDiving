@@ -70,6 +70,9 @@ int main(int argc,char**argv){
    else if(n=="ws_suit_max"){p.suit={3,3,3,3,3};u.gearPage=4;u.gearSel=4;}
    else if(n=="ws_wear"){p.costumeWorn=255;u.gearPage=5;u.gearSel=1;}                                  // 着られる
    else if(n=="ws_wear_on"){p.costumeWorn=0;u.gearPage=5;u.gearSel=1;}                                 // 着ている
+   else if(n=="ws_wear_c2"){p.dunCleared=7;p.costumes=7;p.suitParts=3;p.costumeWorn=1;u.gearPage=5;u.gearSel=2;}                  // 洞窟探検服を着ている
+   else if(n=="ws_wear_c3"){p.dunCleared=7;p.costumes=7;p.suitParts=3;p.costumeWorn=2;u.gearPage=5;u.gearSel=3;}                  // 研究所の白衣スーツを着ている
+   else if(n=="ws_helm"){p.dunCleared=7;p.costumes=7;p.suitParts=3;u.gearPage=4;u.gearSel=0;}                                      // 反響ソナーの兜（スーツの兜の行）
    else if(n=="ws_wear_unk"){p.costumeWorn=0;u.gearPage=5;u.gearSel=3;}
    DRAW(drawGear,gm,u);}
   else if(n=="harbor_sub"){p.stock[0]=6;p.blueprints=1;p.subBuilt=2;p.subHull=1;DRAW(drawHarbor,gm,u);}
@@ -142,6 +145,9 @@ int main(int argc,char**argv){
   else if(n=="discovery"){u2.phase=s3::PH_DISC;gm.newSpecies=5;gm.newRecords=1;DRAW(drawResultPhase,gm,u2);}
   else if(n=="dun_reward"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,0,1,7);gm.dunGrantId=0;DRAW(drawResultPhase,gm,u2);}   // スペシャルダンジョンの初踏破
   else if(n=="dun_repeat"){u2.phase=s3::PH_DISC;chaos::Campaign q;chaos::grantDungeon(q,0,1,0);q.dunLooted=0;gm.dunGrant=chaos::grantDungeon(q,0,1,0);gm.dunGrantId=0;DRAW(drawResultPhase,gm,u2);}   // 2 回目から（素材とお金）
+  else if(n=="dun_reward2"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,1,1,7);gm.dunGrantId=1;DRAW(drawResultPhase,gm,u2);}   // D2 鳴き洞の初踏破（洞窟探検服・反響ソナーの兜）
+  else if(n=="dun_reward3"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,2,1,7);gm.dunGrantId=2;DRAW(drawResultPhase,gm,u2);}   // D3 旧・海洋研究所の初踏破（エビ型探査艇の設計図・白衣スーツ）
+  else if(n=="harbor_dun3"){p.dunCleared=7;p.costumes=7;p.blueprints=3;p.suitParts=3;DRAW(drawHarbor,gm,u);}   // 3 つとも踏破（港の踏破の印）
   else if(n=="harbor_dun"){p.dunCleared=1;p.costumes=1;p.blueprints=1;p.suitParts=0;DRAW(drawHarbor,gm,u);}
   else if(n=="summary"){gm.outcome=chaos::End::Returned;gm.sold={3,1,0,1};gm.specialtySold={1,0};gm.lastValue=905;gm.lastCatch=1250;gm.newRecords=1;p.beacon=3;gm.recoveredCount=1;gm.facilityParts=2;gm.facilityCoins=30;DRAW(drawSummary,gm);}
   else if(n=="summary_storm"){gm.outcome=chaos::End::Storm;gm.sold={3,1,0,1};gm.specialtySold={1,0};gm.lastValue=905;gm.newSpecies=3;DRAW(drawSummary,gm);}

@@ -216,17 +216,18 @@ def icons():
     for k, fr in (('aji', 'aji_0'), ('ika', 'ika_0'), ('tako', 'tako_0'), ('star', 'star_1')):   # 新しい魚の画面（2 倍）
         s = crop(M.spr(fr)); out['ix_' + k] = s.resize((s.width * 2, s.height * 2), Image.NEAREST)
     out['i_diver'] = crop(M.diver('idle_0'))
-    out['i_diver_c0'] = costume_tint(out['i_diver'])   # 衣装 0（白鳥丸の船長服）: 潜水の色替え（src/dive3_view.h の costumeT＝sw{1,2,0}・gain{26,17,16}）と同じ式
+    for _k in range(3): out[f'i_diver_c{_k}'] = costume_tint(out['i_diver'], _k)   # 衣装 0（白鳥丸の船長服）: 潜水の色替え（src/dive3_view.h の costumeT＝sw{1,2,0}・gain{26,17,16}）と同じ式
     out['i_uki2'] = crop(M.spr('uki_0')); out['i_buoy'] = half(M.spr('beacon_on_0')); out['i_pier'] = pier_icon()   # 画面の作り直し 2
     return out
 
 
-def costume_tint(im):
-    """dive3::Tint と同じ式（5 ビット段・入れ替え 1,2,0・倍率 26/16,17/16,16/16）で潜水士の絵に衣装の色を掛ける。"""
-    a = np.asarray(im.convert('RGBA')).astype(int).copy(); sw = (1, 2, 0); gain = (26, 17, 16)
+COSTUME_TINT = [((1, 2, 0), (26, 17, 16), (0, 0, 0)), ((2, 1, 0), (16, 15, 13), (0, 0, 0)), ((0, 1, 2), (10, 11, 12), (10, 11, 11))]   # src/dive3_view.h の costumeT と同じ
+def costume_tint(im, i=0):
+    """dive3::Tint と同じ式（5 ビット段・入れ替え・倍率・足し）で潜水士の絵に衣装の色を掛ける。"""
+    a = np.asarray(im.convert('RGBA')).astype(int).copy(); sw, gain, add = COSTUME_TINT[i]
     q = [a[..., k] >> 3 for k in range(3)]
     for k in range(3):
-        o = np.clip(q[sw[k]] * gain[k] // 16, 0, 31); a[..., k] = (o << 3) | (o >> 2)
+        o = np.clip(q[sw[k]] * gain[k] // 16 + add[k], 0, 31); a[..., k] = (o << 3) | (o >> 2)
     return Image.fromarray(a.astype('uint8'), 'RGBA')
 
 
@@ -234,7 +235,8 @@ def costume_tint(im):
 DIVE_LABELS = {'l_auto': ('自動帰還', 12, 'WA'), 'l_kanki': ('帰還', 10, 'LT'), 'l_repair': ('修理代 −', 10, 'WH')}
 # スペシャルダンジョン D1 の報酬（結果の「発見」の画面）と港の小さな札
 plate('dn_t0', '遺棄船「白鳥丸」', 12, 'LT'); plate('dn_first', '初踏破', 12, 'WA'); plate('dn_xc0', '白鳥丸の船長服', 12, 'WH'); plate('dn_xb0', '漁船改・はくちょうの設計図', 12, 'WH')
-plate('dn_xs0', '船長の手袋', 12, 'WH'); plate('dn_rep', '素材と お金', 12, 'WH'); plate('dn_side', '脇の宝箱: 素材', 12, 'WH'); plate('dn_h', '白鳥丸', 10, 'LT')
+plate('dn_t1', '鳴き洞', 12, 'LT'); plate('dn_t2', '旧・海洋研究所', 12, 'LT'); plate('dn_xc1', '洞窟探検服', 12, 'WH'); plate('dn_xs1', '反響ソナーの兜', 12, 'WH'); plate('dn_xc2', '研究所の白衣スーツ', 12, 'WH'); plate('dn_xb1', 'エビ型探査艇の設計図', 12, 'WH')
+plate('dn_xs0', '船長の手袋', 12, 'WH'); plate('dn_rep', '素材と お金', 12, 'WH'); plate('dn_side', '脇の宝箱: 素材', 12, 'WH'); plate('dn_h', '踏破', 10, 'LT')
 # 工房の「潜水艇」「艇の部品」「スーツ」「衣装」の頁（P4b・include/chaos/submarine.hpp・workshop_rows.hpp）。名前は 28 文字まで・行の効果は 13 文字ほど
 HULLS = [('小舟', '付いて来て 近くの 1 匹'), ('漁船改・はくちょう', '群れを 網で まとめる'), ('エビ型探査艇', '岩の隙間・穴と 宝箱'), ('マンタ型高速艇', '画面を 速く 往復'), ('深海の鐘', '止まって 光で 吸い寄せる'), ('星船の脱出艇', '光線で 群れを 吸い上げる')]
 HULL_MOVE = [('付いて来て', '近くの 1 匹'), ('群れを 横切り', '網で まとめる'), ('岩の隙間・穴', '宝箱も 拾う'), ('画面を 往復', '速く 広く'), ('止まって 光で', '吸い寄せる'), ('光線で 群れを', '吸い上げる')]
@@ -242,7 +244,7 @@ PARTS = [('推進', '艇の速さが 上がる'), ('灯り', '艇の灯り・夜
 SUITS = [('兜', 'ライト・放射の盾'), ('空気筒', 'ボンベ・熱水の冷却'), ('足ひれ', '速さ・氷と海溝の備え'), ('手袋', '泡の力・磁石の遮り'), ('背負い', 'かご・重力と時の錨')]
 SUIT_PERK = ['ライトが 明るい', '空気が 増える', '泳ぎが 速い', '泡の力が 増す', 'かごが 広がる']
 SUIT_GUARD = ['放射の盾（墜落痕）', '冷却の被膜（熱水）', '氷のグリップ・海溝', '磁石の遮り', '重力の錨・時の錨']
-COSTUMES = [('ふつうの潜水服', '特典は なし'), ('白鳥丸の船長服', '売値 +5%')]
+COSTUMES = [('ふつうの潜水服', '特典は なし'), ('白鳥丸の船長服', '売値 +5%'), ('洞窟探検服', '空気 +12'), ('研究所の白衣スーツ', 'ライト +半段')]
 for _i, _t in enumerate(['工房・潜水艇', '工房・艇の部品', '工房・スーツ', '工房・衣装']): plate(f'g_tp{_i + 2}', _t, 13, 'CR')
 for _i, (_n, _e) in enumerate(HULLS): plate(f'hn{_i}', _n, 12, 'WH'); plate(f'hn{_i}h', _n, 12, 'LT'); plate(f'he{_i}', _e, 10, 'GY')
 for _i, (_a, _b) in enumerate(HULL_MOVE): plate(f'hm{_i}a', _a, 10, 'C1'); plate(f'hm{_i}b', _b, 10, 'C1')

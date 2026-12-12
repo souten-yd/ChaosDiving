@@ -184,21 +184,36 @@ inline void drawDunRoom(Surface&g,Scenery&S,int dun,int room,float tm,float ax,f
  if(room<0||room>=SHIP_ROOMS)room=room<0?0:SHIP_ROOMS-1;
  const DunRoomDef&D=dun==1?kCaveRoom[room]:kLabRoom[room];const float p=SHIP_PAR;
  const int ox=int(std::floor(ax*p))-W/2+xa,oy=int(std::floor(ay*p))-H/2;
- const uint16_t cw=rgb565(D.wall[0],D.wall[1],D.wall[2]),clo=rgb565(D.lo[0],D.lo[1],D.lo[2]),chi=rgb565(D.hi[0],D.hi[1],D.hi[2]);
+ const uint16_t cw=rgb565(D.wall[0],D.wall[1],D.wall[2]),clo=dun==1?rgb565(D.lo[0]*3/2,D.lo[1]*3/2,D.lo[2]*3/2):rgb565(D.lo[0],D.lo[1],D.lo[2]),chi=dun==1?rgb565(D.hi[0]*2,D.hi[1]*2,D.hi[2]*2):rgb565(D.hi[0],D.hi[1],D.hi[2]);   // 洞の岩は壁より明るい段で重ねる
  auto hint=[&](int x,int y,int w,int h){if(S.nhint<SHIP_HINTS&&x<g.w&&x+w>0&&y<g.h&&y+h>0)S.hint[S.nhint++]={int16_t(x+xa),int16_t(y),int16_t(w),int16_t(h)};};
  auto light=[&](int x,int y,uint16_t c,int r,int a){if(S.nsl<SHIP_LIGHTS&&x>=-r&&x<g.w+r&&y>=-r&&y<g.h+r)S.sl[S.nsl++]={int16_t(x+xa),int16_t(y),c,uint8_t(r),uint8_t(a)};};
  fillRect(g,g.bounds(),cw);const float beat=coreBeat(tm);
  if(dun==1){
-  // 地層の帯（横の筋。ゆるく波打つ）と、遠い石筍・鍾乳石の影
-  for(int m=fdiv(oy,40);m<=fdiv(oy+g.h,40);m++){const uint32_t h=sh2(uint32_t(m+room*77),5u);const int y=m*40+int(h%14u)-oy;fillRect(g,{0,y,g.w,2+int(h%3u)},clo);fillRect(g,{0,y+2,g.w,1},chi);if(h%3==0)ditherRect(g,0,y+3,g.w,6,clo,5);}
-  for(int i=fdiv(ox-20,54);i<=fdiv(ox+g.w+20,54)+1;i++){const uint32_t h=sh2(uint32_t(i+room*313),11u);if(h%5==0)continue;const int x=i*54+int(h%40u)-ox,hh=18+int((h>>8)%50u),ww=10+int((h>>16)%12u);
-   for(int k=0;k<hh;k+=2){const int w2=std::max(2,ww*(hh-k)/hh);fillRect(g,{x-w2/2,k-4,w2,2},clo);}   // 天井から垂れる影
-   const int bw=ww+8;for(int k=0;k<hh*2/3;k+=2){const int w2=std::max(2,bw*(hh*2/3-k)/(hh*2/3));fillRect(g,{x-w2/2,g.h+4-k,w2,2},clo);}}
-  // 手前の柱の影（視差 0.8）と、坑道の灯り・水晶の光
+  // 岩肌のまだら（16px の升ごとに明暗を網目で）→ 波打つ地層の筋 → 遠い岩柱と鍾乳石・石筍（視差 0.35）→ 近い岩柱と鍾乳石・石筍（0.55）→ 水晶の光
+  {const int RH=28;for(int m=fdiv(oy,RH);m<=fdiv(oy+g.h,RH);m++)for(int q=0;q<3;q++){const uint32_t h=sh2(uint32_t(m*3+q+room*977),uint32_t(31+q));const int w=30+int(h%90u),x0=int((h>>8)%uint32_t(g.w+120))-60+((ox>>3)%7),y=m*RH+int((h>>20)%14u)-oy,hh=5+int((h>>4)%9u);
+    ditherRect(g,x0,y,w,hh,(h>>16)&1?chi:clo,3+int((h>>12)%4u));ditherRect(g,x0+4,y+hh,w-8,2,(h>>16)&1?chi:clo,2);}}
+  for(int m=fdiv(oy,46);m<=fdiv(oy+g.h,46);m++){const uint32_t h=sh2(uint32_t(m+room*77),5u);const int base=m*46+int(h%16u)-oy;const float ph=float(h&63)*.1f;
+   for(int x=0;x<g.w;x+=8){const int y=base+int(3.f*std::sin(float(x+ox)*.045f+ph));fillRect(g,{x,y,8,2},clo);fillRect(g,{x,y+2,8,1},chi);if((h>>6)%3==0)ditherRect(g,x,y+3,8,5,clo,4);}}
+  const int topV=int(2.f*TILE),botV=int(25.f*TILE);
+  for(int layer=0;layer<2;layer++){
+   const float pp=layer==0?.35f:p;const int ox2=int(std::floor(ax*pp))-W/2+xa,oy2=int(std::floor(ay*pp))-H/2;
+   const uint16_t cf=layer==0?rgb565(D.lo[0]*3/4,D.lo[1]*3/4,D.lo[2]*3/4+1):rgb565(D.lo[0]*3/2+4,D.lo[1]*3/2+4,D.lo[2]*3/2+8),ce=layer==0?clo:chi;
+   const int ceilY=int(float(topV)*pp)-oy2,floorY=int(float(botV)*pp)-oy2,SP=layer==0?70:56;
+   for(int i=fdiv(ox2-30,SP);i<=fdiv(ox2+g.w+30,SP)+1;i++){const uint32_t h=sh2(uint32_t(i+room*313+layer*5000),11u);if(h%7==0)continue;
+    const int x=i*SP+int(h%40u)-ox2,ww=9+int((h>>8)%12u),hh=22+int((h>>16)%52u);const bool up=(h>>24)%3==0;   // up: 石筍
+    if((h>>28)%9==0){   // 岩柱: 天井から床まで（上下の端はふくらむ）
+     const int cw=ww+6;fillRect(g,{x-cw/2,ceilY-10,cw,floorY-ceilY+20},cf);fillRect(g,{x-cw/2,ceilY-10,1,floorY-ceilY+20},ce);fillRect(g,{x-cw/2-3,ceilY-10,cw+6,10},cf);fillRect(g,{x-cw/2-3,floorY,cw+6,10},cf);
+     if(layer==1)hint(x-cw/2,ceilY,1,floorY-ceilY);continue;}
+    for(int k=0;k<hh;k+=2){const int w2=std::max(2,ww*(hh-k)/hh);const int yy=up?floorY-k:ceilY+k-2;fillRect(g,{x-w2/2,yy,w2,2},cf);if(w2>4)fillRect(g,{x-w2/2,yy,1,2},ce);}
+    if(layer==1&&hh>40)hint(x-ww/2,up?floorY-hh:ceilY,ww,hh);}
+   }
+  // 手前の岩柱の影（視差 0.8）と、坑道の灯り・水晶の光
   {const float pn=SHIP_PAR_NEAR;const int oxn=int(std::floor(ax*pn))-W/2+xa;const uint16_t c0=rgb565(D.lo[0]*2/3,D.lo[1]*2/3,D.lo[2]*2/3+2);
-   for(int i=fdiv(oxn-20,250);i<=fdiv(oxn+g.w+20,250);i++){const uint32_t h=sh2(uint32_t(i+room*131+400),17u);if(h%3==0)continue;const int x=i*250+50+int((h>>8)%150u)-oxn,w=14+int((h>>16)%16u);fillRect(g,{x,0,w,g.h},c0);fillRect(g,{x,0,1,g.h},clo);}}
+   for(int i=fdiv(oxn-30,330);i<=fdiv(oxn+g.w+30,330);i++){const uint32_t h=sh2(uint32_t(i+room*131+400),17u);if(h%3==0)continue;const int x=i*330+60+int((h>>8)%180u)-oxn,w=18+int((h>>16)%18u);
+    fillRect(g,{x,0,w,g.h},c0);fillRect(g,{x,0,1,g.h},clo);for(int y=fdiv(0,40);y<g.h;y+=40+int((h>>4)%3u)*8)fillRect(g,{x-3,y,w+6,3},c0);}}
   for(int i=fdiv(ox-30,96);i<=fdiv(ox+g.w+30,96);i++){const uint32_t h=sh2(uint32_t(i+room*17),3u);if(h%3)continue;const int x=i*96+int((h>>8)%60u)-ox,y=60+int((h>>14)%120u)-(oy>>2);
-   const bool blue=room==1||room==2;light(x,y,blue?rgb565(90,200,230):rgb565(230,170,80),blue?14:10,int(8+6*(blue?beat:1.f)));hint(x-2,y-2,5,5);}
+   const bool blue=room==1||room==2;light(x,y,blue?rgb565(90,200,230):rgb565(230,170,80),blue?14:10,int(8+6*(blue?beat:1.f)));hint(x-2,y-2,5,5);
+   fillRect(g,{x-1,y-3,3,7},blue?rgb565(40,110,150):rgb565(150,100,40));fillRect(g,{x,y-5,1,11},blue?rgb565(110,210,240):rgb565(255,200,100));}
  }else{
   // タイルの壁（格子・窓の帯・横の配管・縦の柱）
   const int T=32;
@@ -271,7 +286,7 @@ inline void drawGateRim(Surface&g,const dive3::Seabed&z,const dive3::Placed&gate
  for(int r=r0;r<r1;r++)for(int c=c0;c<c1;c++){
   if(!z.solid(c,r))continue;const int sx=int(x0)+c*TILE-cx,sy=r*TILE-cy;if(sx<-TILE||sx>g.w||sy<-TILE||sy>g.h)continue;
   const float dd=hyp((c+.5f)*TILE+x0-hx,(r+.5f)*TILE-hy);const float nearK=clampf(1.f-dd/(4.5f*TILE),0,1);
-  const unsigned a=A16(.24f+.5f*nearK+.06f*beat);const uint16_t col_=nearK>.45f?C.s:C.t;
+  const bool cave=gate.tag==2;const unsigned a=A16((cave?.4f:.24f)+.5f*nearK+.06f*beat);const uint16_t col_=cave?(nearK>.45f?rgb565(255,214,140):rgb565(200,130,70)):nearK>.45f?C.s:C.t;   // 洞の口（D2）の縁は坑道の灯りの暖色
   const bool n=!z.solid(c,r-1),w=!z.solid(c-1,r),e=!z.solid(c+1,r),s=!z.solid(c,r+1);
   if(n){for(int q=0;q<TILE;q++)px(g,sx+q,sy,col_,a);for(int q=0;q<TILE;q+=2)px(g,sx+q,sy+1,col_,a/3);if(r<topR&&c>c0+2&&c<c1-3){topR=r;topC=c;}}
   if(w)for(int q=0;q<TILE;q++)px(g,sx,sy+q,col_,a);

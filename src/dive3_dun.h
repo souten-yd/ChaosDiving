@@ -52,7 +52,7 @@ inline void drawDunGlow(Surface&g,const DunArt&A,const Game&G,float tm,int cx,in
    const int sx=int(std::lround(x0+o.c*TILE))-cx;if(sx<-80||sx>g.w+80)continue;
    switch(o.kind){
     case dive3::ObjKind::Entrance:{if(o.tag<1||o.tag>3)break;const int id=o.tag-1;const float x=x0+o.c*TILE,y=(o.r+1.f)*TILE;
-     glow(g,int(x)-cx,int(y)-cy-26,70+int(std::lround(std::sin(tm*3)*4)),id==1?C.g:C.t,.13f);spr(g,A.ent[id],unsigned(int(tm/.45f))%2,x-cx,y-cy);}break;
+     glow(g,int(x)-cx,int(y)-cy-26,70+int(std::lround(std::sin(tm*3)*4)),id==1?rgb565(255,180,90):C.t,id==1?.2f:.13f);spr(g,A.ent[id],unsigned(int(tm/.45f))%2,x-cx,y-cy);}break;
     case dive3::ObjKind::DunExit:{const float x=x0+o.c*TILE,y=o.r*TILE;glow(g,int(x)-cx,int(y)-cy,30+int(std::lround(std::sin(tm*3)*2)),dn==1?C.w:C.t,.10f);spr(g,A.ext[dn],unsigned(int(tm/.5f))%2,x-cx,y-cy);}break;
     case dive3::ObjKind::Key:{const float x=x0+o.c*TILE,y=o.r*TILE+int(std::lround(std::sin(tm*3+o.c)*3));glow(g,int(x)-cx,int(y)-cy,14,dn==2?C.t:C.g,.12f);spr(g,A.key[dn],unsigned(int(tm/.32f))%2,x-cx,y-cy);}break;
     case dive3::ObjKind::Chest:{const float x=x0+o.c*TILE,y=(o.r+1.f)*TILE;glow(g,int(x)-cx,int(y)-cy-12,22+int(std::lround(std::sin(tm*2.5f)*2)),dn==2?C.t:C.g,.11f);spr(g,A.chest[dn],unsigned(int(tm/.52f))%2,x-cx,y-cy);}break;

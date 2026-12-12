@@ -117,7 +117,7 @@ inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiS
  const WsRow rs=wsRow(gm,page,sel);char nm[16],ef[16];
  // 上: 選んだ行の絵（左）と、要る物（右）
  if(page==2||page==3){const int h=page==2?rs.id:gm.outfit().hull;drawHull(g,h,148,58,1,page==2&&rs.st==WsState::Unknown);}
- else put(g,c,page==5&&rs.id==0?"i_diver_c0":"i_diver",148,56);
+ else{char dv[12];snprintf(dv,sizeof dv,"i_diver_c%d",rs.id);put(g,c,page==5&&rs.id>=0&&rs.id<chaos::CostumeCount?dv:"i_diver",148,56);}
  if(rs.showNeed)needChip(g,c,196,48,rs.need,gm);
  else{char b[12];snprintf(b,sizeof b,"%u",unsigned(gm.permanent.parts));const Part p[]={pp("g_parts"),pg(4),pn(b)};rowC(g,c,52,p,300);}
  for(int i=0;i<n;i++){

@@ -117,9 +117,9 @@ static const char* const kLabFloor[SHIP_ROOMS]={
  "lb_crate:3,lb_sign:2,lb_glass:2,d_pebble1:3,d_mussel:3,d_grass_b:2,d_kelp_s:3",                        // 沈んだ連絡橋: 外の海
 };
 static const char* const kLabCeil[SHIP_ROOMS]={
- "lb_duct:4,lb_cabletray:3,sc_wires:2,lb_drip:3",
- "lb_cabletray:4,sc_wires:3,lb_drip:4,lb_duct:2",
- "lb_duct:5,lb_cabletray:3,lb_drip:5,sc_wires:2",
+ "lb_duct:4,lb_cabletray:5,lb_drip:3",
+ "lb_cabletray:6,lb_drip:4,lb_duct:2",
+ "lb_duct:5,lb_cabletray:4,lb_drip:5",
  "lb_cabletray:2,lb_drip:2",
 };
 // dun: 0 遺棄船・1 鳴き洞・2 旧・海洋研究所。room: 部屋（0〜3）。place: 0 床・1 天井
@@ -399,6 +399,12 @@ inline void drawDarkLife(Surface&g,const Game&G,float tm,int cx,int cy){
   if(hyp(wx-G.d.x,wy-G.d.y)<G.fx.lightR*1.6f)continue;
   const int sx=int(wx)-cx,sy=int(wy)-cy;const unsigned a=ph<.3f?A16(ph/.3f*.8f):ph>2.1f?A16((2.4f-ph)/.3f*.8f):A16(.8f);
   px(g,sx,sy,C.g,a);px(g,sx+1,sy,C.g,a);px(g,sx+5,sy,C.g,a);px(g,sx+6,sy,C.g,a);
+ }
+ // 反響ソナーの兜（D2 の報酬）: 暗がりの魚が、ライトの外でもソナーの波紋として見える（2.2 秒の周期で広がる輪と中心の点）。魚 1 匹あたり輪 1 つ・画面の中だけ
+ if(G.fx.echo&&dive3::ambient16(G.d.y,dk)<=7){
+  for(auto&f:G.fish){const float dx=f.x-G.d.x,dy=f.y-G.d.y;if(dx*dx+dy*dy>380.f*380.f||solid(int(std::floor(f.x/TILE)),int(std::floor(f.y/TILE))))continue;
+   if(hyp(dx,dy)<G.fx.lightR*1.2f)continue;const int sx=int(f.x)-cx,sy=int(f.y)-cy;if(sx<-20||sx>g.w+20||sy<-20||sy>g.h+20)continue;
+   const float ph=pmodf(tm*.45f+float(int(f.x)&7)*.13f,1.f);circ(g,sx,sy,2+int(ph*13.f),C.t,0,0,A16(.55f-.45f*ph));px(g,sx,sy,C.s,A16(.9f-.6f*ph));px(g,sx+1,sy,C.s,A16(.6f-.4f*ph));}
  }
 }
 }

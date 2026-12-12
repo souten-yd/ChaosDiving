@@ -71,8 +71,9 @@ ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("costume"))ssp.costume=0
     G.d.x=float(room)*WW+(kv.count("x")?kv["x"]:rb.start.x);G.d.y=kv.count("y")?kv["y"]:rb.start.y;G.air=G.fx.airMax;sim(.3f);stop();G.d.vx=G.d.vy=0;
     if(kv.count("note")){for(auto&o:G.sb.items)if(o.kind==ObjKind::Note&&o.tag==int(kv["note"])){G.d.x=G.zoneX(G.sb)+o.c*TILE;G.d.y=o.r*TILE;}sim(.2f);}
     if(kv.count("chest")){for(auto&o:G.sb.items)if(o.kind==ObjKind::Chest){G.d.x=G.zoneX(G.sb)+o.c*TILE;G.d.y=o.r*TILE;}sim(.1f);}
-    if(kv.count("sw")){for(auto&o:G.sb.items)if(o.kind==ObjKind::Switch){G.d.x=G.zoneX(G.sb)+o.c*TILE-60;G.d.y=o.r*TILE;}sim(.1f);}
-    if(kv.count("sec"))sim(kv["sec"]);}}
+    if(kv.count("sw")){for(auto&o:G.sb.items)if(o.kind==ObjKind::Switch){G.d.x=G.zoneX(G.sb)+o.c*TILE-(kv["sw"]>1?60:0);G.d.y=o.r*TILE;}sim(.1f);G.d.vx=G.d.vy=0;}
+    if(kv.count("sec"))sim(kv["sec"]);
+    if(kv.count("lit"))G.fx.lightR=kv["lit"];}}   // lit=N: ライトの半径を N px にして、暗い部屋の絵を見る（見本用）
  }
  else if(znScene){   // 区の連なりの場面。z=区（0..11）x=区の左端からの px・y=px。lamp=1: 灯標のすぐ手前まで泳いで灯す・sec=秒
   stop();G.d.x=float(kv.count("z")?kv["z"]:0)*WW+float(kv.count("x")?kv["x"]:300);G.d.y=kv.count("y")?kv["y"]:300;

@@ -112,6 +112,7 @@ inline void drawLayerTint(Surface&dst,const LayerView&L,float camX,float camY,co
   const uint16_t t=L.tileAt(c,r);if(t==0xFFFF)continue;
   Src ts=s;ts.px=L.px+size_t(t)*tw*th*2;ts.alpha=L.alpha?L.alpha+size_t(t)*tw*th/2:nullptr;
   const int dx=c*tw-offX,dy=r*th-offY;const Rect t0=Rect::intersect({dx,dy,tw,th},area);if(t0.empty())continue;
+  if(t>=dive3::BANK_SLOT*4){static dive3::Tint idn;static bool idr=false;if(!idr){idn.build(dive3::TintSpec{{0,1,2},{16,16,16},{0,0,0}});idr=true;}blitRegionTint(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,idn);continue;}   // ダンジョンの建物（入口の洞・ビル・船体）の壁は海の色替えを受けない（どの海でも同じ色で目立つ）
   if((tl||tr)&&(c*tw<EdgeBlend||(c+1)*tw>zoneW-EdgeBlend)){   // 境目のタイル: 隣の区の色と混ぜる
    if(dst.swapped)blitTintEdgeT<true>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);else blitTintEdgeT<false>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);
   }else blitRegionTint(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,tn);
@@ -181,11 +182,11 @@ struct Kelp{float x,y,h,ph;bool gate,deepL;};   // deepL: 深場・星船の域�
 struct View{
  Art art;Scenery sc;std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;
  uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;
- dive3::Tint bt[dive3::BIOMES],ft[12],costumeT;bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
+ dive3::Tint bt[dive3::BIOMES],ft[12],costumeT[3];bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
  // 帰り道の見た目だけに使う乱数（決まりの rnd とは別。揺れの向き）
  float frand(){rs=rs*1664525u+1013904223u;return float(rs>>8)/16777216.f;}
  void init(){
-  if(!tintReady){for(int i=0;i<dive3::BIOMES;i++)bt[i].build(dive3::biomeDefs()[size_t(i)].tint);for(int i=0;i<12;i++)ft[i].build(dive3::fishTints()[size_t(i)]);{dive3::TintSpec cs{{1,2,0},{26,17,16},{0,0,0}};costumeT.build(cs);}tintReady=true;}   // 衣装「白鳥丸の船長服」: 青緑のスーツを金へ（G・B・R の入れ替え）
+  if(!tintReady){for(int i=0;i<dive3::BIOMES;i++)bt[i].build(dive3::biomeDefs()[size_t(i)].tint);for(int i=0;i<12;i++)ft[i].build(dive3::fishTints()[size_t(i)]);{const dive3::TintSpec cs[3]={{{1,2,0},{26,17,16},{0,0,0}},{{2,1,0},{16,15,13},{0,0,0}},{{0,1,2},{10,11,12},{10,11,11}}};for(int i=0;i<3;i++)costumeT[i].build(cs[i]);}tintReady=true;}   // 衣装 0 船長服（青緑→金）・1 洞窟探検服（橙＝R と B の入れ替え）・2 白衣スーツ（白く淡い）。tools/make_screen_assets.py の COSTUME_TINT と同じ値。衣装「白鳥丸の船長服」: 青緑のスーツを金へ（G・B・R の入れ替え）
   kelp.clear();   // 海藻: いま持っている区（連なりでは隣の区も）の床の上。座標は絶対（区 z は x=z*WW から）
   {const dive3::World&w=dive3::world();
    auto build=[&](const dive3::Seabed&z,int col0){
@@ -368,7 +369,7 @@ const Diver&d=G.d;Art&A=V.art;float x=d.x,y=d.y+std::round(std::sin(tm*2.2f)*1.5
  if(!body.ok())body=A.mv[mi];
  float dashS=(bl>90&&!artDash)?1.08f:1.f;
  if(bl>70)for(int i=1;i<=3;i++)spr(g,body,fi,x-cx-d.bx*.016f*i,y-cy-d.by*.016f*i,d.face<0,d.tilt*d.face,1,1,std::max(1u,A16(.22f-i*.05f)));   // 残像
- const dive3::Tint*ctn=(G.sea.costume==0&&V.tintReady)?&V.costumeT:nullptr;   // 着ている衣装（今は番号 0 だけ）
+ const dive3::Tint*ctn=(G.sea.costume<3&&V.tintReady)?&V.costumeT[G.sea.costume]:nullptr;   // 着ている衣装（0〜2。255 はふつうの潜水服）
  if(!spr(g,body,fi,x-cx,y-cy,d.face<0,d.tilt*d.face,dashS,1/dashS,16,ctn))rect(g,int(x-cx)-6,int(y-cy)-6,12,12,col().g);   // 素材が無いときの四角
  if(artCharge){   // 手先の泡（段ごとに小・中・大）。ぴったりの瞬間の縁・ため過ぎの点滅は従来どおり泡のまわり
   Pt h=handPos(d,int(fi),x-cx,y-cy);const Ref&bs=A.bShot[level-1];Frame bf;
