@@ -53,11 +53,11 @@ def main():
     bad = 0
     for d in run(['hand']) + (run(seeds) if seeds else []):
         py = ta.index_map(d['rows'], d['seed'], d.get('layer', 0))
-        for o in d['items']:   # 入口の船体（DunGate・kind 17）の中の岩は、船体の帯（4）で描く。seabed.hpp の finalize と同じ決まり
+        for o in d['items']:   # 入口（DunGate・kind 17）の中の岩は、そのダンジョンの帯（4 船体・5 洞・6 研究所）で描く。seabed.hpp の finalize と同じ決まり
             if o['k'] == 17:
                 for r in range(int(o['r']), int(o['r'] + o['h'])):
                     for c in range(int(o['c']), int(o['c'] + o['w'])):
-                        if py[r][c] >= 0: py[r][c] = 4 * ta.SLOT + py[r][c] % ta.SLOT
+                        if py[r][c] >= 0: py[r][c] = (3 + min(3, max(1, int(o.get('tag', 1))))) * ta.SLOT + py[r][c] % ta.SLOT
         cpp = [d['tiles'][r * ta.COLS:(r + 1) * ta.COLS] for r in range(ta.ROWS)]
         if py != cpp: bad += 1; print('MISMATCH autotile python/C++:', d['name'])
         nm = 'hand_autotile' if d['name'] == 'hand' else 'seed_' + d['name']

@@ -109,6 +109,10 @@ int main(){
  {int n=0,sum=0;for(int c=0;c<256;c++)if(clsTable()[size_t(c)]!=255){n++;sum+=autotileVariants(c);}CHECK(n==47&&clsTable()[0]==0,"autotile の型は 47 通り（素の岩が 0 番）");
   CHECK(sum==BANK_SLOT&&BANK_TILES==546,"1 帯 78 枚・7 帯（4 つの層と、ダンジョン 3 つの壁）で 546 枚");
   std::set<int> v;for(int c=0;c<COLS*4;c++)v.insert(autotileIndex(0,c,3,0)%BANK_SLOT);CHECK(v.size()==size_t(BANK_PLAIN)&&*v.rbegin()<BANK_PLAIN,"素の岩は 8 変種（番号 0〜7）");
+  {int cnt[8]={0,0,0,0,0,0,0,0},n=0;bool ok=true;for(int band=5;band<=6;band++)for(int r=0;r<ROWS;r++)for(int c=0;c<COLS*8;c++){const int t=autotileIndex(0,c,r,77,band);if(t/BANK_SLOT!=band||t%BANK_SLOT>=BANK_PLAIN)ok=false;else{cnt[t%BANK_SLOT]++;n++;}}
+   int common=0,rare=0;for(int k=0;k<4;k++){common+=cnt[k];if(cnt[k]<n/6)ok=false;}for(int k=4;k<8;k++){rare+=cnt[k];if(cnt[k]==0||cnt[k]>n/16)ok=false;}
+   CHECK(ok&&common>n*3/4&&rare<n/4,"鳴き洞・研究所（帯 5・6）の素の壁は、面の質感の 4 変種がほとんどで、目立つ物の 4 変種はまれ（壁が雑然としない）");
+   CHECK(autotilePlainVariant(0)==0&&autotilePlainVariant(27)==3&&autotilePlainVariant(28)==4&&autotilePlainVariant(31)==7&&autotilePlainVariant(32)==0&&autotilePlainVariant(23,6)==3&&autotilePlainVariant(24,6)==4&&autotilePlainVariant(31,6)==7,"素の壁の変種の重みの表（tools/terrain_autotile.py の plain_variant と同じ）");}
   {bool ok=true;std::set<int> used;for(int code=0;code<256;code++)if(clsTable()[size_t(code)]!=255){std::set<int> vv;for(int c=0;c<200;c++){int t=autotileIndex(code,c,c*7%ROWS,5,2);if(t<2*BANK_SLOT||t>=3*BANK_SLOT)ok=false;vv.insert(t);}
      if(int(vv.size())!=autotileVariants(code))ok=false;for(int t:vv){if(used.count(t))ok=false;used.insert(t);}}
    CHECK(ok&&int(used.size())==BANK_SLOT,"型ごとの番号は重ならず、帯（層 2）の 78 枚を全部使う");}

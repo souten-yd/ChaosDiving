@@ -144,10 +144,10 @@ static const FarCol kFarCol[3][4]={
  {{{0x14,0x34,0x62},{0x1D,0x4C,0x84}},{{0x10,0x2A,0x54},{0x18,0x40,0x78}},{{0x0E,0x18,0x3E},{0x1B,0x2A,0x5C}},{{0x16,0x16,0x42},{0x2A,0x26,0x70}}}};
 inline const FarCol& farCol(int k,int L){return kFarCol[k>2?2:k][L];}
 enum ShipBack:uint8_t{SBK_PORT,SBK_NET,SBK_STACK,SBK_HOOK,SBK_ENGINE,SBK_TANK,SBK_PANEL,SBK_HELM,SBK_CONSOLE,SBK_SEAT,SBK_COUNT};   // 船内の奥の壁の影（spr_deco.cds の sb_*）
-struct ShipLight{int16_t x,y;uint16_t c;uint8_t r,a;};   // 船内の奥の光（計器・表示灯・核に同調した窓）。暗さの後にもう一度置く。r: にじみの半径（0=点だけ）・a: 点の濃さ 0..16
+struct ShipLight{int16_t x,y;uint16_t c;uint8_t r,a,kind=0,seed=0;};   // 船内の奥の光（計器・表示灯・核に同調した窓）。暗さの後にもう一度置く。r: にじみの半径（0=点だけ）・a: 点の濃さ 0..16
 struct ShipPool{int16_t x,y,r;};                        // 非常灯の明かりの届く円（暗さの前の画素を取っておき、暗さの後に網目で戻す）
 struct ShipHint{int16_t x,y,w,h;};                    // 暗がりに薄く残す形（肋材の縁・奥の甲板の線・コンテナの上の縁）
-constexpr int SHIP_LIGHTS=56,SHIP_POOLS=5,SHIP_POOL_R=40,SHIP_HINTS=140;
+constexpr int SHIP_LIGHTS=96,SHIP_POOLS=5,SHIP_POOL_R=40,SHIP_HINTS=200;
 struct Scenery{
  Ref dk[DECO_KINDS],far[FAR_COUNT],sbk[SBK_COUNT];bool ok=false;int lampKind=-1,lanternKind=-1;bool poolWarm=false;int lamps3[3]={-1,-1,-1},lanterns3[3]={-1,-1,-1};   // lampKind・lanternKind: いまのダンジョンの灯り（build が決める）
  std::vector<DecoItem> items;

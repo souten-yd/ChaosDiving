@@ -384,14 +384,16 @@ def mat_ship(rng, variant):
 LET3 = {'L': '100100100100111', 'A': '010101111101101', 'B': '110101110101110', 'E': '111100110100111', 'X': '101101010101101', 'I': '111010010010111',
         'T': '111010010010010', 'R': '110101110110101', 'F': '111100110100100', 'C': '011100100100011', '>': '100010001010100'}
 def mat_cave(rng, variant):
-    """鳴き洞の岩。層の筋のある岩（mat_strata の骨組み）の上に、変種ごとの大きな物を重ねる。端の 3px には重ねない（隣と切れ目が出ないように）。
-    variant: 0 素の岩・1 湿った岩（水の照り）・2 流れ石（白い石灰の縦の筋）・3 金の鉱脈・4 青い水晶の群れ（光る）・5 坑木の梁・6 坑木の柱・7 アンモナイトの化石。-1 は縁の石（軽い汚れだけ）"""
+    """鳴き洞の岩。層の筋のある岩（mat_strata の骨組み）を地にして、面の質感で語る。大きな物（坑木・化石）は置かない（奥の壁と飾りが受け持つ）。端の 3px には重ねない（隣と切れ目が出ないように）。
+    variant: 0 素の岩・1 湿った暗いしみ・2 埋まった大きな石（左上が明るい出っ張り）・3 くぼみと割れ目・4 流れ石（淡い石灰の縦の筋）・5 濡れた岩と苔・6 青い水晶の小さな群れ（光る）・7 細い金の鉱脈。-1 は縁の石
+    素の岩 8 変種のうち 0〜3 がよく出て、4〜7 はまれ（terrain_autotile.py の plain_variant の重み）"""
     t, ov = mat_strata(rng, 5)
     kind = variant % 8 if variant >= 0 else -1
-    TM0, TM1, TM2, TM3 = (58, 38, 30), (104, 70, 44), (148, 102, 60), (190, 140, 84)       # 坑木（影・地・明・縁）
-    LM0, LM1, LM2 = (150, 142, 124), (200, 194, 172), (236, 232, 214)                       # 石灰（陰・地・明）
-    GO0, GO1, GO2 = (140, 92, 38), (222, 164, 60), (255, 220, 120)                          # 金の鉱脈
-    WE0, WE1 = (44, 78, 104), (84, 140, 168)                                                # 水の照り
+    R = RAMP[5]
+    def mix(c, k, f): return tuple(int(c[i] * f + R[k][i] * (1 - f)) for i in range(3))   # 岩の色へ寄せる（目立ちすぎない）
+    LM1, LM2 = mix((200, 194, 172), 3, .45), mix((236, 232, 214), 4, .5)                  # 石灰（地・明）
+    GO0, GO1, GO2 = (120, 82, 40), (196, 146, 60), (248, 214, 120)                        # 金の鉱脈
+    WE0, WE1 = (44, 78, 104), (84, 140, 168)                                              # 水の照り
     def blob(cx, cy, rx, ry):
         m = np.zeros((T, T), bool)
         for y in range(max(3, cy - ry - 1), min(T - 3, cy + ry + 2)):
@@ -400,111 +402,82 @@ def mat_cave(rng, variant):
                 dx, dy = (x - cx - wob) / max(1, rx), (y - cy) / max(1, ry)
                 if dx * dx + dy * dy <= 1.0: m[y, x] = True
         return m
-    def nail(x, y):
-        if 3 <= x < T - 3 and 3 <= y < T - 3: ov[y, x] = (196, 196, 206); ov[y + 1, x] = (40, 30, 34)
-    if kind == 1:      # 湿った岩: 暗いしみと、水の照り（横長の青い点線）・小さな苔
+    if kind == 1:      # 湿った暗いしみ: 大きな暗い面が 1〜2 つ
+        for _ in range(rng.i(1, 2)):
+            m = blob(rng.i(12, 36), rng.i(12, 36), rng.i(7, 12), rng.i(5, 9)); t[m] = np.clip(t[m] - 1, 0, 5)
+    elif kind == 2:    # 埋まった大きな石: 左と上の縁が明るく、右と下が暗い
+        for _ in range(rng.i(1, 2)):
+            cx, cy, rx, ry = rng.i(14, 34), rng.i(14, 34), rng.i(7, 11), rng.i(5, 8)
+            m = blob(cx, cy, rx, ry); base = 3
+            t[m] = base
+            sh = np.zeros_like(m); sh[1:, 1:] = m[:-1, :-1]
+            t[m & ~sh] = base + 1          # 左上の縁
+            sh2_ = np.zeros_like(m); sh2_[:-1, :-1] = m[1:, 1:]
+            t[m & ~sh2_] = base - 1        # 右下の縁
+            lo = np.zeros_like(m); lo[2:, 1:] = m[:-2, :-1]
+            t[lo & ~m] = np.clip(t[lo & ~m] - 1, 0, 5)   # 石の下の影
+    elif kind == 3:    # くぼみと割れ目: 暗い穴（上の縁に影）と、斜めに走る割れ目
+        m = blob(rng.i(14, 34), rng.i(14, 32), rng.i(5, 9), rng.i(3, 6)); t[m] = 1
+        up = np.zeros_like(m); up[:-1] = m[1:]; t[m & ~up] = 0
+        dn = np.zeros_like(m); dn[1:] = m[:-1]; t[dn & ~m] = np.clip(t[dn & ~m] + 1, 0, 4)
+        x, y = rng.i(6, 20), rng.i(5, 12)
+        for k in range(rng.i(14, 24)):
+            if 3 <= y < T - 3 and 3 <= x < T - 3: t[y, x] = max(0, t[y, x] - 2)
+            y += 1; x += rng.pick([-1, 0, 1, 1])
+    elif kind == 4:    # 流れ石: 石灰が縦に流れた淡い筋（上が太く、下で先細り）
         for _ in range(rng.i(2, 3)):
-            m = blob(rng.i(10, 38), rng.i(10, 38), rng.i(5, 10), rng.i(3, 6)); t[m] = np.clip(t[m] - 1, 0, 5)
-        for _ in range(rng.i(6, 10)):
+            x0 = rng.i(8, 38); w = rng.i(2, 4); y0 = rng.i(4, 12); L = rng.i(16, 30)
+            for q in range(L):
+                ww = max(1, w - q * w // L)
+                for dx in range(ww):
+                    x = x0 + dx + (q // 10)
+                    if 3 <= x < T - 3 and y0 + q < T - 3: ov[y0 + q, x] = LM2 if dx == 0 else LM1
+    elif kind == 5:    # 濡れた岩と苔: 暗いしみ・水の照り（横長の青い点線）・小さな苔
+        m = blob(rng.i(12, 36), rng.i(12, 36), rng.i(6, 10), rng.i(4, 7)); t[m] = np.clip(t[m] - 1, 0, 5)
+        for _ in range(rng.i(3, 5)):
             x, y = rng.i(5, 38), rng.i(5, 42); L = rng.i(3, 6)
             for q in range(L):
-                if rng.p(75): ov[y, x + q] = WE1 if q % 3 == 0 else WE0
-        for _ in range(rng.i(1, 3)):
+                if rng.p(70): ov[y, x + q] = WE1 if q % 3 == 0 else WE0
+        for _ in range(rng.i(1, 2)):
             x, y = rng.i(5, 40), rng.i(6, 40)
             for q in range(rng.i(2, 4)): ov[y, x + q] = AD; ov[y + 1, x + q] = AL if q == 1 else AD
-    elif kind == 2:    # 流れ石: 石灰が縦に流れた筋（上が太く、下で先細り。段々に細る）
-        for _ in range(rng.i(2, 4)):
-            x0 = rng.i(8, 38); w = rng.i(3, 6); y0 = rng.i(4, 12); L = rng.i(18, 32)
-            for q in range(L):
-                ww = max(1, w - q * w // L - (1 if q > L * .6 else 0))
-                for dx in range(ww):
-                    x = x0 + dx + (q // 9)
-                    if 3 <= x < T - 3 and y0 + q < T - 3:
-                        ov[y0 + q, x] = LM2 if dx == 0 else LM1 if dx < ww - 1 else LM0
-            ye = y0 + L
-            if ye < T - 3: ov[ye, x0 + (L // 9)] = LM1
-        for _ in range(rng.i(3, 6)):   # 石灰の粒
-            x, y = rng.i(4, 42), rng.i(4, 42); ov[y, x] = LM1
-    elif kind == 3:    # 金の鉱脈: 斜めに走る脈と、きらめく粒
-        x, y = rng.i(5, 12), rng.i(8, 34); dirv = rng.pick([-1, 0, 1])
-        for k in range(rng.i(20, 30)):
-            ww = 1 + (k % 5 == 0) + (k % 7 == 0)
-            for q in range(ww):
-                xx, yy = x + k + q, y + int(k * dirv * .35) + (k % 3 == 0)
-                if 3 <= xx < T - 3 and 3 <= yy < T - 3: ov[yy, xx] = GO1 if q == 0 else GO0
-        for _ in range(rng.i(5, 9)):
-            xx, yy = x + rng.i(0, 24), y + rng.i(-6, 8)
-            if 3 <= xx < T - 3 and 3 <= yy < T - 3: ov[yy, xx] = GO2
-    elif kind == 4:    # 青い水晶の群れ: 3〜5 本の先の尖った柱（左が明るく右が暗い）。壁から斜めに生える
-        base_x, base_y = rng.i(14, 32), rng.i(28, 40)
-        for _ in range(rng.i(3, 5)):
-            bx = base_x + rng.i(-8, 8); h = rng.i(8, 15); lean = rng.pick([-1, 0, 0, 1])
+    elif kind == 6:    # 青い水晶の小さな群れ: 2〜3 本の先の尖った柱（左が明るく右が暗い）
+        base_x, base_y = rng.i(16, 30), rng.i(26, 36)
+        for _ in range(rng.i(2, 3)):
+            bx = base_x + rng.i(-5, 5); h = rng.i(6, 11); lean = rng.pick([-1, 0, 0, 1])
             for q in range(h):
-                w = 4 if q < h - 4 else max(1, (h - q))
+                w = 3 if q < h - 3 else max(1, (h - q))
                 xx0 = bx + (lean * q) // 4
                 for dx in range(w):
                     x, y = xx0 + dx, base_y - q
                     if 3 <= x < T - 3 and 3 <= y < T - 3: ov[y, x] = C2 if dx == 0 else (35, 108, 160) if dx == w - 1 and w > 2 else C1
-        for _ in range(rng.i(3, 6)):
-            x, y = rng.i(5, 42), rng.i(5, 42)
-            if rng.p(60): ov[y, x] = C1
-    elif kind == 5:    # 坑木の梁（横）: 両端は岩へ入る・木目と鉄の継ぎ金具・下に影
-        y0 = rng.pick([16, 18, 20]); h = 9
-        for y in range(y0, y0 + h):
-            c = TM3 if y == y0 else TM2 if y < y0 + 3 else TM1 if y < y0 + h - 2 else TM0
-            ov[y, 3:T - 3] = c
-        ov[y0 + h, 4:T - 2] = (24, 16, 22); ov[y0 + h + 1, 6:T - 3] = (32, 22, 28)
-        for _ in range(rng.i(3, 5)):   # 木目
-            x = rng.i(5, 34); L = rng.i(5, 12)
-            for q in range(L):
-                if x + q < T - 4: ov[y0 + rng.i(2, h - 3), x + q] = TM0 if rng.p(60) else TM3
-        for x in (7, 40): nail(x, y0 + 3)
-        x = rng.i(16, 28); ov[y0:y0 + h, x:x + 4] = (92, 96, 112); ov[y0:y0 + h, x] = (150, 156, 170); nail(x + 2, y0 + 3); nail(x + 2, y0 + h - 4)
-    elif kind == 6:    # 坑木の柱（縦）: 上に笠木
-        x0 = rng.i(16, 26); w = 8
-        for x in range(x0, x0 + w):
-            c = TM3 if x == x0 else TM2 if x < x0 + 3 else TM1 if x < x0 + w - 2 else TM0
-            ov[3:T - 3, x] = c
-        for _ in range(rng.i(3, 5)):
-            y = rng.i(6, 34); L = rng.i(5, 10)
-            for q in range(L): ov[y + q, x0 + rng.i(2, w - 3)] = TM0 if rng.p(60) else TM3
-        ov[3:6, x0 - 3:x0 + w + 3] = TM2; ov[3, x0 - 3:x0 + w + 3] = TM3; ov[5, x0 - 3:x0 + w + 3] = TM0
-        for y in (12, 26, 38): nail(x0 + 3, y)
-    elif kind == 7:    # アンモナイトの化石: 渦の巻いた殻（石灰色）
-        cx, cy = rng.i(17, 30), rng.i(17, 30); R0 = rng.i(8, 10)
-        for a in np.linspace(0, 6.1 * np.pi, 150):
-            r = 1.5 + R0 * a / (6.1 * np.pi)
-            x, y = int(round(cx + r * np.cos(a))), int(round(cy + r * np.sin(a)))
-            if 3 <= x < T - 3 and 3 <= y < T - 3: ov[y, x] = LM1 if int(a * 2) % 2 else LM0
-        for a in np.linspace(.4, 6.1 * np.pi, 75):   # 外側の明るい縁
-            r = 2.5 + R0 * a / (6.1 * np.pi)
-            x, y = int(round(cx + r * np.cos(a) - 1)), int(round(cy + r * np.sin(a) - 1))
-            if 3 <= x < T - 3 and 3 <= y < T - 3 and ov[y, x, 0] < 0: ov[y, x] = LM2
-    # どの岩にも付く軽い汚れ
-    if kind in (-1, 0):
-        for _ in range(rng.i(0, 2)):
-            x, y = rng.i(5, 40), rng.i(6, 40)
-            for q in range(rng.i(2, 5)): ov[y, x + q] = WE0 if rng.p(70) else WE1
-    if kind in (-1, 0, 1, 2) and rng.p(30):   # 小さな金の粒・石灰の染み
-        x, y = rng.i(6, 40), rng.i(6, 40); ov[y, x] = GO1; ov[y, x + 1] = GO0
+    elif kind == 7:    # 細い金の鉱脈: 斜めに走る 1px の脈と、きらめく粒
+        x, y = rng.i(6, 14), rng.i(10, 34); dirv = rng.pick([-1, 1])
+        for k in range(rng.i(16, 26)):
+            xx, yy = x + k, y + int(k * dirv * .3) + (k % 4 == 0)
+            if 3 <= xx < T - 3 and 3 <= yy < T - 3 and k % 6 != 5: ov[yy, xx] = GO1 if k % 3 else GO0
+        for _ in range(rng.i(2, 4)):
+            xx, yy = x + rng.i(0, 22), y + rng.i(-4, 6)
+            if 3 <= xx < T - 3 and 3 <= yy < T - 3: ov[yy, xx] = GO2
     return t, ov
 # ---- 旧・海洋研究所（帯 6）: タイル張りの壁・ガラス・配管・案内の文字
 def mat_lab(rng, variant):
-    """研究所の壁。12px のタイル（48px を 4 等分。どの変種でも目地の位置が同じなので、隣と切れ目が出ない）。
-    variant: 0 タイルの壁・1 割れて剥がれたタイル・2 窓（ガラス）・3 配管・4 案内の札と警戒の縞・5 通気口・6 むき出しのコンクリートと錆・7 制御盤。-1 は縁の板"""
+    """研究所の壁。12px のタイル（48px を 4 等分。どの変種でも目地の位置が同じなので、隣と切れ目が出ない）。目地は 1 段暗いだけ・上の縁が 1 段明るいだけ（市松に見えないよう、濃淡は色を少し振るだけ）。
+    variant: 0 きれいなタイル・1 水垢の垂れと苔・2 剥がれと割れ・3 大きな板（2x2 枚ぶんの化粧板と鋲）・4 案内の札（矢印と番号）・5 通気口・6 配電盤・7 窓（ガラス）。-1 は縁の板
+    素の壁 8 変種のうち 0〜3 がよく出て、4〜7 はまれ（terrain_autotile.py の plain_variant の重み）"""
     t = np.full((T, T), 3, np.int8); ov = np.full((T, T, 3), -1, np.int16)
     kind = variant % 8 if variant >= 0 else -1
-    # タイルの面（目地は暗い 1px・各タイルの左と上は 1 段明るい）
+    TINT = [(54, 97, 113), (78, 128, 142), (47, 86, 102), (58, 104, 120), (84, 134, 146)]
     for ty in range(4):
         for tx in range(4):
-            x0, y0 = tx * 12, ty * 12; tone = 3 + rng.pick([0, 0, 0, -1, 1])
-            t[y0:y0 + 12, x0:x0 + 12] = tone
-            t[y0, x0:x0 + 12] = min(5, tone + 1); t[y0:y0 + 12, x0] = min(5, tone + 1)
-            t[y0 + 11, x0:x0 + 12] = max(0, tone - 2); t[y0:y0 + 12, x0 + 11] = max(0, tone - 2)
-            t[y0 + 1, x0 + 1] = min(5, tone + 2)
-    PIP0, PIP1, PIP2, PIP3 = (30, 52, 62), (66, 112, 126), (122, 178, 188), (214, 240, 238)   # 配管（影・地・明・照り）
-    RU0, RU1, RU2 = (28, 44, 50), (46, 70, 76), (70, 100, 104)   # 汚れの垂れ（錆でなく、暗い青緑の水垢。白いタイルの上で目立ちすぎない）
-    YE, BK = (232, 196, 56), (38, 34, 36)
+            x0, y0 = tx * 12, ty * 12
+            t[y0, x0:x0 + 12] = 4
+            t[y0 + 11, x0:x0 + 12] = 2; t[y0:y0 + 12, x0 + 11] = 2
+            if kind >= 0:
+                r = rng.i(0, 19)
+                if r < 8: ov[y0 + 1:y0 + 11, x0:x0 + 11] = TINT[r % 5]
+    PIP0, PIP1, PIP2, PIP3 = (30, 52, 62), (66, 112, 126), (122, 178, 188), (214, 240, 238)   # 金物（影・地・明・照り）
+    RU0, RU1 = (30, 54, 64), (40, 72, 82)   # 水垢の垂れ（暗い青緑）
     GLS0, GLS1, GLS2 = (10, 22, 48), (22, 52, 92), (92, 150, 200)
     def text(x0, y0, txt, c):
         for k, ch in enumerate(txt):
@@ -512,99 +485,79 @@ def mat_lab(rng, variant):
             if not g: continue
             for i, b in enumerate(g):
                 if b == '1': ov[y0 + i // 3, x0 + k * 4 + (i % 3)] = c
-    def rust(cx, cy, rx, ry):
-        for y in range(max(3, cy - ry), min(T - 3, cy + ry + 1)):
-            for x in range(max(3, cx - rx), min(T - 3, cx + rx + 1)):
-                if ((x - cx) / max(1, rx)) ** 2 + ((y - cy) / max(1, ry)) ** 2 <= 1 and rng.p(85): ov[y, x] = RU1
-        for x in range(max(3, cx - rx), min(T - 3, cx + rx + 1)):
-            if rng.p(50): continue
-            for q in range(rng.i(3, 10)):
-                y = cy + ry + q
-                if y < T - 3: ov[y, x] = RU1 if q < 5 else RU0
-    if kind == 1:      # 割れて剥がれたタイル: 2〜3 枚が抜け（コンクリートが見える）・割れ目
-        for _ in range(rng.i(2, 3)):
-            tx, ty = rng.i(0, 3), rng.i(1, 3); x0, y0 = tx * 12 + 1, ty * 12 + 1
-            if x0 < 3 or y0 < 3 or x0 + 10 > T - 3 or y0 + 10 > T - 3: continue
-            t[y0:y0 + 10, x0:x0 + 10] = 1
-            for _q in range(rng.i(6, 12)): t[y0 + rng.i(0, 9), x0 + rng.i(0, 9)] = rng.pick([0, 2])
-            t[y0:y0 + 10, x0 + 9] = 0; t[y0 + 9, x0:x0 + 10] = 0
-        for _ in range(rng.i(2, 3)):
-            x, y = rng.i(6, 38), rng.i(5, 20)
-            for k in range(rng.i(8, 16)):
-                if 3 <= y < T - 3 and 3 <= x < T - 3: ov[y, x] = (14, 24, 30)
-                y += 1; x += rng.pick([-1, 0, 0, 1])
-    elif kind == 2:    # 窓: 24x24 のガラス（暗い青・斜めの照り・桟）。ときに割れて穴
-        gx, gy = 12, 12
-        t[gy - 2:gy + 26, gx - 2:gx + 26] = 2
-        t[gy - 2, gx - 2:gx + 26] = 5; t[gy - 2:gy + 26, gx - 2] = 4; t[gy + 25, gx - 2:gx + 26] = 0; t[gy - 2:gy + 26, gx + 25] = 0
-        for y in range(gy, gy + 24):
-            for x in range(gx, gx + 24): ov[y, x] = GLS1 if y > gy + 12 else GLS0
-        for k in range(0, 40, 9):   # 斜めの照り
-            for q in range(14):
-                x, y = gx + 3 + k - q, gy + 2 + q
-                if gx <= x < gx + 24 and gy <= y < gy + 24: ov[y, x] = GLS2
-        ov[gy:gy + 24, gx + 11:gx + 13] = (70, 100, 116); ov[gy + 11:gy + 13, gx:gx + 24] = (70, 100, 116)   # 桟
-        if rng.p(55):   # 割れ
-            cx, cy = gx + rng.i(5, 18), gy + rng.i(4, 18)
-            for a in range(7):
-                ang = a * 0.9
-                for r in range(1, rng.i(5, 9)):
-                    x, y = int(round(cx + r * np.cos(ang))), int(round(cy + r * np.sin(ang)))
-                    if gx <= x < gx + 24 and gy <= y < gy + 24: ov[y, x] = (214, 236, 240)
-    elif kind == 3:    # 配管の切れ端（両端は壁へ入る）・バルブ・継ぎ手
-        for y0 in (rng.pick([8, 10]), rng.pick([28, 30, 32])):
-            x0, x1 = rng.i(4, 8), rng.i(40, 44)
-            for y in range(y0, y0 + 6):
-                ov[y, x0:x1] = PIP3 if y == y0 + 1 else PIP2 if y == y0 else PIP1 if y < y0 + 4 else PIP0
-            ov[y0 + 6, x0 + 1:x1 + 1] = (10, 20, 26)
-            for fx in (x0, x1 - 3): ov[y0 - 1:y0 + 7, fx:fx + 3] = PIP1; ov[y0 - 1:y0 + 7, fx] = PIP3
-            for fx in range(x0 + 10, x1 - 6, 14): ov[y0:y0 + 6, fx:fx + 2] = PIP0
-            if rng.p(70):
-                vx = rng.i(x0 + 8, x1 - 10); ov[y0 - 4:y0, vx] = PIP1; ov[y0 - 5, vx - 2:vx + 3] = (172, 60, 54); ov[y0 - 6, vx - 1:vx + 2] = (210, 96, 84)
-        if rng.p(60): rust(rng.i(12, 36), 34, rng.i(2, 4), 1)
-    elif kind == 4:    # 案内の札: 上に案内の文字・下に警戒の縞
-        x0, y0, w, h = 6, 12, 36, 14
-        ov[y0:y0 + h, x0:x0 + w] = (20, 44, 56); ov[y0, x0:x0 + w] = (184, 216, 220); ov[y0:y0 + h, x0] = (184, 216, 220); ov[y0 + h - 1, x0:x0 + w] = (10, 22, 28); ov[y0:y0 + h, x0 + w - 1] = (10, 22, 28)
-        txt = rng.pick(['LAB', 'EXIT', 'B2', 'R-4', 'ITEF', '3F>'])
-        text(x0 + 3, y0 + 4, txt[:7], (230, 246, 244))
-        for x in range(x0, x0 + w):   # 警戒の縞（斜め）
-            for y in range(y0 + h + 3, y0 + h + 9):
-                ov[y, x] = YE if ((x + y) // 4) % 2 else BK
-        ov[y0 + h + 2, x0:x0 + w] = (10, 22, 28); ov[y0 + h + 9, x0:x0 + w] = (10, 22, 28)
+    def drip(x, y, L):
+        for q in range(L):
+            if 3 <= y + q < T - 3: ov[y + q, x] = RU1 if q < L * 2 // 3 else RU0
+    if kind == 1:      # 水垢の垂れ（目地から下へ）と、下の目地の苔
+        for _ in range(rng.i(3, 5)):
+            x = rng.i(5, 41); y = rng.pick([12, 24]); L = rng.i(10, 22); drip(x, y, L)
+            if rng.p(60): drip(x + 1, y, L * 2 // 3)
+        x0, y0 = rng.pick([12, 24]), rng.pick([12, 24])   # 水の跡で 1 枚ぶん暗い
+        ov[y0 + 1:y0 + 11, x0:x0 + 11] = (44, 82, 98)
+        for _ in range(rng.i(2, 4)):
+            x, y = rng.i(5, 40), rng.pick([22, 34])
+            for q in range(rng.i(2, 4)): ov[y, x + q] = AD; ov[y - 1, x + q] = (46, 96, 86) if q % 2 else AD
+    elif kind == 2:    # 剥がれと割れ: 1〜2 枚が抜け（下地のコンクリートが見える）・割れ目
+        for _ in range(rng.i(1, 2)):
+            tx, ty = rng.i(0, 3), rng.i(1, 2); x0, y0 = tx * 12, ty * 12 + 1
+            if x0 < 3: x0 = 12
+            if x0 + 11 > T - 3: x0 = 24
+            ov[y0:y0 + 10, x0:x0 + 11] = (34, 52, 60)
+            ov[y0, x0:x0 + 11] = (16, 28, 36); ov[y0:y0 + 10, x0] = (16, 28, 36)
+            for _q in range(rng.i(5, 9)): ov[y0 + rng.i(2, 8), x0 + rng.i(2, 9)] = rng.pick([(46, 68, 76), (24, 40, 48)])
+            if rng.p(50): ov[y0 + 8, x0 + rng.i(2, 6)] = AD; ov[y0 + 9, x0 + 3:x0 + 7] = AD
+        x, y = rng.i(8, 38), rng.i(5, 14)
+        for k in range(rng.i(10, 18)):
+            if 3 <= y < T - 3 and 3 <= x < T - 3: ov[y, x] = (22, 40, 52)
+            y += 1; x += rng.pick([-1, 0, 0, 1])
+    elif kind == 3:    # 大きな板: 2x2 枚ぶんの化粧板（縁が明るく、四隅に鋲）
+        x0, y0 = rng.pick([12, 24]), rng.pick([12, 24])
+        ov[y0:y0 + 23, x0:x0 + 23] = (62, 108, 122)
+        ov[y0, x0:x0 + 23] = (112, 158, 168); ov[y0:y0 + 23, x0] = (92, 140, 152); ov[y0 + 22, x0:x0 + 23] = (38, 70, 86); ov[y0:y0 + 23, x0 + 22] = (38, 70, 86)
+        for xx in (x0 + 2, x0 + 20):
+            for yy in (y0 + 2, y0 + 20): ov[yy, xx] = (176, 210, 212); ov[yy + 1, xx] = (30, 56, 68)
+    elif kind == 4:    # 案内の札: 矢印と行き先
+        x0, y0, w, h = 8, 16, 32, 13
+        ov[y0:y0 + h, x0:x0 + w] = (20, 44, 56); ov[y0, x0:x0 + w] = (150, 190, 196); ov[y0:y0 + h, x0] = (150, 190, 196); ov[y0 + h - 1, x0:x0 + w] = (10, 22, 28); ov[y0:y0 + h, x0 + w - 1] = (10, 22, 28)
+        txt = rng.pick(['LAB', 'EXIT', 'B2', 'R-4', '3F', 'A-1'])
+        text(x0 + 3, y0 + 4, txt[:5], (220, 240, 238))
+        ax = x0 + w - 9; ov[y0 + 6, ax:ax + 6] = C1
+        for q in range(3): ov[y0 + 6 - q, ax + 5 - q] = C1; ov[y0 + 6 + q, ax + 5 - q] = C1
     elif kind == 5:    # 通気口（よろい戸）: 苔むした格子
-        x0, y0, w, h = rng.i(10, 14), rng.i(12, 16), 24, 16
+        x0, y0, w, h = 12, 14, 24, 16
         ov[y0:y0 + h, x0:x0 + w] = (10, 20, 26); ov[y0, x0:x0 + w] = PIP2; ov[y0:y0 + h, x0] = PIP2; ov[y0 + h - 1, x0:x0 + w] = (6, 12, 16)
         for k in range(1, h - 2, 3): ov[y0 + k + 1, x0 + 2:x0 + w - 2] = PIP1; ov[y0 + k + 2, x0 + 2:x0 + w - 2] = (6, 14, 18)
         for q in range(rng.i(4, 8)): ov[y0 + h - 2 - rng.i(0, 3), x0 + rng.i(2, w - 3)] = AD
         for x in (x0 + 2, x0 + w - 3):
             for y in (y0 + 2, y0 + h - 3): ov[y, x] = (196, 214, 214)
-    elif kind == 6:    # むき出しのコンクリート: 割れた壁から錆びた鉄筋
-        x0, y0, w, h = rng.i(6, 14), rng.i(8, 14), rng.i(22, 30), rng.i(20, 26)
-        for y in range(y0, y0 + h):
-            for x in range(x0, x0 + w):
-                if ((x - x0 - w / 2) / (w / 2)) ** 2 + ((y - y0 - h / 2) / (h / 2)) ** 2 <= 1.0 and rng.p(94):
-                    ov[y, x] = (70, 78, 80) if (x + y) % 5 else (52, 60, 64)
-        for k in range(rng.i(3, 4)):
-            x = x0 + 4 + k * (w // 4); ov[y0 + 3:y0 + h - 2, x] = RU1; ov[y0 + 3:y0 + h - 2, x + 1] = RU0
-            for q in range(rng.i(4, 9)): ov[y0 + h - 3 + (q // 2), x - (q % 2)] = RU2
-        rust(x0 + w // 2, y0 + h - 2, w // 2, 1)
-    elif kind == 7:    # 制御盤: 金属の扉・小さな画面（緑の波形）・ランプ 3 つ
-        x0, y0, w, h = 8, 8, 32, 30
+        drip(x0 + rng.i(4, 18), y0 + h, rng.i(6, 12))
+    elif kind == 6:    # 配電盤: 金属の扉・小さな画面（緑の波形）・ランプ 3 つ
+        x0, y0, w, h = 10, 10, 28, 26
         ov[y0:y0 + h, x0:x0 + w] = (44, 62, 72); ov[y0, x0:x0 + w] = PIP3; ov[y0:y0 + h, x0] = PIP2; ov[y0 + h - 1, x0:x0 + w] = (10, 20, 26); ov[y0:y0 + h, x0 + w - 1] = (20, 34, 40)
-        ov[y0 + 4:y0 + 14, x0 + 4:x0 + 20] = (6, 18, 14); ov[y0 + 4, x0 + 4:x0 + 20] = (38, 70, 60)
-        for k in range(14): ov[y0 + 9 + int(round(2.5 * np.sin(k * .9))), x0 + 5 + k] = (96, 240, 150)
-        for k, c in enumerate([(240, 90, 80), (240, 200, 70), (96, 240, 150)]): ov[y0 + 6, x0 + 24 + k * 3] = c; ov[y0 + 7, x0 + 24 + k * 3] = tuple(int(v * .6) for v in c)
-        for k in range(3): ov[y0 + 18 + k * 3, x0 + 4:x0 + 28] = (30, 46, 54); ov[y0 + 19 + k * 3, x0 + 4:x0 + 28] = (60, 84, 94)
-        ov[y0 + h:y0 + h + 6, x0 + 12] = (18, 18, 22); ov[y0 + h:y0 + h + 6, x0 + 13] = (60, 60, 70)   # 垂れた配線
-    # 軽い汚れ（藻の染み・水垢の垂れ）
-    if kind in (-1, 0, 1, 5) and rng.p(55):
-        x, y = rng.i(6, 38), rng.i(8, 30)
-        for q in range(rng.i(5, 14)):
-            if y + q < T - 3: ov[y + q, x] = (46, 96, 86) if q < 8 else (30, 66, 60)
-    if kind in (-1, 0) and rng.p(35): rust(rng.i(8, 40), rng.i(8, 24), rng.i(2, 4), 1)
-    for _ in range(rng.i(4, 8)):
-        x, y = rng.i(3, 44), rng.i(3, 44)
-        if 2 <= t[y, x] <= 4: t[y, x] += rng.pick([-1, 1])
+        ov[y0 + 4:y0 + 12, x0 + 4:x0 + 17] = (6, 18, 14); ov[y0 + 4, x0 + 4:x0 + 17] = (38, 70, 60)
+        for k in range(11): ov[y0 + 8 + int(round(2 * np.sin(k * .9))), x0 + 5 + k] = (96, 240, 150)
+        for k, c in enumerate([(240, 90, 80), (240, 200, 70), (96, 240, 150)]): ov[y0 + 6, x0 + 20 + k * 2] = c
+        for k in range(3): ov[y0 + 15 + k * 3, x0 + 4:x0 + 24] = (30, 46, 54); ov[y0 + 16 + k * 3, x0 + 4:x0 + 24] = (60, 84, 94)
+    elif kind == 7:    # 窓: 24x24 のガラス（暗い青・斜めの照り・桟）。ときに割れ
+        gx, gy = 12, 12
+        ov[gy - 1:gy + 25, gx - 1:gx + 25] = PIP1
+        ov[gy - 1, gx - 1:gx + 25] = PIP3; ov[gy - 1:gy + 25, gx - 1] = PIP2; ov[gy + 24, gx - 1:gx + 25] = PIP0; ov[gy - 1:gy + 25, gx + 24] = PIP0
+        for y in range(gy, gy + 24):
+            for x in range(gx, gx + 24): ov[y, x] = GLS1 if y > gy + 12 else GLS0
+        for k in range(0, 40, 13):   # 斜めの照り
+            for q in range(12):
+                x, y = gx + 3 + k - q, gy + 2 + q
+                if gx <= x < gx + 24 and gy <= y < gy + 24: ov[y, x] = GLS2
+        ov[gy:gy + 24, gx + 11:gx + 13] = (70, 100, 116); ov[gy + 11:gy + 13, gx:gx + 24] = (70, 100, 116)   # 桟
+        if rng.p(50):   # 割れ
+            cx, cy = gx + rng.i(5, 18), gy + rng.i(4, 18)
+            for a in range(6):
+                ang = a * 1.05
+                for r in range(1, rng.i(4, 8)):
+                    x, y = int(round(cx + r * np.cos(ang))), int(round(cy + r * np.sin(ang)))
+                    if gx <= x < gx + 24 and gy <= y < gy + 24: ov[y, x] = (214, 236, 240)
+    if kind == -1 and rng.p(60):   # 縁の板の軽い汚れ（水垢の垂れ）
+        drip(rng.i(6, 40), rng.pick([12, 24]), rng.i(6, 12))
     return t, ov
 def material(rng, layer, variant=0):
     if layer == 4: return mat_ship(rng, variant)

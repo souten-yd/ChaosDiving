@@ -149,10 +149,14 @@ inline const std::array<uint8_t,256>& slotBaseTable(){
  return t;
 }
 inline int bandOfLayer(int layer){return layer<0?0:layer>=BANK_BANDS?BANK_BANDS-1:layer;}
+// 鳴き洞・研究所（帯 5・6）の素の壁の変種の選び方: 0〜3（面の質感）がほとんどで、4〜7（水晶・鉱脈・札・窓などの目立つ物）はまれ（洞は 1/32 ずつ・研究所は 2/32 ずつ）。
+// 目立つ物が壁じゅうに並ぶと雑然とするので、まれにだけ出す（tools/terrain_autotile.py の plain_variant と同じ）
+inline int autotilePlainVariant(uint32_t k,int band=5){k%=32u;if(band>=6)return k<24u?int(k%4u):4+int((k-24u)/2u);return k<28u?int(k%4u):4+int(k-28u);}
 inline uint16_t autotileIndex(int code,int c,int r,uint64_t seed,int layer=0){
  uint32_t h=uint32_t(c)*73856093u^uint32_t(r)*19349663u^(uint32_t(seed)*2654435761u);h^=h>>13;h*=0x5bd1e995u;h^=h>>15;
- const int slot=int(slotBaseTable()[size_t(code)])+int((h>>7)%uint32_t(autotileVariants(code)));
- return uint16_t(bandOfLayer(layer)*BANK_SLOT+slot);
+ const int band=bandOfLayer(layer);
+ const int slot=int(slotBaseTable()[size_t(code)])+(code==0&&band>=5?autotilePlainVariant(h>>7,band):int((h>>7)%uint32_t(autotileVariants(code))));
+ return uint16_t(band*BANK_SLOT+slot);
 }
 // ---- 海底
 template<int R> struct SeabedT{

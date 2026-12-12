@@ -41,10 +41,17 @@ def _slot_base():
     return a
 SLOT_BASE = _slot_base()
 def band_of_layer(layer): return max(0, min(BANDS - 1, layer))
+def plain_variant(k, band=5):
+    """鳴き洞・研究所（帯 5・6）の素の壁の変種の選び方: 0〜3（面の質感）がほとんどで、4〜7（水晶・鉱脈・札・窓などの目立つ物）はまれ（洞は 1/32 ずつ・研究所は 2/32 ずつ）。C++ の autotilePlainVariant と同じ"""
+    k %= 32
+    if band >= 6: return k % 4 if k < 24 else 4 + (k - 24) // 2
+    return k % 4 if k < 28 else 4 + (k - 28)
 def tile_index(code, c, r, seed, layer=0):
     h = ((c * 73856093) ^ (r * 19349663) ^ ((seed & 0xFFFFFFFF) * 2654435761 & 0xFFFFFFFF)) & 0xFFFFFFFF
     h ^= h >> 13; h = (h * 0x5bd1e995) & 0xFFFFFFFF; h ^= h >> 15
-    return band_of_layer(layer) * SLOT + SLOT_BASE[code] + ((h >> 7) % variants(code))
+    band = band_of_layer(layer)
+    v = plain_variant(h >> 7, band) if code == 0 and band >= 5 else (h >> 7) % variants(code)
+    return band * SLOT + SLOT_BASE[code] + v
 def cell_code(rows, c, r):
     def solid(c, r): return c < 0 or r < 0 or c >= COLS or r >= len(rows) or rows[r][c] == '#'
     code = 0

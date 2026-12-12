@@ -176,64 +176,9 @@ inline void drawShipRoom(Surface&g,Scenery&S,int room,float tm,float ax,float ay
    fillRect(g,{x,0,11,g.h},c0);fillRect(g,{x,0,1,g.h},c1);fillRect(g,{x+3,0,1,g.h},c1);
    for(int m=fdiv(oyn,96);m<=fdiv(oyn+g.h,96);m++){const int y=m*96+30-oyn;fillRect(g,{x-4,y,19,4},c0);fillRect(g,{x-4,y,19,1},c1);px(g,x-2,y+2,c1);px(g,x+12,y+2,c1);}}}
 }
-// ---- 鳴き洞（D2）・旧・海洋研究所（D3）の奥の壁。遺棄船と同じ作り（視差 0.55 の奥の壁＋0.8 の手前の影・光は S.sl へ積む）。部屋ごとの色と形だけ違う
-struct DunRoomDef{uint8_t wall[3],lo[3],hi[3];};
-static const DunRoomDef kCaveRoom[SHIP_ROOMS]={{{26,22,34},{20,17,28},{36,30,46}},{{22,24,40},{17,19,33},{32,36,56}},{{14,26,40},{10,20,32},{22,40,58}},{{34,26,30},{26,20,24},{48,36,38}}};
-static const DunRoomDef kLabRoom[SHIP_ROOMS]={{{18,32,44},{13,25,35},{28,48,62}},{{16,30,42},{11,23,33},{26,46,60}},{{12,22,32},{8,16,25},{20,36,48}},{{14,34,66},{10,26,52},{20,50,90}}};
-inline void drawDunRoom(Surface&g,Scenery&S,int dun,int room,float tm,float ax,float ay,int W,int H,int xa){
- if(room<0||room>=SHIP_ROOMS)room=room<0?0:SHIP_ROOMS-1;
- const DunRoomDef&D=dun==1?kCaveRoom[room]:kLabRoom[room];const float p=SHIP_PAR;
- const int ox=int(std::floor(ax*p))-W/2+xa,oy=int(std::floor(ay*p))-H/2;
- const uint16_t cw=rgb565(D.wall[0],D.wall[1],D.wall[2]),clo=dun==1?rgb565(D.lo[0]*3/2,D.lo[1]*3/2,D.lo[2]*3/2):rgb565(D.lo[0],D.lo[1],D.lo[2]),chi=dun==1?rgb565(D.hi[0]*2,D.hi[1]*2,D.hi[2]*2):rgb565(D.hi[0],D.hi[1],D.hi[2]);   // 洞の岩は壁より明るい段で重ねる
- auto hint=[&](int x,int y,int w,int h){if(S.nhint<SHIP_HINTS&&x<g.w&&x+w>0&&y<g.h&&y+h>0)S.hint[S.nhint++]={int16_t(x+xa),int16_t(y),int16_t(w),int16_t(h)};};
- auto light=[&](int x,int y,uint16_t c,int r,int a){if(S.nsl<SHIP_LIGHTS&&x>=-r&&x<g.w+r&&y>=-r&&y<g.h+r)S.sl[S.nsl++]={int16_t(x+xa),int16_t(y),c,uint8_t(r),uint8_t(a)};};
- fillRect(g,g.bounds(),cw);const float beat=coreBeat(tm);
- if(dun==1){
-  // 岩肌のまだら（16px の升ごとに明暗を網目で）→ 波打つ地層の筋 → 遠い岩柱と鍾乳石・石筍（視差 0.35）→ 近い岩柱と鍾乳石・石筍（0.55）→ 水晶の光
-  {const int RH=28;for(int m=fdiv(oy,RH);m<=fdiv(oy+g.h,RH);m++)for(int q=0;q<3;q++){const uint32_t h=sh2(uint32_t(m*3+q+room*977),uint32_t(31+q));const int w=30+int(h%90u),x0=int((h>>8)%uint32_t(g.w+120))-60+((ox>>3)%7),y=m*RH+int((h>>20)%14u)-oy,hh=5+int((h>>4)%9u);
-    ditherRect(g,x0,y,w,hh,(h>>16)&1?chi:clo,3+int((h>>12)%4u));ditherRect(g,x0+4,y+hh,w-8,2,(h>>16)&1?chi:clo,2);}}
-  for(int m=fdiv(oy,46);m<=fdiv(oy+g.h,46);m++){const uint32_t h=sh2(uint32_t(m+room*77),5u);const int base=m*46+int(h%16u)-oy;const float ph=float(h&63)*.1f;
-   for(int x=0;x<g.w;x+=8){const int y=base+int(3.f*std::sin(float(x+ox)*.045f+ph));fillRect(g,{x,y,8,2},clo);fillRect(g,{x,y+2,8,1},chi);if((h>>6)%3==0)ditherRect(g,x,y+3,8,5,clo,4);}}
-  const int topV=int(2.f*TILE),botV=int(25.f*TILE);
-  for(int layer=0;layer<2;layer++){
-   const float pp=layer==0?.35f:p;const int ox2=int(std::floor(ax*pp))-W/2+xa,oy2=int(std::floor(ay*pp))-H/2;
-   const uint16_t cf=layer==0?rgb565(D.lo[0]*3/4,D.lo[1]*3/4,D.lo[2]*3/4+1):rgb565(D.lo[0]*3/2+4,D.lo[1]*3/2+4,D.lo[2]*3/2+8),ce=layer==0?clo:chi;
-   const int ceilY=int(float(topV)*pp)-oy2,floorY=int(float(botV)*pp)-oy2,SP=layer==0?70:56;
-   for(int i=fdiv(ox2-30,SP);i<=fdiv(ox2+g.w+30,SP)+1;i++){const uint32_t h=sh2(uint32_t(i+room*313+layer*5000),11u);if(h%7==0)continue;
-    const int x=i*SP+int(h%40u)-ox2,ww=9+int((h>>8)%12u),hh=22+int((h>>16)%52u);const bool up=(h>>24)%3==0;   // up: 石筍
-    if((h>>28)%9==0){   // 岩柱: 天井から床まで（上下の端はふくらむ）
-     const int cw=ww+6;fillRect(g,{x-cw/2,ceilY-10,cw,floorY-ceilY+20},cf);fillRect(g,{x-cw/2,ceilY-10,1,floorY-ceilY+20},ce);fillRect(g,{x-cw/2-3,ceilY-10,cw+6,10},cf);fillRect(g,{x-cw/2-3,floorY,cw+6,10},cf);
-     if(layer==1)hint(x-cw/2,ceilY,1,floorY-ceilY);continue;}
-    for(int k=0;k<hh;k+=2){const int w2=std::max(2,ww*(hh-k)/hh);const int yy=up?floorY-k:ceilY+k-2;fillRect(g,{x-w2/2,yy,w2,2},cf);if(w2>4)fillRect(g,{x-w2/2,yy,1,2},ce);}
-    if(layer==1&&hh>40)hint(x-ww/2,up?floorY-hh:ceilY,ww,hh);}
-   }
-  // 手前の岩柱の影（視差 0.8）と、坑道の灯り・水晶の光
-  {const float pn=SHIP_PAR_NEAR;const int oxn=int(std::floor(ax*pn))-W/2+xa;const uint16_t c0=rgb565(D.lo[0]*2/3,D.lo[1]*2/3,D.lo[2]*2/3+2);
-   for(int i=fdiv(oxn-30,330);i<=fdiv(oxn+g.w+30,330);i++){const uint32_t h=sh2(uint32_t(i+room*131+400),17u);if(h%3==0)continue;const int x=i*330+60+int((h>>8)%180u)-oxn,w=18+int((h>>16)%18u);
-    fillRect(g,{x,0,w,g.h},c0);fillRect(g,{x,0,1,g.h},clo);for(int y=fdiv(0,40);y<g.h;y+=40+int((h>>4)%3u)*8)fillRect(g,{x-3,y,w+6,3},c0);}}
-  for(int i=fdiv(ox-30,96);i<=fdiv(ox+g.w+30,96);i++){const uint32_t h=sh2(uint32_t(i+room*17),3u);if(h%3)continue;const int x=i*96+int((h>>8)%60u)-ox,y=60+int((h>>14)%120u)-(oy>>2);
-   const bool blue=room==1||room==2;light(x,y,blue?rgb565(90,200,230):rgb565(230,170,80),blue?14:10,int(8+6*(blue?beat:1.f)));hint(x-2,y-2,5,5);
-   fillRect(g,{x-1,y-3,3,7},blue?rgb565(40,110,150):rgb565(150,100,40));fillRect(g,{x,y-5,1,11},blue?rgb565(110,210,240):rgb565(255,200,100));}
- }else{
-  // タイルの壁（格子・窓の帯・横の配管・縦の柱）
-  const int T=32;
-  for(int m=fdiv(oy,T);m<=fdiv(oy+g.h,T);m++){const int y=m*T-oy;fillRect(g,{0,y,g.w,1},clo);}
-  for(int n=fdiv(ox,T);n<=fdiv(ox+g.w,T);n++){const int x=n*T-ox;fillRect(g,{x,0,1,g.h},clo);}
-  for(int m=fdiv(oy,T*5);m<=fdiv(oy+g.h,T*5);m++){const int y=m*T*5+T-oy;
-   if(room==3){ // 沈んだ連絡橋: 壁が割れて外の海が見える
-    fillRect(g,{0,y,g.w,T*2},rgb565(12,30,58));ditherRect(g,0,y+T,g.w,T,rgb565(8,20,42),8);fillRect(g,{0,y-3,g.w,3},chi);fillRect(g,{0,y+T*2,g.w,3},clo);
-    for(int i=fdiv(ox-20,40);i<=fdiv(ox+g.w+20,40);i++){const uint32_t h=sh2(uint32_t(i+900),7u);if(h%3)continue;const int x=i*40+int(h%30u)-ox,hh=10+int((h>>8)%24u);fillRect(g,{x,y+T*2-hh,5,hh},rgb565(10,26,40));}
-    continue;}
-   fillRect(g,{0,y,g.w,T*2},clo);fillRect(g,{0,y,g.w,1},chi);fillRect(g,{0,y+T*2-1,g.w,1},chi);
-   for(int n=fdiv(ox,48);n<=fdiv(ox+g.w,48);n++){const uint32_t h=sh2(uint32_t(n+room*57+m*13),21u);const int x=n*48+4-ox;const bool on=h%4==0;
-    fillRect(g,{x,y+6,40,T*2-12},on?rgb565(16,56,64):rgb565(7,14,22));fillRect(g,{x,y+6,40,1},chi);
-    if(on){light(x+20,y+T,rgb565(110,230,220),18,int(5+3*beat));}}}
-  for(int m=fdiv(oy,T*5);m<=fdiv(oy+g.h,T*5);m++){const int y=m*T*5+T*3+8-oy;fillRect(g,{0,y,g.w,4},chi);fillRect(g,{0,y+4,g.w,2},clo);for(int n=fdiv(ox,96);n<=fdiv(ox+g.w,96);n++)fillRect(g,{n*96-ox,y-2,3,8},clo);hint(0,y,g.w,2);}
-  {const float pn=SHIP_PAR_NEAR;const int oxn=int(std::floor(ax*pn))-W/2+xa;const uint16_t c0=rgb565(D.lo[0]*2/3,D.lo[1]*2/3,D.lo[2]*2/3+2);
-   for(int i=fdiv(oxn-20,270);i<=fdiv(oxn+g.w+20,270);i++){const uint32_t h=sh2(uint32_t(i+room*131+700),17u);if(h%4==0)continue;const int x=i*270+40+int((h>>8)%170u)-oxn;fillRect(g,{x,0,12,g.h},c0);fillRect(g,{x,0,1,g.h},chi);fillRect(g,{x+11,0,1,g.h},clo);}}
-  if(room!=3)for(int i=fdiv(ox-30,200);i<=fdiv(ox+g.w+30,200);i++){const uint32_t h=sh2(uint32_t(i+room*29),33u);const bool on=((int(tm*.5f)+int(h>>20))&5)!=0;if(h%3)continue;const int x=i*200+int(h%120u)-ox,y=40+int((h>>10)%60u);light(x,y,on?rgb565(120,240,230):rgb565(220,60,60),on?16:8,int(on?8:12));}
- }
 }
+#include "dive3_dunwall.h"   // 鳴き洞（D2）・旧・海洋研究所（D3）の奥の壁（drawDunRoom）
+namespace v3 {
 // 奥の壁の全部（持っている部屋を、部屋の境で切って描く）。船内の背景の単色の代わり
 inline void drawShipBack(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy){
  S.nsl=0;S.nhint=0;
@@ -252,10 +197,19 @@ inline void drawShipGlow(Surface&g,const Scenery&S,const Game&G,float tm,int cx,
    if(dive3::ambient16(float(my+cy),dk)>5||solid(fdiv(mx+cx,TILE),fdiv(my+cy,TILE))||solid(fdiv(Hn.x+cx,TILE),fdiv(Hn.y+cy,TILE))||solid(fdiv(Hn.x+Hn.w-1+cx,TILE),fdiv(Hn.y+Hn.h-1+cy,TILE)))continue;
    if(hyp(float(mx-lx),float(my-ly))<lr+16.f)continue;
    fillRect(g,{Hn.x,Hn.y,Hn.w,Hn.h},hc);}}
+ {const float lr=G.fx.lightR*G.bfx.light;const int lx=int(G.d.x)-cx,ly=int(G.d.y)-cy;
  for(int i=0;i<S.nsl;i++){const ShipLight&L=S.sl[i];
   if(solid(fdiv(L.x+cx,TILE),fdiv(L.y+cy,TILE)))continue;
+  if(L.kind){   // 光る物の形（水晶・苔・茸・水槽の液・光る粒）: ライトの届く所は暗さの前の絵が見えているので、重ねない（潜水士や魚の上に描かない）
+   const float dd=hyp(float(L.x-lx),float(L.y-ly));
+   if(L.kind==5){if(dd<22.f)continue;}
+   else{const int up=(L.seed&4u)?-6:6;if(solid(fdiv(L.x-8+cx,TILE),fdiv(L.y-up+cy,TILE))||solid(fdiv(L.x+8+cx,TILE),fdiv(L.y-up+cy,TILE)))continue;
+    if(L.r)glow(g,L.x,L.y,L.r,L.c,.05f+.004f*L.a);
+    if(dd>lr*.8f+10.f){
+     if(L.kind==1)caveCrystal(g,L.x,L.y,L.seed);else if(L.kind==2)caveMoss(g,L.x,L.y,L.seed);else if(L.kind==3)caveShroom(g,L.x,L.y+3,L.seed);}
+    continue;}}
   if(L.r)glow(g,L.x,L.y,L.r,L.c,.05f+.004f*L.a);
-  px(g,L.x,L.y,L.c,L.a);px(g,L.x+1,L.y,L.c,L.a);if(L.r){px(g,L.x,L.y+1,L.c,L.a);px(g,L.x+1,L.y+1,L.c,L.a);}}
+  px(g,L.x,L.y,L.c,L.a);px(g,L.x+1,L.y,L.c,L.a);if(L.r){px(g,L.x,L.y+1,L.c,L.a);px(g,L.x+1,L.y+1,L.c,L.a);}}}
 }
 // ---- 非常灯の明かり。save: 暗さの前（画面にある灯の周りの画素を取っておく）→ restore: 暗さの後（円の中を網目で戻し、赤いにじみを足す）
 inline void shipPoolsSave(Surface&g,Scenery&S,float tm,int cx,int cy){
