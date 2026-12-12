@@ -436,13 +436,14 @@ private:
  }
  // 泡の跳ね返りの回数: バイオームの値。D6 結晶の書庫の中は結晶の壁なので 3 回まで（反射で結晶を灯す）
  int bounceMax()const{int b=bfx.bounces;if(dun==DUN_D6)b=std::max(b,3);if(bounceCap>=0)b=std::min(b,bounceCap);return b;}
- // 結晶（D6）: 泡が当たると灯る。0＝扉 1・1→2 の順で扉 2（先に 2 を打つと「順番が違う」）・3＝扉 3。灯した結晶は DunRun の lit に残る（作り直しても灯ったまま）
+ // 結晶（D6）: 壁で跳ね返った泡（1 回以上）が当たると灯る。0＝扉 1・1→2 の順で扉 2（先に 2 を打つと「順番が違う」）・3＝扉 3。灯した結晶は DunRun の lit に残る（作り直しても灯ったまま）
  void crystalShot(const Shot&s){
   if(dun!=DUN_D6)return;
   for(Seabed*z:{&sb,nbOn?&nb:(Seabed*)nullptr}){if(!z)continue;const float ox=zoneX(*z);
    for(auto&o:z->items)if(o.kind==ObjKind::Crystal){
     const float cx=ox+o.c*TILE,cy=o.r*TILE;if(hyp(s.x-cx,s.y-cy)>26.f)continue;
     const int id=o.tag&3;uint8_t&lit=R().lit;if(lit&(1u<<id))continue;
+    if(s.bounces<1){if(bannerCool<=0){ring(cx,cy,4,40,.4f,'r');ev("bubble_miss",.3f,.8f);bannerCool=.6f;}continue;}   // 結晶は壁で跳ね返った泡にだけ応える（直射では灯らない＝反射の謎解き）。bannerCool は連続で鳴らさないため
     if(id==2&&!(lit&2)){if(bannerCool<=0){showBanner(12,2.2f);bannerCool=1.2f;ring(cx,cy,5,60,.6f,'r');ev("bubble_miss",.5f,.6f);}continue;}
     lit|=uint8_t(1u<<id);ring(cx,cy,7,90,.8f,'s');spawnSpark(cx,cy,14,'s',120);ev("beacon_chime",.8f,1.f+.12f*float(id));showBanner(11,1.8f);flash=.2f;
     if(id==0)openDoor(1);else if(id==2)openDoor(2);else if(id==3)openDoor(3);

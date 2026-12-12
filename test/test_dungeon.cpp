@@ -105,7 +105,7 @@ int main(){
   tele(G,float(pl[0].zone)*WW+WW*.5f,400);run(G,.2f);Pt ep{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==dn+1)ep={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};tele(G,ep.x,ep.y);run(G,.1f);CHECK(G.dun==dn,"入った");
   G.R().doors=dunDoorMask(dn);G.R().keyTaken=true;const Seabed t=buildDunRoom(dn,2,sea,G.R());tele(G,2*WW+t.start.x,t.start.y);run(G,.5f);CHECK(G.sb.zone==2,"機関室へ");
   G.air=.05f;bool surfaced=false;for(int i=0;i<60*400&&!surfaced;i++){G.update(1.f/60);G.events.clear();surfaced=G.state==State::Surface||G.state==State::Result;}
-  if(!(G.autoReturned&&surfaced))std::printf("dn=%d zone=%d dun=%d state=%d air=%.1f x=%.0f y=%.0f\n",dn,G.sb.zone,G.dun,int(G.state),G.air,G.d.x,G.d.y);CHECK(G.autoReturned&&surfaced,"自動帰還が出口の扉を抜けて海の水面まで帰る");CHECK(G.dun<0,"帰り着いたときは海の側");}
+  if(!(G.autoReturned&&surfaced))std::printf("dn=%d zone=%d dun=%d state=%d air=%.1f x=%.0f y=%.0f\n",dn,G.sb.zone,G.dun,int(G.state),G.air,G.d.x,G.d.y);CHECK(G.autoReturned&&surfaced,"自動帰還が出口の扉を抜けて海の水面まで帰る");if(G.dun>=0)std::printf("dn=%d dun=%d zone=%d state=%d x=%.0f y=%.0f\n",dn,G.dun,G.sb.zone,int(G.state),G.d.x,G.d.y);CHECK(G.dun<0,"帰り着いたときは海の側");}
  }
  // ⑤ 仕掛け: 鍵→扉・盤→扉・宝箱・記録・番人
  {const uint64_t sea=dunFindSea(mix64(13*7919),0);DunPlan pl[2];dunPlan(sea,pl);Game G=mk(sea);G.start();tele(G,float(pl[0].zone)*WW+WW*.5f,400);run(G,.2f);
@@ -222,18 +222,20 @@ int main(){
   Pt ep{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Entrance&&o.tag==6)ep={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};tele(G,ep.x,ep.y);run(G,.1f);CHECK(G.dun==DUN_D6,"結晶の書庫へ入った");
   CHECK(G.bounceMax()>=3,"D6 の中では泡が 3 回まで跳ね返る");
   // 結晶を泡で灯せるか: 位置を 1 マス刻み・角度 48 方向で掃く。灯る組み合わせがあれば解ける（跳ね返りだけで届く解も数える）
-  auto lights=[&](int id,int cap){G.bounceCap=cap;const float rx=G.zoneX(G.sb);for(float py=3;py<=26;py+=.5f)for(float px=2;px<=38;px+=.5f){if(solidAt(rx+px*TILE,py*TILE))continue;
+  auto lights=[&](int id,int cap,float step=.5f){G.bounceCap=cap;const float rx=G.zoneX(G.sb);std::vector<Pt> avoid;for(auto&o:G.sb.items)if(o.kind==ObjKind::DunExit||o.kind==ObjKind::Chest||o.kind==ObjKind::Note||o.kind==ObjKind::Door)avoid.push_back({rx+o.c*TILE,o.r*TILE});   // 出口・宝箱・記録・扉の上は掃かない（潜水士が出てしまう・取ってしまう）
+   for(float py=3;py<=26;py+=step)for(float px=2;px<=38;px+=step){if(solidAt(rx+px*TILE,py*TILE))continue;bool nr=false;for(auto&a:avoid)if(hyp(rx+px*TILE-a.x,py*TILE-a.y)<60)nr=true;if(nr)continue;
     for(int a=0;a<48;a++){const float an=a*6.2832f/48;tele(G,rx+px*TILE,py*TILE);G.fish.clear();G.schools.clear();G.shotsLive.clear();G.d.cool=0;G.air=G.fx.airMax;G.R().lit&=uint8_t(~(1u<<id));G.shootFree(100*std::cos(an),100*std::sin(an),3,false);run(G,.9f);
      if(G.R().lit&(1u<<id)){G.bounceCap=-1;return true;}}}G.bounceCap=-1;return false;};
-  std::printf("D6 zone %d dun %d state %d air %.1f items %zu\n",G.sb.zone,G.dun,int(G.state),G.air,G.sb.items.size());CHECK(lights(0,-1),"結晶 0 は泡で灯せる");G.R().lit=0;G.R().doors=0;
+  std::printf("D6 zone %d dun %d state %d air %.1f items %zu\n",G.sb.zone,G.dun,int(G.state),G.air,G.sb.items.size());CHECK(lights(0,-1),"結晶 0 は泡で灯せる");CHECK(!lights(0,0,1.f),"結晶 0 は跳ね返り 0 回（直射）では灯らない");CHECK(lights(0,2),"結晶 0 は跳ね返り 1〜2 回で灯せる");std::printf("結晶 0: 跳ね返り 1 回で灯る=%d\n",int(lights(0,1)));G.R().lit=0;G.R().doors=0;
   tele(G,1*WW+G.sb.start.x,G.sb.start.y);run(G,.4f);CHECK(G.sb.zone==1,"閲覧の間へ");
   G.R().lit=0;G.bannerCool=0;
-  {Pt c2{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Crystal&&o.tag==2)c2={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};G.shotsLive.clear();Shot sh{};sh.x=c2.x;sh.y=c2.y;sh.vx=sh.vy=0;sh.life=1;G.crystalShot(sh);CHECK(!(G.R().lit&4)&&G.banner==12,"結晶 2 を先に打つと灯らず、順番の札が出る");}
-  {Pt c1{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Crystal&&o.tag==1)c1={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};Shot sh{};sh.x=c1.x;sh.y=c1.y;sh.life=1;G.crystalShot(sh);CHECK(G.R().lit&2,"結晶 1 は灯る");
-   Pt c2{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Crystal&&o.tag==2)c2={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};Shot s2{};s2.x=c2.x;s2.y=c2.y;s2.life=1;G.crystalShot(s2);CHECK((G.R().lit&4)&&(G.R().doors&4),"1 の次に 2 を灯すと扉 2 が開く");}
+  {Pt c2{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Crystal&&o.tag==2)c2={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};G.shotsLive.clear();Shot sh{};sh.x=c2.x;sh.y=c2.y;sh.vx=sh.vy=0;sh.life=1;sh.bounces=1;G.crystalShot(sh);CHECK(!(G.R().lit&4)&&G.banner==12,"結晶 2 を先に打つと灯らず、順番の札が出る");}
+  {Pt c1{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Crystal&&o.tag==1)c1={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};Shot sh0{};sh0.x=c1.x;sh0.y=c1.y;sh0.life=1;G.crystalShot(sh0);CHECK(!(G.R().lit&2),"結晶 1 は直射（跳ね返り 0 回）では灯らない");Shot sh{};sh.x=c1.x;sh.y=c1.y;sh.life=1;sh.bounces=1;G.crystalShot(sh);CHECK(G.R().lit&2,"結晶 1 は灯る");
+   Pt c2{};for(auto&o:G.sb.items)if(o.kind==ObjKind::Crystal&&o.tag==2)c2={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};Shot s2{};s2.x=c2.x;s2.y=c2.y;s2.life=1;s2.bounces=1;G.crystalShot(s2);CHECK((G.R().lit&4)&&(G.R().doors&4),"1 の次に 2 を灯すと扉 2 が開く");}
   CHECK(lights(1,-1)&&lights(2,-1),"結晶 1・2 も泡で灯せる");
+  CHECK(!lights(1,0,1.f)&&!lights(2,0,1.f),"結晶 1・2 は跳ね返り 0 回（直射）では灯らない");CHECK(lights(1,2)&&lights(2,2),"結晶 1・2 は跳ね返り 1〜2 回で灯せる");std::printf("結晶 1: 1 回で=%d・結晶 2: 1 回で=%d\n",int(lights(1,1)),int(lights(2,1)));
   {const Seabed t=buildDunRoom(DUN_D6,1,sea,G.R());bool dc=false;for(auto&o:t.items)if(o.kind==ObjKind::Door&&o.tag==2)dc=t.solid(int(o.c),int(o.r));CHECK(!dc,"作り直しても開いた扉は開いたまま");}
-  G.R().doors=dunDoorMask(DUN_D6);G.R().lit=15;tele(G,2*WW+G.sb.start.x,G.sb.start.y);run(G,.4f);CHECK(G.sb.zone==2,"結晶の温室へ");
+  G.R().doors=dunDoorMask(DUN_D6);G.R().lit=15;tele(G,2*WW+G.sb.start.x,G.sb.start.y);run(G,.4f);CHECK(G.sb.zone==2,"結晶の温室へ");CHECK(lights(3,-1),"結晶 3 は泡で灯せる");CHECK(!lights(3,0,1.f),"結晶 3 は跳ね返り 0 回（直射）では灯らない");CHECK(lights(3,2),"結晶 3 は跳ね返り 1〜2 回で灯せる");std::printf("結晶 3: 1 回で=%d\n",int(lights(3,1)));G.R().lit=15;
   Pt cp{},np{};for(auto&o:G.sb.items){if(o.kind==ObjKind::Chest&&o.tag==0)cp={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};if(o.kind==ObjKind::Note)np={G.zoneX(G.sb)+o.c*TILE,o.r*TILE};}
   CHECK(cp.x>0,"最奥の宝箱がある");tele(G,np.x,np.y);run(G,.1f);CHECK(G.noteId==5*3+2&&(G.R().notes&4),"古い海の記録が読める");
   tele(G,cp.x,cp.y);run(G,.1f);CHECK((G.R().chests&1)&&(G.R().lootNow&1),"最奥の宝を取る");{const int ln=G.R().lootNow;run(G,1.f);CHECK(G.R().lootNow==ln&&(ln&1),"報酬は 1 回だけ（掃引で通った脇の宝箱は別）");}}
