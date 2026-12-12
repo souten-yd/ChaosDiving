@@ -216,8 +216,18 @@ def icons():
     for k, fr in (('aji', 'aji_0'), ('ika', 'ika_0'), ('tako', 'tako_0'), ('star', 'star_1')):   # 新しい魚の画面（2 倍）
         s = crop(M.spr(fr)); out['ix_' + k] = s.resize((s.width * 2, s.height * 2), Image.NEAREST)
     out['i_diver'] = crop(M.diver('idle_0'))
+    out['i_diver_c0'] = costume_tint(out['i_diver'])   # 衣装 0（白鳥丸の船長服）: 潜水の色替え（src/dive3_view.h の costumeT＝sw{1,2,0}・gain{26,17,16}）と同じ式
     out['i_uki2'] = crop(M.spr('uki_0')); out['i_buoy'] = half(M.spr('beacon_on_0')); out['i_pier'] = pier_icon()   # 画面の作り直し 2
     return out
+
+
+def costume_tint(im):
+    """dive3::Tint と同じ式（5 ビット段・入れ替え 1,2,0・倍率 26/16,17/16,16/16）で潜水士の絵に衣装の色を掛ける。"""
+    a = np.asarray(im.convert('RGBA')).astype(int).copy(); sw = (1, 2, 0); gain = (26, 17, 16)
+    q = [a[..., k] >> 3 for k in range(3)]
+    for k in range(3):
+        o = np.clip(q[sw[k]] * gain[k] // 16, 0, 31); a[..., k] = (o << 3) | (o >> 2)
+    return Image.fromarray(a.astype('uint8'), 'RGBA')
 
 
 # ------------------------------------------------------------ 潜水の札（ui/l_*.png）。海の上に重ねるので、暗い縁を 1 画素つける
@@ -225,6 +235,26 @@ DIVE_LABELS = {'l_auto': ('自動帰還', 12, 'WA'), 'l_kanki': ('帰還', 10, '
 # スペシャルダンジョン D1 の報酬（結果の「発見」の画面）と港の小さな札
 plate('dn_t0', '遺棄船「白鳥丸」', 12, 'LT'); plate('dn_first', '初踏破', 12, 'WA'); plate('dn_xc0', '白鳥丸の船長服', 12, 'WH'); plate('dn_xb0', '漁船改・はくちょうの設計図', 12, 'WH')
 plate('dn_xs0', '船長の手袋', 12, 'WH'); plate('dn_rep', '素材と お金', 12, 'WH'); plate('dn_side', '脇の宝箱: 素材', 12, 'WH'); plate('dn_h', '白鳥丸', 10, 'LT')
+# 工房の「潜水艇」「艇の部品」「スーツ」「衣装」の頁（P4b・include/chaos/submarine.hpp・workshop_rows.hpp）。名前は 28 文字まで・行の効果は 13 文字ほど
+HULLS = [('小舟', '星灯標の区へ 下ろす'), ('漁船改・はくちょう', '訪れた区へ・かご +2'), ('エビ型探査艇', '腕とソナー・訪れた区へ'), ('マンタ型高速艇', '帰りが速い・先の区へ'), ('深海の鐘', '耐圧・深場の空気が楽'), ('星船の脱出艇', '全部の枠・2 つ先の区へ')]
+PARTS = [('推進', '泳ぐ速さが 上がる'), ('灯り', 'ライトが 広く 明るい'), ('腕', '遠くの かけらを 拾う'), ('ソナー', '海図に 入口が 出る'), ('倉', 'かごの枠が 増える'), ('特殊', '出発の空気が 増える')]
+SUITS = [('兜', 'ライト・放射の盾'), ('空気筒', 'ボンベ・熱水の冷却'), ('足ひれ', '速さ・氷と海溝の備え'), ('手袋', '泡の力・磁石の遮り'), ('背負い', 'かご・重力と時の錨')]
+SUIT_PERK = ['ライトが 明るい', '空気が 増える', '泳ぎが 速い', '泡の力が 増す', 'かごが 広がる']
+SUIT_GUARD = ['放射の盾（墜落痕）', '冷却の被膜（熱水）', '氷のグリップ・海溝', '磁石の遮り', '重力の錨・時の錨']
+COSTUMES = [('ふつうの潜水服', '特典は なし'), ('白鳥丸の船長服', '売値 +5%')]
+for _i, _t in enumerate(['工房・潜水艇', '工房・艇の部品', '工房・スーツ', '工房・衣装']): plate(f'g_tp{_i + 2}', _t, 13, 'CR')
+for _i, (_n, _e) in enumerate(HULLS): plate(f'hn{_i}', _n, 12, 'WH'); plate(f'hn{_i}h', _n, 12, 'LT'); plate(f'he{_i}', _e, 10, 'GY')
+for _i, (_n, _e) in enumerate(PARTS): plate(f'pk{_i}', _n, 12, 'WH'); plate(f'pk{_i}h', _n, 12, 'LT'); plate(f'pe{_i}', _e, 10, 'GY')
+for _i, (_n, _e) in enumerate(SUITS): plate(f'su{_i}', _n, 12, 'WH'); plate(f'su{_i}h', _n, 12, 'LT'); plate(f'ue{_i}', _e, 10, 'GY'); plate(f'sp{_i}', SUIT_PERK[_i], 10, 'WH'); plate(f'sg{_i}', SUIT_GUARD[_i], 10, 'C2')
+for _i, (_n, _e) in enumerate(COSTUMES): plate(f'cw{_i}', _n, 12, 'WH'); plate(f'cw{_i}h', _n, 12, 'LT'); plate(f'ce{_i}', _e, 10, 'GY')
+plate('hn_u', '？？？', 12, 'GY'); plate('he_u', '設計図を まだ 持っていない', 10, 'GY'); plate('cw_u', '？？？', 12, 'GY'); plate('ce_u', 'ダンジョンで 手に入る', 10, 'GY'); plate('pk_no', 'この艇には 枠が ない', 10, 'GY')
+for _i, (_t, _c) in enumerate([('なし', 'GY'), ('普通', 'WH'), ('珍しい', 'C2'), ('星船製', 'LT')]): plate(f'pt{_i}', _t, 10, _c)
+plate('hs_u1', '設計図が まだ ない', 10, 'GY'); plate('hs_u2', 'ダンジョンで 探す', 10, 'GY'); plate('hs_home', '帰りの空気', 10, 'C1'); plate('hs_deep', '深場の空気', 10, 'C1'); plate('hs_lamp', '星灯標の区だけ', 10, 'WH')
+plate('hs_drop', '下ろせる 第', 10, 'C1'); plate('hs_ku', '区まで', 10, 'C1'); plate('hs_slot', '部品の枠', 10, 'C1'); plate('hs_cap2', '部品の段 〜', 10, 'C1'); plate('hs_now', 'いまの段', 10, 'C1'); plate('hs_guard', '備えの強さ', 10, 'C1')
+plate('hs_cos', '衣装', 10, 'C1'); plate('hs_cosn', '見た目だけ・特典あり', 10, 'GY')
+plate('ws_own', '建造済み', 10, 'C1'); plate('ws_ride', '乗船中', 10, 'LT'); plate('ws_worn', '着用中', 10, 'LT'); plate('ws_has', '持っている', 10, 'C1')
+plate('g_build', 'つくる', 13, 'LT'); plate('g_ride', 'のる', 13, 'LT'); plate('g_riding', '乗っています', 12, 'GY'); plate('g_unk', 'まだ ない', 13, 'GY'); plate('g_noslot', '枠が ない', 13, 'GY'); plate('g_wear', '着る', 13, 'LT'); plate('g_worn', '着ています', 12, 'GY')
+plate('z_sub', '潜水艇で 下ろす', 10, 'C1'); plate('z_sonar', '入口', 10, 'LT'); plate('h_sub', '潜水艇', 10, 'LT')
 def dive_labels():
     from PIL import ImageFilter
     for name, (text, size, col) in DIVE_LABELS.items():

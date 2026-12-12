@@ -58,6 +58,24 @@ int main(int argc,char**argv){
   // 見本に無い状態（新しい遊び始め・最大・後ろのページ）。表示が崩れないかを目で見る
   else if(n=="shop_arm"){p.research=true;p.excluded=2;p.signature=1;p.reputation=20;p.request=2;p.stock[0]=6;p.stock[1]=2;p.stock[3]=1;DRAW(drawShop,gm,1);}
   else if(n=="shop_new"){p.coins=0;DRAW(drawShop,gm);}
+  // 工房の新しい頁（P4b）: 艇体・艇の部品・スーツ・衣装
+  else if(n.rfind("ws_",0)==0){
+   p.coins=48000;p.parts=12;p.mats={9,6,4,7};p.day=3;p.dunCleared=1;p.costumes=1;p.suitParts=1;p.blueprints=1;
+   if(n=="ws_hull"){p.subBuilt=2;p.subHull=1;u.gearPage=2;u.gearSel=1;}                               // 建造済みのはくちょうに乗る
+   else if(n.rfind("ws_hull_sel",0)==0){p.blueprints=31;p.subBuilt=62;p.subHull=unsigned(atoi(n.c_str()+11))>0?uint8_t(atoi(n.c_str()+11)):1;u.gearPage=2;u.gearSel=atoi(n.c_str()+11);}   // 6 つの船体の絵を順に
+   else if(n=="ws_hull_build"){u.gearPage=2;u.gearSel=1;}                                              // 設計図あり・まだ建てていない（建造できる）
+   else if(n=="ws_hull_short"){p.mats={1,0,0,0};u.gearPage=2;u.gearSel=1;}                           // 素材が足りない（赤）
+   else if(n=="ws_hull_unk"){p.subBuilt=2;p.subHull=1;u.gearPage=2;u.gearSel=3;}                     // 設計図がまだ無い（？）
+   else if(n=="ws_parts"){p.subBuilt=2;p.subHull=1;p.subParts={1,1,0,0,1,0};u.gearPage=3;u.gearSel=1;}
+   else if(n=="ws_parts_full"){p.blueprints=31;p.subBuilt=62;p.subHull=5;p.subParts={3,3,2,1,3,2};u.gearPage=3;u.gearSel=5;}
+   else if(n=="ws_suit"){p.suit={1,2,0,1,0};u.gearPage=4;u.gearSel=2;}
+   else if(n=="ws_suit_max"){p.suit={3,3,3,3,3};u.gearPage=4;u.gearSel=4;}
+   else if(n=="ws_wear"){p.costumeWorn=255;u.gearPage=5;u.gearSel=1;}                                  // 着られる
+   else if(n=="ws_wear_on"){p.costumeWorn=0;u.gearPage=5;u.gearSel=1;}                                 // 着ている
+   else if(n=="ws_wear_unk"){p.costumeWorn=0;u.gearPage=5;u.gearSel=3;}
+   DRAW(drawGear,gm,u);}
+  else if(n=="harbor_sub"){p.stock[0]=6;p.blueprints=1;p.subBuilt=2;p.subHull=1;DRAW(drawHarbor,gm,u);}
+  else if(n.rfind("chartsub_",0)==0){p.speciesSeen=0xF;p.seaVisited=0x3F;p.seaLamps=1;const bool far=n.find("_far")!=std::string::npos;p.subBuilt=far?8:2;p.subHull=far?3:1;p.blueprints=5;p.subParts={0,0,0,1,0,0};p.dunEntered=0;u.chartIdx=unsigned(atoi(n.c_str()+9));DRAW(drawChart,gm,u);}
   else if(n=="gear_max"){p.parts=0;p.coins=30;p.rig={4,4,4,4,4,4,3,3,3};u.gearPage=1;u.gearSel=8;DRAW(drawGear,gm,u);}
   else if(n=="journal_p7"){p.speciesSeen=(uint64_t(1)<<49)|(uint64_t(1)<<48)|1;u.jPage=6;DRAW(drawJournal,gm,u);}
   else if(n=="harbor_gain"){p.coins=123456;p.day=7;p.mission.active=false;u.gain=905;u.sound=0;DRAW(drawHarbor,gm,u);}

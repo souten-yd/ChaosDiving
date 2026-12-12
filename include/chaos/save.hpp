@@ -21,7 +21,7 @@ using RecordV16=std::array<uint8_t,259>;   // V16: 海（12 区）の記録（�
 using RecordV17=std::array<uint8_t,288>;   // V17: 釣り F2（この海の魚の残り・釣り尽くした記録・素材 4 種・寄せ餌の段）を足した
 using RecordV18=std::array<uint8_t,313>;   // V18: 釣り F3（星船の技術の段・ウキの群れが最後に数えた時刻・留守の間の釣果）を足した
 using RecordV19=std::array<uint8_t,419>;   // V19: スキル・経験・星の記憶・64bit のお金（インフレ感 6c）を足した
-using Record=std::array<uint8_t,436>;   // V20: スペシャルダンジョン（入った・取った宝箱・踏破・衣装・設計図の欠片・スーツの改良部品・読んだ記録）を足した
+using RecordV20=std::array<uint8_t,436>;   // V20: スペシャルダンジョン（入った・取った宝箱・踏破・衣装・設計図の欠片・スーツの改良部品・読んだ記録）を足した
 template<class R> inline void put(R&r,int off,uint64_t v,int n){for(int i=0;i<n;i++)r[off+i]=uint8_t(v>>(8*i));}
 template<class R> inline uint64_t get(const R&r,int off,int n){uint64_t v=0;for(int i=0;i<n;i++)v|=uint64_t(r[off+i])<<(8*i);return v;}
 inline uint32_t checksum(const uint8_t*p,size_t n){uint32_t crc=0xffffffffu;while(n--){crc^=*p++;for(int i=0;i<8;i++)crc=(crc>>1)^(0xedb88320u & (0u-(crc&1u)));}return ~crc;}
@@ -178,7 +178,7 @@ inline bool decode(const RecordV16&r,Campaign&c,uint32_t&gen){
  const uint64_t visited=get(r,249,2),stars=get(r,251,2);const uint8_t lamps=r[253],start=r[254];
  if(visited>=4096||(stars&~visited)||lamps>=8)return false;
  for(int k=0;k<3;k++)if(((lamps>>k)&1u)&&!((visited>>lampZoneOf(k))&1u))return false;
- if(start!=0&&!(lampIndexOf(start)>=0&&((lamps>>lampIndexOf(start))&1u)))return false;
+ if(start>=SeaZones||(start!=0&&!(lampIndexOf(start)>=0&&((lamps>>lampIndexOf(start))&1u))&&!((visited>>start)&1u)))return false;   // 灯した星灯標か、訪れた区（潜水艇 V21 が下ろした区）。潜水艇で下ろせる区かどうかは V21 の decode が確かめる
  RecordV15 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
  next.seaVisited=uint16_t(visited);next.seaStars=uint16_t(stars);next.seaLamps=lamps;next.seaStart=start;c=next;gen=n;return true;
 }
@@ -232,12 +232,12 @@ inline bool decode(const RecordV19&r,Campaign&c,uint32_t&gen){
 // 424: 衣装（2）・426: 設計図の欠片（2）・428: スーツの改良部品（2）・430: 読んだ記録（2）。古い保存（V19 以前）は全部 0 で読む（海は未踏・衣装なし）。
 constexpr int DunOff=419,DunEnd=DunOff+13;
 static_assert(DunEnd+4==436,"V20 の大きさ（ダンジョンの項目を足したら Record の大きさと journal を直す）");
-inline Record encode(const Campaign&c,uint32_t gen){
- Record r{};auto p=encodeV19(c,gen);std::copy(p.begin(),p.end(),r.begin());
+inline RecordV20 encodeV20(const Campaign&c,uint32_t gen){
+ RecordV20 r{};auto p=encodeV19(c,gen);std::copy(p.begin(),p.end(),r.begin());
  r[DunOff]=c.dunEntered;put(r,DunOff+1,c.dunLooted,2);r[DunOff+3]=c.dunCleared;r[DunOff+4]=c.costumeWorn;put(r,DunOff+5,c.costumes,2);put(r,DunOff+7,c.blueprints,2);put(r,DunOff+9,c.suitParts,2);put(r,DunOff+11,c.dunNotes,2);
  put(r,DunEnd,checksum(r.data(),DunEnd),4);return r;
 }
-inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+inline bool decode(const RecordV20&r,Campaign&c,uint32_t&gen){
  if(get(r,DunEnd,4)!=checksum(r.data(),DunEnd))return false;
  const uint8_t entered=r[DunOff],cleared=r[DunOff+3],worn=r[DunOff+4];const uint64_t looted=get(r,DunOff+1,2),costumes=get(r,DunOff+5,2),bp=get(r,DunOff+7,2),suit=get(r,DunOff+9,2),notes=get(r,DunOff+11,2);
  if(entered>=(1u<<DunLootCount)||cleared>=(1u<<DunLootCount)||looted>=(1ull<<(DunLootCount*2))||costumes>=(1ull<<CostumeCount)||bp>=(1ull<<BlueprintCount)||suit>=(1ull<<SuitPartCount)||notes>=(1ull<<DunNoteCount))return false;
@@ -246,5 +246,29 @@ inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
  if((costumes||bp||suit)&&!cleared)return false;                                              // 看板の報酬は踏破してから
  RecordV19 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
  next.dunEntered=entered;next.dunLooted=uint16_t(looted);next.dunCleared=cleared;next.costumeWorn=worn;next.costumes=uint16_t(costumes);next.blueprints=uint16_t(bp);next.suitParts=uint16_t(suit);next.dunNotes=uint16_t(notes);c=next;gen=n;return true;
+}
+// V21: 潜水艇とスーツ（WORLD_PLAN 4c・4d・8 の P4b）。432: 建造した船体（bit=船体の番号 1〜5）・433: 乗っている船体（0〜5）・434: 部品の段（6 枠・1 バイトずつ 0..3）・440: スーツの段（5 枠・0..3）。
+// 古い保存（V20 以前）は船体なし（小舟）・部品 0・スーツ 0 で読む（衣装の着ている番号は V20 から）。
+constexpr int SubOff=432,SubEnd=SubOff+13;
+static_assert(SubEnd+4==449,"V21 の大きさ（潜水艇の項目を足したら Record の大きさと journal を直す）");
+using Record=std::array<uint8_t,449>;
+inline Record encode(const Campaign&c,uint32_t gen){
+ Record r{};auto p=encodeV20(c,gen);std::copy(p.begin(),p.begin()+DunEnd,r.begin());   // V20 の中身（検査の値は取り除く）
+ r[SubOff]=c.subBuilt;r[SubOff+1]=c.subHull;for(int i=0;i<PartKinds;i++)r[SubOff+2+i]=c.subParts[size_t(i)];for(int i=0;i<SuitSlots;i++)r[SubOff+8+i]=c.suit[size_t(i)];
+ put(r,SubEnd,checksum(r.data(),SubEnd),4);return r;
+}
+inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+ if(get(r,SubEnd,4)!=checksum(r.data(),SubEnd))return false;
+ const uint8_t built=r[SubOff],hull=r[SubOff+1];
+ if((built&1u)||built>=(1u<<HullCount)||hull>=HullCount||(hull&&!((built>>hull)&1u)))return false;   // 小舟（0）は常にある。乗る船体は建造済み
+ std::array<uint8_t,PartKinds> parts{};std::array<uint8_t,SuitSlots> suit{};
+ for(int i=0;i<PartKinds;i++){parts[size_t(i)]=r[SubOff+2+i];if(parts[size_t(i)]>PartTiers)return false;}
+ for(int i=0;i<SuitSlots;i++){suit[size_t(i)]=r[SubOff+8+i];if(suit[size_t(i)]>SuitLevels)return false;}
+ RecordV20 p{};std::copy_n(r.begin(),DunEnd,p.begin());put(p,DunEnd,checksum(p.data(),DunEnd),4);   // V20 の検査の値を付け直して読む
+ Campaign next;uint32_t n;if(!decode(p,next,n))return false;
+ for(int h=1;h<HullCount;h++)if(((built>>h)&1u)&&!((next.blueprints>>(h-1))&1u))return false;   // 建てた船体は設計図がある
+ next.subBuilt=built;next.subHull=hull;next.subParts=parts;next.suit=suit;
+ if(next.seaStart!=0&&!validStart(next,next.seaStart))return false;   // 出発点は星灯標か、乗っている潜水艇が下ろせる区
+ c=next;gen=n;return true;
 }
 }

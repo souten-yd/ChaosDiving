@@ -8,6 +8,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include "rig.hpp"
 namespace dive3 {
 enum Gim:uint8_t{G_None,G_Kelp,G_Treasure,G_Sway,G_Dim,G_Magnet,G_Flow,G_Ice,G_Vent,G_Ambush,G_Bounce,G_Gravity,G_Sticky,G_Trench,G_Radiation,G_Beam,G_Time,G_Pulse,G_COUNT};
 // 色替え（地形の絵・魚の絵）。出力の R・G・B は、入力の sw[0]・sw[1]・sw[2] 番目の色（0=R・1=G・2=B）に、gain/16 を掛けて add を足したもの（5 ビットの段で。0..31 に切る）。
@@ -111,25 +112,27 @@ struct BiomeFx{
  int bounces=0;                  // 泡の跳ね返り回数
  bool beam=false,compass=false,sticky=false;  // 星船の外殻の見張りの光・磁石の羅針の狂い
  float depthValue=0;             // 深いほど高い魚（海溝。最下部で +この割合）
+ float down=1;                   // 海溝の下降流の強さの倍率（スーツの推進で弱まる）
 };
-inline BiomeFx biomeFx(int bio){
+// 仕掛けの効き。p はスーツの備え（rig.hpp の Prot。0=備え無し＝従来どおり・1=その仕掛けを消す）。備えは「仕掛けの強さ」だけを弱め、バイオームの魚や地形は変えない
+inline BiomeFx biomeFx(int bio,const Prot&p=Prot{}){
  BiomeFx f;if(bio<0||bio>=BIOMES)return f;
  switch(biomeDefs()[size_t(bio)].gim){
   case G_Kelp:f.swim=.86f;f.shotSpeed=.9f;break;                       // 海藻に絡まる
   case G_Treasure:f.shardMul=2.f;break;                                 // 看板の陰の宝
   case G_Sway:f.swayY=22.f;break;                                       // 波で上下に揺すられる
   case G_Dim:f.light=.8f;break;                                         // 視界が狭い
-  case G_Magnet:f.shotPull=230.f;f.compass=true;break;                  // 泡が金属に引かれて曲がる・羅針が狂う
-  case G_Ice:f.accel=.33f;f.dashDecay=.4f;break;                        // 滑る
+  case G_Magnet:f.shotPull=230.f*(1.f-p.mag);f.compass=p.mag<.6f;break;                  // 泡が金属に引かれて曲がる・羅針が狂う
+  case G_Ice:f.accel=.33f+(1.f-.33f)*p.ice;f.dashDecay=.4f+(1.f-.4f)*p.ice;break;                        // 滑る
   case G_Vent:break;                                                    // 噴出の上昇流（地形の Current）と、そこで空気が減る（Game）
   case G_Ambush:f.sense=1.35f;break;                                    // 暗がりから飛び出す魚
   case G_Bounce:f.bounces=2;break;                                      // 泡が跳ね返る
-  case G_Gravity:f.shotGravity=300.f;break;                             // 泡が下へ落ちる
+  case G_Gravity:f.shotGravity=300.f*(1.f-p.grav);break;                             // 泡が下へ落ちる
   case G_Sticky:f.swim=.9f;f.sticky=true;break;                                       // ナノマシンの粘り（岩の近くでさらに遅い。Game）
-  case G_Trench:f.depthValue=.6f;break;                                 // 深いほど高い魚（下へ落ちる流れは地形の Current）
-  case G_Radiation:f.drain=1.3f;f.shardMul=3.f;break;                   // 放射で空気が減る・溶けた金属の宝
+  case G_Trench:f.depthValue=.6f;f.down=1.f-.7f*p.trench;break;                                 // 深いほど高い魚（下へ落ちる流れは地形の Current）
+  case G_Radiation:f.drain=1.f+.3f*(1.f-p.rad);f.shardMul=3.f;break;                   // 放射で空気が減る・溶けた金属の宝
   case G_Beam:f.beam=true;break;                                        // 見張りの光が魚を逃がす
-  case G_Time:f.fishTime=.55f;f.swim=.8f;break;                         // 時間が遅い
+  case G_Time:f.fishTime=.55f;f.swim=.8f+.2f*p.time;break;                         // 時間が遅い
   case G_Pulse:f.pushX=70.f;break;                                      // 核の脈動で流れが周期的に変わる
   default:break;
  }

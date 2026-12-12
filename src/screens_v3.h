@@ -8,6 +8,7 @@
 #include "dive3_view.h"
 #include "chaos/game.hpp"
 #include "chaos/screen_hits.hpp"
+#include "chaos/workshop_rows.hpp"
 #include "chaos/scenefx.hpp"
 namespace s3 {
 using namespace engine;
@@ -182,6 +183,13 @@ inline const char* tidePlate(const chaos::Game&gm,int set){   // set 0=港の札
 }
 inline uint16_t tideColor(const chaos::Game&gm){const Pal&P=pal();if(gm.permanent.day==7)return P.WA;auto t=chaos::tide(gm.permanent);return t==chaos::Tide::Clear?P.C1:t==chaos::Tide::Haze?P.P2:P.LT;}
 inline bool anyStock(const chaos::Game&gm){for(int k=0;k<4;k++)if(k!=gm.permanent.excluded&&gm.permanent.stock[k])return true;return false;}
+inline void drawHull(Surface&g,int hull,int cx,int cy,int s=1,bool dark=false);   // 絵は工房の段（下）
+// 港の水面に停まる潜水艇（乗っている船体。半分水に浸かる＝下の札に隠れる）。さざ波は時間で動かさない（重くしない）
+inline void harborSub(Surface&g,const chaos::Game&gm,int cx,int cy){
+ const Pal&P=pal();const int h=gm.outfit().hull;
+ drawHull(g,h,cx,cy,1);
+ v3::rect(g,cx-34,cy+9,22,1,P.B3);v3::rect(g,cx+10,cy+11,26,1,P.B3);v3::rect(g,cx-20,cy+13,14,1,P.C1);v3::rect(g,cx+16,cy+14,12,1,P.C1);
+}
 // スペシャルダンジョン D1 の集めた物（衣装・設計図の欠片・スーツの部品）。1 つでも持っているときだけ。持っている物のひし形が点く
 inline void dunChip(Surface&g,const Ctx&c,const chaos::Game&gm,int x,int y){
  const auto&p=gm.permanent;if(!p.dunCleared&&!p.costumes&&!p.blueprints&&!p.suitParts)return;const Pal&P=pal();
@@ -190,7 +198,7 @@ inline void dunChip(Surface&g,const Ctx&c,const chaos::Game&gm,int x,int y){
  for(int i=0;i<3;i++){const int cx=x+50+i*10;v3::diamond(g,cx,y+9,4,own[i]?P.LT:P.H2);if(own[i])v3::diamond(g,cx,y+9,1,P.WH);}
 }
 inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
- using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_HARBOR,P.K1);
+ using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_HARBOR,P.K1);harborSub(g,gm,62,174);
  coinChip(g,c,hCoins,gm.permanent.coins,u.pulseMs);levelChip(g,c,hSkill,gm);chipHit(g,c,hExit,"h_exit",P.CR);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,114,13,5,tideColor(gm));
  chipHit(g,c,hGear,"h_gear",P.CR);chipHit(g,c,hBook,"h_book",P.CR);
  {const char*sn=!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2";chipHit(g,c,hSound,sn,P.CR);}
@@ -232,9 +240,60 @@ inline void drawShop(Surface&g,const Ctx&c,const chaos::Game&gm,int arm=-1){
  {int total=0;for(int i=0;i<d.n;i++)total+=gm.permanent.stock[d.k[i]];char b[12];snprintf(b,sizeof b,"%d",total);
   int ws=pw(c,"sh_stock"),wd=pw(c,"sh_dish"),wn=numW(b);int x=312-(ws+4+wn+4+wd);T(g,c,"sh_stock",x,214);snum(g,c,b,x+ws+4,214,'w');T(g,c,"sh_dish",x+ws+4+wn+4,214);}
 }
-// ---- 工房・装備（潜水の装備 9 種を 2 ページに。順は rig.hpp の rigAt。選んだ行の「強くする」で上げる）
+// ---- 潜水艇の絵（コードで描く。船体 6 種。cx,cy=中心・s=倍率）。港に停まる・工房の艇体の頁・海図の「下ろす」で使う
+inline void drawHull(Surface&g,int hull,int cx,int cy,int s,bool dark){v3::drawHull(g,hull,cx,cy,s,dark);}
+// 素材の札（要る物）。右へ詰めず左端 x0 から。足りない種類は赤。戻りは幅
+inline int needChip(Surface&g,const Ctx&c,int x0,int y,const chaos::Need&n,const chaos::Game&gm){
+ const Pal&P=pal();int w=0;for(int i=0;i<5;i++){const int v=i==4?n.parts:n.mats[size_t(i)];if(!v)continue;char b[8];snprintf(b,sizeof b,"%d",std::min(v,9999));w+=9+3+numW(b)+7;}
+ if(!w)return 0;box(g,x0,y,x0+w+5,y+18,P.G1,P.K1);int x=x0+3;
+ for(int i=0;i<5;i++){const int v=i==4?n.parts:n.mats[size_t(i)];if(!v)continue;const int have=i==4?gm.permanent.parts:gm.permanent.mats[size_t(i)];
+  char b[8];snprintf(b,sizeof b,"%d",std::min(v,9999));matIcon(g,i,x+4,y+9);snum(g,c,b,x+13,y+4,have>=v?'w':'r');x+=9+3+numW(b)+7;}
+ return w+5;
+}
+// 要る物の札（左の欄・幅 w に折り返す）。足りない種類は赤。戻りは高さ
+inline int needBox(Surface&g,const Ctx&c,int x0,int y,int w,const chaos::Need&n,const chaos::Game&gm){
+ const Pal&P=pal();int cx[6],cy[6],k=0,x=4,line=0;int vals[6],ids[6];
+ for(int i=0;i<5;i++){const int v=i==4?n.parts:n.mats[size_t(i)];if(!v)continue;char b[8];snprintf(b,sizeof b,"%d",std::min(v,9999));const int cw=9+3+numW(b)+7;if(x+cw>w-2&&x>4){x=4;++line;}cx[k]=x;cy[k]=line;vals[k]=v;ids[k]=i;x+=cw;++k;}
+ if(!k)return 0;const int h=(line+1)*14+4;box(g,x0,y,x0+w,y+h,P.G1,P.K1);
+ for(int j=0;j<k;j++){const int i=ids[j];const int have=i==4?gm.permanent.parts:gm.permanent.mats[size_t(i)];char b[8];snprintf(b,sizeof b,"%d",std::min(vals[j],9999));
+  matIcon(g,i,x0+cx[j]+4,y+9+cy[j]*14);snum(g,c,b,x0+cx[j]+13,y+4+cy[j]*14,have>=vals[j]?'w':'r');}
+ return h;
+}
+// 工房の行の札の名前（頁ごと）。b に作る
+inline const char* wsName(int page,const chaos::WsRow&r,bool hot,char*b,size_t n){
+ if(page==2)snprintf(b,n,r.st==chaos::WsState::Unknown?"hn_u":hot?"hn%dh":"hn%d",r.id);
+ else if(page==3)snprintf(b,n,hot?"pk%dh":"pk%d",r.id);
+ else if(page==4)snprintf(b,n,hot?"su%dh":"su%d",r.id);
+ else if(r.st==chaos::WsState::Unknown)snprintf(b,n,"cw_u");
+ else snprintf(b,n,hot?"cw%dh":"cw%d",r.id==255?0:r.id+1);
+ return b;
+}
+inline const char* wsEff(int page,const chaos::WsRow&r,char*b,size_t n){
+ if(page==2)snprintf(b,n,r.st==chaos::WsState::Unknown?"he_u":"he%d",r.id);
+ else if(page==3)snprintf(b,n,r.st==chaos::WsState::NoSlot?"pk_no":"pe%d",r.id);
+ else if(page==4)snprintf(b,n,"ue%d",r.id);
+ else snprintf(b,n,r.st==chaos::WsState::Unknown?"ce_u":"ce%d",r.id==255?0:r.id+1);
+ return b;
+}
+inline const char* wsButton(int page,const chaos::WsRow&r){
+ using chaos::WsState;
+ if(r.st==WsState::Unknown)return "g_unk";if(r.st==WsState::NoSlot)return "g_noslot";if(r.st==WsState::Maxed)return "g_mx2";
+ if(page==2)return r.st==WsState::Ready?"g_build":r.st==WsState::Short?"g_short":r.st==WsState::Own?"g_ride":"g_riding";
+ if(page==5)return r.st==WsState::Own?"g_wear":"g_worn";
+ return r.st==WsState::Ready?"g_up":"g_short";
+}
+inline bool wsCan(const chaos::WsRow&r){using chaos::WsState;return r.st==WsState::Ready||r.st==WsState::Own;}   // 押して働く
+// 工房の頁送り（◀ n/6 ▶。触りは図鑑と同じ jPrev・jNext）
+inline void gearPager(Surface&g,const Ctx&c,int page){
+ char b[24];snprintf(b,sizeof b,"%d/%d",page+1,chaos::WsPages);int wl=pw(c,"j_prev"),wr=pw(c,"j_next"),wn=numW(b);int x=160-(wl+6+wn+6+wr)/2;
+ T(g,c,"j_prev",x,214);snum(g,c,b,x+wl+6,214,'g');T(g,c,"j_next",x+wl+6+wn+6,214);
+}
+// ---- 工房・装備（潜水の装備 9 種を 2 ページに。順は rig.hpp の rigAt。選んだ行の「強くする」で上げる）。3 ページ目から先は drawWorkshopSub
+inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u);
 inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
- using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_GEAR,hex(0x141A36));
+ using namespace chaos::scr;const Pal&P=pal();
+ if(u.gearPage>=2){drawWorkshopSub(g,c,gm,u);return;}
+ drawBg(g,c,BG_GEAR,hex(0x141A36));
  header(g);T(g,c,"g_title",8,4);chipHit(g,c,gLab,"g_lab",P.CR);
  {char b[12];snprintf(b,sizeof b,"%u",unsigned(gm.permanent.parts));int wp=pw(c,"g_parts"),wn=numW(b);int x=312-(wp+4+wn);T(g,c,"g_parts",x,4);snum(g,c,b,x+wp+4,4,'w');}
  put(g,c,"i_diver",62,70);box(g,8,102,118,156,P.CR,P.K1);
@@ -258,7 +317,55 @@ inline void drawGear(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u)
   bool can=!maxed&&gm.permanent.coins>=gm.rigCoinsNow(sel,lv)&&gm.permanent.parts>=dive3::rigParts(sel,lv);
   box(g,gUp.x,gUp.y,gUp.x+gUp.w,gUp.y+gUp.h,can?P.LT:P.CR,can?P.NV:P.K1,can?P.G1:-1);
   T(g,c,maxed?"g_mx2":can?"g_up":"g_short",63,170,1);}
- footer(g,c);box(g,gPage.x,gPage.y,gPage.x+gPage.w,gPage.y+gPage.h,P.CR,P.K1);T(g,c,page?"g_pg1":"g_pg0",gPage.x+gPage.w/2,214,1);
+ footer(g,c);gearPager(g,c,page);
+}
+// ---- 工房・潜水艇（艇体・艇の部品）・スーツ・衣装。1 頁 6 行まで（gRow6）。選んだ行の下に「要る物」の札・左に絵と数・「つくる／のる／強くする／着る」
+inline void drawWorkshopSub(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
+ using namespace chaos::scr;using namespace chaos;const Pal&P=pal();drawBg(g,c,BG_GEAR,hex(0x141A36));
+ const int page=u.gearPage,n=wsRowCount(page),sel=std::clamp(u.gearSel,0,n-1);
+ header(g);T(g,c,wsTitlePlate(page),8,4);chipHit(g,c,gLab,"g_lab",P.CR);
+ {char b[12];snprintf(b,sizeof b,"%u",unsigned(gm.permanent.parts));int wp=pw(c,"g_parts"),wn=numW(b);int x=312-(wp+4+wn);T(g,c,"g_parts",x,4);snum(g,c,b,x+wp+4,4,'w');}
+ const WsRow rs=wsRow(gm,page,sel);char nm[16],ef[16];
+ // 左: 絵（選んだ行）・数 2 行・要る物
+ box(g,8,26,118,86,P.CR,P.K1);
+ if(page==2||page==3){const int h=page==2?rs.id:gm.outfit().hull;drawHull(g,h,63,52,1,page==2&&rs.st==WsState::Unknown);v3::rect(g,16,72,94,1,P.H2);}
+ else if(page==4)put(g,c,"i_diver",63,56);
+ else put(g,c,rs.id==255?"i_diver":"i_diver_c0",63,56);
+ box(g,8,90,118,122,P.CR,P.K1);
+ if(page==2){
+  if(rs.st==WsState::Unknown){T(g,c,"hs_u1",14,92);T(g,c,"hs_u2",14,106);}
+  else{char b[12];int x;
+   x=14;x+=T(g,c,"hs_home",x,92)+4;snprintf(b,sizeof b,"-%d%%",homeShortPct(rs.id));snum(g,c,b,x,92+1,homeShortPct(rs.id)?'g':'w');
+   x=14;x+=T(g,c,"hs_deep",x,106)+4;snprintf(b,sizeof b,"-%d%%",deepEasePct(rs.id));snum(g,c,b,x,106+1,deepEasePct(rs.id)?'g':'w');}
+ }else if(page==3){
+  const Outfit o=gm.outfit();char b[12];int x=14;x+=T(g,c,"hs_slot",x,92)+4;int cnt=0;for(int k=0;k<PartKinds;k++)if((hullDef(o.hull).slots>>k)&1u)++cnt;snprintf(b,sizeof b,"%d",cnt);snum(g,c,b,x,93,'w');
+  snprintf(nm,sizeof nm,"pt%d",rs.lv);x=14;x+=T(g,c,"hs_now",x,106)+4;T(g,c,nm,x,106);
+ }else if(page==4){
+  snprintf(nm,sizeof nm,"sp%d",rs.id);T(g,c,nm,14,92);snprintf(nm,sizeof nm,"sg%d",rs.id);T(g,c,nm,14,106);
+ }else{
+  char b[12];int x=14;x+=T(g,c,"hs_cos",x,92)+4;int own=0;for(int k=0;k<CostumeCount;k++)if((gm.permanent.costumes>>k)&1u)++own;snprintf(b,sizeof b,"%d/%d",own,CostumePlanned);snum(g,c,b,x,93,'g');
+  T(g,c,"hs_cosn",14,106);
+ }
+ if(rs.showNeed)needBox(g,c,8,126,110,rs.need,gm);
+ // 行
+ for(int i=0;i<n;i++){
+  const auto b=gRow6(i);const WsRow r=wsRow(gm,page,i);const bool hot=i==sel;const bool unk=r.st==WsState::Unknown;
+  box(g,b.x,b.y,b.x+b.w,b.y+b.h,hot?P.LT:unk?P.H2:P.CR,hot?P.NV:P.K1);
+  T(g,c,wsName(page,r,hot,nm,sizeof nm),b.x+6,b.y);T(g,c,wsEff(page,r,ef,sizeof ef),b.x+6,b.y+14);
+  if((page==3||page==4)&&r.mx>0&&r.st!=WsState::NoSlot)for(int j=0;j<r.mx;j++){v3::rect(g,b.x+66+j*11,b.y+5,8,6,j<r.lv?P.C1:P.H1);outline(g,b.x+66+j*11,b.y+5,8,6,P.K0);}
+  const int rx=b.x+b.w-5;
+  switch(r.st){
+   case WsState::Ready:case WsState::Short:{const uint64_t cc=gm.needCoinsNow(r.need);snumBig(g,c,"Y",cc,rx,b.y+5,gm.permanent.coins>=cc?'g':'r',2);break;}
+   case WsState::Own:T(g,c,page==5?"ws_has":"ws_own",rx,b.y+6,2);break;
+   case WsState::Ride:T(g,c,"ws_ride",rx,b.y+6,2);break;
+   case WsState::Worn:T(g,c,"ws_worn",rx,b.y+6,2);break;
+   case WsState::Maxed:T(g,c,"g_mx",rx,b.y+6,2);break;
+   case WsState::NoSlot:break;
+   default:break;
+  }
+ }
+ {const bool can=wsCan(rs);box(g,gUp.x,gUp.y,gUp.x+gUp.w,gUp.y+gUp.h,can?P.LT:P.CR,can?P.NV:P.K1,can?P.G1:-1);T(g,c,wsButton(page,rs),63,170,1);}
+ footer(g,c);gearPager(g,c,page);
 }
 // ---- 海図（12 区の海。いまの区は chartIdx（0..11）。◀▶ で区を切り替え。訪れた区だけ地形の縮図・灯した星灯標・見つけた星を示す）
 inline uint32_t chartClamp(const chaos::Game&,uint32_t i){return i>=uint32_t(chaos::SeaZones)?uint32_t(chaos::SeaZones-1):i;}
@@ -286,6 +393,11 @@ inline bool drawZoneMini(Surface&g,const Pal&P,const chaos::Game&gm,int zone,int
   v3::rect(g,ox+(sb.shaftCol-1)*cw,oy,2*cw,y-oy-6,lit?P.C2:P.H2);}   // 浮上口（灯標の真上へ水面まで）
  return true;
 }
+// ソナー（艇の部品）が付いていれば、ダンジョンの入口がある区が海図に出る（訪れていなくても）
+inline bool sonarEntrance(const chaos::Game&gm,int zone){
+ if(chaos::partTierEff(gm.outfit(),chaos::PK_SONAR)<1)return false;dive3::DunPlan pl[2];const int n=dive3::dunPlan(chaos::seaSeedOf(gm.permanent),pl);
+ for(int k=0;k<n;k++)if(pl[k].zone==zone)return true;return false;
+}
 inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u=UiState()){
  using namespace chaos::scr;using namespace chaos;const Pal&P=pal();drawBg(g,c,BG_CHART,P.K1);
  const int zone=int(chartClamp(gm,u.chartIdx));char nm[16];const bool seenZ=(gm.permanent.seaVisited>>zone)&1u;
@@ -296,14 +408,16 @@ inline void drawChart(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u
  const bool real=drawZoneMini(g,P,gm,zone,OX,OY,CW,CH);if(!real)T(g,c,"z_unv",160,72,1);
  for(int i=0;i<SeaZones;i++){const int x=22+i*23;const bool vis=(gm.permanent.seaVisited>>i)&1u;   // 12 区の帯
   v3::rect(g,x,121,19,5,i==zone?P.LT:vis?P.CR:P.H2);
+  if(sonarEntrance(gm,i))v3::diamond(g,x+9,131,3,P.WA);   // ソナーが見つけたダンジョンの入口
   if(chaos::lampLit(gm.permanent,i))v3::diamond(g,x+9,119,2,P.LT);
   if(i==chaos::startZone(gm.permanent))v3::rect(g,x,127-1,19,1,P.C2);}
- {char bn[12];T(g,c,chartBioPlate(gm,zone,bn,sizeof bn),24,134);}
+ {char bn[12];const int w=T(g,c,chartBioPlate(gm,zone,bn,sizeof bn),24,134);if(sonarEntrance(gm,zone))T(g,c,"z_sonar",24+w+8,134);}   // ソナー: ダンジョンの入口がある区
  box(g,18,152,200,200,P.CR,P.K1);
  {int x=24;x+=T(g,c,"c_seen",x,156)+4;char b[16];snprintf(b,sizeof b,"%d/%d",chaos::bitCount(gm.permanent.speciesSeen&chaos::DiveSpeciesMask),chaos::DiveSpeciesCount);x+=snum(g,c,b,x,156,'w')+4;T(g,c,"c_species",x,156);}
  {int x=24;x+=T(g,c,"z_lamp",x,172)+4;char b[16];snprintf(b,sizeof b,"%d/3",chaos::bitCount(gm.permanent.seaLamps));x+=snum(g,c,b,x,172,'g')+10;
   x+=T(g,c,"z_star",x,172)+4;snprintf(b,sizeof b,"%d/%d",chaos::bitCount(gm.permanent.seaStars),SeaZones);snum(g,c,b,x,172,'c');}
- if(chaos::lampIndexOf(zone)>=0&&seenZ&&!chaos::lampLit(gm.permanent,zone))T(g,c,"z_nolamp",24,186);
+ if(chaos::lampIndexOf(zone)>=0&&seenZ&&!chaos::lampLit(gm.permanent,zone)&&!chaos::dropOkNow(gm.permanent,zone))T(g,c,"z_nolamp",24,186);
+ else if(zone>0&&!chaos::lampLit(gm.permanent,zone)&&chaos::dropOkNow(gm.permanent,zone))T(g,c,"z_sub",24,186);   // 潜水艇が下ろす区
  else T(g,c,tidePlate(gm,2),24,186);
  const bool ok=chaos::validStart(gm.permanent,zone);
  if(ok){box(g,cGo.x,cGo.y,cGo.x+cGo.w,cGo.y+cGo.h,P.LT,P.NV,P.G1);T(g,c,"c_from",255,158,1);T(g,c,"c_dive",255,176,1);}

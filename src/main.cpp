@@ -572,9 +572,14 @@ static bool scrTouch(int x,int y,uint32_t now){
   case Scene::Workshop:{
    if(kBack.contains(x,y)){game.next();draw();return true;}
    if(gLab.contains(x,y)){techPage=0;techConfirm=-1;game.openLab();draw();return true;}
-   if(gPage.contains(x,y)){U.gearPage^=1;U.gearSel=dive3::rigAt(U.gearPage,0);draw();return true;}
-   int r=gearRow(x,y);if(r>=0){int k=dive3::rigAt(U.gearPage,r);if(k>=0)U.gearSel=k;draw();return true;}
-   if(gUp.contains(x,y)){if(game.upgradeRig(U.gearSel)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();return true;}
+   if(jPrev.contains(x,y)||jNext.contains(x,y)){const int d=jNext.contains(x,y)?1:chaos::WsPages-1;U.gearPage=(U.gearPage+d)%chaos::WsPages;U.gearSel=U.gearPage<2?dive3::rigAt(U.gearPage,0):0;draw();return true;}   // 頁: 装備 2・艇体・艇の部品・スーツ・衣装（◀ ▶）
+   if(U.gearPage<2){
+    int r=gearRow(x,y);if(r>=0){int k=dive3::rigAt(U.gearPage,r);if(k>=0)U.gearSel=k;draw();return true;}
+    if(gUp.contains(x,y)){if(game.upgradeRig(U.gearSel)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();return true;}
+   }else{   // 艇体・艇の部品・スーツ・衣装（workshop_rows.hpp）。建てる・のる・強くする・着る
+    int r=gearRow6(x,y);if(r>=0&&r<chaos::wsRowCount(U.gearPage)){U.gearSel=r;draw();return true;}
+    if(gUp.contains(x,y)){if(chaos::wsAct(game,U.gearPage,std::clamp(U.gearSel,0,chaos::wsRowCount(U.gearPage)-1))){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();return true;}
+   }
    return true;}
   case Scene::Chart:{
    if(kBack.contains(x,y)){game.next();draw();return true;}
@@ -678,7 +683,7 @@ static void scrKeys(uint32_t now){
  if(scrfw::Z.title&&game.scene==Scene::Harbor){press(hits::kTitle);return;}
  if(guide.active){press(a?hits::gdNext:hits::gdPrev);return;}   // 案内: A＝つぎへ・B＝もどる
  switch(game.scene){
-  case Scene::Journal:case Scene::Goals:case Scene::Research:case Scene::Chart:press(a?hits::jNext:hits::jPrev);break;
+  case Scene::Journal:case Scene::Goals:case Scene::Research:case Scene::Chart:case Scene::Workshop:press(a?hits::jNext:hits::jPrev);break;
   case Scene::Lab:press(hits::lTab((techPage+(a?1:2))%3));break;
   case Scene::Drone:if(a&&droneUpgradePage&&!game.permanent.mission.active&&!game.permanent.rewardReady)press(hits::dHull);break;
   case Scene::Fishing:

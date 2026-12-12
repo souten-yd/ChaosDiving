@@ -403,6 +403,7 @@ inline void drawBeam(Surface&g,const Game&G,float tm,int cx,int cy){
   for(int x=xa;x<xb;x++){const int e=std::min(x-(int(bx)-tipw),int(bx)+tipw-1-x),lv=e<6?e/2+1:4;if(b[x&3]<lv)row[x]=v;}}
  (void)tm;
 }
+#include "hull_art.h"   // 潜水艇の絵（v3::drawHull）。rect・disc の後で読む
 inline void drawWorld(Surface&g,View&V,const Game&G,int cx,int cy){
 const Col&C=col();const float tm=G.time;Art&A=V.art;
  // 出口の光と浮き縄（絵は光→縄→目印の順）。出口は G.homeExit（連なりの海では出口のある区だけ。画面の近くにあるときだけ描く）
@@ -411,6 +412,11 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
   if(V.shaftReady){Src sh;sh.px=reinterpret_cast<const uint8_t*>(V.shaft);sh.stride=88;sh.key=0xF81F;blitRegion(g,sh,0,0,88,150,int(ex)-44-cx,-cy);}
   for(int y=0;y<70;y+=6)rect(g,int(ex)+int(std::lround(std::sin(tm*1.5f+y*.08f)*2))-cx,y-cy,1,4,C.c);
   diamond(g,int(ex)+int(std::lround(std::sin(tm*1.5f+5.6f)*2))-cx,74-cy,4,C.g);
+  if(G.subDrop()){   // 潜水艇が下ろした区: 水面に潜水艇が浮かぶ（最初の 1.2 秒は少しずつ降りてくる軽い演出）。出口＝この潜水艇
+   const float t=std::min(1.f,G.time/1.2f);const int sy=int(std::lround(8.f+10.f*(1.f-(1.f-t)*(1.f-t))+std::sin(tm*1.8f)*1.5f));
+   drawHull(g,G.sea.sub,int(ex)-cx,sy-cy,1,false);
+   if(G.time<1.4f)for(int i=0;i<5;i++)rect(g,int(ex)-cx-6+i*3,sy-cy+18+int(G.time*30)+i%3*4,2,2,C.w,A16(.5f));   // 降ろす泡
+  }
  }
  // 逆流（帯の泡の粒）。持っている区の分（絶対の座標へずらす）
  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;const float zo=G.zoneX(*z);

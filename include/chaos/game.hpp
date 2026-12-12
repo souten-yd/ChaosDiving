@@ -12,6 +12,7 @@
 #include "numfmt.hpp"
 #include "skills.hpp"
 #include "dungeon_loot.hpp"
+#include "submarine.hpp"
 namespace chaos {
 constexpr int W=20,H=10,N=W*H,ENTRY=4*W,EXIT=ENTRY+W-1,AirMax=900,CargoMax=10,FishCount=6,BeaconCell=4*W+3,BiomeCount=12;
 inline constexpr const char* biomeNames[]={"BAY","KELP","WRECK","GLOW","ICE","VENT","BONES","SAND","MAGNET","DUCT","TRENCH","CORE"};
@@ -23,7 +24,8 @@ enum class FishingPhase:uint8_t{Idle,Waiting,Bite,Reeling};
 struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0;uint64_t coins=0;uint32_t best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;std::array<uint16_t,SpecialtyCount> specialtyStock{},specialtyPremium{};uint8_t specialtyEnabled=3,fished=0,droneLevel=0,droneModules=0,relics=0;uint16_t goalsClaimed=0;uint8_t fishLine=0,fishMarket=0;uint64_t fishGold=0,fishEarned=0,fishCaught=0;dive3::RigLevels rig{};uint16_t seaVisited=0,seaStars=0;uint8_t seaLamps=0,seaStart=0;uint32_t fishSeaEpoch=0xffffffffu,fishSeaTotal=0,fishSeaLeft=0;uint8_t fishSeaCleared=0,fishBait=0,fishTitles=0;uint16_t fishSeasCleared=0;std::array<uint16_t,4> mats{};uint8_t fishStar=0;uint64_t fishSeenAt=0,fishAwayCoins=0;uint32_t fishAwayFish=0;
  uint64_t xp=0,seaEarned=0;uint32_t memories=0,seasDone=0,respecs=0;sk::Levels skill{};
  uint8_t dunEntered=0;uint16_t dunLooted=0;   // スペシャルダンジョン（V20）。この海で入ったか（bit=ダンジョンの番号）・取った宝箱（bit=番号*2+宝箱の tag。0 最奥・1 脇）。海のリセット（epoch++）で 0 に戻る
- uint8_t dunCleared=0,costumeWorn=255;uint16_t costumes=0,blueprints=0,suitParts=0,dunNotes=0;};   // 永続（海のリセットで消えない）: 踏破したダンジョン（初踏破の報酬は 1 回だけ）・着ている衣装（255=なし）・手に入れた衣装・設計図の欠片・スーツの改良部品・読んだ記録   // スキル（V19）: xp=経験（64bit の積み上げ・段は sk::levelOf）・seaEarned=この海の稼ぎ（海のリセットで星の記憶になる）・memories=星の記憶・seasDone=リセットした海の数・respecs=振り直した回数・skill=スキルの段（sk::kDefs の順）。coins は 64bit   // 釣り F3: fishStar=星船の技術の段・fishSeenAt=ウキの群れが最後に数えた時刻（機器の時計・秒。0=まだ）・fishAwayFish/Coins=留守の間の釣果（受け取り待ち）。
+ uint8_t dunCleared=0,costumeWorn=255;uint16_t costumes=0,blueprints=0,suitParts=0,dunNotes=0;
+ uint8_t subBuilt=0,subHull=0;std::array<uint8_t,PartKinds> subParts{};std::array<uint8_t,SuitSlots> suit{};};   // 潜水艇とスーツ（V21・永続）: 建造した船体（bit=船体の番号 1〜5。小舟 0 は常にある）・いま乗る船体・部品の段（枠 6 つ）・スーツの段（5 枠）   // 永続（海のリセットで消えない）: 踏破したダンジョン（初踏破の報酬は 1 回だけ）・着ている衣装（255=なし）・手に入れた衣装・設計図の欠片・スーツの改良部品・読んだ記録   // スキル（V19）: xp=経験（64bit の積み上げ・段は sk::levelOf）・seaEarned=この海の稼ぎ（海のリセットで星の記憶になる）・memories=星の記憶・seasDone=リセットした海の数・respecs=振り直した回数・skill=スキルの段（sk::kDefs の順）。coins は 64bit   // 釣り F3: fishStar=星船の技術の段・fishSeenAt=ウキの群れが最後に数えた時刻（機器の時計・秒。0=まだ）・fishAwayFish/Coins=留守の間の釣果（受け取り待ち）。
 // 釣り F2: fishSeaEpoch=残りの数が有効な海（epoch。違えば新しい海＝総数を引き直す）・fishSeaTotal/Left=この海の魚の総数と残り・fishSeaCleared=この海は釣り尽くした（報酬済み）・fishBait=寄せ餌の段・fishTitles=称号（bit0 釣り尽くした海）・fishSeasCleared=釣り尽くした海の数・mats=素材（星船合金・データ結晶・冷却材・生体ゲル）   // 海（12 区）の記録: seaVisited=訪れた区（12bit）・seaStars=星を捕った区（12bit）・seaLamps=灯した星灯標（bit0〜2＝区 3・6・9）・seaStart=次の潜水の出発の区（0=港・2/5/8=灯標）。海のリセット（epoch++）で全部 0 に戻る   // rig: 潜水の装備の段（rig.hpp の Rig の順。空気筒・呼吸器・ライト・泡の力・泡の距離・泡の節約・推進・かご・自動帰還）。gear は旧い装備（保存の互換と旧い潜水の決まりだけ）   // fished は旧い魚影の印（保存の互換だけ）。fishLine・fishMarket は釣りの強化の段・fishGold は釣りのお金・fishEarned・fishCaught は累計
 // ---- 海（12 区）の星灯標と出発点。星灯標は区 3・6・9（添字 2・5・8）。灯すと seaLamps の bit0〜2 に記録され、次の潜水はそこから始められる
 constexpr int SeaZones=12;
@@ -31,7 +33,8 @@ constexpr int lampZoneOf(int k){return 2+3*k;}   // k=0..2 → 区の添字 2・
 inline int lampIndexOf(int zone){return zone>=2&&zone<=8&&zone%3==2?(zone-2)/3:-1;}
 inline bool lampLit(const Campaign&c,int zone){int k=lampIndexOf(zone);return k>=0&&((c.seaLamps>>k)&1u);}
 inline uint16_t litZones(const Campaign&c){uint16_t m=0;for(int k=0;k<3;k++)if((c.seaLamps>>k)&1u)m|=uint16_t(1u<<lampZoneOf(k));return m;}
-inline bool validStart(const Campaign&c,int zone){return zone==0||lampLit(c,zone);}
+inline bool dropOkNow(const Campaign&c,int zone){const int h=c.subHull;return dropOk(h>0&&((c.subBuilt>>h)&1u)?h:0,c.seaVisited,zone);}   // 乗っている潜水艇が、その区へ下ろせるか（訪れた区・先の区）
+inline bool validStart(const Campaign&c,int zone){return zone==0||lampLit(c,zone)||dropOkNow(c,zone);}
 inline int deepestLamp(const Campaign&c){for(int k=2;k>=0;k--)if((c.seaLamps>>k)&1u)return lampZoneOf(k);return 0;}   // 灯した最も深い区（無ければ港＝0）。出発点の既定
 inline int startZone(const Campaign&c){return validStart(c,c.seaStart)?c.seaStart:deepestLamp(c);}
 inline uint64_t mix(uint64_t v){v+=0x9e3779b97f4a7c15ULL;v=(v^(v>>30))*0xbf58476d1ce4e5b9ULL;v=(v^(v>>27))*0x94d049bb133111ebULL;return v^(v>>31);}
@@ -282,7 +285,32 @@ public:
  bool canRefill()const{if(!hasBeacon(region)||airUsed>=AirRefillLimit)return false;for(unsigned i=0;i<airUsed;i++)if(airSites[i]==region)return false;return true;}
  bool refillAir(){if(scene!=Scene::Dive||returning||pos!=BeaconCell||!canRefill()||air>=airMax())return false;airSites[airUsed++]=region;air=std::min(airMax(),air+AirRefill);return true;}
  int capacity()const{return 6+2*std::min<int>(permanent.rig[dive3::R_BASKET],dive3::rigMax(dive3::R_BASKET));}   // かごの枠（装備「かご」。潜水では +2）
- dive3::Effects diveEffects()const{return dive3::effects(permanent.rig,skillFx().dive);}   // 潜水の装備の効果（rig.hpp。外からの補正は diveEffects の後で足す）
+ Outfit outfit()const{Outfit o;o.hull=hullBuilt(permanent.subHull)?permanent.subHull:0;o.parts=permanent.subParts;o.suit=permanent.suit;o.captainGloves=(permanent.suitParts&1u)!=0;return o;}
+ static bool hullBuilt(const Campaign&c,int h){return h==0||(h>0&&h<HullCount&&((c.subBuilt>>h)&1u));}
+ bool hullBuilt(int h)const{return hullBuilt(permanent,h);}
+ dive3::Effects diveEffects()const{   // 潜水の効果 = 装備の段 + スキル・星の記憶 + 潜水艇・スーツ（submarine.hpp）。外からの補正はここで 1 か所に足す
+  const Outfit o=outfit();dive3::Bonus b=skillFx().dive;applyBonus(o,b);dive3::Effects e=dive3::effects(permanent.rig,b);applyEffects(o,e);return e;
+ }
+ // ---- 工房の「潜水艇」「スーツ」「衣装」の頁（P4b）。値段は段に合わせて膨らむ（skills.hpp の priceMul）。お金と素材 4 種と部品を払う
+ uint64_t needCoinsNow(const Need&n)const{return sk::scalePrice(n.coins,playerLevel());}
+ bool canPay(const Need&n)const{if(permanent.coins<needCoinsNow(n)||permanent.parts<n.parts)return false;for(int i=0;i<4;i++)if(permanent.mats[size_t(i)]<n.mats[size_t(i)])return false;return true;}
+ void pay(const Need&n){permanent.coins-=needCoinsNow(n);permanent.parts=uint16_t(permanent.parts-n.parts);for(int i=0;i<4;i++)permanent.mats[size_t(i)]=uint16_t(permanent.mats[size_t(i)]-n.mats[size_t(i)]);}
+ bool hasBlueprint(int h)const{return h>=1&&h<HullCount&&((permanent.blueprints>>(h-1))&1u);}
+ bool canBuildHull(int h)const{return scene==Scene::Workshop&&h>=1&&h<HullCount&&hasBlueprint(h)&&!hullBuilt(h)&&canPay(hullDef(h).need);}
+ bool buildHull(int h){if(!canBuildHull(h))return false;pay(hullDef(h).need);permanent.subBuilt|=uint8_t(1u<<h);permanent.subHull=uint8_t(h);return true;}   // 建てたらそのまま乗る
+ bool rideHull(int h){if(scene!=Scene::Workshop||!hullBuilt(h))return false;permanent.subHull=uint8_t(h);if(!validStart(permanent,permanent.seaStart))permanent.seaStart=0;return true;}
+ int partTier(int kind)const{return kind<0||kind>=PartKinds?0:permanent.subParts[size_t(kind)];}
+ bool partFits(int kind)const{return kind>=0&&kind<PartKinds&&((hullDef(outfit().hull).slots>>kind)&1u);}   // いまの船体に枠がある
+ int partCap()const{return hullDef(outfit().hull).tierCap;}
+ bool canUpgradePart(int kind)const{if(scene!=Scene::Workshop||!partFits(kind))return false;const int t=partTier(kind);return t<partCap()&&canPay(partNeed(kind,t+1));}
+ bool upgradePart(int kind){if(!canUpgradePart(kind))return false;pay(partNeed(kind,partTier(kind)+1));++permanent.subParts[size_t(kind)];return true;}
+ int suitLevel(int slot)const{return slot<0||slot>=SuitSlots?0:std::max<int>(permanent.suit[size_t(slot)],slot==SS_GLOVE&&(permanent.suitParts&1u)?1:0);}   // 見かけの段（船長の手袋を持っていれば手袋は 1 段から）
+ bool canUpgradeSuit(int slot)const{return scene==Scene::Workshop&&slot>=0&&slot<SuitSlots&&suitLevel(slot)<SuitLevels&&canPay(suitNeed(slot,suitLevel(slot)+1));}
+ bool upgradeSuit(int slot){if(!canUpgradeSuit(slot))return false;pay(suitNeed(slot,suitLevel(slot)+1));permanent.suit[size_t(slot)]=uint8_t(suitLevel(slot)+1);return true;}
+ bool wear(int costume){   // 255=ふつうの潜水服。持っている衣装だけ着られる（見た目と小さな特典）
+  if(scene!=Scene::Workshop)return false;if(costume==255){permanent.costumeWorn=255;return true;}
+  if(costume<0||costume>=CostumeCount||!((permanent.costumes>>costume)&1u))return false;permanent.costumeWorn=uint8_t(costume);return true;
+ }
  bool upgradeRig(int k){
   if(scene!=Scene::Workshop||k<0||k>=dive3::R_COUNT)return false;auto& l=permanent.rig[size_t(k)];
   const uint64_t cc=rigCoinsNow(k,l);const int pp=dive3::rigParts(k,l);if(l>=dive3::rigMax(k)||permanent.coins<cc||permanent.parts<pp)return false;
@@ -367,7 +395,8 @@ public:
  const sk::Fx& skillFx()const{uint64_t k=1469598103934665603ULL;for(auto v:permanent.skill)k=(k^v)*1099511628211ULL;k=(k^permanent.memories)*1099511628211ULL;
   if(!fxOk||k!=fxK){fxC=sk::computeFx(permanent.skill,permanent.memories);fxK=k;fxOk=true;}return fxC;}
  int playerLevel()const{return sk::levelOf(permanent.xp);}
- double sellMul()const{return sk::sellMulOf(skillFx(),permanent.memories)*sk::levelSellMul(playerLevel());}   // 売値の倍率 = スキル × 星の記憶 × 段の恩恵
+ double costumeSell()const{return permanent.costumeWorn==0?1.05:1.0;}   // 衣装の特典（白鳥丸の船長服: 売値 +5%）
+ double sellMul()const{return sk::sellMulOf(skillFx(),permanent.memories)*sk::levelSellMul(playerLevel())*costumeSell();}   // 売値の倍率 = スキル × 星の記憶 × 段の恩恵 × 衣装
  double xpMul()const{return sk::xpMulOf(skillFx(),permanent.memories);}
  // 売って得たお金（base × 売値の倍率）。この海の稼ぎにも数える（海のリセットで星の記憶になる）。戻りは入ったお金
  uint64_t earn(uint64_t base,int kind=-1){double m=sellMul();if(kind==3)m*=skillFx().starPriceMul;uint64_t v=sk::satU64(double(base)*m+1e-6);creditEarned(v);return v;}

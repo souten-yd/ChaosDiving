@@ -168,7 +168,7 @@ struct ViewSpec{int w,h;float bx,by,bw,bh;float basketX,basketY;float coinX,coin
 inline constexpr ViewSpec VIEW_CORE{SW,SH,BTN_X,BTN_Y,BTN_W,BTN_H,268,14,250,30};
 inline constexpr ViewSpec VIEW_ROUND{466,466,203,400,60,40,416,119,300,50};
 // 連なりの海（12 区）の指定。seed=海のシード・home=この潜水の出発の区（0=港・2/5/8=星灯標）・lit=すでに灯っている星灯標の区のビット。home が帰還の出口のある区（港の出口か、灯標の浮上口）
-struct SeaSpec{uint64_t seed=0;int home=0;uint16_t lit=0;uint8_t looted=0;uint8_t costume=255;};   // looted: この海で取った宝箱（bit=dunId*2+Chest の tag。スペシャルダンジョンの宝は海に 1 回）
+struct SeaSpec{uint64_t seed=0;int home=0;uint16_t lit=0;uint8_t looted=0;uint8_t costume=255;uint8_t sub=0;};   // sub: 乗っている潜水艇の船体（0 小舟）。港以外・灯標以外の区で下ろされたときの出口に潜水艇の絵を描く   // looted: この海で取った宝箱（bit=dunId*2+Chest の tag。スペシャルダンジョンの宝は海に 1 回）
 class Game{
 public:
  float xpPct=0;   // 値 1 あたりに入る経験の %（段の必要量に対して）。0 なら出さない（dive_v3.h の enter が設定）
@@ -206,6 +206,7 @@ public:
  // ---- 連なりの海（12 区）。座標は海の左端からの絶対座標（区 z は x=z*WW から）。持つのは、いまの区 sb と、近づいている隣の区 nb（あれば）だけ。
  // 区は出入りの時に作り直す（1 区の生成は数 ms）。帰還ラインの道のりは、出口のある区（home）から外へ向けて区ごとに足す（gateCost）。
  std::array<int8_t,ZONES> zbio{};std::array<float,ZONES> zft{};BiomeFx bfx;   // 区ごとのバイオーム（連なりの海）・いまの区の仕掛けの効き（毎コマ update が決める）
+ bool subDrop()const{return sea12&&dun<0&&sea.home>0&&sea.home%3!=2;}   // 潜水艇が下ろした区（港でも星灯標の区でもない出発の区。出口＝水面の潜水艇）
  int zoneBio(int z)const{return sea12&&z>=0&&z<ZONES?int(zbio[size_t(z)]):-1;}
  int bioNow()const{return zoneBio(sb.zone);}
  bool sea12=false;SeaSpec sea;Seabed nb;bool nbOn=false;int zoneSerial=0;int nz=ZONES;   // nz: 区（ダンジョンの中は部屋）の数
@@ -333,6 +334,7 @@ private:
   if(z.homeHere){
    if(sea.home==0){z.m[size_t(E-1)]='.';z.m[size_t(E)]='.';}
    else if(z.shaftCol>=2){const int c=z.shaftCol;z.m[size_t(c-1)]='.';z.m[size_t(c)]='.';z.exit=P(float(c),.45f);z.exitCol=c;}   // 灯標の浮上口
+   else{z.m[size_t(E-1)]='.';z.m[size_t(E)]='.';}   // 灯標の無い区（潜水艇が下ろした区）: 水面の出口を開ける＝潜水艇が待つ所
   }else{ensureGateCost(z.zone);z.edgeCol=z.zone>sea.home?0:COLS-1;z.edgeCost=gateCost[size_t(z.zone)];}
   z.finalize();
   if(wx==Wx::Rain){Current cu;if(weatherCurrent(z,day,cu))z.currents.push_back(cu);}
@@ -351,7 +353,7 @@ private:
   sea12=true;sea=sp;realSea=sp.seed;seaLooted=sp.looted;nz=ZONES;sea.home=std::max(0,std::min(ZONES-1,sea.home));popCount=count;popSize=size;gateOk.fill(false);for(int z=0;z<ZONES;z++){zbio[size_t(z)]=int8_t(zoneBiome(sea.seed,z));zft[size_t(z)]=biomeFx(zbio[size_t(z)]).fishTime;}
   sb=makeZone(sea.home);nbOn=false;bindWorld();
   const float o=zoneX(sb);homeExit={o+sb.exit.x,sb.exit.y};
-  if(sea.home==0){d.x=homeExit.x;d.y=34;startPt={o+sb.start.x,sb.start.y};}
+  if(sea.home==0||sb.shaftCol<2){d.x=homeExit.x;d.y=34;startPt={o+sb.start.x,sb.start.y};}   // 港か、潜水艇が下ろした灯標の無い区: 水面の出口から
   else{startPt={o+sb.lampPos.x,sb.lampPos.y-70.f};d.x=startPt.x;d.y=startPt.y;}
   homeSet=homeExit;fish.reserve(320);
   visitedMask=uint16_t(1u<<sea.home);deepest=sea.home;
@@ -710,7 +712,7 @@ private:
 public:
  // 時間あたりの空気の減り: 基準 × 呼吸器 ×（星を持っていれば・嵐なら）×深さ。深さは海底の上（開けた水の底）から最下部へ向けて最大 +80%（深く潜るほど減りが早い）
  float depthDrain()const{const float top=float((SEA_OFF+3)*TILE),span=float((ROWS-1)*TILE)-top;return 1.f+T.depthDrain*clampf((d.y-top)/span,0,1);}
- float drainNow()const{bool hasStar=false;for(auto&c:cargo)if(c.kind==Star)hasStar=true;return T.drain*fx.drainMul*depthDrain()*(hasStar?T.starDrain:1.f)*(wx==Wx::Storm?StormDrain:1.f)*bfx.drain*(inCurrent&&inCurrent->vy<-60.f?VentDrain:1.f);}
+ float drainNow()const{bool hasStar=false;for(auto&c:cargo)if(c.kind==Star)hasStar=true;return T.drain*fx.drainMul*depthDrain()*(hasStar?T.starDrain:1.f)*(wx==Wx::Storm?StormDrain:1.f)*bfx.drain*(layerNow()>=2?fx.deepMul:1.f)*(inCurrent&&inCurrent->vy<-60.f?1.f+(VentDrain-1.f)*(1.f-fx.prot.cool):1.f);}
  float beamX()const{return zoneX(sb)+WW*(.5f+.42f*std::sin(6.2832f*time/BeamPeriod));}   // 星船の外殻: 見張りの光の中心（絶対の x）。区を横へ往復する
  void beamStep(){const float bx=beamX();for(auto&s:schools)if(s.zone==sb.zone&&std::fabs(s.cx-bx)<BeamHalf)s.scare=std::max(s.scare,.6f);
   for(auto&f:fish)if(f.zone==sb.zone&&f.kind==Ika&&f.state==FS::Idle&&std::fabs(f.x-bx)<BeamHalf){Pt aw{bx,f.y};jet(f,&aw);}}   // 光に入った群れは驚き、イカは逃げる
@@ -750,7 +752,7 @@ public:
  // ---- 1 コマ
  void update(float dt){
   bindWorld();
-  bfx=sea12?biomeFx(zoneBio(sb.zone)):BiomeFx{};   // いまの区のバイオームの仕掛け
+  bfx=sea12?biomeFx(zoneBio(sb.zone),fx.prot):BiomeFx{};   // いまの区のバイオームの仕掛け
   real+=dt;
   if(state==State::Result){endT+=dt;return;}
   // ため（止めの間も指は効く）
@@ -796,12 +798,13 @@ public:
    Pt wp=d.path[0];float dx=wp.x-d.x,dy=wp.y-d.y,L=hyp(dx,dy);bool last=d.path.size()==1;
    if(L<3&&last){d.path.clear();d.hasTgt=false;}
    else if(L<6&&!last)d.path.erase(d.path.begin());
-   else{float vmax=T.swim*fx.swimMul*bfx.swim*stickyMul()*(returning?T.returnSpeed:1.f)*(1-T.cargoSlow*used()),v=last?std::min(vmax,L*5+10):vmax;dvx=dx/L*v;dvy=dy/L*v;}
+   else{float vmax=T.swim*fx.swimMul*bfx.swim*stickyMul()*(returning?T.returnSpeed*fx.homeSpeed:1.f)*(1-T.cargoSlow*used()),v=last?std::min(vmax,L*5+10):vmax;dvx=dx/L*v;dvy=dy/L*v;}
   }
   float k=1-std::exp(-dt*T.accel*bfx.accel);d.vx+=(dvx-d.vx)*k;d.vy+=(dvy-d.vy)*k;
   float bd=std::exp(-dt*T.dashDecay*bfx.dashDecay);d.bx*=bd;d.by*=bd;
   float cx=0,cy=0;inCurrent=nullptr;
   {auto chk=[&](const Seabed&z){const float o=zoneX(z);for(auto&C:z.currents)if(d.x>o+C.x0&&d.x<o+C.x1&&d.y>C.y0&&d.y<C.y1){inCurrent=&C;cx=C.vx;cy=C.vy;}};chk(sb);if(nbOn)chk(nb);}
+  if(cy>0)cy*=bfx.down;   // 海溝の下降流（スーツの推進で弱まる）
   if(wx==Wx::Storm&&d.y<StormShallowRows*TILE)cx+=StormWave*std::sin(6.2832f*time/StormWavePeriod);
   if(bfx.swayY!=0)cy+=bfx.swayY*std::sin(6.2832f*time/3.6f);                   // 潮だまりの棚: 波で上下に揺すられる
   if(bfx.pushX!=0)cx+=bfx.pushX*std::sin(6.2832f*time/14.f);                   // 星船の核: 脈動で流れが周期的に変わる   // 嵐: 浅場は波に左右へ流される
@@ -839,8 +842,8 @@ public:
   shardT-=dt;if(shardT<=0)shardStreak=0;
   for(auto&s:shards)if(!s.got){
    s.t+=dt;float dd=hyp(s.x-d.x,s.y-d.y);
-   if(dd<34){s.pull=std::min(1.f,s.pull+dt*5);s.x+=(d.x-s.x)*s.pull*dt*12;s.y+=(d.y-s.y)*s.pull*dt*12;}
-   if(dd<12){s.got=true;shardCount++;score+=int(10*bfx.shardMul);shardStreak++;shardT=1.3f;ev("shard_pick",.5f,std::min(2.f,.9f+shardStreak*.12f));spawnSpark(s.x,s.y,5,'s',60);}
+   if(dd<34+fx.armR){s.pull=std::min(1.f,s.pull+dt*5);s.x+=(d.x-s.x)*s.pull*dt*12;s.y+=(d.y-s.y)*s.pull*dt*12;}
+   if(dd<12+fx.armR){s.got=true;shardCount++;score+=int(10*bfx.shardMul);shardStreak++;shardT=1.3f;ev("shard_pick",.5f,std::min(2.f,.9f+shardStreak*.12f));spawnSpark(s.x,s.y,5,'s',60);}
   }
   for(auto&b:beacons){b.t+=dt;
    if(!b.on&&hyp(b.x-d.x,b.y-30-d.y)<34){b.on=true;b.t=0;beaconMask|=1u<<(b.zone*2+b.slot);air=std::min(fx.airMax,air+fx.beaconAir);ev("beacon_ignite");ev("beacon_air",.8f);pop(L_air,b.x-10,b.y-70,numOpt(int(T.beaconAir),"+",1.4f));ring(b.x,b.y-50,6,60,.5f,'s');spawnSpark(b.x,b.y-50,16,'s',110);flash=.25f;}}
@@ -855,7 +858,7 @@ public:
   // 帰還ライン: 出口までの道のり（exitField）を、泳ぐ速さ（推進）・かごの重さ・減り（呼吸器・星・嵐）から空気に換算した量。空気がこれを切ると、帰りの途中で尽きる
   const Field&ef=exitField();const int hc=int(clampf(std::floor((d.x-zoneX(sb))/TILE),0,COLS-1)),hr=int(clampf(std::floor(d.y/TILE),0,ROWS-1));float fd=ef.d[size_t(hr*COLS+hc)];
   homeDist=std::max(0.f,fd);
-  need=homeDist/(T.swim*fx.swimMul*T.returnSpeed*(1-T.cargoSlow*used()))*drain*1.08f+T.homeMargin;
+  need=homeDist/(T.swim*fx.swimMul*T.returnSpeed*fx.homeSpeed*(1-T.cargoSlow*used()))*drain*1.08f+T.homeMargin;
   {static const int DC[8]={1,-1,0,0,1,1,-1,-1},DR[8]={0,0,1,-1,1,-1,1,-1};float bd=fd<0?1e9f:fd;int bk=-1;   // 出口へ下る向き（隣のマスで距離が一番小さい所）
    for(int k=0;k<8;k++){int nc=hc+DC[k],nr=hr+DR[k];if(nc<0||nr<0||nc>=COLS||nr>=ROWS)continue;float v=ef.d[size_t(nr*COLS+nc)];if(v>=0&&v<bd){bd=v;bk=k;}}
    float hx=bk>=0?float(DC[bk]):homeExit.x-d.x,hy=bk>=0?float(DR[bk]):homeExit.y-d.y,hl=hyp(hx,hy);if(hl>0){homeDx=hx/hl;homeDy=hy/hl;}}

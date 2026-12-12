@@ -20,10 +20,13 @@ constexpr HitBox kBack{0,206,96,34};
 constexpr HitBox sCard(int i){return {12+i*102,62,92,88};}
 constexpr HitBox sOpen{212,156,96,44},sSpec{208,36,40,18},sCoins{4,36,62,18},sRep{252,36,64,18},sRequest{12,156,194,44};
 constexpr int shopCard(int x,int y){for(int i=0;i<3;i++)if(sCard(i).contains(x,y))return i;return -1;}
-// ---- 工房: 5 行（2 ページ・rig.hpp の rigAt）・強くする・ページ・研究
+// ---- 工房: 5 行（装備 2 ページ・rig.hpp の rigAt）・強くする・研究
 constexpr HitBox gRow(int i){return {126,26+i*35,188,31};}
-constexpr HitBox gUp{8,160,110,36},gLab{180,3,44,18},gPage{104,206,128,34};
+constexpr HitBox gUp{8,160,110,36},gLab{180,3,44,18};   // 頁送りは下の帯の ◀ ▶（図鑑と同じ jPrev・jNext）。頁は 6 つ: 装備 2・艇体・艇の部品・スーツ・衣装（workshop_rows.hpp）
 constexpr int gearRow(int x,int y){for(int i=0;i<5;i++)if(gRow(i).contains(x,y))return i;return -1;}
+// 艇体・艇の部品・スーツ・衣装の頁は 1 頁 6 行（名前 15px＋効果 13px の 2 段・行は 27px・28px 刻み）。要る物の札は左の欄
+constexpr HitBox gRow6(int i){return {126,26+i*28,188,27};}
+constexpr int gearRow6(int x,int y){for(int i=0;i<6;i++)if(gRow6(i).contains(x,y))return i;return -1;}
 // ---- 海図: ここから潜る
 constexpr HitBox cGo{208,152,94,48},cScan{196,3,58,18};   // 前・次の区は図鑑と同じ jPrev・jNext（下の帯）
 // ---- 図鑑: 8 枚・ページ送り・目標・海図・記録・遊び方

@@ -88,7 +88,7 @@ int main(){
   CHECK(g.respecCost()==1000,"2 回目は倍");g.next();CHECK(g.scene==Scene::Harbor,"港へ戻れる");}
  // ---- 保存 V19
  Campaign c;c.coins=6000000000ULL;c.xp=sk::xpToReach(40)+5;c.seaEarned=123456789012ULL;c.memories=42;c.seasDone=5;c.respecs=2;c.skill[12]=20;c.skill[13]=4;c.skill[30]=3;
- {auto r=encode(c,9);Campaign d;uint32_t n=0;CHECK(r.size()==436&&decode(r,d,n)&&n==9,"V19 を往復できる");
+ {auto r=encode(c,9);Campaign d;uint32_t n=0;CHECK(r.size()==449&&decode(r,d,n)&&n==9,"V19 を往復できる");
   CHECK(d.coins==c.coins&&d.xp==c.xp&&d.seaEarned==c.seaEarned&&d.memories==42&&d.seasDone==5&&d.respecs==2&&d.skill==c.skill,"V19 の中身が全部戻る");
   auto j=encodeJournal(c,3);Campaign e;uint32_t g=0;CHECK(decodeStored(j.data(),j.size(),e,g)&&e.xp==c.xp&&e.coins==c.coins,"journal V8 を往復できる");}
  {Campaign old;old.coins=777;old.best=4;auto r18=encodeV18(old,5);Campaign d;uint32_t n=0;CHECK(decode(r18,d,n)&&d.coins==777&&d.xp==0&&d.skill[12]==0&&d.memories==0,"V18 の保存は経験 0・スキル 0・星の記憶 0 で読む");

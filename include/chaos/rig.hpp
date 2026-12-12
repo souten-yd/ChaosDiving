@@ -24,6 +24,8 @@ inline int rigParts(int k,int level){
 }
 // 外からの補正。lv[k] は装備 k の段への足し算（小数も可。将来のスキル・スーツの改良がここへ入る）。airAdd は空気の足し算
 struct Bonus{std::array<float,R_COUNT> lv{};float airAdd=0,beaconAdd=0;};   // beaconAdd: 空気の灯標 1 つで吸える空気の足し算（スキル「空気だまり」）
+// バイオームの仕掛けへの備え（スーツの改良。0=備え無し・1=仕掛けを完全に消す。submarine.hpp の suitProt が作る。biomes.hpp の biomeFx が引く）
+struct Prot{float rad=0,cool=0,ice=0,mag=0,grav=0,time=0,trench=0;};   // 放射の盾・冷却材の被膜（熱水）・氷のグリップ・磁石の遮り・重力の錨・時の錨・海溝の推進
 // 潜水の数値（基準は装備の段 0）。表の値は dive3.hpp の Tune T が持つ基準に掛ける
 struct Effects{
  float airMax=180;        // ボンベの容量（空気筒: 段 +30）
@@ -37,6 +39,12 @@ struct Effects{
  int cap=6;               // かごの枠（かご: 段 +2。潜水では +2 して使う＝dive_v3.h）
 float beaconAir=40;      // 空気の灯標・星灯標 1 つで吸える空気（基準 40・スキルで増える）
  int autoLevel=0;         // 自動帰還の段（0 無し・1 半分・2 4 分の 3・3 全部を持ち帰る）
+ // 潜水艇とスーツ（submarine.hpp。Game::diveEffects が足す。既定は「無し」で、従来の潜水と同じ）
+ float homeSpeed=1;       // 帰りの速さの倍率（潜水艇。帰還ラインの空気換算も同じだけ短くなる）
+ float deepMul=1;         // 深場・星船の域（層 III・IV）の空気の減りの倍率（潜水艇の耐圧）
+ float armR=0;            // 星のかけらを自動で拾う距離の足し算(px)（潜水艇の腕）
+ int sonar=0;             // ソナーの段（海図にダンジョンの入口を出す）
+ Prot prot;               // バイオームの仕掛けへの備え（スーツ）
 };
 inline Effects effects(const RigLevels&g,const Bonus&b={}){
  auto L=[&](int k){return float(std::min<int>(g[size_t(k)],rigMax(k)))+b.lv[size_t(k)];};

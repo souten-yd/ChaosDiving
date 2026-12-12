@@ -36,6 +36,15 @@ static void spendSkills(Game&g){
  }
  g.next();
 }
+// 潜水艇とスーツ（P4b）: 設計図は全部持ち、素材は毎日ほどほどに足りるものとして、買える物から順に買う（お金の重さだけを見る。素材が足りない関門は別の試験）
+static void spendSub(Game&g){
+ const auto keepMats=g.permanent.mats;const uint16_t keepParts=g.permanent.parts;   // 素材と部品は借りて、終わったら元へ戻す（釣りの強化と取り合わない。ここで見るのはお金だけ）
+ g.permanent.blueprints=31;for(auto&m:g.permanent.mats)m=999;g.permanent.parts=999;
+ g.openWorkshop();
+ for(int h=1;h<HullCount;h++)if(g.buildHull(h)){}
+ for(int round=0;round<3;round++){for(int s=0;s<SuitSlots;s++)g.upgradeSuit(s);for(int k=0;k<PartKinds;k++)g.upgradePart(k);}
+ g.permanent.mats=keepMats;g.permanent.parts=keepParts;g.next();
+}
 static void spendGear(Game&g){
  g.openWorkshop();for(int round=0;round<12;round++)for(int k:{0,2,1,3,4,5,6,7,8})g.upgradeRig(k);g.next();
  g.openFishing();for(int round=0;round<8;round++)for(int b:{0,1,2,3})g.upgradeFish(b);g.next();
@@ -55,7 +64,7 @@ int main(int argc,char**argv){
   uint64_t seaStart=g.permanent.coins;(void)seaStart;
   for(int day=0;day<7;day++){
    g.observeClock(clock);clock+=1200;
-   spendSkills(g);spendGear(g);
+   spendSkills(g);spendGear(g);spendSub(g);
    for(int n=0;n<CASTS;n++)castOnce(g);
    spendSkills(g);
    const uint64_t before=g.permanent.coins;
@@ -74,6 +83,7 @@ int main(int argc,char**argv){
  for(int i=0;i<10;i++){auto a=shortNum(seas[i].xp),b=shortNum(seas[i].earnedSum),d=shortNum(seas[i].coinsEnd),e=shortNum(seas[i].dayIncome[6]);
   static const char*u[]={"","万","億","兆","京","垓"};
   std::printf("%2d  %3d  %s%s  %s%s  %s%s  %u(+%u)  x%.1f  %s%s\n",i+1,seas[i].level,a.text,u[a.unit],b.text,u[b.unit],d.text,u[d.unit],seas[i].memories,seas[i].memGain,seas[i].sellMul,e.text,u[e.unit]);}
+
  // ---- 釣り合いの確かめ（定数を変えて外れたら落ちる）
  CHECK(seas[0].level>=10&&seas[0].level<=15,"最初の海の終わりで段 10〜15");
  CHECK(seas[2].earnedSum>=seas[0].earnedSum*8&&seas[2].dayIncome[6]>=seas[0].dayIncome[6]*8,"3 つ目の海で売上が最初の約 10 倍（8 倍以上）");
@@ -81,6 +91,8 @@ int main(int argc,char**argv){
  CHECK(seas[9].coinsEnd>=100000000ULL,"10 の海で所持金が億に届く");
  CHECK(seas[9].level<sk::LevelMax,"10 の海でも段の天井に着かない");
  for(int i=1;i<10;i++){CHECK(seas[i].level>seas[i-1].level,"段は海ごとに上がる");CHECK(seas[i].earnedSum>seas[i-1].earnedSum,"稼ぎは海ごとに増える");CHECK(seas[i].memories>seas[i-1].memories,"星の記憶は海ごとに増える");}
+ CHECK((g.permanent.subBuilt>>5)&1u,"10 の海のうちに最後の船体まで建てられる（お金が桁で伸びても買える値段）");
+ CHECK(g.permanent.suit[0]==3&&g.permanent.suit[4]==3,"スーツも 3 段まで揃う");
  CHECK(seas[0].memGain>=3,"最初の海のリセットでも星の記憶が入る");
  std::printf("inflation ok\n");return 0;
 }
