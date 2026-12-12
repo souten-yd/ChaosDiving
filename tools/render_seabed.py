@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import terrain_autotile as ta
 ROOT = ta.ROOT; TILE = ta.TILE
-COL = {0: (255, 214, 90), 1: (255, 120, 200), 2: (255, 150, 60), 3: (255, 255, 255), 4: (120, 255, 190), 5: (90, 255, 255), 6: (200, 120, 255), 7: (90, 160, 255), 8: (255, 60, 60)}
+COL = {18: (255, 90, 60), 0: (255, 214, 90), 1: (255, 120, 200), 2: (255, 150, 60), 3: (255, 255, 255), 4: (120, 255, 190), 5: (90, 255, 255), 6: (200, 120, 255), 7: (90, 160, 255), 8: (255, 60, 60)}
 DUN = {10: ('K', (255, 220, 90)), 11: ('S', (120, 255, 120)), 12: ('$', (255, 190, 60)), 13: ('N', (230, 230, 255)), 14: ('X', (120, 255, 255)), 15: ('G', (255, 60, 60)), 16: ('D', (255, 150, 90)), 17: ('G', (200, 140, 255))}   # ObjKind 10..17
 def sea_bg():
     im = Image.open(ROOT / 'assets/v2/bg/bg_sea.png').convert('RGBA'); return im.resize((ta.COLS * TILE, ta.ROWS * TILE))
@@ -48,16 +48,20 @@ def draw(d, bank_im):
     base.alpha_composite(im); return base
 def main():
     exe, out = sys.argv[1], pathlib.Path(sys.argv[2]); seeds = sys.argv[3:]; out.mkdir(parents=True, exist_ok=True)
-    bank_im = Image.open(ROOT / 'assets/v2/bg/terrain_tiles.png').convert('RGBA')
+    bank_im = Image.new('RGBA', (24 * TILE, ((ta.TILES + 23) // 24) * TILE), (0, 0, 0, 0))   # パックでは分かれている帯（terrain.cdl＋terrain_d1..d5.cdl）を 1 枚へ並べ直す
+    parts = [(Image.open(ROOT / 'assets/v2/bg/terrain_tiles.png').convert('RGBA'), 4 * ta.SLOT)] + [(Image.open(ROOT / f'assets/v2/bg/terrain_d{k}.png').convert('RGBA'), ta.SLOT) for k in range(1, ta.BANDS - 3)]
+    gi = 0
+    for sheet, n in parts:
+        for j in range(n): bank_im.paste(sheet.crop(((j % 24) * TILE, (j // 24) * TILE, (j % 24) * TILE + TILE, (j // 24) * TILE + TILE)), ((gi % 24) * TILE, (gi // 24) * TILE)); gi += 1
     def run(args): return [json.loads(l) for l in subprocess.run([exe] + args, check=True, capture_output=True, text=True).stdout.splitlines()]
     bad = 0
     for d in run(['hand']) + (run(seeds) if seeds else []):
         py = ta.index_map(d['rows'], d['seed'], d.get('layer', 0))
-        for o in d['items']:   # 入口（DunGate・kind 17）の中の岩は、そのダンジョンの帯（4 船体・5 洞・6 研究所）で描く。seabed.hpp の finalize と同じ決まり
+        for o in d['items']:   # 入口（DunGate・kind 17）の中の岩は、そのダンジョンの帯（4 船体・5 洞・6 研究所・7 格納庫・8 冬眠区画）で描く。seabed.hpp の finalize と同じ決まり
             if o['k'] == 17:
                 for r in range(int(o['r']), int(o['r'] + o['h'])):
                     for c in range(int(o['c']), int(o['c'] + o['w'])):
-                        if py[r][c] >= 0: py[r][c] = (3 + min(3, max(1, int(o.get('tag', 1))))) * ta.SLOT + py[r][c] % ta.SLOT
+                        if py[r][c] >= 0: py[r][c] = (3 + min(5, max(1, int(o.get('tag', 1))))) * ta.SLOT + py[r][c] % ta.SLOT
         cpp = [d['tiles'][r * ta.COLS:(r + 1) * ta.COLS] for r in range(ta.ROWS)]
         if py != cpp: bad += 1; print('MISMATCH autotile python/C++:', d['name'])
         nm = 'hand_autotile' if d['name'] == 'hand' else 'seed_' + d['name']

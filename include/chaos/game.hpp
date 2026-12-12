@@ -78,7 +78,7 @@ inline DunGrant grantDungeon(Campaign&c,int dun,uint8_t lootBits,uint16_t notes)
  DunGrant g;if(dun<0||dun>=DunLootCount)return g;c.dunNotes=uint16_t(c.dunNotes|(uint16_t(notes&7u)<<dunNoteBase(dun)));
  auto addMat=[&](int i,uint32_t n){const uint32_t before=c.mats[size_t(i)];c.mats[size_t(i)]=uint16_t(std::min<uint32_t>(fish2::MatMax,before+n));g.mats[size_t(i)]=uint16_t(c.mats[size_t(i)]-before);};
  const uint16_t bit0=uint16_t(1u<<(dun*2)),bit1=uint16_t(1u<<(dun*2+1));
- if((lootBits&2)&&!(c.dunLooted&bit1)){c.dunLooted|=bit1;g.chests|=2;addMat(0,2);addMat(1,1);}   // 脇の宝箱（灯りの部品）: 星船合金とデータ結晶
+ if((lootBits&2)&&!(c.dunLooted&bit1)){c.dunLooted|=bit1;g.chests|=2;if(dun==4){addMat(3,2);addMat(2,1);}else{addMat(0,2);addMat(1,1);}}   // 脇の宝箱: 星船合金とデータ結晶（D5 冬眠区画は生体ゲルと冷却材）
  if((lootBits&1)&&!(c.dunLooted&bit0)){
   c.dunLooted|=bit0;g.chests|=1;
   if(!(c.dunCleared&(1u<<dun))){   // 初踏破: 看板の報酬は必ず
@@ -86,8 +86,8 @@ inline DunGrant grantDungeon(Campaign&c,int dun,uint8_t lootBits,uint16_t notes)
    if(row.costume>=0){c.costumes|=uint16_t(1u<<row.costume);g.costume=row.costume;if(c.costumeWorn==255)c.costumeWorn=uint8_t(row.costume);}
    if(row.blueprint>=0){c.blueprints|=uint16_t(1u<<row.blueprint);g.blueprint=row.blueprint;}
    if(row.suitPart>=0){c.suitParts|=uint16_t(1u<<row.suitPart);g.suitPart=row.suitPart;}
-   addMat(0,3);addMat(3,1);
-  }else{addMat(0,2);addMat(2,1);g.coins=400;c.coins+=g.coins;}   // 2 回目から: 素材とお金
+   if(dun==4){addMat(3,3);addMat(2,1);}else{addMat(0,3);addMat(3,1);}
+  }else{if(dun==4){addMat(3,2);addMat(2,1);}else if(dun==3){addMat(0,3);addMat(1,1);}else{addMat(0,2);addMat(2,1);}g.coins=400;c.coins+=g.coins;}   // 2 回目から: 素材とお金
  }
  return g;
 }
@@ -285,7 +285,7 @@ public:
  bool canRefill()const{if(!hasBeacon(region)||airUsed>=AirRefillLimit)return false;for(unsigned i=0;i<airUsed;i++)if(airSites[i]==region)return false;return true;}
  bool refillAir(){if(scene!=Scene::Dive||returning||pos!=BeaconCell||!canRefill()||air>=airMax())return false;airSites[airUsed++]=region;air=std::min(airMax(),air+AirRefill);return true;}
  int capacity()const{return 6+2*std::min<int>(skillFx().basket,dive3::rigMax(dive3::R_BASKET));}   // かごの枠（装備「かご」。潜水では +2）
- Outfit outfit()const{Outfit o;o.hull=hullBuilt(permanent.subHull)?permanent.subHull:0;o.parts=permanent.subParts;o.suit=permanent.suit;o.captainGloves=(permanent.suitParts&1u)!=0;o.echoHelm=(permanent.suitParts&2u)!=0;o.costume=permanent.costumeWorn;return o;}
+ Outfit outfit()const{Outfit o;o.hull=hullBuilt(permanent.subHull)?permanent.subHull:0;o.parts=permanent.subParts;o.suit=permanent.suit;o.captainGloves=(permanent.suitParts&1u)!=0;o.echoHelm=(permanent.suitParts&2u)!=0;o.defShield=(permanent.suitParts&4u)!=0;o.coolant=(permanent.suitParts&8u)!=0;o.costume=permanent.costumeWorn;return o;}
  static bool hullBuilt(const Campaign&c,int h){return h==0||(h>0&&h<HullCount&&((c.subBuilt>>h)&1u));}
  bool hullBuilt(int h)const{return hullBuilt(permanent,h);}
  dive3::Effects diveEffects()const{   // 潜水の効果 = 装備の段 + スキル・星の記憶 + 潜水艇・スーツ（submarine.hpp）。外からの補正はここで 1 か所に足す

@@ -45,6 +45,7 @@ int main(int argc,char**argv){
   if(n=="fish_fx"){if(fsc<0){fprintf(stderr,"fish_fx は fx が要る\n");return 2;}sx::draw(s,fxs[fsc],fxc.env,fxc.tMs,roundMode);}
   else if(n=="title"){p.day=3;DRAW(drawTitle,gm);}
   else if(n=="harbor"){p.stock[0]=6;DRAW(drawHarbor,gm,u);}
+  else if(n=="harbor_dun"){p.stock[0]=6;p.dunCleared=31;p.costumes=31;p.suitParts=15;p.blueprints=31;DRAW(drawHarbor,gm,u);}   // 5 つのダンジョンを踏破した港の踏破の印
   else if(n=="harbor_f3"){p.stock[0]=6;p.mats={12,3,207,1840};gm.ensureSea();p.fishSeaLeft=p.fishSeaTotal*37/100;chaos::sk::setFishChains(p.tree,0,0,0,3);chaos::sk::grantAncestors(p.tree);p.fishAwayFish=13440;DRAW(drawHarbor,gm,u);}   // 釣り F3: 港の「留守の釣果」の札
   else if(n=="harbor_f2"){p.stock[0]=6;p.mats={12,3,207,1840};gm.ensureSea();p.fishSeaLeft=p.fishSeaTotal*37/100;DRAW(drawHarbor,gm,u);}   // 釣り F2: 港の「釣り」の札の残りと素材
   else if(n=="shop"){p.research=true;p.excluded=2;p.signature=3;p.reputation=20;p.request=2;p.stock[0]=6;p.stock[1]=2;p.stock[3]=1;DRAW(drawShop,gm);}
@@ -72,6 +73,9 @@ int main(int argc,char**argv){
    else if(n=="ws_wear_on"){p.costumeWorn=0;u.gearPage=5;u.gearSel=1;}                                 // 着ている
    else if(n=="ws_wear_c2"){p.dunCleared=7;p.costumes=7;p.suitParts=3;p.costumeWorn=1;u.gearPage=5;u.gearSel=2;}                  // 洞窟探検服を着ている
    else if(n=="ws_wear_c3"){p.dunCleared=7;p.costumes=7;p.suitParts=3;p.costumeWorn=2;u.gearPage=5;u.gearSel=3;}                  // 研究所の白衣スーツを着ている
+   else if(n=="ws_wear_c4"){p.dunCleared=31;p.costumes=31;p.suitParts=15;p.blueprints=31;p.costumeWorn=3;u.gearPage=5;u.gearSel=4;}                  // 星船の操縦士服を着ている（D4）
+   else if(n=="ws_wear_c5"){p.dunCleared=31;p.costumes=31;p.suitParts=15;p.blueprints=31;p.costumeWorn=4;u.gearPage=5;u.gearSel=5;}                  // 氷の繭スーツを着ている（D5）
+   else if(n=="ws_suit_all"){p.dunCleared=31;p.costumes=31;p.suitParts=15;p.blueprints=31;u.gearPage=4;u.gearSel=1;}                              // 5 つのダンジョンの部品がそろったスーツの頁
    else if(n=="ws_helm"){p.dunCleared=7;p.costumes=7;p.suitParts=3;u.gearPage=4;u.gearSel=0;}                                      // 反響ソナーの兜（スーツの兜の行）
    else if(n=="ws_wear_unk"){p.costumeWorn=0;u.gearPage=5;u.gearSel=3;}
    DRAW(drawGear,gm,u);}
@@ -146,6 +150,8 @@ int main(int argc,char**argv){
   else if(n=="dun_reward"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,0,1,7);gm.dunGrantId=0;DRAW(drawResultPhase,gm,u2);}   // スペシャルダンジョンの初踏破
   else if(n=="dun_repeat"){u2.phase=s3::PH_DISC;chaos::Campaign q;chaos::grantDungeon(q,0,1,0);q.dunLooted=0;gm.dunGrant=chaos::grantDungeon(q,0,1,0);gm.dunGrantId=0;DRAW(drawResultPhase,gm,u2);}   // 2 回目から（素材とお金）
   else if(n=="dun_reward2"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,1,1,7);gm.dunGrantId=1;DRAW(drawResultPhase,gm,u2);}   // D2 鳴き洞の初踏破（洞窟探検服・反響ソナーの兜）
+  else if(n=="dun_reward4"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,3,1,7);gm.dunGrantId=3;DRAW(drawResultPhase,gm,u2);}   // D4 星船の格納庫の初踏破（星船の脱出艇の設計図・操縦士服・防衛の盾）
+  else if(n=="dun_reward5"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,4,1,7);gm.dunGrantId=4;DRAW(drawResultPhase,gm,u2);}   // D5 冬眠区画の初踏破（深海の鐘の設計図・氷の繭スーツ・冷却材の被膜）
   else if(n=="dun_reward3"){u2.phase=s3::PH_DISC;chaos::Campaign q;gm.dunGrant=chaos::grantDungeon(q,2,1,7);gm.dunGrantId=2;DRAW(drawResultPhase,gm,u2);}   // D3 旧・海洋研究所の初踏破（エビ型探査艇の設計図・白衣スーツ）
   else if(n=="harbor_dun3"){p.dunCleared=7;p.costumes=7;p.blueprints=3;p.suitParts=3;DRAW(drawHarbor,gm,u);}   // 3 つとも踏破（港の踏破の印）
   else if(n=="harbor_dun"){p.dunCleared=1;p.costumes=1;p.blueprints=1;p.suitParts=0;DRAW(drawHarbor,gm,u);}

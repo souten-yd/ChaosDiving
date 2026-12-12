@@ -13,7 +13,7 @@ static int fails=0;
 #define CHECK(c,m) do{if(!(c)){printf("NG: %s\n",m);fails++;}else printf("ok: %s\n",m);}while(0)
 int main(){
  setvbuf(stdout,nullptr,_IONBF,0);
- static std::vector<Blob> blobs;blobs.reserve(16);static SpriteSet dc,dv,fh;static LayerView ter,sea,sear;
+ static std::vector<Blob> blobs;blobs.reserve(32);static SpriteSet dc,dv,fh;static LayerView ter,sea,sear,dtl[dive3::DUN_BANDS];
  auto spr=[&](SpriteSet&s,const char*n)->const SpriteSet*{std::string p=std::string(PACK_DIR)+"/"+n;if(!exists(p))return nullptr;blobs.push_back(loadFile(p));return s.parse(blobs.back().data(),blobs.back().size())?&s:nullptr;};
  auto lay=[&](LayerView&l,const char*n)->const LayerView*{std::string p=std::string(PACK_DIR)+"/"+n;if(!exists(p))return nullptr;blobs.push_back(loadFile(p));return l.parse(blobs.back().data(),blobs.back().size())?&l:nullptr;};
  const SpriteSet*deco=spr(dc,"spr_deco.cds");
@@ -39,7 +39,7 @@ int main(){
  {bool guardOk=true,sameOk=true;int frames=0;
   for(int pass=0;pass<2;pass++)for(int round=0;round<2;round++){
    v3::View V;V.art.diver=spr(dv,"spr_diver.cds");V.art.fish=spr(fh,"spr_fish.cds");V.art.deco=pass?nullptr:deco;
-   V.art.terrain=pass?nullptr:lay(ter,"terrain.cdl");V.art.sea=pass?nullptr:lay(round?sear:sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();dive3::world()=dive3::World{};V.init();   // 前の Game が消えた後の世界の指しを外してから（飾りの組み立てが読む）
+   V.art.terrain=pass?nullptr:lay(ter,"terrain.cdl");for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);V.art.dunT[k]=pass?nullptr:lay(dtl[k],fn);}V.art.sea=pass?nullptr:lay(round?sear:sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();dive3::world()=dive3::World{};V.init();   // 前の Game が消えた後の世界の指しを外してから（飾りの組み立てが読む）
    const int W=round?v3::RW:SW,H=round?v3::RH:SH,PAD=W*8;
    for(int z=0;z<ZONES;z+=round?3:1)for(int row=2;row<ROWS-1;row+=round?6:4){
     Effects fxd;{RigLevels rg{};rg[R_LIGHT]=uint8_t(z%4);fxd=effects(rg);}
@@ -79,7 +79,7 @@ int main(){
   bool guardOk=true,sameOk=true,entered=true;int frames=0,pools=0,lights=0;
   for(int pass=0;pass<2;pass++)for(int round=0;round<2;round++){
    v3::View V;V.art.diver=spr(dv,"spr_diver.cds");V.art.fish=spr(fh,"spr_fish.cds");V.art.deco=pass?nullptr:deco;
-   V.art.terrain=pass?nullptr:lay(ter,"terrain.cdl");V.art.sea=pass?nullptr:lay(round?sear:sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();dive3::world()=dive3::World{};V.init();
+   V.art.terrain=pass?nullptr:lay(ter,"terrain.cdl");for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);V.art.dunT[k]=pass?nullptr:lay(dtl[k],fn);}V.art.sea=pass?nullptr:lay(round?sear:sea,round?"bg_sea_r.cdl":"bg_sea.cdl");V.art.bind();dive3::world()=dive3::World{};V.init();
    const int W=round?v3::RW:SW,H=round?v3::RH:SH,PAD=W*8;
    Effects fxd;{RigLevels rg{};fxd=effects(rg);}SeaSpec ssp;ssp.seed=seed;ssp.home=0;ssp.lit=0;
    std::unique_ptr<Game> gp(new Game(7,T.cap,nullptr,1,1,1,nullptr,Wx::Clear,&fxd,&ssp));Game&G=*gp;if(round)G.setView(VIEW_ROUND);G.start();

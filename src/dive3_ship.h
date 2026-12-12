@@ -181,7 +181,7 @@ inline void drawShipRoom(Surface&g,Scenery&S,int room,float tm,float ax,float ay
 namespace v3 {
 // 奥の壁の全部（持っている部屋を、部屋の境で切って描く）。船内の背景の単色の代わり
 inline void drawShipBack(Surface&g,Scenery&S,const Game&G,float tm,int cx,int cy){
- S.nsl=0;S.nhint=0;
+ S.nsl=0;S.nhint=0;gFreezerOff=G.dun==4&&(G.runs[4].doors&8)!=0;
  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z||z->layer<4)continue;
   const int x0=int(G.zoneX(*z))-cx,xa=std::max(0,x0),xb=std::min(g.w,x0+int(WW));if(xb<=xa)continue;
   Surface sub(g.row(0)+xa,xb-xa,g.h,g.swapped,g.stride);

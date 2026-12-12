@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TILE = 48; COLS = 40; ROWS_OLD = 13; SEA_OFF = 15; ROWS = ROWS_OLD + SEA_OFF   # 縦は水面から海底まで 28 行（上の 15 行は開けた水・下が従来の 13 行の海底）
-SLOT = 78; BANDS = 7; TILES = SLOT * BANDS; PLAIN = 8
+SLOT = 78; BANDS = 9; TILES = SLOT * BANDS; PLAIN = 8
 HAND = ["##..####################################", "#.......####......########......########", "#..........#.........####.........######", "#.................................######",
         "###...####....###......######...########", "#......######################....#######", "#..#..........................#...######", "####......####..#####.....##......######",
         "######....######....###...#####..#######", "#######..########.....................##", "####.......####...######....###.......##", "####...........................##.....##",
@@ -96,6 +96,8 @@ def render(rows, seed=0, layer=0, bg=(30, 64, 112, 255)):
 if __name__ == '__main__':
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     bank = build_bank()
-    write_tileset(ROOT / 'assets/v2/bg/terrain_tiles.png', bank)
-    (ROOT / 'assets/v2/bg/terrain_map.json').write_text(json.dumps({'tile': TILE, 'cols': COLS, 'rows': ROWS, 'tiles': TILES, 'map': index_map(HAND_FULL, 0)}))
+    # パックへは分けて入れる: terrain.cdl＝層 0〜3 の 312 枚（常に読む）・terrain_d1..d5.cdl＝ダンジョンの壁 1 帯 78 枚ずつ（その海に入口があるときだけ読む。メモリの予算のため）
+    write_tileset(ROOT / 'assets/v2/bg/terrain_tiles.png', bank[:4 * SLOT])
+    for k in range(1, BANDS - 3): write_tileset(ROOT / f'assets/v2/bg/terrain_d{k}.png', bank[(3 + k) * SLOT:(4 + k) * SLOT])
+    (ROOT / 'assets/v2/bg/terrain_map.json').write_text(json.dumps({'tile': TILE, 'cols': COLS, 'rows': ROWS, 'tiles': 4 * SLOT, 'map': index_map(HAND_FULL, 0)}))
     print('terrain autotile bank', TILES, 'tiles')

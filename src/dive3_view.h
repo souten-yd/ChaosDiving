@@ -103,14 +103,32 @@ template<bool Sw> void blitTintEdgeT(Surface&dst,const Src&src,int sx,int sy,int
   }
  }
 }
-inline void drawLayerTint(Surface&dst,const LayerView&L,float camX,float camY,const dive3::Tint&tn,const dive3::Tint*tl=nullptr,const dive3::Tint*tr=nullptr,int zoneW=0){
+// ダンジョンの壁の帯（tile 312 以降）は、帯ごとの別ファイル（terrain_d1..d5.cdl の 78 枚）にある。dun[b]（b=0..4）から取る（読めていなければその枚は描かない）
+inline bool dunTileSrc(const Src&s0,const LayerView*const*dun,uint16_t t,Src&ts){
+ const int b=t/dive3::BANK_SLOT-4,j=t%dive3::BANK_SLOT;if(!dun||b<0||b>=dive3::DUN_BANDS||!dun[b]||!dun[b]->px||dun[b]->tileCount<=j)return false;
+ const LayerView&D=*dun[b];ts=s0;ts.px=D.px+size_t(j)*D.w*D.h*2;ts.alpha=D.alpha?D.alpha+size_t(j)*D.w*D.h/2:nullptr;return true;
+}
+// 色替えなしで描く（ダンジョンの部屋と、入口の建物がある海の区）。tile 312 未満は drawLayer と同じ
+inline void drawLayerDun(Surface&dst,const LayerView&L,const LayerView*const*dun,float camX,float camY){
  const Rect area=dst.bounds();if(area.empty())return;
  const int offX=int(camX*L.parX/256.f),offY=int(camY*L.parY/256.f)-L.offY;const int tw=L.w,th=L.h;
  Src s;s.px=L.px;s.alpha=L.alpha;s.key=L.key;s.opaque=L.mode==ModeOpaque;s.stride=L.w;
  const int c0=floorDivi(area.x+offX,tw),c1=floorDivi(area.x+area.w-1+offX,tw),r0=floorDivi(area.y+offY,th),r1=floorDivi(area.y+area.h-1+offY,th);
  for(int r=r0;r<=r1;r++)for(int c=c0;c<=c1;c++){
   const uint16_t t=L.tileAt(c,r);if(t==0xFFFF)continue;
-  Src ts=s;ts.px=L.px+size_t(t)*tw*th*2;ts.alpha=L.alpha?L.alpha+size_t(t)*tw*th/2:nullptr;
+  Src ts=s;if(t>=dive3::BANK_SLOT*4){if(!dunTileSrc(s,dun,t,ts))continue;}else{ts.px=L.px+size_t(t)*tw*th*2;ts.alpha=L.alpha?L.alpha+size_t(t)*tw*th/2:nullptr;}
+  const int dx=c*tw-offX,dy=r*th-offY;const Rect t0=Rect::intersect({dx,dy,tw,th},area);if(t0.empty())continue;
+  blitRegion(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y);
+ }
+}
+inline void drawLayerTint(Surface&dst,const LayerView&L,float camX,float camY,const dive3::Tint&tn,const dive3::Tint*tl=nullptr,const dive3::Tint*tr=nullptr,int zoneW=0,const LayerView*const*dun=nullptr){
+ const Rect area=dst.bounds();if(area.empty())return;
+ const int offX=int(camX*L.parX/256.f),offY=int(camY*L.parY/256.f)-L.offY;const int tw=L.w,th=L.h;
+ Src s;s.px=L.px;s.alpha=L.alpha;s.key=L.key;s.opaque=L.mode==ModeOpaque;s.stride=L.w;
+ const int c0=floorDivi(area.x+offX,tw),c1=floorDivi(area.x+area.w-1+offX,tw),r0=floorDivi(area.y+offY,th),r1=floorDivi(area.y+area.h-1+offY,th);
+ for(int r=r0;r<=r1;r++)for(int c=c0;c<=c1;c++){
+  const uint16_t t=L.tileAt(c,r);if(t==0xFFFF)continue;
+  Src ts=s;if(t>=dive3::BANK_SLOT*4){if(!dunTileSrc(s,dun,t,ts))continue;}else{ts.px=L.px+size_t(t)*tw*th*2;ts.alpha=L.alpha?L.alpha+size_t(t)*tw*th/2:nullptr;}
   const int dx=c*tw-offX,dy=r*th-offY;const Rect t0=Rect::intersect({dx,dy,tw,th},area);if(t0.empty())continue;
   if(t>=dive3::BANK_SLOT*4){static dive3::Tint idn;static bool idr=false;if(!idr){idn.build(dive3::TintSpec{{0,1,2},{16,16,16},{0,0,0}});idr=true;}blitRegionTint(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,idn);continue;}   // ダンジョンの建物（入口の洞・ビル・船体）の壁は海の色替えを受けない（どの海でも同じ色で目立つ）
   if((tl||tr)&&(c*tw<EdgeBlend||(c+1)*tw>zoneW-EdgeBlend)){   // 境目のタイル: 隣の区の色と混ぜる
@@ -147,7 +165,7 @@ enum U:uint8_t{U_NONE=0,U_full,U_matome,U_small,U_miss,U_pittari,U_fuiuchi,U_hos
 static const char* const kUiName[U_COUNT]={"","l_full","l_matome","l_small","l_miss","l_pittari","l_fuiuchi","l_hoshi","l_rensa","l_kakushi","l_air","l_deta",
  "l_tide","l_tide_haze","l_kago","l_fujo","l_modoru","l_ato","l_rescue","l_kikan","l_aji","l_ika","l_tako","l_star","l_shard","l_total","l_bestchain","l_time","l_result","l_gyaku","l_auto","l_kanki","l_repair"};
 struct Art{
- const SpriteSet *ui=nullptr,*diver=nullptr,*fish=nullptr,*props=nullptr,*main=nullptr,*fx=nullptr,*deco=nullptr;const LayerView *terrain=nullptr,*sea=nullptr;   // deco: 飾りと遠景の影（spr_deco.cds。無ければ飾りなしで動く）
+ const SpriteSet *ui=nullptr,*diver=nullptr,*fish=nullptr,*props=nullptr,*main=nullptr,*fx=nullptr,*deco=nullptr;const LayerView *terrain=nullptr,*sea=nullptr;const LayerView *dunT[dive3::DUN_BANDS]={};   // deco: 飾りと遠景の影（spr_deco.cds。無ければ飾りなしで動く）
  DunArt dun;Ref lab[U_COUNT],num[4],mv[6],fi[4],core,beaconOn,beaconOff,uki,sushi[4],again;
  // 描き上がったドット絵（外の素材。取れないものは従来の円・回転の描き方へ戻る）
  Ref bShot[3],bPop[3],bWrap[3],ink;                  // 泡の弾・弾ける・包む輪（小・中・大）／イカの墨
@@ -182,11 +200,11 @@ struct Kelp{float x,y,h,ph;bool gate,deepL;};   // deepL: 深場・星船の域�
 struct View{
  Art art;Scenery sc;std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;
  uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;
- dive3::Tint bt[dive3::BIOMES],ft[12],costumeT[3];bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
+ dive3::Tint bt[dive3::BIOMES],ft[12],costumeT[5];bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
  // 帰り道の見た目だけに使う乱数（決まりの rnd とは別。揺れの向き）
  float frand(){rs=rs*1664525u+1013904223u;return float(rs>>8)/16777216.f;}
  void init(){
-  if(!tintReady){for(int i=0;i<dive3::BIOMES;i++)bt[i].build(dive3::biomeDefs()[size_t(i)].tint);for(int i=0;i<12;i++)ft[i].build(dive3::fishTints()[size_t(i)]);{const dive3::TintSpec cs[3]={{{1,2,0},{26,17,16},{0,0,0}},{{2,1,0},{16,15,13},{0,0,0}},{{0,1,2},{10,11,12},{10,11,11}}};for(int i=0;i<3;i++)costumeT[i].build(cs[i]);}tintReady=true;}   // 衣装 0 船長服（青緑→金）・1 洞窟探検服（橙＝R と B の入れ替え）・2 白衣スーツ（白く淡い）。tools/make_screen_assets.py の COSTUME_TINT と同じ値。衣装「白鳥丸の船長服」: 青緑のスーツを金へ（G・B・R の入れ替え）
+  if(!tintReady){for(int i=0;i<dive3::BIOMES;i++)bt[i].build(dive3::biomeDefs()[size_t(i)].tint);for(int i=0;i<12;i++)ft[i].build(dive3::fishTints()[size_t(i)]);{const dive3::TintSpec cs[5]={{{1,2,0},{26,17,16},{0,0,0}},{{2,1,0},{16,15,13},{0,0,0}},{{0,1,2},{10,11,12},{10,11,11}},{{2,0,1},{14,14,18},{0,0,0}},{{0,1,2},{12,15,16},{12,14,16}}};for(int i=0;i<5;i++)costumeT[i].build(cs[i]);}tintReady=true;}   // 衣装 0 船長服（青緑→金）・1 洞窟探検服（橙＝R と B の入れ替え）・2 白衣スーツ（白く淡い）。tools/make_screen_assets.py の COSTUME_TINT と同じ値。衣装「白鳥丸の船長服」: 青緑のスーツを金へ（G・B・R の入れ替え）
   kelp.clear();   // 海藻: いま持っている区（連なりでは隣の区も）の床の上。座標は絶対（区 z は x=z*WW から）
   {const dive3::World&w=dive3::world();
    auto build=[&](const dive3::Seabed&z,int col0){
@@ -369,7 +387,7 @@ const Diver&d=G.d;Art&A=V.art;float x=d.x,y=d.y+std::round(std::sin(tm*2.2f)*1.5
  if(!body.ok())body=A.mv[mi];
  float dashS=(bl>90&&!artDash)?1.08f:1.f;
  if(bl>70)for(int i=1;i<=3;i++)spr(g,body,fi,x-cx-d.bx*.016f*i,y-cy-d.by*.016f*i,d.face<0,d.tilt*d.face,1,1,std::max(1u,A16(.22f-i*.05f)));   // 残像
- const dive3::Tint*ctn=(G.sea.costume<3&&V.tintReady)?&V.costumeT[G.sea.costume]:nullptr;   // 着ている衣装（0〜2。255 はふつうの潜水服）
+ const dive3::Tint*ctn=(G.sea.costume<5&&V.tintReady)?&V.costumeT[G.sea.costume]:nullptr;   // 着ている衣装（0〜2。255 はふつうの潜水服）
  if(!spr(g,body,fi,x-cx,y-cy,d.face<0,d.tilt*d.face,dashS,1/dashS,16,ctn))rect(g,int(x-cx)-6,int(y-cy)-6,12,12,col().g);   // 素材が無いときの四角
  if(artCharge){   // 手先の泡（段ごとに小・中・大）。ぴったりの瞬間の縁・ため過ぎの点滅は従来どおり泡のまわり
   Pt h=handPos(d,int(fi),x-cx,y-cy);const Ref&bs=A.bShot[level-1];Frame bf;
@@ -444,15 +462,20 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
  }
  // 逆流（帯の泡の粒）。持っている区の分（絶対の座標へずらす）
  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;const float zo=G.zoneX(*z);
-  for(auto&Cu:z->currents){if(Cu.vy==0)continue;   // 縦の流れ（熱水の噴出・海溝の下降流）: 帯の中を泡が上下へ流れる
+  for(auto&Cu:z->currents){float ex=Cu.vx,ey=Cu.vy;if(Cu.mode)dive3::curNow(Cu,G.time,ex,ey);
+   if(Cu.mode==2){   // 重力の切れた区画（D4）: 粒がゆっくり円を描いて漂う
+    const float h=Cu.y1-Cu.y0,w=Cu.x1-Cu.x0;if(zo+Cu.x1<cx-8||zo+Cu.x0>cx+g.w+8)continue;
+    for(int i=0;i<std::min(90,24+int(w*h/2600.f));i++){const float a=tm*.7f+float(i)*1.7f,xx=zo+Cu.x0+4.f+std::fmod(float(i*53),std::max(8.f,w-8.f))+std::cos(a)*12.f,yy=Cu.y0+4.f+std::fmod(float(i*37),std::max(8.f,h-8.f))+std::sin(a*1.3f)*12.f;rect(g,int(xx)-cx,int(yy)-cy,1+i%2,1+i%2,i%3?C.s:C.w,A16(.65f));}
+    continue;}
+   if(ey==0)continue;   // 縦の流れ（熱水の噴出・海溝の下降流・昇降機）: 帯の中を泡が上下へ流れる
    const float h=Cu.y1-Cu.y0,w=Cu.x1-Cu.x0;if(zo+Cu.x1<cx-8||zo+Cu.x0>cx+g.w+8)continue;
-   for(int i=0;i<26;i++){const float q=std::fmod(tm*(70+i%5*18)+i*37,h),yy=Cu.vy<0?Cu.y1-q:Cu.y0+q,xx=zo+Cu.x0+4.f+std::fmod(float(i*29),std::max(8.f,w-8.f))+std::sin(tm*3+i)*1.5f;
+   for(int i=0;i<(Cu.mode?std::min(80,20+int(w*h/3000.f)):26);i++){const float q=std::fmod(tm*(70+i%5*18)+i*37,h),yy=ey<0?Cu.y1-q:Cu.y0+q,xx=zo+Cu.x0+4.f+std::fmod(float(i*29),std::max(8.f,w-8.f))+std::sin(tm*3+i)*1.5f;
     rect(g,int(xx)-cx,int(yy)-cy,1+i%2,2+i%3,i%3?C.w:C.s,A16(.6f));}}
-  for(auto&Cu:z->currents)for(int i=0;Cu.vy==0&&i<70;i++){
+  for(auto&Cu:z->currents)for(int i=0;Cu.mode==0&&Cu.vy==0&&i<70;i++){
    float q=std::fmod(tm*(70+i%5*14)+i*53,Cu.x1-Cu.x0),pxx=zo+(Cu.vx<0?Cu.x1-q:Cu.x0+q);int py=int(Cu.y0+6+(i*29)%36);
    if(pxx<cx-8||pxx>cx+g.w)continue;rect(g,int(pxx)-cx,py+int(std::lround(std::sin(tm*3+i)*1.5f))-cy,2+i%3*2,1,i%3?C.s:C.w,i%3?A16(.55f):A16(.7f));}}
  // 岩（持っている区を並べて描く。連なりの海では隣の区が見える）
- if(A.terrain&&A.terrain->tiles&&A.terrain->tileCount>=dive3::BANK_TILES){
+ if(A.terrain&&A.terrain->tiles&&A.terrain->tileCount>=dive3::BANK_SLOT*4){
   for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;
    LayerView L=*A.terrain;L.map=reinterpret_cast<const uint8_t*>(z->tiles.data());const int zb=G.zoneBio(z->zone);
    const dive3::Tint*tl=nullptr,*tr=nullptr;static const dive3::Tint idT=[]{dive3::Tint t;t.build(dive3::TintSpec{{0,1,2},{16,16,16},{0,0,0}});return t;}();
@@ -460,8 +483,10 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
     auto nbT=[&](int zz)->const dive3::Tint*{if(zz<0||zz>=G.nz)return nullptr;const int b=G.zoneBio(zz);return b>=0?&V.bt[b]:&idT;};
     tl=nbT(z->zone-1);tr=nbT(z->zone+1);if((tl&&tl->ident)&&(tr&&tr->ident))tl=tr=nullptr;
     if(tl&&tl->ident&&(zb<0||V.bt[zb].ident))tl=nullptr;if(tr&&tr->ident&&(zb<0||V.bt[zb].ident))tr=nullptr;}
-   if(zb>=0&&V.tintReady&&(!V.bt[zb].ident||tl||tr))drawLayerTint(g,L,float(cx)-G.zoneX(*z),float(cy),V.bt[zb],tl,tr,int(WW));
-   else if(V.tintReady&&(tl||tr))drawLayerTint(g,L,float(cx)-G.zoneX(*z),float(cy),idT,tl,tr,int(WW));
+   bool dg=z->layer>=4;if(!dg)for(auto&o:z->items)if(o.kind==dive3::ObjKind::DunGate){dg=true;break;}   // 入口の建物か、ダンジョンの部屋: 壁の帯は別ファイル
+   if(zb>=0&&V.tintReady&&(!V.bt[zb].ident||tl||tr))drawLayerTint(g,L,float(cx)-G.zoneX(*z),float(cy),V.bt[zb],tl,tr,int(WW),A.dunT);
+   else if(V.tintReady&&(tl||tr))drawLayerTint(g,L,float(cx)-G.zoneX(*z),float(cy),idT,tl,tr,int(WW),A.dunT);
+   else if(dg)drawLayerDun(g,L,A.dunT,float(cx)-G.zoneX(*z),float(cy));
    else drawLayer(g,L,float(cx)-G.zoneX(*z),float(cy));}   // バイオームの色替え   // 見た目の地図は海底から本体で作った RAM の配列（tileset の絵はそのまま使う）
  }else drawTerrainFallback(g,cx,cy);
  // 世界の外（出口の柱だけ光る）。連なりの海の左右の端は、区 1 の左と区 12 の右だけ

@@ -204,12 +204,11 @@ inline void harborSub(Surface&g,const chaos::Game&gm,int cx,int cy){
  drawHull(g,h,cx,cy,1);
  v3::rect(g,cx-34,cy+9,22,1,P.B3);v3::rect(g,cx+10,cy+11,26,1,P.B3);v3::rect(g,cx-20,cy+13,14,1,P.C1);v3::rect(g,cx+16,cy+14,12,1,P.C1);
 }
-// スペシャルダンジョンの踏破の印（D1 白鳥丸・D2 鳴き洞・D3 旧・海洋研究所の 3 つのひし形）。1 つでも集めたときだけ。初踏破したダンジョンのひし形が点く
+// スペシャルダンジョンの踏破の印（D1 白鳥丸・D2 鳴き洞・D3 旧・海洋研究所・D4 星船の格納庫・D5 冬眠区画の 5 つのひし形）。1 つでも集めたときだけ。初踏破したダンジョンのひし形が点く
 inline void dunChip(Surface&g,const Ctx&c,const chaos::Game&gm,int x,int y){
  const auto&p=gm.permanent;if(!p.dunCleared&&!p.costumes&&!p.blueprints&&!p.suitParts)return;const Pal&P=pal();
  box(g,x,y,x+78,y+18,P.CR,P.K1);T(g,c,"dn_h",x+6,y+3);
- const bool own[3]={(p.dunCleared&1)!=0,(p.dunCleared&2)!=0,(p.dunCleared&4)!=0};
- for(int i=0;i<3;i++){const int cx=x+50+i*10;v3::diamond(g,cx,y+9,4,own[i]?P.LT:P.H2);if(own[i])v3::diamond(g,cx,y+9,1,P.WH);}
+ for(int i=0;i<5;i++){const bool own=(p.dunCleared>>i&1)!=0;const int cx=x+42+i*9;v3::diamond(g,cx,y+9,3,own?P.LT:P.H2);if(own)v3::diamond(g,cx,y+9,1,P.WH);}
 }
 inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&u){
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_HARBOR,P.K1);harborSub(g,gm,62,174);

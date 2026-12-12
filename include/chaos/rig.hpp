@@ -60,6 +60,7 @@ float beaconAir=40;      // 空気の灯標・星灯標 1 つで吸える空気�
  uint32_t herd=1;         // 群れ倍率（画面の魚 1 匹を何匹と数えるか）。決まりは掛けない。数の見せ方（塊の数字・取った数）だけが読む。売上へ掛かるのは 1 か所（Game::earn）
  int sonar=0;             // ソナーの段（海図にダンジョンの入口を出す）
  Prot prot;               // バイオームの仕掛けへの備え（スーツ）
+ float dashSave=0;       // 星船の操縦士服（D4）: ダッシュの空気の節約（空気 −1 のぶん）
  bool echo=false;         // 反響ソナーの兜（D2 の看板の報酬）: 暗がりの魚と、鳴き洞の反響の壁が見える
 };
 inline Effects effects(const RigLevels&g,const Bonus&b={}){

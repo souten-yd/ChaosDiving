@@ -130,6 +130,9 @@ inline std::vector<Pt> findPath(float ax,float ay,float bx,float by){
  path.push_back({bx,by});return path;
 }
 // ---- 状態の型
+// 防衛の砲台の見張りの光: 向き（rad）と当たりの半角。光は砲台から長さ w マスまで届き、遠いほど少し幅が広い（絵と同じ式）
+inline float turretAim(const Placed&t,float tm){return t.ax+t.ay*std::sin(tm*t.vx+t.vy);}
+inline float turretHalf(float L){return .13f+L*.00028f;}
 enum class State:uint8_t{Dive,Surface,Rescue,Result,Auto};   // Auto: 空気が 0 になって自動帰還装置が働いている間（推進器で出口へ引き上げる）
 enum class FS:uint8_t{Swim,Idle,Windup,Jet,Tired,Out,Scare,Hidden,Wrap,Fly,Gone};
 struct School{float hx,hy,cx,cy,ax,ay,ph,scare;float flow=0,x0=0,x1=0;int zone=0;};   // flow: 流れに乗る群れ（風雨）の流れる速さ(px/s)・折り返す範囲 x0..x1
@@ -186,7 +189,7 @@ struct ViewSpec{int w,h;float bx,by,bw,bh;float basketX,basketY;float coinX,coin
 inline constexpr ViewSpec VIEW_CORE{SW,SH,BTN_X,BTN_Y,BTN_W,BTN_H,268,14,250,30};
 inline constexpr ViewSpec VIEW_ROUND{466,466,203,400,60,40,416,119,300,50};
 // 連なりの海（12 区）の指定。seed=海のシード・home=この潜水の出発の区（0=港・2/5/8=星灯標）・lit=すでに灯っている星灯標の区のビット。home が帰還の出口のある区（港の出口か、灯標の浮上口）
-struct SeaSpec{uint64_t seed=0;int home=0;uint16_t lit=0;uint8_t looted=0;uint8_t costume=255;};   // looted: この海で取った宝箱（bit=dunId*2+Chest の tag。スペシャルダンジョンの宝は海に 1 回）
+struct SeaSpec{uint64_t seed=0;int home=0;uint16_t lit=0;uint16_t looted=0;uint8_t costume=255;};   // looted: この海で取った宝箱（bit=dunId*2+Chest の tag。スペシャルダンジョンの宝は海に 1 回）
 class Game{
 public:
  State state=State::Dive;float time=0,real=0,freeze=0,shake=0,flash=0;
@@ -233,9 +236,9 @@ public:
  // 入るとき海の側の持ち物（区・魚・灯標・帰還の目標）を DunStash へ預け、出るとき戻す。帰還ラインは「部屋の中の出口までの道のり＋入口から海の出口までの道のり（dunOutCost）」
  struct DunStash{Seabed sb,nb;bool nbOn=false;std::vector<Fish> fish;std::vector<School> schools;std::vector<Shard> shards;std::vector<Beacon> beacons;std::vector<Lamp> lamps;Pt homeExit,homeSet,startPt,entry;SeaSpec sea;std::array<int8_t,ZONES> zbio{};std::array<float,ZONES> zft{};int nz=ZONES;uint32_t beaconMask=0;};
  std::unique_ptr<DunStash> stash;int dun=-1;std::array<DunRun,DUN_COUNT> runs;DunRun& R(){return runs[size_t(dun<0?0:dun)];}   // runs: ダンジョンごとの仕掛けの状態（潜水の間だけ）
- uint64_t realSea=0;uint8_t seaLooted=0;float dunOutCost=0;uint32_t dunBeaconMask=0;
+ uint64_t realSea=0;uint16_t seaLooted=0;float dunOutCost=0;uint32_t dunBeaconMask=0;
  bool dunArm=true;int pendingEnter=-1;uint8_t dunEnteredNow=0;   // dunArm: 入口・出口の近くから離れるまで、次の出入りをしない
- float hurtT=0,bannerT=0,bannerCool=0,noteT=0;int banner=-1,noteId=-1;   // 札（banner: 0 鍵 1 扉 2 電源（D2 は巻き上げ機・D3 は発電機）3 電源の扉 4 最奥の宝 5 脇の宝 6 鍵が要る 7 電源が落ちている 8 反響の壁が開いた 9 反響の壁の合図。札の絵はダンジョンごと）と記録の表示
+ float hurtT=0,turT=0,bannerT=0,bannerCool=0,noteT=0;int banner=-1,noteId=-1;   // 札（banner: 0 鍵 1 扉 2 電源（D2 は巻き上げ機・D3 は発電機）3 電源の扉 4 最奥の宝 5 脇の宝 6 鍵が要る 7 電源が落ちている 8 反響の壁が開いた 9 反響の壁の合図。札の絵はダンジョンごと）と記録の表示
  bool inDun()const{return dun>=0;}
    // zoneSerial: 区の読み込みのたびに増える（見た目の飾りの作り直しの目印）
  uint16_t visitedMask=0,litNow=0,starMask=0,secretMask=0;uint32_t beaconMask=0;int deepest=0,secrets=0;float popCount=1,popSize=1;
@@ -359,7 +362,7 @@ private:
   z.finalize();
   if(wx==Wx::Rain){Current cu;if(weatherCurrent(z,day,cu))z.currents.push_back(cu);}
  }
- Seabed makeZone(int zi){Seabed z=dun>=0?buildDunRoom(dun,zi,realSea,R(),uint8_t((seaLooted>>(dun*2))&3)):generateSeaZone(sea.seed,zi);prepZone(z);return z;}
+ Seabed makeZone(int zi){Seabed z=dun>=0?buildDunRoom(dun,zi,realSea,R(),uint8_t((seaLooted>>(dun*2))&3u)):generateSeaZone(sea.seed,zi);prepZone(z);return z;}
  // 区 zi（出口のある区の外側）の端から出口までの道のり。出口側の隣の区の帰還の場から読む（その区が手元に無ければ一時的に作る）
  void ensureGateCost(int zi){
   if(zi==sea.home||gateOk[size_t(zi)])return;
@@ -406,6 +409,12 @@ private:
   refreshGates();ev("secret_room",.7f);shake=std::max(shake,2.f);
  }
  void showBanner(int b,float sec=2.6f){banner=b;bannerT=sec;}
+ // 防衛の砲台の見張りの光: 向き（rad）と当たりの半角。光は砲台から長さ w マスまで届き、遠いほど少し幅が広い（絵の光の形と同じ式 dive3_dun.h）
+ // 冷凍機を止める（D5）: 冷凍機につながる水流（Current の tag 7）を向かい風から追い風へ。DunRun の doors の bit 3 は部屋を作り直すときも残る
+ void stopFreezer(){
+  for(Seabed*z:{&sb,nbOn?&nb:(Seabed*)nullptr}){if(!z)continue;for(auto&o:z->items)if(o.kind==ObjKind::Current&&o.tag==7)o.vx=30.f;z->finalize();}
+  refreshGates();
+ }
  // 反響の壁（Door の tag 2）: 泡が壁の四角（外へ 8px）に入ったら開く。当たった場所に波紋。開いた壁は DunRun に残る（作り直しても開いたまま）
  void echoShot(const Shot&s){
   if(R().doors&4)return;
@@ -443,7 +452,7 @@ private:
  }
  // 毎コマ: 入口・出口・鍵・扉・盤・宝箱・記録・番人
  void dunStep(float dt){
-  hurtT=std::max(0.f,hurtT-dt);noteT=std::max(0.f,noteT-dt);bannerT=std::max(0.f,bannerT-dt);bannerCool=std::max(0.f,bannerCool-dt);
+  hurtT=std::max(0.f,hurtT-dt);turT=std::max(0.f,turT-dt);noteT=std::max(0.f,noteT-dt);bannerT=std::max(0.f,bannerT-dt);bannerCool=std::max(0.f,bannerCool-dt);
   if(state!=State::Dive&&state!=State::Auto)return;
   if(dun<0){
    bool near=false;int hit=-1;Pt ep{};
@@ -459,7 +468,11 @@ private:
     Placed it=z->items[i];const float px_=o+it.c*TILE,py_=it.r*TILE;const float dd=hyp(d.x-px_,d.y-py_);bool gone=false;
     switch(it.kind){
      case ObjKind::Key:if(dd<30&&!R().keyTaken){R().keyTaken=R().hasKey=true;gone=true;ev("shard_pick",.8f,.8f);ev("beacon_chime",.8f);spawnSpark(px_,py_,14,'g',120);showBanner(0);}break;
-     case ObjKind::Switch:if(dd<34&&!R().power){R().power=true;ev("beacon_ignite");ev("beacon_chime",.8f);spawnSpark(px_,py_,18,'s',120);ring(px_,py_,6,70,.6f,'s');showBanner(2);openDoor(1);showBanner(3);flash=.3f;return;}break;
+     case ObjKind::Switch:
+      if(it.tag==2){   // 冷凍機の停止盤（D5）: 押すと、冷凍機につながる水流（Current の tag 7）が向かい風から追い風に変わる。状態は DunRun の doors の bit 3
+       if(dd<34&&!(R().doors&8)){R().doors|=8;stopFreezer();ev("beacon_ignite");ev("beacon_chime",.8f);spawnSpark(px_,py_,18,'s',120);ring(px_,py_,6,70,.6f,'s');showBanner(10,3.f);flash=.3f;shake=std::max(shake,2.f);return;}
+      }else if(dd<34&&!R().power){R().power=true;ev("beacon_ignite");ev("beacon_chime",.8f);spawnSpark(px_,py_,18,'s',120);ring(px_,py_,6,70,.6f,'s');showBanner(2);openDoor(1);showBanner(3);flash=.3f;return;}
+      break;
      case ObjKind::Chest:if((dd<34||allyChestNear(px_,py_))&&!(R().chests&(1u<<it.tag))){R().chests|=uint8_t(1u<<it.tag);R().lootNow|=uint8_t(1u<<it.tag);gone=true;ev("jingle.discovery");ev("beacon_chime",.9f);spawnSpark(px_,py_,26,'g',150);ring(px_,py_,8,90,.7f,'g');showBanner(it.tag==0?4:5,3.4f);flash=.4f;score+=it.tag==0?300:120;}break;
      case ObjKind::Note:if(dd<38){if(noteId!=dun*3+it.tag||noteT<=0){noteId=dun*3+it.tag;noteT=6.f;if(!(R().notes&(1u<<it.tag)))ev("jingle.discovery",.5f);}else noteT=std::max(noteT,.8f);R().notes|=uint16_t(1u<<it.tag);}break;
      case ObjKind::DunExit:if(dd<32&&(dunArm||state==State::Auto)){leaveDungeon();return;}break;
@@ -475,7 +488,11 @@ private:
     ++i;}
    if(state==State::Dive)for(auto&it:z->items)if(it.kind==ObjKind::Guard){   // 番人: 巡回する作業ロボ。触れると空気が減って弾かれる
     const Pt g=guardPos(it,time,o);const float L=hyp(d.x-g.x,d.y-g.y);
-    if(L<(it.tag==3?40.f:it.tag==4?34.f:30.f)&&hurtT<=0){hurtT=1.4f;air-=6;const float ux=L>1?(d.x-g.x)/L:1.f,uy=L>1?(d.y-g.y)/L:0.f;d.bx+=ux*230;d.by+=uy*230;shake=3.5f;ev("wall_bump",.8f);ev("squid_ink",.5f);spawnSpark(d.x,d.y,10,'r',120);pop(L_miss,d.x,d.y-26);}}
+    if(L<(it.tag==3?40.f:it.tag==4?34.f:it.tag==8?38.f:it.tag==7?26.f:it.tag==6?32.f:30.f)&&hurtT<=0){hurtT=1.4f;air-=6;const float ux=L>1?(d.x-g.x)/L:1.f,uy=L>1?(d.y-g.y)/L:0.f;d.bx+=ux*230;d.by+=uy*230;shake=3.5f;ev("wall_bump",.8f);ev("squid_ink",.5f);spawnSpark(d.x,d.y,10,'r',120);pop(L_miss,d.x,d.y-26);}}
+   if(state==State::Dive&&turT<=0)for(auto&it:z->items)if(it.kind==ObjKind::Turret){   // 防衛の砲台（D4）: 見張りの光に当たると、光の向きへ押し返される（空気は 1 だけ減る）
+    const float tx=o+it.c*TILE,ty=it.r*TILE;const float aim=dive3::turretAim(it,time);const float dx=d.x-tx,dy=d.y-ty,L=hyp(dx,dy);
+    if(L>10.f&&L<it.w*TILE){float da=std::atan2(dy,dx)-aim;while(da>3.1416f)da-=6.2832f;while(da<-3.1416f)da+=6.2832f;
+     if(std::fabs(da)<turretHalf(L)&&los(tx,ty,d.x,d.y,5.f)){turT=.9f;air-=1;d.bx+=std::cos(aim)*300;d.by+=std::sin(aim)*300;d.vx*=.3f;d.vy*=.3f;shake=std::max(shake,3.f);ev("wall_bump",.8f);spawnSpark(d.x,d.y,8,'s',110);pop(L_miss,d.x,d.y-26);}}}
   }
   if(dist2(d.x,d.y,homeExit.x,homeExit.y)>84.f*84.f)dunArm=true;
  }
@@ -522,7 +539,7 @@ public:
  void goTo(float x,float y){setTarget(x,y);}
  bool dash(float dx,float dy){
   float L=hyp(dx,dy);if(L<1||d.dashCool>0||state!=State::Dive)return false;
-  d.bx=dx/L*T.dash;d.by=dy/L*T.dash;d.dashCool=T.dashCool;air-=T.dashCost;d.face=dx>=0?1:-1;ev("dash",.7f);
+  d.bx=dx/L*T.dash;d.by=dy/L*T.dash;d.dashCool=T.dashCool;air-=std::max(0.f,T.dashCost-fx.dashSave);d.face=dx>=0?1:-1;ev("dash",.7f);
   spawnBub(d.x-dx/L*20,d.y-dy/L*6,7,40);ev("bubble_emit",.5f,1.5f);shake=std::max(shake,1.5f);return true;
  }
  void toggleReturn(){returning=!returning;d.aimOn=false;ev(returning?"ui_confirm":"ui_back");if(returning){Pt h=homePoint();homeSet=h;setTarget(h.x,h.y);}}
@@ -1012,7 +1029,7 @@ public:
   float k=1-std::exp(-dt*T.accel*bfx.accel);d.vx+=(dvx-d.vx)*k;d.vy+=(dvy-d.vy)*k;
   float bd=std::exp(-dt*T.dashDecay*bfx.dashDecay);d.bx*=bd;d.by*=bd;
   float cx=0,cy=0;inCurrent=nullptr;
-  {auto chk=[&](const Seabed&z){const float o=zoneX(z);for(auto&C:z.currents)if(d.x>o+C.x0&&d.x<o+C.x1&&d.y>C.y0&&d.y<C.y1){inCurrent=&C;cx=C.vx;cy=C.vy;}};chk(sb);if(nbOn)chk(nb);}
+  {auto chk=[&](const Seabed&z){const float o=zoneX(z);for(auto&C:z.currents)if(d.x>o+C.x0&&d.x<o+C.x1&&d.y>C.y0&&d.y<C.y1){float ex,ey;curNow(C,time,ex,ey);if(C.mode==0)inCurrent=&C;cx=ex;cy=ey;}};chk(sb);if(nbOn)chk(nb);}
   if(cy>0)cy*=bfx.down;   // 海溝の下降流（スーツの推進で弱まる）
   if(wx==Wx::Storm&&d.y<StormShallowRows*TILE)cx+=StormWave*std::sin(6.2832f*time/StormWavePeriod);
   if(bfx.swayY!=0)cy+=bfx.swayY*std::sin(6.2832f*time/3.6f);                   // 潮だまりの棚: 波で上下に揺すられる

@@ -190,7 +190,7 @@ inline void drawForecast(Surface&g,const Ctx&c,const chaos::Game&gm){
 // スペシャルダンジョンの報酬（結果の「発見」の画面）。cx: 中心・y0: 上。初踏破は看板の 3 つ（衣装・設計図の欠片・スーツの部品）、2 回目からは素材とお金、脇の宝箱は素材
 inline void dunBlock(Surface&g,const Ctx&c,const chaos::Game&gm,int cx,int y0,int dy){
  const Pal&P=pal();const chaos::DunGrant&dg=gm.dunGrant;char nm[16];
- {char tn[8];snprintf(tn,sizeof tn,"dn_t%d",std::clamp(gm.dunGrantId,0,2));T(g,c,tn,cx,y0,1);}
+ {char tn[8];snprintf(tn,sizeof tn,"dn_t%d",std::clamp(gm.dunGrantId,0,4));T(g,c,tn,cx,y0,1);}
  if(dg.first){T(g,c,"dn_first",cx,y0+dy,1);int y=y0+dy*2;
   const int ids[3]={dg.costume,dg.blueprint,dg.suitPart};const char ch[3]={'c','b','s'};
   for(int i=0;i<3;i++)if(ids[i]>=0){snprintf(nm,sizeof nm,"dn_x%c%d",ch[i],ids[i]);const int w=pw(c,nm);v3::diamond(g,cx-w/2-10,y+6,4,P.LT);T(g,c,nm,cx-w/2,y);y+=dy;}

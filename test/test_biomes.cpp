@@ -8,6 +8,7 @@
 #include <vector>
 #include "chaos/dive3.hpp"
 #include "chaos/species.hpp"
+#include "chaos/submarine.hpp"
 using namespace dive3;
 #define CHECK(c,msg) do{if(!(c)){std::printf("FAIL %s:%d %s\n",__FILE__,__LINE__,msg);return 1;}}while(0)
 static Game mk(uint64_t sea,int home=0,uint16_t lit=0){SeaSpec sp;sp.seed=sea;sp.home=home;sp.lit=lit;return Game(7,8,nullptr,1,1,1,nullptr,Wx::Clear,nullptr,&sp);}
@@ -63,12 +64,19 @@ int main(){
  {auto hasV=[&](int bio,bool up){int cnt=0;for(uint64_t k=1;k<200&&cnt==0;k++){const uint64_t sd=mix64(k*7919);for(int z=bio/5*3;z<bio/5*3+3;z++)if(zoneBiome(sd,z)==bio){auto sb=generateSeaZone(sd,z);for(auto&c:sb.currents)if(up?c.vy<-60:c.vy>30)cnt++;}}return cnt>0;};
   CHECK(hasV(10,true),"熱水の海には上向きの噴出");CHECK(hasV(15,false),"海溝には下向きの流れ");}
  // 氷: 氷のバイオームで泳ぎ出すと、止まるまでに別のバイオームより遠くへ流れる
- {auto slide=[&](int bio){uint64_t sea=0;int z=0,pc=-1,pr=-1;   // 入口（洞の口・ビル・船体）のある区は、泳ぎ出すと入ってしまうので除き、10 マスの開けた行がある区を探す
+ {auto slide=[&](int bio,bool coolant=false){uint64_t sea=0;int z=0,pc=-1,pr=-1;   // 入口（洞の口・ビル・船体）のある区は、泳ぎ出すと入ってしまうので除き、10 マスの開けた行がある区を探す
   for(uint64_t k=1;k<5000&&pc<0;k++){const uint64_t sd=mix64(k*7919);DunPlan pl[2];const int np=dunPlan(sd,pl);for(int zz=bio/5*3;zz<bio/5*3+3&&pc<0;zz++){if(zoneBiome(sd,zz)!=bio)continue;bool dn=false;for(int i=0;i<np;i++)dn|=pl[i].zone==zz;if(dn)continue;auto sb0=generateSeaZone(sd,zz);
    for(int r=SEA_OFF;r<ROWS-3&&pc<0;r++)for(int c=4;c<COLS-14;c++){bool ok=true;for(int q=0;q<10&&ok;q++)for(int dr=-1;dr<=1;dr++)if(sb0.solid(c+q,r+dr))ok=false;if(ok){pc=c;pr=r;sea=sd;z=zz;break;}}}}
-   Game G=mk(sea,0,0);G.start();G.d.x=z*WW+pc*TILE;G.d.y=pr*TILE+TILE/2;G.d.hasTgt=false;G.d.path.clear();for(int i=0;i<5;i++)G.update(1.f/60);
+   Effects fxc=effects(RigLevels{});{chaos::Outfit o;o.coolant=coolant;fxc.prot=chaos::suitProt(o);}
+   SeaSpec sp;sp.seed=sea;Game G(7,8,nullptr,1,1,1,nullptr,Wx::Clear,coolant?&fxc:nullptr,&sp);G.start();G.d.x=z*WW+pc*TILE;G.d.y=pr*TILE+TILE/2;G.d.hasTgt=false;G.d.path.clear();for(int i=0;i<5;i++)G.update(1.f/60);
    G.d.x=z*WW+pc*TILE;G.d.y=pr*TILE+TILE/2;G.d.vx=200;G.d.vy=0;const float x0=G.d.x;G.d.hasTgt=false;for(int i=0;i<90;i++){G.d.hasTgt=false;G.update(1.f/60);}return G.d.x-x0;};
-  {const float a=slide(9),b=slide(0);std::printf("slide ice %.1f cove %.1f\n",a,b);CHECK(a>b*1.2f&&a>20.f,"氷の上は摩擦が小さく進む");}}
+  {const float a=slide(9),b=slide(0);std::printf("slide ice %.1f cove %.1f\n",a,b);CHECK(a>b*1.2f&&a>20.f,"氷の上は摩擦が小さく進む");
+   // D5 の看板の報酬「冷却材の被膜」: 氷の上で止まるまでに流れる距離が縮む（被膜なしの氷と、入り江の間まで）。熱水の空気の減りも縮む
+   const float c2=slide(9,true);std::printf("slide ice+coolant %.1f\n",c2);CHECK(c2<a*.9f,"冷却材の被膜で氷の上で滑りにくい");
+   chaos::Outfit oc;oc.coolant=true;const Prot pc=chaos::suitProt(oc);const BiomeFx fi0=biomeFx(9),fi1=biomeFx(9,pc),fv0=biomeFx(10),fv1=biomeFx(10,pc);
+   CHECK(fi1.accel>fi0.accel&&fi1.dashDecay>=fi0.dashDecay,"被膜で氷の加速・ダッシュの減衰が普通に近づく");(void)fv0;(void)fv1;
+   {Current vent{};vent.vy=-120.f;Effects fx0=effects(RigLevels{}),fx1=fx0;fx1.prot=pc;SeaSpec sp;sp.seed=mix64(7*7919);Game G0(7,8,nullptr,1,1,1,nullptr,Wx::Clear,&fx0,&sp),G1(7,8,nullptr,1,1,1,nullptr,Wx::Clear,&fx1,&sp);G0.start();G1.start();G0.inCurrent=&vent;G1.inCurrent=&vent;
+    const float d0=G0.drainNow(),d1=G1.drainNow();std::printf("vent drain %.2f -> coolant %.2f\n",d0,d1);CHECK(d1<d0*.8f,"被膜で熱水の噴出の中の空気の減りが縮む");}}}
  // 星灯標のある区のバイオームも全部で生成できる（灯標がある区は層の 3 番目）
  for(int b=0;b<BIOMES;b++){uint64_t sea;int z;CHECK(findSea(b,sea,z),"どのバイオームも出る海がある");}
  std::puts("biomes ok");return 0;
