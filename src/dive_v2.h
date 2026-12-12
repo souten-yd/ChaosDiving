@@ -124,6 +124,9 @@ bool playCue(chaos::Cue c){
 // 切り替えはクロスフェード（Mixer が 2 本を重ねて、古い方を消す）。取れなかった名前は覚えて、毎ループ取りに行かない
 // 今の曲を手放し待ちへ（鳴り終えたら audioTick が手放す）
 inline void retireCurrent(){if(!C.musicName)return;char f[40];snprintf(f,sizeof f,"%s.cda",C.musicName);C.retired.retire(C.store,f);}
+// 今の曲（と消えかけの曲）をすぐ止めて手放す。大きな素材の一続きの空きを作るため（丸い画面: 潜水の曲 408KB が PSRAM の真ん中に残ると港の札 2.3MB が入らない・2026-12-13）。
+// 音の錠を持って呼ぶこと（loop の中）。次の場面の曲は musicTick が読み直す
+inline void dropMusicNow(){C.mixer.stopMusicNow();retireCurrent();C.musicName=nullptr;C.retired.sweep(C.store,C.mixer);}
 bool musicTick(const char* want,uint32_t fadeMs=700){
  if(!C.audioReady)return false;
  if(!want){if(C.musicName){C.mixer.stopMusic(500);retireCurrent();C.musicName=nullptr;}C.musicFail[0]=0;return C.mixer.musicPlaying();}

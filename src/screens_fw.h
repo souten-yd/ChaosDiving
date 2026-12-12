@@ -65,6 +65,7 @@ inline bool ready(){
   // 丸い画面: 従来の面（384x342 と写し。潜水の後に roundEnd が空いた所の真ん中へ作り直す）を先に手放し、札（2.3MB）の一続きの空きを作る。
   // 札が取れたら render の roundBegin が 466x466 の面を取る。取れなければ従来の面を作り直す（従来の画面・潜水が使う）
   const bool freeCv=board::round&&!v3fw::D.roundCv&&C.canvas.getBuffer();
+  if(board::round)v2::dropMusicNow();   // 潜水の曲が真ん中に残っていると札の一続きの空きが無い（起動後 1 回目の潜水の後に失敗していた）
   if(freeCv){C.pres.settle();C.pres.setMode(edev::PresentMode::Full);C.canvas.deleteSprite();}
   // ずっと残る物（View と spr_ui）を札より先に取る。札の後ろに取ると、潜水の前に札を手放しても跡が後ろの空きとつながらず、潜水の後に札（2.3MB）が入らなかった（2026-12-13 StopWatch の heapmap）
   if(!Z.nv)Z.nv=new v3::View();Z.nv->art.ui=C.store.sprites("spr_ui.cds");Z.nv->art.bind();Z.ctx.nv=Z.nv;Z.ctx.bg=bgOf;

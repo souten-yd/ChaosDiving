@@ -134,6 +134,7 @@ class Mixer{
   cur_^=1;music_[cur_].start(c,bp,outRate,0,0);musicFadeMs_=fadeInMs;fresh_=true;
  }
  void stopMusic(uint32_t fadeMs=500){for(auto&v:music_)if(v.active())v.fadeOutAndStop(fadeMs,outRate);}
+ void stopMusicNow(){for(auto&v:music_)v.stop();}   // フェードなしで止める（次の mix から曲の素材を読まない。呼ぶ側が音の錠を持つこと）
  bool musicPlaying()const{return music_[0].active()||music_[1].active();}
  // 声の番号（0..kSfx-1）。priority が高いと音楽が下がる（duck）。満杯なら優先度が同じ以下で最も古い声を奪う。奪えなければ -1。
  int playSfx(const ClipInfo&c,BlockProvider*bp,float gain=1.f,uint8_t priority=0){

@@ -27,6 +27,10 @@ struct ClipHandle{ClipInfo info;BlockProvider* blocks=nullptr;Route route=Route:
 class Store{
  struct Entry{char path[29]{};Kind kind=Kind::Sprite;bool used=false,streamed=false;Route route=Route::None;const uint8_t* data=nullptr;uint8_t* owned=nullptr;uint32_t size=0;
   SpriteSet ss;LayerView lv;ClipInfo ci;MemBlocks mb;StreamBlocks sb;uint8_t* ring=nullptr;uint32_t* tags=nullptr;uint32_t acct=0;};   // acct: stats.used へ足した量（手放すとき引く）
+ public:
+ // 診断: 持っている項目ごとに f(名前, 持ち物の先頭, 持ち物の大きさ, 輪の先頭) を呼ぶ（PSRAM の塊と突き合わせる。t heapmap）
+ template<class F> void each(F f)const{for(const auto&e:e_)if(e.used)f(e.path,(const void*)e.owned,size_t(e.acct),(const void*)e.ring);}
+ private:
  static constexpr int kMax=88;   // 新しい潜水の効果音 47・音楽 9・潜水と画面の素材 18 ほど（1 つの電源入れで全部読むと 72 前後）
  Entry e_[kMax];Reader* ext_=nullptr;MemReader* bi_=nullptr;Allocator al_;size_t budget_=0;
  Manifest extM_,biM_;uint8_t* extMData_=nullptr;uint32_t queued_[16]{};int queueN_=0;const char* queuePaths_[16]{};

@@ -5,15 +5,51 @@
 // Arduino・M5 に依存せず、firmware（dive_v3.h）と host の PNG 書き出し（test/render_v3.hpp）で同じコードが動く。
 #pragma once
 #include "dive3_view.h"
+#include <algorithm>
 namespace v3 {
 constexpr int RW=466,RH=466,RC=233;   // 丸い画面の大きさ・中心
 constexpr float kPi=3.14159265f;
 // 円の弧の帯（角度は 12 時から時計回りの度）。半径 r0..r1（含む）。a は 0..16
-inline void arcBand(Surface&g,int a0,int a1,int r0,int r1,uint16_t c,unsigned a=16){
+// std::lround(float) と同じ値（0 から遠い方へ丸める）。|v|<2^23 で厳密（v-t は float で誤差なく表せる）。
+// ESP32 の lroundf はソフトの呼び出しで、空気の弧は 1 コマに約 4 万回呼んでいた（丸い画面の HUD 24.6ms の大半・2026-12-13）
+inline int roundAway(float v){int t=int(v);const float d=v-float(t);if(d>=.5f)++t;else if(d<=-.5f)--t;return t;}
+// 弧の帯の画素の並びを取っておく（2026-12-13 StopWatch: 空気の弧は 1 画素ずつ PSRAM の面の別の行へ書き、HUD 16ms のうち 13ms を使っていた）。
+// 1 回の arcBand の中では全部の画素に同じ色・同じ濃さを混ぜるので、画素を行の順に並べ替え、重なった回数だけ混ぜても結果は元と同じ（不透明なら 1 回）。
+// 並びは (a0,a1,r0,r1) で決まり、空気が 1 度減ったときだけ作り直す。丸い画面（466x466 の全面）の描画は 1 つのコアだけが呼ぶ
+struct ArcPixCache{
+ // 1 コマの弧は 25 本前後（溝・満ち・つや・目盛りの帯 最大 20・帰還ライン）で約 1.35 万画素。溢れると毎コマ作り直しになる（kEnt 24 のとき起きていた）
+ static constexpr int kPool=24576,kEnt=48;uint32_t pool[kPool];int used=0;uint32_t tick=0,flushes=0,builds=0;
+ struct E{int a0=0,a1=0,r0=0,r1=0,off=0,n=0;uint32_t last=0;bool on=false;}e[kEnt];
+};
+inline ArcPixCache gArcPix;
+inline void arcBandRaw(Surface&g,int a0,int a1,int r0,int r1,uint16_t c,unsigned a){
  if(a1<=a0)return;
  float step=0.7f/float(r1)*180.f/kPi;
  for(float ang=float(a0);ang<=float(a1);ang+=step){float sn=std::sin(ang*kPi/180.f),cs=-std::cos(ang*kPi/180.f);
-  for(int r=r0;r<=r1;r++)px(g,int(std::lround(RC+sn*r)),int(std::lround(RC+cs*r)),c,a);}
+  for(int r=r0;r<=r1;r++)px(g,roundAway(RC+sn*r),roundAway(RC+cs*r),c,a);}
+}
+// 並びを作る（画素の位置 y*RW+x を下位 18 ビット、重なりの回数を上位へ）。入らなければ -1
+inline int arcPixBuild(int a0,int a1,int r0,int r1){
+ auto&P=gArcPix;
+ const float step=0.7f/float(r1)*180.f/kPi;size_t raw=0;for(float ang=float(a0);ang<=float(a1);ang+=step)raw+=size_t(r1-r0+1);
+ if(raw>size_t(ArcPixCache::kPool))return -1;
+ int slot=-1;for(int i=0;i<ArcPixCache::kEnt;i++)if(!P.e[i].on){slot=i;break;}
+ if(slot<0||P.used+int(raw)>ArcPixCache::kPool){for(auto&x:P.e)x.on=false;P.used=0;slot=0;++P.flushes;}   // 溢れたら全部捨てて作り直す（flushes: 診断）
+ uint32_t*q=P.pool+P.used;size_t m=0;
+ for(float ang=float(a0);ang<=float(a1);ang+=step){float sn=std::sin(ang*kPi/180.f),cs=-std::cos(ang*kPi/180.f);
+  for(int r=r0;r<=r1;r++){const int x=roundAway(RC+sn*r),y=roundAway(RC+cs*r);if(unsigned(x)<unsigned(RW)&&unsigned(y)<unsigned(RH))q[m++]=uint32_t(y*RW+x);}}
+ std::sort(q,q+m);size_t k=0;for(size_t i=0;i<m;){size_t j=i;while(j<m&&q[j]==q[i])j++;q[k++]=q[i]|(uint32_t(j-i)<<18);i=j;}
+ ++P.builds;auto&E=P.e[slot];E.a0=a0;E.a1=a1;E.r0=r0;E.r1=r1;E.off=P.used;E.n=int(k);E.on=true;P.used+=int(k);return slot;
+}
+inline void arcBand(Surface&g,int a0,int a1,int r0,int r1,uint16_t c,unsigned a=16){
+ if(a1<=a0)return;
+ if(g.w!=RW||g.y0!=0||g.y1!=RH){arcBandRaw(g,a0,a1,r0,r1,c,a);return;}   // 丸い画面の全面のときだけ並びを使う
+ auto&P=gArcPix;int slot=-1;for(int i=0;i<ArcPixCache::kEnt;i++){const auto&E=P.e[i];if(E.on&&E.a0==a0&&E.a1==a1&&E.r0==r0&&E.r1==r1){slot=i;break;}}
+ if(slot<0)slot=arcPixBuild(a0,a1,r0,r1);
+ if(slot<0){arcBandRaw(g,a0,a1,r0,r1,c,a);return;}
+ P.e[slot].last=++P.tick;const uint32_t*q=P.pool+P.e[slot].off;const int n=P.e[slot].n;
+ for(int i=0;i<n;i++){const uint32_t v=q[i],pos=v&0x3FFFFu;const int y=int(pos/RW),x=int(pos-uint32_t(y)*RW);
+  if(a>=16){px(g,x,y,c,a);continue;}for(uint32_t t=v>>18;t;t--)px(g,x,y,c,a);}
 }
 inline Pt arcPt(float deg,float r){return {RC+std::sin(deg*kPi/180.f)*r,RC-std::cos(deg*kPi/180.f)*r};}
 // ---- 空気の弧: 左の弧（下の端 200 度 → 上の端 339 度）。下から空気が満ちる。帰りに要る分は下から金と青の目盛りの帯
