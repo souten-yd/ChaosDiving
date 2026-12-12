@@ -65,6 +65,16 @@ FLINE = [('大きな針', 'あたりの幅が 広がる'), ('掛かる数 3', '�
 FMARKET = [('売りこみ', '売値 ×1.5'), ('コンボの勢い', 'コンボの伸び ×2'), ('店の看板', '売値 ×2.5'),
            ('品ぞろえ', '1 投で 3 種以上 +50%'), ('市場の顔', '売値 ×5'), ('名人の手', 'コンボ ×3・猶予が 長い')]
 for _i, (_n, _e) in enumerate(FLINE): plate(f'ln{_i}', _n, 12, 'WH'); plate(f'le{_i}', _e, 10, 'GY')
+# 釣り F2: 寄せ餌（枝 3）・海の残り・天気・素材・宝箱・釣り尽くし
+plate('ft_b', '寄せ餌', 13, 'CR')
+FBAIT = [('よく湧く餌', '魚の湧きが 速くなる'), ('群れの餌', '群れが 大きくなる'), ('深場の餌', '層 4・5 が 開く'),
+         ('珍味の餌', '珍しい魚が 出やすい'), ('宝寄せの餌', '宝箱が 出やすい'), ('最深の餌', '層 6 が 開く・湧きが 増す')]
+for _i, (_n, _e) in enumerate(FBAIT): plate(f'bn{_i}', _n, 12, 'WH'); plate(f'be{_i}', _e, 10, 'GY')
+plate('fs_left', 'この海の残り', 10, 'GY'); plate('fs_empty', 'この海の魚は 釣り尽くした!', 12, 'LT'); plate('fs_cleared', '釣り尽くした 海!', 13, 'LT')
+plate('fs_title', '称号 釣り尽くした海', 11, 'C2'); plate('fs_chest', '宝箱', 12, 'GY'); plate('fs_bundle', '素材の束と 部品', 11, 'C2')
+plate('fw_storm', '嵐の日: 深い魚が 浅く 湧く', 10, 'WA'); plate('fw_haze', '霧の日: 珍しい魚が 出やすい', 10, 'C2'); plate('fw_rain', '風雨の日: 群れが 速い', 10, 'C2'); plate('fw_night', '夜: 光る魚が 泳ぐ', 10, 'C2')
+for _i, _t in enumerate(['星船合金', 'データ結晶', '冷却材', '生体ゲル']): plate(f'mt{_i}', _t, 10, 'WH')
+plate('h_left', '残り', 10, 'GY')
 for _i, (_n, _e) in enumerate(FMARKET): plate(f'mn{_i}', _n, 12, 'WH'); plate(f'me{_i}', _e, 10, 'GY')
 # ---- 店の名物・売上の見込み
 plate('sp_title', '名 物', 16, 'CR'); plate('sp_sub', 'とっておきの 皿', 12, 'LT'); plate('sp_n0', 'マグロ握り', 12, 'WH'); plate('sp_n1', 'イカ姿づくり', 12, 'WH')

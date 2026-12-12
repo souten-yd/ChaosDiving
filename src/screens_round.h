@@ -85,6 +85,7 @@ inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&
  btn(g,c,hGear,"h_gear");btn(g,c,hBook,"h_book");btn(g,c,hSound,!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2");btn(g,c,hExit,"h_exit");
  menuButton(g,c,hShop,"h_shop","ih_sushi",false,anyStock(gm));menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
  menuButton(g,c,hFish,"h_fish","ih_aji",false,false);menuButton(g,c,hUki,"h_uki","ih_uki",false,gm.permanent.rewardReady);
+ fishLeftTag(g,c,hFish,gm.fishSeaLeft());if(u.gain<=0)matChipAt(g,c,144,84,gm.permanent.mats,0);
  if(gm.permanent.mission.active){auto r=chaos::simulate(gm.permanent.mission,gm.now);char b[16];snprintf(b,sizeof b,"%u/8",unsigned(r.rooms));snum(g,c,b,hUki.x+hUki.w/2,hUki.y+hUki.h-6,'g',1);}
 }
 // ---- 店

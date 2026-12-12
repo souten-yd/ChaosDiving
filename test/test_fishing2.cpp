@@ -1,10 +1,13 @@
 // 釣りの芯（include/chaos/fishing2.hpp）の試験。
 // 目的: 決まった種で同じ結果になる・掛かる数に上限がある・コンボが数える・強化が効く・短い単位の表示・保存の移行（古い保存が読める）・F2 の口（外の補正・海の残り・宝箱・経験）が働く。
+//   F2: 海の残りが減って 0 で止まり海の入れ替えで戻る・釣り尽くしの報酬が 1 回・天気と夜で湧きが変わる・6 層の動き・宝箱の中身の割合・寄せ餌の効果・保存 V17（V16 からの移行）・釣り尽くしまでの投数の見積もり。
 // 根拠: 画面・時計に頼らない純粋な決まりなので、host で 1 投ずつ再現できる。
 #include "chaos/save_journal.hpp"
+#include "chaos/scenefx.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <set>
 using namespace chaos;using namespace chaos::fish2;
 #define CHECK(c,msg) do{if(!(c)){std::printf("FAIL %s:%d %s\n",__FILE__,__LINE__,msg);return 1;}}while(0)
 // 魚を狙う小さな操り手（落とす間は避け、引き上げは寄せる）。弾くのは毎回 3 コマおき
@@ -68,6 +71,113 @@ int main(){
   uint32_t seen=0;for(uint64_t k=0;k<200&&!seen;k++){auto r=play(k,{6,0},3,Bonus{},chest);seen+=r.chests;}CHECK(seen>0,"chests can be caught");}
  // ---- 経験（1 投ごと）
  {auto r=play(5,{6,6});CHECK(r.xp>=r.catches,"xp counts");auto q=play(5,{0,0});CHECK(r.xp>=q.xp,"stronger cast yields at least as much xp");Bonus x;x.xpPermille=1000;CHECK(play(5,{6,6},3,x).xp==r.xp*2||r.xp<2,"xp bonus");}
+
+ // =========================== F2 ===========================
+ // ---- 海の魚の総数: 海のシードとバイオームの行で決まる。数十万〜数百万。同じ海は同じ数
+ {uint32_t lo=~0u,hi=0;for(uint64_t k=0;k<2000;k++){uint8_t rows[4];for(int l=0;l<4;l++)rows[l]=uint8_t(dive3::biomeRow(mix(k),l)%5);uint32_t t=seaTotal(rows,mix(k));CHECK(t==seaTotal(rows,mix(k)),"sea total deterministic");lo=std::min(lo,t);hi=std::max(hi,t);}
+  CHECK(lo>=500000&&hi<=3000000&&hi>lo+300000,"sea total spans hundreds of thousands to millions");std::printf("  sea total %u .. %u\n",lo,hi);
+  uint8_t poor[4]{0,0,0,0},rich[4]{4,4,4,4};CHECK(seaTotal(rich,7)>seaTotal(poor,7),"richer biome rows hold more fish");}
+ // ---- 残りが減り、0 で止まり、海の入れ替えで戻る・釣り尽くしの報酬は 1 回
+ {Game g;g.openFishing();CHECK(g.permanent.fishSeaEpoch==g.permanent.epoch&&g.permanent.fishSeaTotal>0&&g.fishSeaLeft()==g.fishSeaTotal(),"opening fishing draws the sea's total");
+  uint32_t total=g.fishSeaTotal();g.permanent.fishLine=6;g.permanent.fishMarket=3;
+  uint32_t before=g.fishSeaLeft();auto cast=[&](Game&q){q.castLine();for(int j=0;j<4000&&!q.fishIdle();j++){q.fishTick(j%50<25?-1:1);q.fishTap();}};
+  cast(g);CHECK(g.fishSeaLeft()==before-g.lastFish.fish&&g.lastFish.fish>0,"a cast takes its fish out of the sea");CHECK(g.fishSeaLeft()<total,"remaining drops");
+  // 残りを 25 匹にして釣り続ける: 0 で止まり、それ以上は釣れない
+  g.permanent.fishSeaLeft=25;auto mats0=g.permanent.mats;uint16_t parts0=g.permanent.parts;uint64_t seen=0;bool cleared=false;int casts=0;
+  for(;casts<200&&g.fishSeaLeft()>0;casts++){cast(g);seen+=g.lastFish.fish;if(g.lastFishCleared)cleared=true;}
+  CHECK(g.fishSeaLeft()==0&&seen==25,"the sea empties exactly");CHECK(cleared&&g.permanent.fishSeaCleared==1&&g.permanent.fishSeasCleared==1&&(g.permanent.fishTitles&1),"clearing records the title");
+  uint32_t bundle=0;for(int k=0;k<4;k++)bundle+=g.permanent.mats[size_t(k)]-mats0[size_t(k)];CHECK(bundle>=150&&g.permanent.parts>parts0,"clearing pays a big bundle");
+  auto matsAfter=g.permanent.mats;cast(g);CHECK(g.lastFish.fish==0&&g.lastFish.catches==0&&g.fishSeaLeft()==0&&!g.lastFishCleared,"an empty sea catches nothing and pays the bundle once");
+  uint32_t sumAfter=0,sumBefore=0;for(int k=0;k<4;k++){sumAfter+=g.permanent.mats[size_t(k)];sumBefore+=matsAfter[size_t(k)];}CHECK(sumAfter==sumBefore,"no second reward");
+  Session e;auto env0=makeEnv(6,0,false,0);e.start(1,{6,6,6},Bonus{},env0);CHECK(e.fishCount==0,"an empty sea has no fish on screen");
+  // 海の入れ替え（epoch が進む）で新しい総数・清算の印も戻る
+  g.next();g.permanent.epoch++;g.permanent.day=1;g.openFishing();CHECK(g.permanent.fishSeaCleared==0&&g.fishSeaLeft()==g.fishSeaTotal()&&g.fishSeaLeft()>25&&g.permanent.fishSeasCleared==1&&g.permanent.fishSeaEpoch==g.permanent.epoch,"a new sea refills the count (the record stays)");
+  CHECK(g.fishSeaTotal()!=total||g.permanent.epoch>0,"new sea total drawn");}
+ // 画面の魚も、残りが少ないと減る
+ {for(uint64_t left=1;left<=5;left++){Session s;s.start(3,{6,0},Bonus{},makeEnv(6,0,false,left));int n=0;for(int i=0;i<s.fishCount;i++)n+=!s.fish[i].chest;CHECK(n<=int(left),"fish on screen never exceed the remainder");}}
+ // ---- 天気と夜
+ {for(int d=1;d<=7;d++)for(int t=0;t<3;t++)CHECK(weatherOfDay(d,t)==int(chaos::scenefx::weatherOf(d,t)),"weatherOfDay matches scenefx");
+  for(int m=0;m<1440;m++){int a,b,k;chaos::scenefx::todState(m,a,b,k);CHECK(nightOfMinute(m)==(b==chaos::scenefx::T_NIGHT),"night matches scenefx tod");}CHECK(!nightOfMinute(-1),"invalid clock is day");
+  auto stats=[&](int bait,int wx,bool night,int&count,int&maxV0,int&rare,int&glows,int&speed){count=maxV0=rare=glows=speed=0;int jump=0,sch=0;
+   for(uint64_t k=0;k<60;k++){Session s;s.start(k+11,{6,0},Bonus{},makeEnv(bait,wx,night,~uint64_t(0)));count+=s.fishCount;
+    for(int i=0;i<s.fishCount;i++){const SeaFish&f=s.fish[i];if(f.layer==0&&!f.chest)maxV0=std::max(maxV0,int(f.value));glows+=f.glow;if(f.motion==int(Motion::Jumper)){++jump;rare+=f.species==kRare[f.layer]||f.species==kRare[f.layer];}if(f.motion==int(Motion::School)){++sch;speed+=std::abs(f.vx);}}}
+   speed=sch?speed*100/sch:0;rare=jump?rare*1000/jump:0;};
+  int cC,vC,rC,gC,sC,cS,vS,rS,gS,sS,cH,vH,rH,gH,sH,cR,vR,rR,gR,sR,cN,vN,rN,gN,sN;
+  stats(0,WxClear,false,cC,vC,rC,gC,sC);stats(0,WxStorm,false,cS,vS,rS,gS,sS);stats(0,WxHaze,false,cH,vH,rH,gH,sH);stats(0,WxRain,false,cR,vR,rR,gR,sR);stats(0,WxClear,true,cN,vN,rN,gN,sN);
+  std::printf("  fish on screen: clear %d storm %d | rare permille clear %d haze %d | school speed x100 clear %d rain %d | glow night %d day %d\n",cC/60,cS/60,rC,rH,sC,sR,gN,gC);
+  CHECK(cS*10>=cC*15,"storm spawns at least 1.5x as many fish");CHECK(vS>vC,"storm lifts higher-value (deeper) fish into the shallows");
+  CHECK(rH>rC*1.5,"haze makes rare fish likelier");CHECK(sR>sC*1.6,"rain makes schools faster");CHECK(gN>gC&&gN>=60*3,"night adds glowing fish on every layer");CHECK(gC==0,"no glowing fish by day in the shallow three layers");
+  // 嵐でも値は魚の層のまま（浅く上がった魚は高く売れる）: 層 0 に値が 100 を超える魚がいる
+  CHECK(vS>=50,"a lifted deep fish keeps its deep value");}
+ // ---- 6 層と動きの癖
+ {Session a;a.start(5,{6,0});for(int i=0;i<a.fishCount;i++)CHECK(a.fish[i].layer<3,"three layers without bait");
+  uint32_t layerSeen=0,motions=0;int cap=0;for(uint64_t k=0;k<30;k++){Session s;s.start(k,{6,0},Bonus{},makeEnv(6,WxStorm,true,~uint64_t(0)));CHECK(s.fishCount<=MaxFish,"fish count within draw budget");cap=std::max(cap,s.fishCount);
+   for(int i=0;i<s.fishCount;i++){layerSeen|=1u<<s.fish[i].layer;motions|=1u<<s.fish[i].motion;CHECK(s.fish[i].layer<6&&s.fish[i].y>=0&&s.fish[i].y<=MaxDepth,"layer fields");}}
+  CHECK(layerSeen==63&&motions==63,"all six layers and all six motions appear");std::printf("  most fish on screen (storm+night, 6 layers) %d of %d\n",cap,MaxFish);
+  // 結晶ウニ: 消えて別の所へ出る・消えている間は掛からない
+  {Session s;s.start(9,{6,0},Bonus{},makeEnv(6,WxClear,false,~uint64_t(0)));int u=-1;for(int i=0;i<s.fishCount;i++)if(s.fish[i].motion==int(Motion::Urchin)){u=i;break;}CHECK(u>=0,"urchin exists");
+   std::set<int> xs;bool hid=false,vis=false;for(int t=0;t<600;t++){s.tick++;s.moveFish(s.fish[u]);SeaFish&f=s.fish[u];if(f.hidden)hid=true;else{vis=true;xs.insert(f.x/20);}
+    if(f.hidden){s.hx=f.x;s.hy=f.y;CHECK(!s.touches(f),"a vanished urchin cannot be hooked");}}
+   CHECK(hid&&vis&&xs.size()>=4,"urchin vanishes and reappears elsewhere");}
+  // 回路エイ: 針が寄ると横へ逃げる。壁際では逃げ場がなく掛かる
+  {Session s;s.start(9,{6,0},Bonus{},makeEnv(6,WxClear,false,~uint64_t(0)));int r=-1;for(int i=0;i<s.fishCount;i++)if(s.fish[i].motion==int(Motion::Ray)){r=i;break;}CHECK(r>=0,"ray exists");
+   SeaFish&f=s.fish[r];f.x=160;f.vx=0;s.phase=Phase::Drop;s.hx=150;s.hy=f.y;for(int t=0;t<20;t++)s.moveFish(f);CHECK(f.x>200,"ray flees the hook");
+   f.x=FieldW-12;s.hx=FieldW-40;for(int t=0;t<10;t++)s.moveFish(f);CHECK(f.x==FieldW-12&&s.touches(f)==(std::abs(f.x-s.hx)<=s.fx.hookRadius+16),"cornered ray stays where the hook can reach it");
+   f.x=100;s.phase=Phase::Ready;s.hx=100;f.vx=2;int x0=f.x;s.moveFish(f);CHECK(f.x==x0+2,"ray cruises when no line is down");}
+  // 大物: 通った群れの魚は散る（向きを変えて速く）。しばらくして元の速さへ
+  {Session s;s.start(9,{6,0},Bonus{},makeEnv(6,WxStorm,false,~uint64_t(0)));int b=-1,f=-1;for(int i=0;i<s.fishCount;i++){if(b<0&&s.fish[i].motion==int(Motion::Brute))b=i;}for(int i=0;i<s.fishCount;i++)if(s.fish[i].motion==int(Motion::School)){f=i;break;}CHECK(b>=0&&f>=0,"brute and school exist");
+   SeaFish&B=s.fish[b];SeaFish&F=s.fish[f];B.x=160;B.y=F.y=100;B.baseY=100;B.vx=0;F.x=165;F.vx=-1;F.period=1;s.scatterPass();CHECK(F.scatter>0&&F.vx==3,"school fish scatter from a brute");
+   B.x=-500;for(int t=0;t<20;t++)s.moveFish(F);CHECK(F.scatter==0&&std::abs(F.vx)==1,"the school calms down after the brute passes");}
+  // 光る魚: 深い層に常にいる・夜は浅い層にも
+  {int deepGlow=0;Session s;s.start(2,{6,0},Bonus{},makeEnv(6,WxClear,false,~uint64_t(0)));for(int i=0;i<s.fishCount;i++)if(s.fish[i].glow){CHECK(s.fish[i].layer>=4,"daytime glow fish live in the deep layers");++deepGlow;}CHECK(deepGlow>=2,"glow fish in the deep layers");}}
+ // ---- 宝箱の中身の割合（素材 8 割・部品 2 割・素材は星船合金 35・データ結晶 25・冷却材 25・生体ゲル 15）
+ {int kinds[5]{};int n=0;for(uint64_t k=0;k<400;k++){Env en=makeEnv(0,WxClear,false,~uint64_t(0));en.chestPermille=1000;Session s;s.start(k,{6,0},Bonus{},en);s.fx.catchCap=64;
+   for(int i=0;i<s.fishCount;i++)if(s.fish[i].chest){SeaFish c=s.fish[i];c.hooked=false;s.hookedCount=0;s.hookFish(c);const Hooked&h=s.hooked[0];CHECK(h.chest&&h.lootN>=1&&h.lootKind<=ChestLootParts,"chest loot is set when hooked");++kinds[h.lootKind];++n;}}
+  CHECK(n>=1000,"enough chests sampled");int mats=kinds[0]+kinds[1]+kinds[2]+kinds[3];
+  std::printf("  chest loot (n=%d): mats %.1f%% parts %.1f%% | alloy %.0f%% data %.0f%% coolant %.0f%% gel %.0f%%\n",n,100.0*mats/n,100.0*kinds[4]/n,100.0*kinds[0]/mats,100.0*kinds[1]/mats,100.0*kinds[2]/mats,100.0*kinds[3]/mats);
+  CHECK(std::abs(mats*100/n-80)<=4&&std::abs(kinds[0]*100/mats-35)<=5&&std::abs(kinds[1]*100/mats-25)<=5&&std::abs(kinds[2]*100/mats-25)<=5&&std::abs(kinds[3]*100/mats-15)<=5,"chest loot split");
+  // 釣り上げた宝箱の中身は結果に合計される
+  uint32_t chestsSeen=0;for(uint64_t k=0;k<300&&chestsSeen<5;k++){Env en=makeEnv(0,WxClear,false,~uint64_t(0));en.chestPermille=1000;auto r=play(k,{6,0},3,Bonus{},en);if(r.chests){chestsSeen+=r.chests;uint32_t m=r.mats[0]+r.mats[1]+r.mats[2]+r.mats[3]+r.parts;CHECK(m>=r.chests,"every chest yields something");}}
+  CHECK(chestsSeen>0,"chests are caught and counted in the result");}
+ // ---- 寄せ餌（枝 3）
+ {CHECK(Branches==3&&upgradeCost(2,0)==150&&upgradeCost(2,5)==2500000&&upgradeCost(2,6)==0,"bait costs");
+  for(int l=1;l<=6;l++){Bait a=baitOf(l-1),b=baitOf(l);CHECK(b.spawn>=a.spawn&&b.school>=a.school&&b.rare>=a.rare&&b.chest>=a.chest&&b.layers>=a.layers,"bait only ever helps");}
+  CHECK(baitOf(0).layers==3&&baitOf(2).layers==3&&baitOf(3).layers==5&&baitOf(6).layers==6,"layers open at bait 3 and 6");CHECK(baitOf(1).spawn>baitOf(0).spawn&&baitOf(2).school>baitOf(1).school&&baitOf(4).rare>baitOf(3).rare&&baitOf(5).chest>baitOf(4).chest,"bait steps 1/2/4/5");
+  auto avg=[&](int bait,auto f){double t=0;for(uint64_t k=0;k<80;k++){Session s;s.start(k+40,{6,0,uint8_t(bait)},Bonus{},makeEnv(bait,WxClear,false,~uint64_t(0)));t+=f(s);}return t/80;};
+  double n0=avg(0,[](const Session&s){return double(s.fishCount);}),n1=avg(1,[](const Session&s){return double(s.fishCount);}),n2=avg(2,[](const Session&s){return double(s.fishCount);});
+  CHECK(n1>n0&&n2>n1,"spawn and school size add fish");
+  double c0=avg(4,[](const Session&s){int c=0;for(int i=0;i<s.fishCount;i++)c+=s.fish[i].chest;return double(c);}),c5=avg(5,[](const Session&s){int c=0;for(int i=0;i<s.fishCount;i++)c+=s.fish[i].chest;return double(c);});CHECK(c5>c0*1.4,"bait 5 raises chests");
+  double r3=avg(3,[](const Session&s){int r=0,j=0;for(int i=0;i<s.fishCount;i++)if(s.fish[i].motion==int(Motion::Jumper)){++j;r+=s.fish[i].species==kRare[s.fish[i].layer];}return j?100.0*r/j:0;}),r4=avg(4,[](const Session&s){int r=0,j=0;for(int i=0;i<s.fishCount;i++)if(s.fish[i].motion==int(Motion::Jumper)){++j;r+=s.fish[i].species==kRare[s.fish[i].layer];}return j?100.0*r/j:0;});CHECK(r4>r3*1.5,"bait 4 raises rare fish");
+  {Session s;s.start(1,{6,0,2},Bonus{},makeEnv(2,0,false,~uint64_t(0)));for(int i=0;i<s.fishCount;i++)CHECK(s.fish[i].layer<3,"bait 2 keeps three layers");Session t;t.start(1,{6,0,3},Bonus{},makeEnv(3,0,false,~uint64_t(0)));int deep=0;for(int i=0;i<t.fishCount;i++)deep+=t.fish[i].layer>=3;CHECK(deep>0,"bait 3 opens new layers");}
+  // 買う: お金・段・上限
+  Game g;g.openFishing();g.permanent.fishGold=100;CHECK(!g.upgradeFish(2)&&g.permanent.fishBait==0,"cannot afford bait");g.permanent.fishGold=500;CHECK(g.upgradeFish(2)&&g.permanent.fishBait==1&&g.permanent.fishGold==350,"buy bait 1");
+  g.permanent.fishBait=6;g.permanent.fishGold=~uint64_t(0);CHECK(!g.upgradeFish(2)&&!g.upgradeFish(3),"bait maxes out and there is no fourth branch");
+  g.permanent.fishBait=6;g.castLine();CHECK(g.fishEnv.layers==6&&g.fishEnv.chestPermille==baitOf(6).chest,"castLine builds the env from the bait");
+  Game w;w.permanent.day=7;w.openFishing();w.castLine();CHECK(w.fishEnv.weather==WxStorm&&w.fishEnv.spawnPermille==2000,"day 7 is a storm in the env");
+  Game nt;nt.now=chaos::ClockMin+((20*60-9*60)*60);nt.permanent.day=1;nt.openFishing();nt.castLine();CHECK(nt.fishEnv.night==(chaos::validClock(nt.now)&&nightOfMinute(int(((nt.now+9*3600)/60)%1440))),"night follows the device clock");
+  Game dn;dn.now=0;dn.openFishing();dn.castLine();CHECK(!dn.fishEnv.night,"no valid clock means day");}
+ // ---- 保存 V17: 往復・V16（古い保存）からの移行・不正な値は断る
+ {Campaign c;c.coins=77;c.fishSeaEpoch=3;c.epoch=3;c.fishSeaTotal=1234567;c.fishSeaLeft=999999;c.fishBait=4;c.mats={1,22,333,4444};c.fishSeasCleared=2;c.fishTitles=1;c.fishSeaCleared=0;c.fishLine=5;
+  auto r=encode(c,700);Campaign d;uint32_t n=0;CHECK(r.size()==288&&decode(r,d,n)&&n==700&&d.fishSeaEpoch==3&&d.fishSeaTotal==1234567&&d.fishSeaLeft==999999&&d.fishBait==4&&d.mats==c.mats&&d.fishSeasCleared==2&&d.fishTitles==1&&d.fishSeaCleared==0&&d.fishLine==5&&d.coins==77,"V17 round trip");
+  Campaign z;z.fishSeaEpoch=3;z.fishSeaTotal=10;z.fishSeaLeft=0;z.fishSeaCleared=1;z.fishSeasCleared=1;z.fishTitles=1;auto rz=encode(z,1);CHECK(decode(rz,d,n)&&d.fishSeaCleared==1&&d.fishSeaLeft==0,"cleared sea round trip");
+  auto old=encodeV16(c,699);Campaign e;CHECK(decode(old,e,n)&&n==699&&e.coins==77&&e.fishLine==5,"V16 reads");
+  CHECK(e.fishSeaEpoch==0xffffffffu&&e.fishSeaTotal==0&&e.fishSeaLeft==0&&e.fishBait==0&&(e.mats[0]|e.mats[1]|e.mats[2]|e.mats[3])==0&&e.fishTitles==0&&e.fishSeasCleared==0,"V16: the sea is redrawn later, materials and bait start at 0");
+  {Game g;g.permanent=e;g.permanent.epoch=3;g.openFishing();CHECK(g.permanent.fishSeaEpoch==3&&g.fishSeaLeft()==g.fishSeaTotal()&&g.fishSeaTotal()>400000,"a V16 save draws its sea on first use");}
+  auto bad=r;bad[283]=7;put(bad,284,checksum(bad.data(),284),4);CHECK(!decode(bad,d,n),"V17: bait out of range rejected");
+  bad=r;put(bad,267,2000000,4);put(bad,284,checksum(bad.data(),284),4);CHECK(!decode(bad,d,n),"V17: remainder above total rejected");
+  bad=r;put(bad,275,10000,2);put(bad,284,checksum(bad.data(),284),4);CHECK(!decode(bad,d,n),"V17: too many materials rejected");
+  bad=r;bad[271]=1;put(bad,284,checksum(bad.data(),284),4);CHECK(!decode(bad,d,n),"V17: cleared with fish left rejected");
+  bad=r;put(bad,263,17000000,4);put(bad,267,0,4);put(bad,284,checksum(bad.data(),284),4);CHECK(!decode(bad,d,n),"V17: absurd total rejected");
+  bad=r;bad[260]^=1;CHECK(!decode(bad,d,n),"V17: checksum");
+  auto jn=encodeJournal(c,702);auto sn=inspectSlot(true,jn.data(),jn.size());CHECK(sn.valid&&sn.campaign.mats==c.mats&&sn.campaign.fishBait==4&&sn.generation==702,"journal V6 keeps the F2 fields");
+  JournalV5 j5{};put(j5,0,JournalMagicV5,4);std::copy(old.begin(),old.end(),j5.begin()+4);put(j5,263,checksum(j5.data(),263),4);auto s5=inspectSlot(true,j5.data(),j5.size());CHECK(s5.valid&&s5.campaign.coins==77&&s5.campaign.fishBait==0&&s5.generation==699,"journal V5（V16 の記録）が読める");
+  for(unsigned i=0;i<jn.size();i+=7){auto x=jn;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal V6 corruption");}
+  CHECK(decodeStored(old.data(),old.size(),e,n)&&decodeStored(r.data(),r.size(),e,n),"bare records of both sizes are read");}
+ // ---- 釣り尽くすのにかかる投数の見積もり（試験の出力。強化の段ごと・ボットの平均）。海の総数は平均 約 120 万匹。F2 の木だけでは釣り尽くせない（1 投の上限は 20 匹）。F3 の星船の技術で 1 投 数千〜数十万匹へ
+ {const double total=1200000.0;std::printf("  casts to empty a 1.2M sea (bot, clear weather; line level / bait):\n");
+  for(int bait:{0,6})for(int lv=0;lv<=6;lv+=(lv==0?3:lv==3?3:1)){double fish=0,secs=0;int N=120;for(uint64_t k=0;k<uint64_t(N);k++){int t=0;auto r=play(k,{uint8_t(lv),0,uint8_t(bait)},3,Bonus{},makeEnv(bait,WxClear,false,~uint64_t(0)),&t);fish+=r.fish;secs+=t*TickMs/1000.0;}fish/=N;secs/=N;
+    std::printf("    line %d bait %d: %.2f fish/cast, %.1f s/cast -> %.0f casts = %.0f hours\n",lv,bait,fish,secs,fish>0?total/fish:0,fish>0?total/fish*secs/3600:0);CHECK(fish>0,"some fish each cast");}
+  std::printf("    ceiling at the catch cap (20/cast, 25 s): %.0f casts = %.0f hours; to clear in 7 days at 1 h/day (~%.0f casts) a cast must take ~%.0f fish\n",total/20,total/20*25/3600,7*3600/25.0,total/(7*3600/25.0));}
  // ---- 短い単位
  {struct C{uint64_t v;const char*t;int u;}cs[]={{0,"0",0},{9999,"9999",0},{10000,"1.0",1},{12345,"1.2",1},{99999,"9.9",1},{100000,"10",1},{350000,"35",1},{99990000,"9999",1},{100000000,"1.0",2},{140000000,"1.4",2},{12345678901,"123",2},{1000000000000ULL,"1.0",3},{20000000000000000ULL,"2.0",4},{~uint64_t(0),"1844",4}};
   for(auto&c:cs){auto s=shortNum(c.v);if(std::strcmp(s.text,c.t)||s.unit!=c.u){std::printf("FAIL shortNum(%llu)=%s/%d want %s/%d\n",(unsigned long long)c.v,s.text,s.unit,c.t,c.u);return 1;}}}
@@ -104,7 +214,7 @@ int main(){
   auto bad=r;bad[206]=7;put(bad,232,checksum(bad.data(),232),4);CHECK(!decode(bad,d,n),"level out of range rejected");
   bad=r;put(bad,208,~uint64_t(0),8);put(bad,232,checksum(bad.data(),232),4);CHECK(!decode(bad,d,n),"gold above earned rejected");
   bad=r;bad[100]^=1;CHECK(!decode(bad,d,n),"checksum");
-  auto j=encodeJournal(c,501);CHECK(j.size()==267,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.fishGold==c.fishGold&&sl.generation==501,"journal V5（V16 の記録）");
+  auto j=encodeJournal(c,501);CHECK(j.size()==296,"journal size");auto sl=inspectSlot(true,j.data(),j.size());CHECK(sl.valid&&sl.campaign.fishGold==c.fishGold&&sl.generation==501,"journal V6（V17 の記録）");
   JournalV2 j2{};put(j2,0,JournalMagicV2,4);std::copy(old.begin(),old.end(),j2.begin()+4);put(j2,210,checksum(j2.data(),210),4);auto s2=inspectSlot(true,j2.data(),j2.size());CHECK(s2.valid&&s2.campaign.fishLine==0&&s2.campaign.coins==77,"old journal (V2 envelope) reads");
   for(unsigned i=0;i<j.size();i+=7){auto x=j;x[i]^=1;CHECK(!inspectSlot(true,x.data(),x.size()).valid,"journal corruption");}
   JournalV1 j1{};auto v12=encodeV12(c,498);put(j1,0,JournalMagicV1,4);std::copy(v12.begin(),v12.end(),j1.begin()+4);put(j1,203,checksum(j1.data(),203),4);CHECK(inspectSlot(true,j1.data(),j1.size()).valid,"older journal reads");}

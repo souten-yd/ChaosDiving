@@ -17,7 +17,8 @@ using RecordV12=std::array<uint8_t,199>;
 using RecordV13=std::array<uint8_t,206>;
 using RecordV14=std::array<uint8_t,236>;
 using RecordV15=std::array<uint8_t,249>;   // V15: 潜水の装備 rig（9 段）を足した
-using Record=std::array<uint8_t,259>;   // V16: 海（12 区）の記録（訪れた区・星を捕った区・灯した星灯標・出発点）を足した
+using RecordV16=std::array<uint8_t,259>;   // V16: 海（12 区）の記録（訪れた区・星を捕った区・灯した星灯標・出発点）を足した
+using Record=std::array<uint8_t,288>;   // V17: 釣り F2（この海の魚の残り・釣り尽くした記録・素材 4 種・寄せ餌の段）を足した
 template<class R> inline void put(R&r,int off,uint64_t v,int n){for(int i=0;i<n;i++)r[off+i]=uint8_t(v>>(8*i));}
 template<class R> inline uint64_t get(const R&r,int off,int n){uint64_t v=0;for(int i=0;i<n;i++)v|=uint64_t(r[off+i])<<(8*i);return v;}
 inline uint32_t checksum(const uint8_t*p,size_t n){uint32_t crc=0xffffffffu;while(n--){crc^=*p++;for(int i=0;i<8;i++)crc=(crc>>1)^(0xedb88320u & (0u-(crc&1u)));}return ~crc;}
@@ -165,11 +166,11 @@ inline bool decode(const RecordV15&r,Campaign&c,uint32_t&gen){
  for(int i=0;i<dive3::R_COUNT;i++)next.rig[size_t(i)]=r[236+i];c=next;gen=n;return true;
 }
 // V16: 海（12 区）の記録。訪れた区（12bit）・星を捕った区（12bit・訪れた区の中）・灯した星灯標（bit0〜2＝区 3・6・9。灯した区は訪れている）・次の潜水の出発点（0=港・2/5/8=灯した星灯標）。古い保存（V15 以前）は全部 0＝まだ潜っていない海で読む
-inline Record encode(const Campaign&c,uint32_t gen){
- Record r{};auto p=encodeV15(c,gen);std::copy(p.begin(),p.end(),r.begin());
+inline RecordV16 encodeV16(const Campaign&c,uint32_t gen){
+ RecordV16 r{};auto p=encodeV15(c,gen);std::copy(p.begin(),p.end(),r.begin());
  put(r,249,c.seaVisited,2);put(r,251,c.seaStars,2);r[253]=c.seaLamps;r[254]=c.seaStart;put(r,255,checksum(r.data(),255),4);return r;
 }
-inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+inline bool decode(const RecordV16&r,Campaign&c,uint32_t&gen){
  if(get(r,255,4)!=checksum(r.data(),255))return false;
  const uint64_t visited=get(r,249,2),stars=get(r,251,2);const uint8_t lamps=r[253],start=r[254];
  if(visited>=4096||(stars&~visited)||lamps>=8)return false;
@@ -177,5 +178,19 @@ inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
  if(start!=0&&!(lampIndexOf(start)>=0&&((lamps>>lampIndexOf(start))&1u)))return false;
  RecordV15 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
  next.seaVisited=uint16_t(visited);next.seaStars=uint16_t(stars);next.seaLamps=lamps;next.seaStart=start;c=next;gen=n;return true;
+}
+// V17: 釣りの F2。この海の魚の残り（fishSeaEpoch=有効な海・Total・Left）・この海は釣り尽くした（0/1）・釣り尽くした海の数・称号・素材 4 種・寄せ餌の段。古い保存（V16 以前）は「まだ引いていない海（epoch 不一致→総数を引き直す）・素材 0・寄せ餌 0」で読む
+inline Record encode(const Campaign&c,uint32_t gen){
+ Record r{};auto p=encodeV16(c,gen);std::copy(p.begin(),p.end(),r.begin());
+ put(r,259,c.fishSeaEpoch,4);put(r,263,c.fishSeaTotal,4);put(r,267,c.fishSeaLeft,4);r[271]=c.fishSeaCleared;put(r,272,c.fishSeasCleared,2);r[274]=c.fishTitles;
+ for(int i=0;i<4;i++)put(r,275+2*i,c.mats[size_t(i)],2);r[283]=c.fishBait;put(r,284,checksum(r.data(),284),4);return r;
+}
+inline bool decode(const Record&r,Campaign&c,uint32_t&gen){
+ if(get(r,284,4)!=checksum(r.data(),284))return false;
+ const uint64_t epochTag=get(r,259,4),total=get(r,263,4),left=get(r,267,4),cleared=r[271],seasCleared=get(r,272,2),titles=r[274],bait=r[283];
+ if(total>fish2::SeaTotalMax||left>total||cleared>1||titles>1||bait>fish2::MaxLevel||seasCleared<cleared||(cleared&&left!=0)||(titles&&!seasCleared))return false;
+ std::array<uint16_t,4> mats{};for(int i=0;i<4;i++){mats[size_t(i)]=uint16_t(get(r,275+2*i,2));if(mats[size_t(i)]>fish2::MatMax)return false;}
+ RecordV16 p{};std::copy_n(r.begin(),p.size(),p.begin());Campaign next;uint32_t n;if(!decode(p,next,n))return false;
+ next.fishSeaEpoch=uint32_t(epochTag);next.fishSeaTotal=uint32_t(total);next.fishSeaLeft=uint32_t(left);next.fishSeaCleared=uint8_t(cleared);next.fishSeasCleared=uint16_t(seasCleared);next.fishTitles=uint8_t(titles);next.mats=mats;next.fishBait=uint8_t(bait);c=next;gen=n;return true;
 }
 }

@@ -8,6 +8,7 @@
 #include "technology.hpp"
 #include "fishing2.hpp"
 #include "rig.hpp"
+#include "seabed.hpp"
 namespace chaos {
 constexpr int W=20,H=10,N=W*H,ENTRY=4*W,EXIT=ENTRY+W-1,AirMax=900,CargoMax=10,FishCount=6,BeaconCell=4*W+3,BiomeCount=12;
 inline constexpr const char* biomeNames[]={"BAY","KELP","WRECK","GLOW","ICE","VENT","BONES","SAND","MAGNET","DUCT","TRENCH","CORE"};
@@ -16,7 +17,7 @@ constexpr int price(int kind){return kind==3?65:10+5*kind;}
 enum class Scene:uint8_t{Harbor,Dive,Result,Menu,Fishing,Drone,Workshop,Journal,Chart,Research,Lab,Goals};
 enum class End:uint8_t{None,Returned,Storm,Lost};
 enum class FishingPhase:uint8_t{Idle,Waiting,Bite,Reeling};
-struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;std::array<uint16_t,SpecialtyCount> specialtyStock{},specialtyPremium{};uint8_t specialtyEnabled=3,fished=0,droneLevel=0,droneModules=0,relics=0;uint16_t goalsClaimed=0;uint8_t fishLine=0,fishMarket=0;uint64_t fishGold=0,fishEarned=0,fishCaught=0;dive3::RigLevels rig{};uint16_t seaVisited=0,seaStars=0;uint8_t seaLamps=0,seaStart=0;};   // 海（12 区）の記録: seaVisited=訪れた区（12bit）・seaStars=星を捕った区（12bit）・seaLamps=灯した星灯標（bit0〜2＝区 3・6・9）・seaStart=次の潜水の出発の区（0=港・2/5/8=灯標）。海のリセット（epoch++）で全部 0 に戻る   // rig: 潜水の装備の段（rig.hpp の Rig の順。空気筒・呼吸器・ライト・泡の力・泡の距離・泡の節約・推進・かご・自動帰還）。gear は旧い装備（保存の互換と旧い潜水の決まりだけ）   // fished は旧い魚影の印（保存の互換だけ）。fishLine・fishMarket は釣りの強化の段・fishGold は釣りのお金・fishEarned・fishCaught は累計
+struct Campaign {uint64_t seed=0x4348414f53444956ULL;uint32_t epoch=0,coins=0,best=0;uint8_t day=1;uint32_t beacon=0;std::array<uint16_t,4> stock{};uint8_t excluded=3,discovered=0;bool research=false;uint8_t worldVersion=4;std::array<uint8_t,4> gear{};uint16_t parts=0;Mission mission{};Reward pending{};bool rewardReady=false;uint32_t serial=0;uint16_t biomesSeen=0;uint32_t epochBest=0;uint8_t reputation=0;uint64_t speciesSeen=0;std::array<uint16_t,4> premium{};uint8_t signature=0,request=0,records=0,tech=0;std::array<uint16_t,SpecialtyCount> specialtyStock{},specialtyPremium{};uint8_t specialtyEnabled=3,fished=0,droneLevel=0,droneModules=0,relics=0;uint16_t goalsClaimed=0;uint8_t fishLine=0,fishMarket=0;uint64_t fishGold=0,fishEarned=0,fishCaught=0;dive3::RigLevels rig{};uint16_t seaVisited=0,seaStars=0;uint8_t seaLamps=0,seaStart=0;uint32_t fishSeaEpoch=0xffffffffu,fishSeaTotal=0,fishSeaLeft=0;uint8_t fishSeaCleared=0,fishBait=0,fishTitles=0;uint16_t fishSeasCleared=0;std::array<uint16_t,4> mats{};};   // 釣り F2: fishSeaEpoch=残りの数が有効な海（epoch。違えば新しい海＝総数を引き直す）・fishSeaTotal/Left=この海の魚の総数と残り・fishSeaCleared=この海は釣り尽くした（報酬済み）・fishBait=寄せ餌の段・fishTitles=称号（bit0 釣り尽くした海）・fishSeasCleared=釣り尽くした海の数・mats=素材（星船合金・データ結晶・冷却材・生体ゲル）   // 海（12 区）の記録: seaVisited=訪れた区（12bit）・seaStars=星を捕った区（12bit）・seaLamps=灯した星灯標（bit0〜2＝区 3・6・9）・seaStart=次の潜水の出発の区（0=港・2/5/8=灯標）。海のリセット（epoch++）で全部 0 に戻る   // rig: 潜水の装備の段（rig.hpp の Rig の順。空気筒・呼吸器・ライト・泡の力・泡の距離・泡の節約・推進・かご・自動帰還）。gear は旧い装備（保存の互換と旧い潜水の決まりだけ）   // fished は旧い魚影の印（保存の互換だけ）。fishLine・fishMarket は釣りの強化の段・fishGold は釣りのお金・fishEarned・fishCaught は累計
 // ---- 海（12 区）の星灯標と出発点。星灯標は区 3・6・9（添字 2・5・8）。灯すと seaLamps の bit0〜2 に記録され、次の潜水はそこから始められる
 constexpr int SeaZones=12;
 constexpr int lampZoneOf(int k){return 2+3*k;}   // k=0..2 → 区の添字 2・5・8
@@ -173,7 +174,7 @@ public:
  Campaign permanent{};Scene scene=Scene::Harbor;End outcome=End::None;Region map{};
  uint32_t region=0,farthest=0,anchor=0;int pos=ENTRY,target=-1,air=AirMax,cargo=0,stars=0,value=0,lastValue=0,bubble=-1;
  uint64_t now=0;
- fish2::Session fs{};fish2::Bonus fishBonus{};fish2::Env fishEnv{};fish2::Result lastFish{};uint64_t lastFishXp=0,lastFishNew=0;uint32_t fishingRoll=0;bool fishTree=false,fishShown=false;uint8_t fishBranch=0;
+ fish2::Session fs{};fish2::Bonus fishBonus{};fish2::Env fishEnv{};fish2::Result lastFish{};bool lastFishCleared=false;uint64_t lastFishXp=0,lastFishNew=0;uint32_t fishingRoll=0;bool fishTree=false,fishShown=false;uint8_t fishBranch=0;
  std::array<uint8_t,4> haul{},premiumHaul{};std::array<uint8_t,SpecialtyCount> specialtyHaul{},specialtyHigh{},specialtySold{};uint64_t speciesHaul=0,newSpecies=0;
  static constexpr unsigned AirRefillLimit=2;static constexpr int AirRefill=90;
  std::array<uint32_t,AirRefillLimit> airSites{};unsigned airUsed=0;uint8_t recordHaul=0,newRecords=0,relicHaul=0,newRelics=0;
@@ -356,14 +357,24 @@ public:
  bool market(int k){if(scene!=Scene::Menu||k<0||k>3||!permanent.stock[k]||(k==3&&!permanent.research))return false;credit(takePrice(k,false));return true;}
  // ---- 釣り（F1）。芯の決まりは fishing2.hpp。ここは画面の持ち主（お金・図鑑・泡やの在庫・保存）との結び付き
  // 効果は fish2::effects の 1 か所（道具の段 + fishBonus）。fishBonus・fishEnv は外から足す口（スキル・海の残り・宝箱。F2 以降）
- void openFishing(){if(scene==Scene::Harbor){scene=Scene::Fishing;fs=fish2::Session{};fishTree=false;fishBranch=0;fishShown=false;}}
- fish2::Levels fishLevels()const{return {permanent.fishLine,permanent.fishMarket};}
+ void openFishing(){if(scene==Scene::Harbor){scene=Scene::Fishing;fs=fish2::Session{};fishTree=false;fishBranch=0;fishShown=false;lastFishCleared=false;ensureSea();}}
+ fish2::Levels fishLevels()const{return {permanent.fishLine,permanent.fishMarket,permanent.fishBait};}
  fish2::Effects fishEffects()const{return fish2::effects(fishLevels(),fishBonus);}
+ // ---- この海の魚の残り。総数はその海のシードとバイオームの層（4 層ぶんの行）で決まり、海が替わる（epoch が進む）と引き直す。保存は fishSeaEpoch が合っているときだけ使う
+ uint32_t fishSeaTotalOf(const Campaign&c)const{uint8_t rows[4];const uint64_t ss=seaSeedOf(c);for(int l=0;l<4;l++)rows[l]=uint8_t(dive3::biomeRow(ss,l)%5);return fish2::seaTotal(rows,ss);}
+ void ensureSea(){auto&p=permanent;if(p.fishSeaEpoch!=p.epoch){p.fishSeaEpoch=p.epoch;p.fishSeaTotal=fishSeaTotalOf(p);p.fishSeaLeft=p.fishSeaTotal;p.fishSeaCleared=0;}}
+ uint32_t fishSeaTotal()const{return permanent.fishSeaEpoch==permanent.epoch?permanent.fishSeaTotal:fishSeaTotalOf(permanent);}
+ uint32_t fishSeaLeft()const{return permanent.fishSeaEpoch==permanent.epoch?permanent.fishSeaLeft:fishSeaTotalOf(permanent);}
+ // 天気（7 日目=嵐・潮の晴れ/霧/風雨）と夜（機器の時計の日本時間 19:00〜5:00。時計が合っていなければ昼）
+ int fishWeather()const{return fish2::weatherOfDay(permanent.day,int(tide(permanent)));}
+ bool fishNight()const{return validClock(now)&&fish2::nightOfMinute(int(((now+9*3600)/60)%1440));}
+ void refreshFishEnv(){fishEnv=fish2::makeEnv(permanent.fishBait,fishWeather(),fishNight(),fishSeaLeft());}
+ uint8_t fishLevelOf(int branch)const{return branch==2?permanent.fishBait:branch==1?permanent.fishMarket:permanent.fishLine;}   // 強化の木の枝ごとの段（0 糸と針・1 市場・2 寄せ餌）
  bool fishIdle()const{return fs.phase==fish2::Phase::Ready||fs.phase==fish2::Phase::Done;}
  bool castLine(){
   if(scene!=Scene::Fishing||fishTree||!fishIdle())return false;
   uint64_t seed=mix(permanent.seed^mix(permanent.epoch)^mix(permanent.day)^mix(++fishingRoll)^mix(permanent.fishCaught+0x77));
-  fs.start(seed,fishLevels(),fishBonus,fishEnv);return true;
+  ensureSea();refreshFishEnv();fs.start(seed,fishLevels(),fishBonus,fishEnv);lastFishCleared=false;return true;
  }
  // 50ms ごと。dir=-1 左・0・1 右（落とす・引き上げの間の寄せ）。終わった瞬間に結果をお金・図鑑・在庫へ入れる（1 回だけ）
  void fishTick(int dir){
@@ -378,10 +389,17 @@ public:
   lastFishNew=r.speciesMask&SpeciesMask&~permanent.speciesSeen;permanent.speciesSeen|=r.speciesMask&SpeciesMask;
   for(int k=0;k<4;k++)for(int n=0;n<std::min<int>(r.byKind[k],3);n++)deposit(k,false,false);   // 泡やの在庫へは 1 投で種類ごとに 3 皿まで（店の釣り合いを崩さない）
   credit(std::min<uint64_t>(r.coins/20,5000));lastFishXp=r.xp;lastFish=r;
+  ensureSea();auto&p=permanent;p.fishSeaLeft=p.fishSeaLeft>r.fish?uint32_t(p.fishSeaLeft-r.fish):0;   // 海の残りから釣った魚を引く（宝箱は引かない）
+  auto addMat=[](uint16_t&m,uint32_t n){m=uint16_t(std::min<uint32_t>(fish2::MatMax,m+n));};
+  for(int k=0;k<4;k++)addMat(p.mats[size_t(k)],r.mats[size_t(k)]);p.parts=uint16_t(std::min<int>(999,int(p.parts)+r.parts));
+  if(p.fishSeaLeft==0&&!p.fishSeaCleared){   // 釣り尽くした（その海で 1 回）: 記録と報酬（素材の束・部品・称号）
+   p.fishSeaCleared=1;p.fishSeasCleared=uint16_t(std::min<int>(65535,int(p.fishSeasCleared)+1));p.fishTitles|=1;
+   auto rw=fish2::clearReward(int(p.fishSeasCleared)-1);for(int k=0;k<4;k++)addMat(p.mats[size_t(k)],rw.mats[size_t(k)]);p.parts=uint16_t(std::min<int>(999,int(p.parts)+rw.parts));lastFishCleared=true;
+  }
  }
  bool upgradeFish(int branch){
-  if(scene!=Scene::Fishing||!fishIdle()||branch<0||branch>1)return false;
-  uint8_t&lv=branch?permanent.fishMarket:permanent.fishLine;if(lv>=fish2::MaxLevel)return false;
+  if(scene!=Scene::Fishing||!fishIdle()||branch<0||branch>=fish2::Branches)return false;
+  uint8_t&lv=branch==2?permanent.fishBait:branch?permanent.fishMarket:permanent.fishLine;if(lv>=fish2::MaxLevel)return false;
   uint64_t cost=fish2::upgradeCost(branch,lv);if(permanent.fishGold<cost)return false;permanent.fishGold-=cost;++lv;return true;
  }
  bool openFishTree(){if(scene!=Scene::Fishing||!fishIdle())return false;fishTree=true;return true;}

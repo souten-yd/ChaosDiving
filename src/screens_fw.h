@@ -27,12 +27,13 @@ inline const LayerView* bgOf(int id,void*){
 // ---- 動く下地（題・港・店・嵐の確認）。画面を開いたとき 1 回 begin し、毎コマ scenefx::draw が下地の代わりに描く
 inline void* fxAlloc(size_t n){void*p=heap_caps_malloc(n,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);return p?p:heap_caps_malloc(n,MALLOC_CAP_8BIT);}
 inline void fxFree(void*p){heap_caps_free(p);}
-inline int fxSceneFor(int id){using namespace chaos::scenefx;return id==int(Id::Title)?S_TITLE:id==int(Id::Harbor)?S_HARBOR:id==int(Id::Shop)?S_SHOP:id==int(Id::StormConfirm)?S_STORM:-1;}
+inline int fxSceneFor(int id){using namespace chaos::scenefx;return id==int(Id::Title)?S_TITLE:id==int(Id::Harbor)?S_HARBOR:id==int(Id::Shop)?S_SHOP:id==int(Id::StormConfirm)?S_STORM:id==int(Id::Fishing)?S_FISH:-1;}   // 釣りの沖（空と水平線）も動く下地。窓で上の行だけ描く（fishing_view.h）
 inline void fxClose(){Z.ctx.fx=nullptr;chaos::scenefx::end(Z.fx,fxFree);}
 // 画面 id を描く前に呼ぶ。動かす画面なら Z.ctx.fx を入れる（毎コマの時刻・天気もここで）。素材や表が取れなければ入れない（今までの下地）
 inline void fxPrepare(const chaos::Game&gm,Id id){
  namespace sx=chaos::scenefx;int sc=fxSceneFor(int(id));
  if(sc<0||!Z.ok){fxClose();return;}   // 動かない画面へ移ったら表を手放す（PSRAM を返す）
+ if(id==Id::Fishing&&gm.fishTree){Z.ctx.fx=nullptr;return;}   // 強化の木は空を描かない（表は持ったまま・描き直しもしない）
  if(Z.fx.id!=sc){
   fxClose();if(Z.fxFail>>sc&1)return;
   const LayerView*L=bgOf(s3::fxBgOf(sc),nullptr);

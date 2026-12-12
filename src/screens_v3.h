@@ -113,6 +113,41 @@ inline void drawTitle(Surface&g,const Ctx&c,const chaos::Game&gm){
  box(g,96,213,224,235,P.LT,P.K1);T(g,c,"tl_tap",160,216,1);
  T(g,c,"tl_ver",6,222);int w=T(g,c,"tl_day",314,222,2);snumI(g,c,"",gm.permanent.day,314-w-3,222,'w',2,false);
 }
+// ---- 釣りと港で共有する札（短い数・素材の小さな絵と並び・この海の残り）
+// ---- 数（64bit）。短い単位（1.2万・35万）。y は数字の字の上端
+inline int shortW(const Ctx&c,uint64_t v){auto s=chaos::fish2::shortNum(v);char n[8];snprintf(n,sizeof n,"fu_%d",s.unit);return numW(s.text)+(s.unit?pw(c,n)+1:0);}
+inline int snumShort(Surface&g,const Ctx&c,uint64_t v,int x,int y,char col='g',int align=0){
+ auto s=chaos::fish2::shortNum(v);char n[8];snprintf(n,sizeof n,"fu_%d",s.unit);int w=numW(s.text)+(s.unit?pw(c,n)+1:0);int x0=x-(align==1?w/2:align==2?w:0);
+ snum(g,c,s.text,x0,y,col);if(s.unit)T(g,c,n,x0+numW(s.text)+1,y);return w;
+}
+// 素材の小さな絵（9 画素・コードで描く）。k: 0 星船合金（銀の角）・1 データ結晶（青緑のひし形）・2 冷却材（水色のしずく）・3 生体ゲル（緑のかたまり）・4 部品（金の歯車）
+inline void matIcon(Surface&g,int k,int cx,int cy){
+ const Pal&P=pal();
+ switch(k){
+  case 0:v3::rect(g,cx-4,cy-4,9,9,P.K0);v3::rect(g,cx-3,cy-3,7,7,P.GY);v3::rect(g,cx-3,cy-3,7,2,P.WH);v3::rect(g,cx-1,cy,3,3,P.H3);break;
+  case 1:v3::diamond(g,cx,cy,5,P.K0);v3::diamond(g,cx,cy,4,P.C1);v3::diamond(g,cx,cy,2,P.WH);break;
+  case 2:v3::disc(g,cx,cy+1,4,P.K0);v3::disc(g,cx,cy+1,3,hex(0x6FB8F0));v3::rect(g,cx-1,cy-4,2,3,hex(0x6FB8F0));v3::px(g,cx-1,cy,P.WH);break;
+  case 3:v3::disc(g,cx,cy,4,P.K0);v3::disc(g,cx,cy,3,hex(0x7CE08A));v3::px(g,cx-1,cy-1,P.WH);v3::px(g,cx+1,cy+1,hex(0xCFFFD6));break;
+  default:v3::disc(g,cx,cy,4,P.K0);v3::disc(g,cx,cy,3,P.LT);v3::rect(g,cx-1,cy-1,3,3,P.K0);break;
+ }
+}
+// 素材（と部品）の並び。右端 xr から左へ詰める。0 の種類は出さない。戻りは幅
+inline int matCells(Surface&g,const Ctx&c,int xr,int y,const std::array<uint16_t,4>&m,int parts,bool showZero){
+ int x=xr,w=0;
+ for(int i=4;i>=0;i--){int v=i==4?parts:int(m[size_t(i)]);if(!v&&!showZero)continue;char n[8];snprintf(n,sizeof n,"%d",std::min(v,9999));int cw=9+3+numW(n)+7;x-=cw;w+=cw;matIcon(g,i,x+4,y+5);snum(g,c,n,x+13,y,'w');}
+ return w;
+}
+inline int matChipW(const std::array<uint16_t,4>&m,int parts){int tot=0;for(int i=0;i<5;i++){int v=i==4?parts:int(m[size_t(i)]);if(!v)continue;char n[8];snprintf(n,sizeof n,"%d",std::min(v,9999));tot+=9+3+numW(n)+7;}return tot?tot+5:0;}
+// 素材の札（箱つき・左端 x0）。素材が何も無ければ描かない。戻りは幅
+inline int matChipAt(Surface&g,const Ctx&c,int x0,int y,const std::array<uint16_t,4>&m,int parts){
+ const Pal&P=pal();int tot=matChipW(m,parts);if(!tot)return 0;box(g,x0,y,x0+tot,y+18,P.G1,P.K1);matCells(g,c,x0+tot-1,y+4,m,parts,false);return tot;
+}
+inline void matChip(Surface&g,const Ctx&c,int cx,int y,const std::array<uint16_t,4>&m,int parts){matChipAt(g,c,cx-matChipW(m,parts)/2,y,m,parts);}
+// 港の「釣り」の札の上に出す、この海の残り（短い単位。0 なら印だけ）
+inline void fishLeftTag(Surface&g,const Ctx&c,const chaos::HitBox&b,uint64_t left){
+ const Pal&P=pal();int y=b.y-20;box(g,b.x,y,b.x+b.w,y+18,left?P.G1:P.LT,P.K1);int wl=pw(c,"h_left");int wn=left?shortW(c,left):0;int w=wl+(left?4+wn:0);int x=b.x+(b.w-w)/2;
+ T(g,c,"h_left",x,y+3);if(left)snumShort(g,c,left,x+wl+4,y+3,'g');else{T(g,c,"fs_empty",b.x+b.w/2,y+3,1);}
+}
 // ---- 港
 inline void menuButton(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*label,const char*icon,bool hot,bool badge){
  const Pal&P=pal();box(g,b.x,b.y,b.x+b.w,b.y+b.h,hot?P.LT:P.CR,hot?P.NV:P.K1,hot?P.G1:-1);
@@ -135,6 +170,7 @@ inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&
  menuButton(g,c,hShop,"h_shop","ih_sushi",false,anyStock(gm));
  menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
  menuButton(g,c,hFish,"h_fish","ih_aji",false,false);
+ fishLeftTag(g,c,hFish,gm.fishSeaLeft());if(u.gain<=0)matChipAt(g,c,4,26,gm.permanent.mats,0);   // 釣り F2: この海の残り（釣りの札の上）と素材（上の段の空き）
  menuButton(g,c,hUki,"h_uki","ih_uki",false,gm.permanent.rewardReady);
  if(gm.permanent.mission.active){   // 派遣中: 見つけた部屋の数をウキの札の下へ
   auto r=chaos::simulate(gm.permanent.mission,gm.now);char b[16];snprintf(b,sizeof b,"%u/8",unsigned(r.rooms));snum(g,c,b,hUki.x+hUki.w/2,hUki.y+hUki.h-6,'g',1);

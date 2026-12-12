@@ -635,7 +635,7 @@ static bool scrTouch(int x,int y,uint32_t now){
   case Scene::Fishing:{   // 釣り（F1）。落とす・引き上げの間は触りが寄せる向き（tick が読む）。水面ではタップで弾く。下の 3 つは投げていないときだけ
    if(game.fishTree){
     if(fBack.contains(x,y)){game.closeFishTree();draw();}
-    else if(fPrev.contains(x,y)||fNext.contains(x,y)){game.fishBranch^=1;draw();}
+    else if(fPrev.contains(x,y)||fNext.contains(x,y)){game.fishBranch=uint8_t((game.fishBranch+(fPrev.contains(x,y)?chaos::fish2::Branches-1:1))%chaos::fish2::Branches);draw();}   // 3 本の枝（糸と針・市場・寄せ餌）を回す
     else if(fBuy.contains(x,y)){if(game.upgradeFish(game.fishBranch)){saveOK=save();if(saveOK)cue(Cue::Unlock,now);}draw();}
     return true;}
    if(game.fishIdle()){
@@ -762,7 +762,7 @@ void loop(){
    if(rightBottom.contains(x,y)){game.next();draw();}
   }else if(game.scene==Scene::Result&&wideBottom.contains(x,y)){if(resultPhase(game.outcome,now-resultStart,resultSkipped,game.newSpecies||game.newRecords||game.newRelics)!=ResultPhase::Summary)resultSkipped=true;else game.next();draw();}
  }
- if(saveOK&&game.scene!=Scene::Dive&&scrfw::fxDue(now))draw();   // 動く下地（題・港・店・嵐の確認）: CoreS3 約 12fps・丸い画面約 8fps で描き直す。触りの処理の後に置き、押された時の描き直しが先
+ if(saveOK&&game.scene!=Scene::Dive&&!(game.scene==Scene::Fishing&&!game.fishIdle())&&scrfw::fxDue(now))draw();   // 動く下地（題・港・店・嵐の確認）: CoreS3 約 12fps・丸い画面約 8fps で描き直す。触りの処理の後に置き、押された時の描き直しが先
  if(saveOK&&bubbleGesture){
   if(game.scene!=Scene::Dive||game.selectedFish<0){bubbleGesture=false;game.cancelBubble();}
   else{

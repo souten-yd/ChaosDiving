@@ -64,15 +64,15 @@ int main(){
   if(sweep(6))return 1;const size_t after=size_t(mallinfo2().uordblks);
   CHECK(maxFish<=fishBase+8,"魚の数が増え続けない");CHECK(after<=base+base/5+65536,"出入りを繰り返しても使用量が増えない");
   std::printf("zones: heap %zu -> %zu bytes, fish peak %zu\n",base,after,maxFish);}
- // ⑦ 保存 V16 と V15 からの移行
+ // ⑦ 保存 V16 と V15 からの移行（V16 の形は encodeV16。今の保存は V17＝釣り F2 を足した形で、海の記録はそのまま持つ）
  {chaos::Campaign c;c.coins=77;c.seaVisited=0x0A7;c.seaStars=0x021;c.seaLamps=1;c.seaStart=2;chaos::Campaign d;uint32_t n=0;
-  auto r=chaos::encode(c,901);CHECK(r.size()==259,"V16 は 259 バイト");CHECK(chaos::decode(r,d,n)&&n==901&&d.seaVisited==c.seaVisited&&d.seaStars==c.seaStars&&d.seaLamps==1&&d.seaStart==2&&d.coins==77,"V16 の往復");
+  auto r=chaos::encodeV16(c,901);CHECK(r.size()==259,"V16 は 259 バイト");CHECK(chaos::decode(r,d,n)&&n==901&&d.seaVisited==c.seaVisited&&d.seaStars==c.seaStars&&d.seaLamps==1&&d.seaStart==2&&d.coins==77,"V16 の往復");
   auto v15=chaos::encodeV15(c,555);chaos::Campaign e;CHECK(chaos::decode(v15,e,n)&&n==555&&e.coins==77&&e.seaVisited==0&&e.seaLamps==0&&e.seaStart==0,"V15 は海を未踏として読む");
   auto bad=r;bad[253]=8;chaos::put(bad,255,chaos::checksum(bad.data(),255),4);CHECK(!chaos::decode(bad,d,n),"灯標の範囲外は拒否");
   bad=r;bad[254]=3;chaos::put(bad,255,chaos::checksum(bad.data(),255),4);CHECK(!chaos::decode(bad,d,n),"灯していない区の出発点は拒否");
   bad=r;chaos::put(bad,251,0xFFF,2);chaos::put(bad,255,chaos::checksum(bad.data(),255),4);CHECK(!chaos::decode(bad,d,n),"訪れていない区の星は拒否");
   bad=r;chaos::put(bad,249,0x001,2);chaos::put(bad,255,chaos::checksum(bad.data(),255),4);CHECK(!chaos::decode(bad,d,n),"訪れていない区の灯標は拒否");
-  auto j=chaos::encodeJournal(c,902);auto s=chaos::inspectSlot(true,j.data(),j.size());CHECK(j.size()==267&&s.valid&&s.campaign.seaLamps==1&&s.campaign.seaVisited==c.seaVisited,"journal V5");
+  auto j=chaos::encodeJournal(c,902);auto s=chaos::inspectSlot(true,j.data(),j.size());CHECK(j.size()==296&&s.valid&&s.campaign.seaLamps==1&&s.campaign.seaVisited==c.seaVisited,"journal V6（V17 の記録も海の記録を保つ）");
   chaos::JournalV4 j4{};chaos::put(j4,0,chaos::JournalMagicV4,4);std::copy(v15.begin(),v15.end(),j4.begin()+4);chaos::put(j4,253,chaos::checksum(j4.data(),253),4);
   auto s4=chaos::inspectSlot(true,j4.data(),j4.size());CHECK(s4.valid&&s4.campaign.coins==77&&s4.campaign.seaVisited==0&&s4.generation==555,"旧い journal V4（V15 の中身）を海は未踏で読む");}
  std::puts("zones ok");return 0;

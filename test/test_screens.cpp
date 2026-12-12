@@ -122,7 +122,7 @@ static void rendered(){
   for(int t=0;t<3000&&!g2.fishIdle();t++){g2.fishTick(t%40<20?-1:1);g2.fishTap();if(t%8==0){u2.frame=unsigned(t/8);Surface sx=surf(px);s3::drawFishing(sx,C,g2,u2);}}
   assert(g2.fishIdle());Surface s2=surf(px);s3::drawFishing(s2,C,g2,u2);frame(fCast,px,P.LT);frame({36,8,248,176},px,P.G1);   // 結果の札
   g2.fishTree=true;g2.permanent.fishLine=0;g2.permanent.fishMarket=0;   // 強化の木: 買える・最大では買えない
-  for(int br=0;br<2;br++){g2.fishBranch=uint8_t(br);Surface s3_=surf(px);s3::drawFishing(s3_,C,g2,u2);frame(fBuy,px,P.LT);frame(fBack,px,P.CR);frame(fPrev,px,P.CR);frame(fNext,px,P.CR);}
+  for(int br=0;br<3;br++){g2.fishBranch=uint8_t(br);Surface s3_=surf(px);s3::drawFishing(s3_,C,g2,u2);frame(fBuy,px,P.LT);frame(fBack,px,P.CR);frame(fPrev,px,P.CR);frame(fNext,px,P.CR);}
   g2.permanent.fishLine=6;g2.fishBranch=0;Surface s4=surf(px);s3::drawFishing(s4,C,g2,u2);frame(fBuy,px,P.CR);
   g2.permanent.fishLine=0;g2.permanent.fishGold=10;Surface s5=surf(px);s3::drawFishing(s5,C,g2,u2);frame(fBuy,px,P.CR);}   // お金が足りない
  {chaos::Game g2;auto&p=g2.permanent;p.specialtyStock={3,0};p.specialtyEnabled=1;Surface s=surf(px);s3::drawSpecialty(s,C,g2);

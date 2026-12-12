@@ -171,13 +171,15 @@ inline void hazeRows(State&st,const Scene&sc,const Ec&env,int64_t t){
  st.hasHaze=true;st.hcol=col;
 }
 // ---- 描く
+// 窓（下地の一部の行だけを、好きな y に置いて描く。釣りの空・水平線）: oy=絵の 0 行目を置く画面の y・y0..y1=描く絵の行（0..240）。無ければ今まで通り全面
+struct Win{int oy=0,y0=0,y1=240;bool plain=false;};   // plain=下地（時間帯・天気の色・海のゆらぎ）だけ描き、雲・鳥・星・雨などの動くものは描かない（窓の上を埋める元の行を作る）
 struct Fr{
- Surface&g;State&st;const Scene&sc;const Ec&env;int64_t t;bool round;int W,H,ox,oy,cy;int flash=0,flS=0;uint32_t flH=0;
+ Surface&g;State&st;const Scene&sc;const Ec&env;int64_t t;bool round;int W,H,ox,oy,cy;int flash=0,flS=0;uint32_t flH=0;int clipLo=-1000000,clipHi=1000000;int ry0=0,ry1=240;
  Fr(Surface&g_,State&st_,const Scene&sc_,const Ec&e_,int64_t t_,bool r):g(g_),st(st_),sc(sc_),env(e_),t(t_),round(r),W(r?466:320),H(r?466:240),ox(r?sc_.ox:0),oy(r?sc_.oy:0),cy(sc_.clipY){}
  int regionAt(int x,int y)const{int sy=y-oy;if(sy>=240)return R_FIX;sy=clampi(sy,0,239);return st.regionAt(clampi(x-ox,0,319),sy);}
  uint16_t rd(int x,int y)const{return g.get(x,y);}
  void wr(int x,int y,uint16_t c){g.row(y)[x]=g.swapped?engine::swap16(c):c;}
- void put(int x,int y,uint16_t c,uint32_t mask=0){if(x<0||y<0||x>=W||y>=H||x>=g.w||y>=g.h)return;if(mask&&!((mask>>regionAt(x,y))&1))return;wr(x,y,c);}
+ void put(int x,int y,uint16_t c,uint32_t mask=0){if(x<0||y<0||x>=W||y>=H||x>=g.w||y>=g.h||y<clipLo||y>=clipHi)return;if(mask&&!((mask>>regionAt(x,y))&1))return;wr(x,y,c);}
  // 小さな絵。色は領域 region の決まりで変換（1 枚 8 色ほどなので色ごとに 1 回）。霧の日は描く行の段で寄せる
  void blit(int si,int x,int y,int region,bool flip=false,uint32_t mask=0,int fl=0){
   const SprRef&s=st.spr[si];if(!s.px)return;
@@ -203,7 +205,8 @@ inline void baseLayer(Fr&fr){
   pools[np++]={e.a[0],e.a[1],e.a[2],e.a[3],e.a[4],int(hsh(uint32_t(i),uint32_t(t/120))%3),e.a[5]!=0};}
  const uint16_t*tab=st.hasHaze?nullptr:st.tab;
  int16_t sxr[320],syr[320];const bool sw=fr.g.swapped;
- for(int y=0;y<240;y++){
+ for(int y=fr.ry0;y<fr.ry1;y++){
+  if(fr.oy+y<0||fr.oy+y>=fr.g.h)continue;   // 窓の外（画面の上下）の行は描かない
   for(int x=0;x<320;x++){sxr[x]=int16_t(x);syr[x]=int16_t(y);}
   for(int fi=0;fi<sc.nFx;fi++){
    const Fx&e=sc.fx[fi];
@@ -298,7 +301,7 @@ inline void drawFx(Fr&fr){
     const uint32_t m=kMaskSky|kMaskWater|(1u<<R_LAND);
     for(int dd=3;dd<aL;dd++){int hh=dd>>3;int kk=110-dd*80/len;
      for(int yy=cy-hh;yy<=cy+hh;yy++){int x=cx+sgn*dd;
-      if(x>=0&&x<W&&yy>=0&&yy<H&&((m>>fr.regionAt(x,yy))&1))fr.wr(x,yy,p565(mix3(u565(fr.rd(x,yy)),cream,kk)));}}
+      if(x>=0&&x<W&&yy>=0&&yy<H&&yy>=fr.clipLo&&yy<fr.clipHi&&((m>>fr.regionAt(x,yy))&1))fr.wr(x,yy,p565(mix3(u565(fr.rd(x,yy)),cream,kk)));}}
     break;}
    case FX_CLOUDS:{
     int n=env.w->clouds+(env.weather==W_CLEAR?int(hsh(seed,41)%2):0);if(rnd)n=n*3/2;int span=W+120;
@@ -411,11 +414,13 @@ inline void drawWeather(Fr&fr){
  }
 }
 // 1 コマ。下地の代わりに呼ぶ（この後に札・ボタンを描く）。g は CoreS3 なら 320x240・丸い画面なら 466x466（round=true）。tMs は画面を開いてからの ms でなくてよい（任意の単調な時刻）
-inline void draw(Surface&g,State&st,const Env&env0,uint32_t tMs,bool round){
+// win を渡すと、絵の y0..y1 行だけを画面の oy に置いて描く（丸い画面の外への伸ばしはしない。呼び出し側が左右・上を埋める）。nullptr なら全面（golden の 18 条件はこちら）
+inline void draw(Surface&g,State&st,const Env&env0,uint32_t tMs,bool round,const Win*win=nullptr){
  if(!st.ready())return;
  const Scene&sc=kScenes[st.id];const Ec env=makeEc(sc,env0);const int64_t t=tMs;
  if(g.w<(round?466:320)||g.h<(round?466:240))return;
  Fr fr(g,st,sc,env,t,round);
+ if(win){fr.oy=win->oy;fr.ry0=clampi(win->y0,0,240);fr.ry1=clampi(win->y1,fr.ry0,240);fr.clipLo=win->oy+fr.ry0;fr.clipHi=win->oy+fr.ry1;}
  // 稲光（嵐だけ）: window_ms ごとに 1 回、種で決まった時刻から levels の順に光る
  if(env.weather==W_STORM){
   int win=int(t/kFlashWindowMs);uint32_t h=hsh(env.seed,911,uint32_t(win));const int n=int(sizeof kFlashLevels/sizeof kFlashLevels[0]),slots=kFlashWindowMs/kFlashStepMs;
@@ -429,8 +434,8 @@ inline void draw(Surface&g,State&st,const Env&env0,uint32_t tMs,bool round){
  if(key!=st.tabKey){buildTables(st,sc,env,fr.flash,pulse);st.tabKey=key;st.hazeKey=~uint64_t(0);}
  if(st.hasHaze&&st.hazeKey!=key){buildHaze(st);st.hazeKey=key;}
  baseLayer(fr);
- if(round)extendRound(fr);
- drawFx(fr);drawWeather(fr);
+ if(round&&!win)extendRound(fr);
+ if(!(win&&win->plain)){drawFx(fr);drawWeather(fr);}
 }
 }
 }

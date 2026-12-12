@@ -46,13 +46,14 @@ class T(unittest.TestCase):
         need = _re.search(r'need\[\]=\{([^}]*)\}', SRC).group(1)   # ready2() が確かめる札は実在する
         for n in _re.findall(r'"([^"]+)"', need): self.assertIn(n, META)
     def test_fishing_plates(self):
-        # 釣り（F1）: 強化の木の名前・効果の札は 2 枝 x 6 段、数の単位は 万 億 兆 京（shortNum の unit 1〜4）。目的: 段や単位を足して札を忘れ、画面に文字が出ない退行を防ぐ
+        # 釣り（F1・F2）: 強化の木の名前・効果の札は 3 枝（糸と針・市場・寄せ餌）x 6 段、数の単位は 万 億 兆 京（shortNum の unit 1〜4）。目的: 段や単位を足して札を忘れ、画面に文字が出ない退行を防ぐ
         for i in range(6):
-            for pre in ('ln', 'le', 'mn', 'me'): self.assertIn(f'{pre}{i}', META)
+            for pre in ('ln', 'le', 'mn', 'me', 'bn', 'be'): self.assertIn(f'{pre}{i}', META)   # F2: 3 本目の枝（寄せ餌 bn/be）
         for i in range(1, 5): self.assertIn(f'fu_{i}', META)
-        for k in ('ft_l', 'ft_m', 'ft_buy', 'ft_own', 'fs_cast', 'fs_again', 'fs_tree', 'fs_gold', 'fs_res', 'fs_none', 'fs_h0', 'fs_h1', 'fs_h2', 'fs_h3', 'rr_fish', 'rr_kinds'): self.assertIn(k, META)
+        for k in ('ft_l', 'ft_m', 'ft_buy', 'ft_own', 'fs_cast', 'fs_again', 'fs_tree', 'fs_gold', 'fs_res', 'fs_none', 'fs_h0', 'fs_h1', 'fs_h2', 'fs_h3', 'rr_fish', 'rr_kinds', 'ft_b', 'fs_left', 'fs_empty', 'fs_cleared', 'fs_title', 'fs_chest', 'fw_storm', 'fw_haze', 'fw_rain', 'fw_night', 'h_left'): self.assertIn(k, META)   # F2: 海の残り・釣り尽くし・天気の札
+        for i in range(4): self.assertIn(f'mt{i}', META)   # 素材 4 種の名前
         for k, v in META.items():
-            if k.startswith(('ln', 'le', 'mn', 'me')) and k[2:].isdigit(): self.assertLessEqual(len(v['text']), 28, k)   # 札の文は 28 文字まで
+            if k.startswith(('ln', 'le', 'mn', 'me', 'bn', 'be')) and k[2:].isdigit(): self.assertLessEqual(len(v['text']), 28, k)   # 札の文は 28 文字まで
     def test_guide_and_savefail_plates(self):
         # 案内の札は guide.hpp のページ数（7）× 題 1・行 4 と同じだけある。保存失敗・ボタンの札も揃う（目的: ページを足したのに札が無く英字へ戻る退行を防ぐ）
         n = len(re.findall(r'^\s*\{"\d / ', (ROOT / 'include/chaos/guide.hpp').read_text(), re.M))
