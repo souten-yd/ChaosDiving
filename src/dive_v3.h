@@ -41,7 +41,7 @@ inline void enter(const chaos::Game&gm){
  A.ui=C.store.sprites("spr_ui.cds");A.diver=C.store.sprites("spr_diver.cds");A.fish=C.store.sprites("spr_fish.cds");A.props=C.store.sprites("spr_props.cds");A.main=C.store.sprites("spr_main.cds");A.fx=C.store.sprites("spr_bub.cds");A.deco=C.store.sprites("spr_deco.cds");
  A.terrain=C.store.layer("terrain.cdl");{dive3::DunPlan pl[3];const int np=dive3::dunAll(chaos::seaSeedOf(gm.permanent),pl);for(int k=0;k<dive3::DUN_BANDS;k++)A.dunT[k]=nullptr;for(int i=0;i<np;i++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",pl[i].id+1);A.dunT[pl[i].id]=C.store.layer(fn);}}   // ダンジョンの壁の絵は、この海に入口があるものだけ（メモリの予算。最大 3 つ＝計画の 2 つと、どの海にもある核への回廊 D8）
  A.sea=C.store.layer(board::round?"bg_sea_r.cdl":"bg_sea.cdl");A.bind();D.V->init();
- for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s.cda",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';D.ok[i]=C.store.clip(p,D.clip[i]);D.playedAt[i]=0;}
+ for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';strncat(p,".cda",sizeof p-strlen(p)-1);   /* 拡張子の "." は残す（前は sfx_jingle_return_cda を探して失敗していた） */D.ok[i]=C.store.clip(p,D.clip[i]);D.playedAt[i]=0;}
  uint32_t seed=uint32_t(millis())^uint32_t(gm.permanent.serial*2654435761u)^uint32_t(gm.permanent.epoch*40503u);
  // 海底は海のシード（campaign.seed と epoch）から作る。同じ海（同じ epoch）の 7 日間は同じ海底で、7 日目の帰港か死で epoch が進むと変わる。魚の置き場所は日ごとに変わる。seed（時刻）は動きの乱数だけ
  // 海は 12 区が横につながる。出発の区は港（0）か、灯した星灯標（区 3・6・9）。潜水の中で区の出入りに合わせて、いまの区と隣の区だけを作る
