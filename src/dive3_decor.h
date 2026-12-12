@@ -396,7 +396,7 @@ inline void drawFar(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int c
   // 下の端: 20px を Bayer で薄く（奥の海へ溶かす）。手前の山並みに全部隠れるときは省く
   bool hidden=false;for(int k2=k+1;k2<FAR_RANGES;k2++)if(on[k2]&&maxTop[k2]<=S.bot[k]&&S.bot[k2]>=S.bot[k]+20)hidden=true;
   if(!hidden){const FarCol&fc=farCol(k,S.tintL);const uint16_t body=rgb565(fc.body[0],fc.body[1],fc.body[2]);const uint16_t v=g.swapped?swap16(body):body;
-   for(int y=std::max(g.y0,S.bot[k]);y<std::min(g.y1,S.bot[k]+20);y++){const int lvl=16-(y-S.bot[k])*16/20;const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);for(int x=0;x<g.w;x++)if(b[x&3]<lvl)row[x]=v;}}
+   for(int y=std::max(g.y0,S.bot[k]);y<std::min(g.y1,S.bot[k]+20);y++){const int lvl=16-(y-S.bot[k])*16/20;const uint8_t*b=bayRow(g,y);SubRow sr_(g,y,0,g.w);if(sr_.skip)continue;uint16_t*row=sr_.p;for(int x=0;x<g.w;x++)if(b[x&7]<lvl)row[x]=v;}}
  }
 }
 // 暗さの後: 星船の域の遠い光だけをもう一度うすく置く（暗がりの中に遠い回路が光る）
@@ -425,8 +425,8 @@ inline void drawShafts(Surface&g,const Game&G,float tm,int cx,int cy){
    const float wy=float(y+cy);if(wy>=DEPTH)break;
    const float t=wy/DEPTH;const int lvl=int((1.f-t)*std::sqrt(1.f-t)*9.f*pulse*dim);if(lvl<=0)break;
    const int xa=x0+int(wy*.45f*par);const uint16_t v=t<.18f?v0:t<.5f?v1:v2;
-   const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);
-   for(int x=std::max(0,xa);x<std::min(g.w,xa+w);x++){const int e=std::min(x-xa,xa+w-1-x);if(b[x&3]<(e<3?lvl*(e+1)/4:lvl))row[x]=v;}
+   const uint8_t*b=bayRow(g,y);SubRow sr_(g,y,0,g.w);if(sr_.skip)continue;uint16_t*row=sr_.p;
+   for(int x=g.firstX(std::max(0,xa));x<std::min(g.w,xa+w);x+=g.stepX()){const int e=std::min(x-xa,xa+w-1-x);if(b[x&7]<(e<3?lvl*(e+1)/4:lvl))row[x]=v;}
   }
  }
 }
