@@ -823,7 +823,7 @@ static void testCommand(const char*c){
 SET_LOOP_TASK_STACK_SIZE(32*1024);
 #endif
 void setup(){
- launcher::begin("chaosdiving","0.9.32");{auto c=launcher::touchCal();Serial.printf("[touch] cal set=%d ax=%.3f bx=%.1f ay=%.3f by=%.1f\n",c.set,c.ax,c.bx,c.ay,c.by);}
+ launcher::begin("chaosdiving","0.9.33");{auto c=launcher::touchCal();Serial.printf("[touch] cal set=%d ax=%.3f bx=%.1f ay=%.3f by=%.1f\n",c.set,c.ax,c.bx,c.ay,c.by);}
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
