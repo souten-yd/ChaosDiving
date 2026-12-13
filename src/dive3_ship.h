@@ -24,7 +24,14 @@ static const ShipRoomDef kShipRoom[SHIP_ROOMS]={
 // Bayer の網目で色を置く（書き込みだけ）。lvl 0..16
 inline void ditherRect(Surface&g,int x,int y,int w,int h,uint16_t c,int lvl){
  if(lvl<=0)return;Rect r=Rect::intersect({x,y,w,h},g.bounds());if(r.empty())return;const uint16_t v=g.swapped?swap16(c):c;
- for(int j=r.y;j<r.y+r.h;j++){const uint8_t*b=bayRow(g,j);WRow row(g,j);if(row.skip())continue;for(int i=r.x;i<r.x+r.w;i++)if(b[i&7]<lvl)row.set(i,v);}
+ const int xe=r.x+r.w;
+ for(int j=r.y;j<r.y+r.h;j++){WRow row(g,j);if(row.skip())continue;
+  // 行の網目を 8 画素ぶんの bit に畳む（画素ごとの比較をやめる）。全部立つ（lvl>=16）・全部空の行は分岐なしで書く／飛ばす
+  const uint8_t*b=bayRow(g,j);unsigned m=0;for(int k=0;k<8;k++)m|=unsigned(b[k]<lvl)<<k;
+  if(!m)continue;
+  if(m==0xFFu){if(!row.sub){uint16_t*q=row.p;for(int i=r.x;i<xe;i++)q[i]=v;}else for(int i=r.x;i<xe;i++)row.set(i,v);continue;}
+  if(!row.sub){uint16_t*q=row.p;for(int i=r.x;i<xe;i++)if((m>>(i&7))&1u)q[i]=v;}
+  else for(int i=r.x;i<xe;i++)if((m>>(i&7))&1u)row.set(i,v);}
 }
 // ---- 奥の壁（1 部屋ぶん）。g: その部屋の列だけに切った面（左端が画面の xa）・ax,ay: カメラの中心（部屋の中の座標 px）・W,H: 画面の大きさ
 // 光は S.sl へ「画面の座標」で積む（暗さの後に drawShipGlow が置く）
