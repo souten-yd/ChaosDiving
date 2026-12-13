@@ -629,7 +629,7 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
 inline void darkRun(const Surface&g,WRow&row,const uint8_t*b,int xa,int xb,int lvl,uint16_t v){   // b: bayRow の行。1 画素おきの面は偶数の画素だけ
  if(lvl<=0||xb<=xa)return;const int st=g.stepX();xa=g.firstX(xa);
  if(!row.sub){uint16_t*p=row.p;   // ふつうの面: 画素ごとの比べと分かれ道をやめる（網目は 8 画素で繰り返すので、塗る位置 o ごとに 8 画素おきに書く。書く画素は同じ。2026-12-14）
-  if(lvl>=16){int x=xa;if(xb-x>=4){if(reinterpret_cast<uintptr_t>(p+x)&2)p[x++]=v;const uint32_t w=uint32_t(v)|(uint32_t(v)<<16);for(;x+2<=xb;x+=2)std::memcpy(p+x,&w,4);}for(;x<xb;x++)p[x]=v;return;}   // 2 画素ずつ（4 バイト境界）で書く
+  if(lvl>=16){for(int x=xa;x<xb;x++)p[x]=v;return;}
   for(int o=0;o<8;o++){if(b[o]>=lvl)continue;int x=xa+((o-xa)&7);for(;x<xb;x+=8)p[x]=v;}return;}
  if(lvl>=16){for(int x=xa;x<xb;x+=st)row.set(x,v);return;}
  for(int x=xa;x<xb;x+=st)if(b[x&7]<lvl)row.set(x,v);
@@ -647,6 +647,7 @@ inline void darkRunVc(const Surface&g,WRow&row,const uint8_t*b,int xa,int xb,int
 // 暗さは段について単調（lv は段が上がるほど大きい）。iLo: lv[i]>0 になる最初の段。T0/T1: その段・DARK_STEPS になる距離の 2 乗の下限（(d*k)>>16>=i と d>=ceil(i*65536/k) は同じ）
 inline void darkLitBand(const Surface&g,WRow&row,const uint8_t*b,int a0,int a1,const int*dxx,int dy2,int lx,uint32_t k,const uint8_t*lv,int iLo,int full,const uint16_t*vc,uint16_t v){
  if(a1<=a0)return;
+ if(!k){for(int x=g.firstX(a0);x<a1;x+=g.stepX()){const int lvl=lv[0];if(lvl>b[x&7])row.set(x,vc?vc[x>>2]:v);}return;}   // 光が極端に広い（k=0）: 段は全部 0（元の式と同じ）
  const int T0=int((((uint64_t(iLo))<<16)+k-1)/k)-dy2,T1=int((((uint64_t(dive3::DARK_STEPS))<<16)+k-1)/k)-dy2;   // dxx[x]>=T で段が上がる
  const int mx=std::min(a1,std::max(a0,lx));
  // 左（x が増えると dxx は減る）: dxx>=T1 の間が外・dxx>=T0 の間が間
