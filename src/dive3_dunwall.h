@@ -11,6 +11,7 @@ namespace v3 {
 // 1 次元のなめらかな乱数（0..1）。x を cell ごとの格子で補間する
 inline float vn1(int x,int cell,uint32_t seed){const int i=fdiv(x,cell);float f=float(x-i*cell)/float(cell);f=f*f*(3.f-2.f*f);const float a=float(sh2(uint32_t(i),seed)&1023u)*(1.f/1023.f),b=float(sh2(uint32_t(i+1),seed)&1023u)*(1.f/1023.f);return a+(b-a)*f;}
 inline void wline(Surface&g,int x0,int y0,int x1,int y1,uint16_t c){
+ if((y0<g.y0&&y1<g.y0)||(y0>=g.y1&&y1>=g.y1)||(x0<0&&x1<0)||(x0>=g.w&&x1>=g.w))return;   // 全体が面（帯）の外なら何も描かない
  int dx=std::abs(x1-x0),dy=-std::abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,e=dx+dy;
  for(int n=0;n<600;n++){px(g,x0,y0,c);if(x0==x1&&y0==y1)break;const int e2=2*e;if(e2>=dy){e+=dy;x0+=sx;}if(e2<=dx){e+=dx;y0+=sy;}}
 }
