@@ -152,7 +152,9 @@ inline void drawCave(DunWall&D){
    P={yc,yf,open};}}
  // 穴の中の物（段と格子ごとに 1 つ）
  const int SP=room==1?34:44;
- for(int m=m0;m<=m1;m++)for(int i=fdiv(ox-40,SP);i<=fdiv(ox+g.w+40,SP);i++){
+ for(int m=m0;m<=m1;m++){
+  {const int mid=m*GH+GH/2-oy;if(mid-180>=g.y1||mid+155<g.y0)continue;}   // 段の物は岩の線（中心の -113..+88）に収まり、光の形は +-64 まで。帯から離れた段は何も描かない・光も積まない（光は帯の外では見えない）
+  for(int i=fdiv(ox-40,SP);i<=fdiv(ox+g.w+40,SP);i++){
   const uint32_t h=sh2(uint32_t(i*7+room*313),uint32_t(m*57+11));const int u0=i*SP+6+int(h%uint32_t(SP-12));int vc,vf;caveContour(room,m,u0,vc,vf);if(vf-vc<14)continue;
   const int x=u0-ox,yc=vc-oy,yf=vf-oy,hh=vf-vc;if(yf<-20||yc>g.h+20)continue;const int t=int((h>>8)%20u);const unsigned sd=unsigned(h>>20)&0xF8u;
   auto spike=[&](bool up,int Lmax){const int L=std::min(std::min(hh-10,Lmax),10+int((h>>13)%52u)),w=5+int((h>>19)%8u);if(L<6)return;
@@ -187,13 +189,13 @@ inline void drawCave(DunWall&D){
    else if(t<11){caveCrystal(g,x,yf,sd|2u);D.light(x,yf,rgb565(236,170,84),9,7,1,sd|2u);}
    else if(t==11){caveMoss(g,x,yc-1,sd|4u);D.light(x,yc,rgb565(60,180,140),0,6,2,sd|4u);}
    else if(t<14){for(int q=0;q<30;q++){const int bx=x-10+q*2/3,by=yf-2-q;if(by<=yc+2)break;fillRect(g,{bx,by,4,1},wood(q%9==4?0:2));px(g,bx,by,wood(3));}}   // 倒れかけた坑木
-  }}
+  }}}
  if(room==3){   // 坑道: 決まった間隔の坑木の枠と吊りランプ（3 つに 1 つ灯っている）
-  for(int m=m0;m<=m1;m++)for(int i=fdiv(ox-40,66);i<=fdiv(ox+g.w+40,66);i++){const int u0=i*66+20-m*97%66;int a0,a1,b0,b1,vc,vf;caveContour(room,m,u0,vc,vf);caveContour(room,m,u0-22,a0,a1);caveContour(room,m,u0+22,b0,b1);
+  for(int m=m0;m<=m1;m++){const int mid=m*GH+GH/2-oy;if(mid-180>=g.y1||mid+155<g.y0)continue;for(int i=fdiv(ox-40,66);i<=fdiv(ox+g.w+40,66);i++){const int u0=i*66+20-m*97%66;int a0,a1,b0,b1,vc,vf;caveContour(room,m,u0,vc,vf);caveContour(room,m,u0-22,a0,a1);caveContour(room,m,u0+22,b0,b1);
    if(vf-vc<44||a1-a0<40||b1-b0<40)continue;const int x=u0-ox,yl=std::max(vc,std::max(a0,b0))+6-oy;caveTimber(g,x,22,yl,a1-oy,b1-oy);D.hint(x-22,yl,1,a1-oy-yl);
    const uint32_t h=sh2(uint32_t(i+900),uint32_t(m+7));
    if(h%3u!=1u){const bool on=h%3u==0u;fillRect(g,{x,yl,1,5},rgb565(20,16,18));fillRect(g,{x-2,yl+5,5,6},rgb565(104,72,36));fillRect(g,{x-1,yl+6,3,4},on?rgb565(255,206,110):rgb565(70,52,36));
-    if(on){ditherRect(g,x-14,yl+11,29,vf-oy-yl-11,rgb565(76,54,44),2);D.light(x,yl+8,rgb565(255,190,96),16,int(9+3*std::sin(tm*5.f+float(i))));}}}}
+    if(on){ditherRect(g,x-14,yl+11,29,vf-oy-yl-11,rgb565(76,54,44),2);D.light(x,yl+8,rgb565(255,190,96),16,int(9+3*std::sin(tm*5.f+float(i))));}}}}}
  if(room==0){   // 入口の洞: 洞の口（西）から差す光の帯。東へ行くほど薄い
   for(int k=0;k<4;k++){const int u0=D.U(1.f+float(k)*4.4f),lv=5-k;const uint16_t sc_=rgb565(84,80,100),v=g.swapped?swap16(sc_):sc_;const int sway=int(std::lround(std::sin(tm*.35f+float(k))*3.f));
    for(int y=g.y0;y<g.y1;y++){const int vv=y+oy,xs=u0+(vv-D.V(8.f))*2/5-ox+sway,lvl=std::max(0,lv-std::max(0,vv-D.V(11.f))/140);if(lvl<=0||xs>=g.w||xs+22<0)continue;
