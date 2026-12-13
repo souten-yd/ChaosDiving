@@ -110,12 +110,12 @@ inline void unload(){
 }
 // 触り（画面の座標へ）。押した・動いた・離した を決まりへ渡す。押した同じループで波紋が出る
 inline void pollTouch(){
- auto d=M5.Touch.getDetail();
+ auto d=M5.Touch.getDetail();int tdx,tdy;board::touchPt(d,tdx,tdy);   // タッチの補正をかけた座標
  // 画面の座標（決まりの画面）へ。丸い画面は 466 の画素のまま（1 倍）。指の最初の置き場は円の内側（半径 217）だけ
  float fx,fy;bool inside;
- if(board::round){float px_=float(d.x-(M5.Display.width()-v3::RW)/2),py_=float(d.y-(M5.Display.height()-v3::RH)/2);fx=px_;fy=py_;
+ if(board::round){float px_=float(tdx-(M5.Display.width()-v3::RW)/2),py_=float(tdy-(M5.Display.height()-v3::RH)/2);fx=px_;fy=py_;
   float dx=px_-v3::RC,dy=py_-v3::RC;inside=dx*dx+dy*dy<=217.f*217.f;}
- else{int x=d.x-board::ox(),y=d.y-board::oy();fx=float(x);fy=float(y);inside=x>=0&&x<dive3::SW&&y>=0&&y<dive3::SH;}
+ else{int x=tdx-board::ox(),y=tdy-board::oy();fx=float(x);fy=float(y);inside=x>=0&&x<dive3::SW&&y>=0&&y<dive3::SH;}
  const float VW=float(D.g->vs.w),VH=float(D.g->vs.h);
  if(d.wasPressed()){if(inside){D.down=true;D.lx=fx;D.ly=fy;D.g->down(D.lx,D.ly);}}
  else if(D.down&&d.isPressed()){if(inside||board::round){D.lx=dive3::clampf(fx,0,VW);D.ly=dive3::clampf(fy,0,VH);}D.g->move(D.lx,D.ly);}

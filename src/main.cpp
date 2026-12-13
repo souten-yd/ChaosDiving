@@ -789,6 +789,7 @@ static void testCommand(const char*c){
   if(!m){Serial.println("T KEY ERR a|b|ab|pwr");return;}launcher::vkeyPress(m,uint32_t(std::max(ms,1)));Serial.printf("T KEY OK %s %d\n",w,ms);}
  else if(!strncmp(c,"tap ",4)){int tx=0,ty=0;if(sscanf(c+4,"%d %d",&tx,&ty)!=2){Serial.println("T TAP ERR");return;}launcher::vtap(tx,ty);Serial.printf("T TAP OK %d %d\n",tx,ty);}
  else if(!strcmp(c,"ui")){Serial.printf("T UI paused=%d scene=%d id=%d renders=%lu title=%d set_open=%d set_page=%d set_shown=%d plates=%d scr=%d dive3=%d guide=%d storm=%d keys=%d%d%d\n",int(divePaused),int(game.scene),scrfw::lastId,(unsigned long)scrfw::renders,int(scrfw::Z.title),int(setOpen),int(setPage),int(setShown()),int(setPlates()),int(scrActive()),int(v3fw::active()),int(guide.active),int(stormConfirm),int(M5.BtnA.isPressed()),int(M5.BtnB.isPressed()),int(launcher::settingsKeysHeld()));}
+ else if(!strncmp(c,"rawtap ",7)){int x=0,y=0;if(sscanf(c+7,"%d %d",&x,&y)!=2){Serial.println("T RAWTAP ERR");return;}int fx=x,fy=y;launcher::touchFix(fx,fy);launcher::vtap(fx,fy);Serial.printf("T RAWTAP OK %d %d -> %d %d\n",x,y,fx,fy);}   // 生のタッチの座標（補正の前）で押す: 本物の指と同じく補正をかけてから当てる
  else if(!strcmp(c,"shot")){   // 描く面（canvas）を base64 で送る: "T SHOT w h" の後に "S <base64>" の行、最後に "T SHOT END"
   auto&cv=v2::C.canvas;v2::C.pres.settle();const uint8_t*b=(const uint8_t*)v2::C.pres.shownBuffer();const int w=cv.width(),h=cv.height();if(!b){Serial.println("T SHOT ERR");return;}
   Serial.printf("T SHOT %d %d\n",w,h);static const char tb[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -819,7 +820,7 @@ static void testCommand(const char*c){
 SET_LOOP_TASK_STACK_SIZE(32*1024);
 #endif
 void setup(){
- launcher::begin("chaosdiving","0.9.24");
+ launcher::begin("chaosdiving","0.9.24");{auto c=launcher::touchCal();Serial.printf("[touch] cal set=%d ax=%.3f bx=%.1f ay=%.3f by=%.1f\n",c.set,c.ax,c.bx,c.ay,c.by);}
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
@@ -843,7 +844,7 @@ void loop(){
   if(td.wasPressed()){treeDrag=false;treeMoved=0;}
   if(td.isDragging()&&(td.deltaX()||td.deltaY())){
    treeMoved+=std::abs(td.deltaX())+std::abs(td.deltaY());
-   const auto G=s3::sv::tgeo(board::round);if(!u2.treeAll&&treeMoved>8&&G.map.contains(td.x,td.y)){
+   const auto G=s3::sv::tgeo(board::round);if(!u2.treeAll&&treeMoved>8&&G.map.contains([&]{int x,y;board::touchPt(td,x,y);return x;}(),[&]{int x,y;board::touchPt(td,x,y);return y;}())){
     int x0,y0,x1,y1;s3::sv::worldBox(x0,y0,x1,y1);u2.treeX=std::clamp(u2.treeX-td.deltaX(),x0-40,x1+40);u2.treeY=std::clamp(u2.treeY-td.deltaY(),y0-40,y1+40);treeDrag=true;redraw=true;}
   }
   if(td.wasReleased()&&treePend){treePend=false;
@@ -947,7 +948,7 @@ void loop(){
   lastFishTick=now;
   if(!game.fishIdle()){
    PerfScope timing(Simulation);
-   int dir=0;auto td=M5.Touch.getDetail();if(td.isPressed()&&game.fs.phaseTick>=6)dir=td.x<(board::round?233:160)?-1:1;
+   int dir=0;auto td=M5.Touch.getDetail();if(td.isPressed()&&game.fs.phaseTick>=6){int tx,ty;board::touchPt(td,tx,ty);dir=tx<(board::round?233:160)?-1:1;}
    if(board::round){if(M5.BtnA.isPressed())dir=1;if(M5.BtnB.isPressed())dir=-1;}
    game.fishTick(dir);auto ev=game.fs.takeEvents();
    if(ev&chaos::fish2::EvHook)cue(Cue::Capture,now);if(ev&chaos::fish2::EvPop)cue(Cue::FishCaught,now);if(ev&chaos::fish2::EvLand)cue(Cue::FishMissed,now);
