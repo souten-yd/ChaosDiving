@@ -426,6 +426,8 @@ inline void drawWeather(Fr&fr){
 // win を渡すと、絵の y0..y1 行だけを画面の oy に置いて描く（丸い画面の外への伸ばしはしない。呼び出し側が左右・上を埋める）。nullptr なら全面（golden の 18 条件はこちら）
 // 測り（診断・t scrprof）: clock を入れると段ごとの時間を足す。0=表と霞・1=下地・2=丸い画面の外への伸ばし・3=効果と天気
 inline uint32_t(*clock)()=nullptr;inline uint64_t profUs[4]{};
+// 段の合間に呼ぶ（機器では音の待ち行列を満たす。下地の描きが長い画面で、loop が音の錠を持つ間に音が途切れないように・2026-12-14）。nullptr なら呼ばない
+inline void(*midHook)()=nullptr;
 inline void draw(Surface&g,State&st,const Env&env0,uint32_t tMs,bool round,const Win*win=nullptr){
  if(!st.ready())return;
  const Scene&sc=kScenes[st.id];const Ec env=makeEc(sc,env0);const int64_t t=tMs;
@@ -446,9 +448,9 @@ inline void draw(Surface&g,State&st,const Env&env0,uint32_t tMs,bool round,const
  if(key!=st.tabKey){buildTables(st,sc,env,fr.flash,pulse);st.tabKey=key;st.hazeKey=~uint64_t(0);}
  if(st.hasHaze&&st.hazeKey!=key){buildHaze(st);st.hazeKey=key;}
  const uint32_t q1=clock?clock():0;
- baseLayer(fr);
+ baseLayer(fr);if(midHook)midHook();
  const uint32_t q2=clock?clock():0;
- if(round&&!win)extendRound(fr);
+ if(round&&!win){extendRound(fr);if(midHook)midHook();}
  const uint32_t q3=clock?clock():0;
  if(!(win&&win->plain)){drawFx(fr);drawWeather(fr);}
  if(clock){profUs[0]+=q1-q0;profUs[1]+=q2-q1;profUs[2]+=q3-q2;profUs[3]+=clock()-q3;}

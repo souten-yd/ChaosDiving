@@ -115,6 +115,15 @@ inline bool retryFailed(){if(!Z.tried||Z.ok||!failAt||!wanted()||v2::C.inDive||m
 // 従来の画面（M5.Display へ直接）へ移る。転送中の DMA を待ち、次に新しい画面へ戻るときは全面を送り直す
 inline void legacy(){Z.ctx.fx=nullptr;Z.onCanvas=false;v2::C.pres.settle();if(board::round&&v3fw::D.roundCv&&!v3fw::D.on)v3fw::roundEnd();}   // 丸い画面: 面を従来の大きさへ戻す（従来の潜水 v2 が使う）
 struct ScrProf{uint64_t draw=0,push=0;uint32_t n=0;};inline ScrProf prof;   // 丸い画面の描き（draw）と送り（push）の時間（診断・t scrprof）
+// 送る間は音の錠を外す（潜水の v3fw::frame と同じ）。外さないと、題・港の 1 周（描き＋送り 0.1〜0.2 秒）の間 core 0 が混ぜられず、
+// 音の待ち行列（2 つ×64ms）が空になって題の曲が割れた（2026-12-14 利用者「タイトルで音割れる」）。試し: t amxpush 0/1
+inline bool unlockPush=true;
+// 描く直前に音の待ち行列を満たす（loop が錠を持っている間は core 0 が混ぜられない。待ち行列は 64〜128ms 先までなので、
+// 描き（題で約 62ms）＋ほかの処理が 64ms を超えると空になり、題の曲が 2 ブロックに 1 回途切れていた。満たしてから描けば 128ms の余裕。2026-12-14）
+inline bool prefillAudio=true;
+inline void prefill(){auto&C=v2::C;if(prefillAudio&&C.audioReady)C.out.pump(C.mixer,C.pres.perf);}
+inline void prefillHook(){chaos::scenefx::midHook=prefillAudio?+[]{prefill();}:nullptr;}
+inline void pushUnlocked(){auto&C=v2::C;if(unlockPush)v2::audioUnlock();C.pres.push();if(unlockPush)v2::audioLock();}
 inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
  auto&C=v2::C;C.pres.settle();
  if(C.inDive)endDive();
@@ -126,6 +135,7 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
  if(!Z.onCanvas){C.pres.invalidate();Z.onCanvas=true;}
  Z.ui.sound=sound;Z.ui.soundOK=speakerOK;fxPrepare(gm,id);
  if(id==Id::NewFish){if(Z.jingleNf!=Z.ui.nfId){Z.jingleNf=Z.ui.nfId;if(sound&&speakerOK)v2::playNamed("sfx_jingle_newfish.cda",.8f,1);}}else Z.jingleNf=-1;   // 新しい魚の画面が出た時に 1 回（同じ画面の再描画では鳴らさない）Surface s(b,v2::cw,v2::ch,true);
+ prefillHook();prefill();
  if(board::round){
   Surface s(b,v3::RW,v3::RH,true);const uint32_t tr0=micros();
   switch(id){
@@ -151,7 +161,7 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
    case Id::Skills:s3r::drawSkills(s,Z.ctx,gm,Z.u2);break;
    case Id::Settings:s3r::drawSettings(s,Z.ctx,Z.u2);break;
   }
-  const uint32_t tr1=micros();lastId=int(id);++renders;C.pres.push();prof.draw+=tr1-tr0;prof.push+=micros()-tr1;++prof.n;return true;
+  const uint32_t tr1=micros();lastId=int(id);++renders;pushUnlocked();prof.draw+=tr1-tr0;prof.push+=micros()-tr1;++prof.n;return true;
  }
  Surface s(b,v2::cw,v2::ch,true);
  switch(id){
@@ -177,7 +187,7 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
   case Id::Skills:s3::drawSkills(s,Z.ctx,gm,Z.u2);break;
   case Id::Settings:s3::drawSettings(s,Z.ctx,Z.u2);break;
  }
- lastId=int(id);++renders;C.pres.push();return true;
+ lastId=int(id);++renders;pushUnlocked();return true;
 }
 }
 
@@ -197,6 +207,6 @@ inline void pauseDraw(const s3::Ui2&u){
  C.pres.settle();C.pres.setCompose(nullptr,nullptr);
  if(board::round){auto*buf=C.pres.drawBuffer();if(!buf)return;Surface out(buf,v3::RW,v3::RH,true);s3r::drawSettings(out,dc,u);}
  else{auto*buf=(uint16_t*)C.canvas.getBuffer();if(!buf)return;Surface out(buf,v2::cw,v2::ch,true);s3::drawSettings(out,dc,u);C.pres.invalidate();}
- C.pres.push();scrfw::lastId=int(scrfw::Id::Settings);++scrfw::renders;}
+ scrfw::pushUnlocked();scrfw::lastId=int(scrfw::Id::Settings);++scrfw::renders;}
 inline void pauseEnd(uint32_t now){auto&C=v2::C;C.pres.settle();C.pres.invalidate();pauseGf=nullptr;D.last=now;}   // 続きから（止めていた間の時間は進めない）
 }
