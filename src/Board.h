@@ -1,5 +1,6 @@
 #pragma once
 #include <M5Unified.h>
+#include "launcher_keys.h"
 #include <ctime>
 #include <sys/time.h>
 #include "chaos/layout.hpp"
@@ -26,10 +27,12 @@ inline void restoreClock(){setenv("TZ","UTC0",1);tzset();if(time(nullptr)>=17356
 inline uint64_t clock(){auto t=time(nullptr);return t>0?uint64_t(t):0;}
 inline bool heldIn(int x0,int y0,int x1,int y1){auto d=M5.Touch.getDetail();int x=d.x-ox(),y=menuTouchY(d.y);return d.isPressed()&&x>=x0&&x<x1&&y>=y0&&y<y1;}
 // 新しい画面（丸い画面）: 画面の画素のままの座標。押した瞬間・押している間
-inline bool tapRaw(int&x,int&y){auto d=M5.Touch.getDetail();if(!d.wasPressed())return false;x=d.x;y=d.y;return true;}
+// 画面を押した瞬間の画面の座標（USB の試しの命令の仮想のタップ launcher::vtap も同じ道）
+inline bool pressAt(int&sx,int&sy){if(launcher::vtapTake(sx,sy))return true;auto d=M5.Touch.getDetail();if(!d.wasPressed())return false;sx=d.x;sy=d.y;return true;}
+inline bool tapRaw(int&x,int&y){return pressAt(x,y);}
 inline bool heldRaw(const chaos::HitBox&b){auto d=M5.Touch.getDetail();return d.isPressed()&&b.contains(d.x,d.y);}
 inline bool touchHeld(){return M5.Touch.getDetail().isPressed();}
 inline bool divePoint(int&x,int&y){auto d=M5.Touch.getDetail();x=d.x-ox();y=d.y-oy();if(!round)return x>=0&&x<320&&y>=0&&y<240;int dx=d.x-M5.Display.width()/2,dy=d.y-M5.Display.height()/2;return dx*dx+dy*dy<=217*217;}
-inline bool tapDive(int&x,int&y){auto d=M5.Touch.getDetail();if(!d.wasPressed())return false;x=d.x-ox();y=d.y-oy();if(!round)return x>=0&&x<320&&y>=0&&y<240;int dx=d.x-M5.Display.width()/2,dy=d.y-M5.Display.height()/2;return dx*dx+dy*dy<=217*217;}
-inline bool tap(int&x,int&y){auto d=M5.Touch.getDetail();if(!d.wasPressed())return false;x=d.x-ox();y=menuTouchY(d.y);if(!round)return x>=0&&x<320&&y>=0&&y<240;return x>=0&&x<320&&y>=-40&&y<274&&chaos::safeCircle(x,d.y-oy());}
+inline bool tapDive(int&x,int&y){int sx,sy;if(!pressAt(sx,sy))return false;x=sx-ox();y=sy-oy();if(!round)return x>=0&&x<320&&y>=0&&y<240;int dx=sx-M5.Display.width()/2,dy=sy-M5.Display.height()/2;return dx*dx+dy*dy<=217*217;}
+inline bool tap(int&x,int&y){int sx,sy;if(!pressAt(sx,sy))return false;x=sx-ox();y=menuTouchY(sy);if(!round)return x>=0&&x<320&&y>=0&&y<240;return x>=0&&x<320&&y>=-40&&y<274&&chaos::safeCircle(x,sy-oy());}
 }

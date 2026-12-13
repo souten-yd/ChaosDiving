@@ -129,32 +129,42 @@ inline void retireCurrent(){if(!C.musicName)return;char f[40];snprintf(f,sizeof 
 // ---- 曲を裏のタスクで取る（2026-12-14）。Wi-Fi の道では曲（約 410KB）を丸ごと取る。loop の中で取ると 0.2〜0.7 秒 loop が止まり、
 // その間 loop が音の錠を持ったままなので core 0 が混ぜられず、音が止まっていた。裏（core 1・loop と同じ優先度）で入れ物へ読み、照合まで済ませる。
 // loop は前の曲を鳴らし続け、取れたら adopt して切り替える。Store のほかの物には裏は触らない（読み口だけ。読み口は edev::readerMx で 1 本ずつ）
+// 裏で取る入れ物（曲は MF・ダンジョンの壁の絵は TF。2026-12-14 から 2 つ。読み口の錠で 1 本ずつ読む）
 struct MusicFetch{TaskHandle_t task=nullptr;bool failed=false;volatile uint8_t st=0;/*0 空き・1 取っている・2 取れた・3 だめ*/char path[40]{};uint8_t*buf=nullptr;uint32_t n=0,crc=0,t0=0,ms=0;};
-inline MusicFetch MF;
-inline void musicFetchBody(void*){
+inline MusicFetch MF,TF;
+inline int fetchMode=1;   // 裏で取るタスクの形（試し: fetchmode N）。0 = core 1・譲らない／1 = core 1・Wi-Fi の受け取りの 4KB ごとに 1 tick 譲る／2 = core 0
+inline void musicFetchBody(void*arg){MusicFetch&F=*static_cast<MusicFetch*>(arg);
  for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
   // SD・本体: 32KB ずつ読む（読み口の錠は 1 回の read の間だけ持つ。合間に loop がほかの素材を読める）。
   // Wi-Fi: 32KB ごとに 1 回の HTTP の取り寄せになり、港では 1 回 70〜714ms かかって 410KB に 7〜9 秒かかった（0.9.19 StopWatch）。最初の 32KB で道を見て、Wi-Fi なら残りを 1 回で取る
-  bool ok=MF.buf&&C.store.reader();bool http=false;
-  for(uint32_t off=0;ok&&off<MF.n;){uint32_t k=std::min<uint32_t>(32768u,MF.n-off);if(http)k=MF.n-off;
-   {edev::ReaderGuard g;ok=C.store.reader()->read(MF.path,off,MF.buf+off,k);if(off==0)http=launcher::assets::lastRoute()==1;}   // 錠は再帰なので、読んだ道を同じ錠の中で見る
+  bool ok=F.buf&&C.store.reader();bool http=false;
+  for(uint32_t off=0;ok&&off<F.n;){uint32_t k=std::min<uint32_t>(32768u,F.n-off);if(http)k=F.n-off;
+   {edev::ReaderGuard g;launcher::assets::setYieldTask(fetchMode==1?xTaskGetCurrentTaskHandle():nullptr);ok=C.store.reader()->read(F.path,off,F.buf+off,k);launcher::assets::setYieldTask(nullptr);if(off==0)http=launcher::assets::lastRoute()==1;}   // 錠は再帰なので、読んだ道を同じ錠の中で見る
    off+=k;taskYIELD();}
-  ok=ok&&engine::crc32(MF.buf,MF.n)==MF.crc;
-  MF.ms=millis()-MF.t0;__asm__ __volatile__("memw":::"memory");MF.st=ok?2:3;}
+  ok=ok&&engine::crc32(F.buf,F.n)==F.crc;
+  F.ms=millis()-F.t0;__asm__ __volatile__("memw":::"memory");F.st=ok?2:3;}
 }
-inline bool startMusicFetch(){
- if(MF.task)return true;if(MF.failed)return false;edev::readerLockInit();if(!edev::readerMx){MF.failed=true;return false;}
- static StaticTask_t*tcb=nullptr;static StackType_t*stk=nullptr;const uint32_t ss=8192;
- if(!tcb)tcb=(StaticTask_t*)heap_caps_malloc(sizeof(StaticTask_t),MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);   // 管理の部分は内蔵 RAM（ELF の static は PSRAM で FreeRTOS が止める）
- if(!stk)stk=(StackType_t*)heap_caps_malloc(ss,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
- if(tcb&&stk)MF.task=xTaskCreateStaticPinnedToCore(musicFetchBody,"cdmusic",ss,nullptr,1,stk,tcb,1);
- if(!MF.task)MF.failed=true;Serial.printf("[engine] music fetch task=%d\n",MF.task!=nullptr);return MF.task!=nullptr;
+inline bool startFetchTask(MusicFetch&F,const char*name,UBaseType_t prio=1){
+ if(F.task)return true;if(F.failed)return false;edev::readerLockInit();if(!edev::readerMx){F.failed=true;return false;}
+ const uint32_t ss=8192;
+ StaticTask_t*tcb=(StaticTask_t*)heap_caps_malloc(sizeof(StaticTask_t),MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);   // 管理の部分は内蔵 RAM（ELF の static は PSRAM で FreeRTOS が止める）。タスクは消さないので 1 回だけ取る
+ StackType_t*stk=(StackType_t*)heap_caps_malloc(ss,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+ if(tcb&&stk)F.task=xTaskCreateStaticPinnedToCore(musicFetchBody,name,ss,&F,prio,stk,tcb,fetchMode==2?0:1);
+ if(!F.task){F.failed=true;if(tcb)heap_caps_free(tcb);if(stk)heap_caps_free(stk);}Serial.printf("[engine] %s fetch task=%d\n",name,F.task!=nullptr);return F.task!=nullptr;
+}
+inline bool startMusicFetch(){return startFetchTask(MF,"cdmusic");}
+// 裏で取り始める（loop から）。fetchPlan が通り、入れ物が取れたら true
+inline bool beginFetch(MusicFetch&F,const char*name,const char*path,engine::Kind kind,UBaseType_t prio=1){
+ if(F.st)return false;uint32_t n=0,crc=0;if(C.store.holds(path)||!C.store.fetchPlan(path,kind,n,crc)||!startFetchTask(F,name,prio))return false;
+ uint8_t*b=(uint8_t*)C.store.allocRaw(n);if(!b)return false;
+ std::strncpy(F.path,path,sizeof F.path-1);F.buf=b;F.n=n;F.crc=crc;F.t0=millis();__asm__ __volatile__("memw":::"memory");F.st=1;xTaskNotifyGive(F.task);return true;
 }
 // 取っている途中なら終わるまで待ち、取れた物は登録せずに手放す（大きな空きを作る直前に。loop から）
-inline void abandonMusicFetch(){
- if(!MF.st)return;while(MF.st==1)vTaskDelay(pdMS_TO_TICKS(5));__asm__ __volatile__("memw":::"memory");
- C.store.releaseRaw(MF.buf);MF.buf=nullptr;MF.st=0;
+inline void abandonFetch(MusicFetch&F){
+ if(!F.st)return;while(F.st==1)vTaskDelay(pdMS_TO_TICKS(5));__asm__ __volatile__("memw":::"memory");
+ C.store.releaseRaw(F.buf);F.buf=nullptr;F.st=0;
 }
+inline void abandonMusicFetch(){abandonFetch(MF);}
 inline void dropMusicNow(){abandonMusicFetch();C.mixer.stopMusicNow();retireCurrent();C.musicName=nullptr;C.retired.sweep(C.store,C.mixer);}
 bool musicTick(const char* want,uint32_t fadeMs=700){
  if(!C.audioReady)return false;
@@ -206,6 +216,7 @@ void command(const char*c){
     // 読み返しは 18 ビット→16 ビットで下の桁が落ちることがあるので、各色の上の桁で比べる
     auto near=[](uint16_t a,uint16_t b){return ((a^b)&0xF79E)==0;};if(!near(row[x],v))++bad0;if(!near(row[x],sw))++bad1;++tot;}}
   bus->setClock(wf);Serial.printf("SPICHECK write=%lu px=%ld diff_raw=%ld diff_swapped=%ld sample=%04x/%04x\n",(unsigned long)wf,tot,bad0,bad1,row[100],cv[size_t(((ch-1)/7)*7)*cw+100]);return;}
+ if(sscanf(c,"fetchmode %d",&n)==1){fetchMode=std::clamp(n,0,2);Serial.printf("OK fetchmode=%d（次に作る裏のタスクから）\n",fetchMode);return;}
  if(sscanf(c,"bandhead %d",&n)==1){C.bandHead=std::clamp(n,0,120);Serial.printf("OK bandhead=%d\n",C.bandHead);return;}
  if(sscanf(c,"bandtail %d",&n)==1){C.bandTail=std::clamp(n,0,120);Serial.printf("OK bandtail=%d\n",C.bandTail);return;}
  if(sscanf(c,"dual %d",&n)==1){C.dual=uint8_t(std::clamp(n,0,2));C.pres.settle();Serial.printf("OK dual=%d\n",int(C.dual));return;}

@@ -78,6 +78,8 @@ class Presenter{
  bool overlaps()const{return mode_==PresentMode::Dbuf||mode_==PresentMode::DbufDiff||mode_==PresentMode::Flip;}
  // 次のコマを描く面。Flip のときは送っていない方の面（送っている面には書かない）。それ以外は canvas
  uint16_t* drawBuffer()const{if(mode_==PresentMode::Flip&&flip_&&shadow_)return (uint16_t*)shadow_;return cv_?(uint16_t*)cv_->getBuffer():nullptr;}
+ // いま画面に送ってある面（試しの命令 t shot）。Flip のときは最後に送った方
+ const uint16_t* shownBuffer()const{if(mode_==PresentMode::Flip&&shadow_)return flip_?(cv_?(const uint16_t*)cv_->getBuffer():nullptr):(const uint16_t*)shadow_;return cv_?(const uint16_t*)cv_->getBuffer():nullptr;}
  int screenX()const{return sx_;}
  int screenY()const{return sy_;}
  // 描画の前に呼ぶ（canvas へ書く前・SD に触る前）。DMA 転送中の canvas を壊さない
