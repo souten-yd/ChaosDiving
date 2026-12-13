@@ -85,6 +85,7 @@ inline bool retryNow(){if(!Z.tried||Z.ok||!wanted()||v2::C.inDive)return false;S
 inline bool retryFailed(){if(!Z.tried||Z.ok||!failAt||!wanted()||v2::C.inDive||millis()-failAt<retryGap)return false;Serial.println("[screens] retry");Z.tried=false;return true;}
 // 従来の画面（M5.Display へ直接）へ移る。転送中の DMA を待ち、次に新しい画面へ戻るときは全面を送り直す
 inline void legacy(){Z.ctx.fx=nullptr;Z.onCanvas=false;v2::C.pres.settle();if(board::round&&v3fw::D.roundCv&&!v3fw::D.on)v3fw::roundEnd();}   // 丸い画面: 面を従来の大きさへ戻す（従来の潜水 v2 が使う）
+struct ScrProf{uint64_t draw=0,push=0;uint32_t n=0;};inline ScrProf prof;   // 丸い画面の描き（draw）と送り（push）の時間（診断・t scrprof）
 inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
  auto&C=v2::C;C.pres.settle();
  if(C.inDive)endDive();
@@ -97,7 +98,7 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
  Z.ui.sound=sound;Z.ui.soundOK=speakerOK;fxPrepare(gm,id);
  if(id==Id::NewFish){if(Z.jingleNf!=Z.ui.nfId){Z.jingleNf=Z.ui.nfId;if(sound&&speakerOK)v2::playNamed("sfx_jingle_newfish.cda",.8f,1);}}else Z.jingleNf=-1;   // 新しい魚の画面が出た時に 1 回（同じ画面の再描画では鳴らさない）Surface s(b,v2::cw,v2::ch,true);
  if(board::round){
-  Surface s(b,v3::RW,v3::RH,true);
+  Surface s(b,v3::RW,v3::RH,true);const uint32_t tr0=micros();
   switch(id){
    case Id::Title:s3r::drawTitle(s,Z.ctx,gm);break;
    case Id::Harbor:s3r::drawHarbor(s,Z.ctx,gm,Z.ui);break;
@@ -121,7 +122,7 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
    case Id::Skills:s3r::drawSkills(s,Z.ctx,gm,Z.u2);break;
    case Id::Settings:s3r::drawSettings(s,Z.ctx,Z.u2);break;
   }
-  lastId=int(id);++renders;C.pres.push();return true;
+  const uint32_t tr1=micros();lastId=int(id);++renders;C.pres.push();prof.draw+=tr1-tr0;prof.push+=micros()-tr1;++prof.n;return true;
  }
  Surface s(b,v2::cw,v2::ch,true);
  switch(id){

@@ -255,29 +255,38 @@ inline void baseLayer(Fr&fr){
  }
 }
 // 丸い画面: 置いた絵を外へ伸ばす（src/screens_round.h の bgR と同じ式）。色の変換を済ませた絵から作るので、時間帯・天気にそのまま付いてくる
-inline void extendRound(Fr&fr){
- const Scene&sc=fr.sc;const int ox=fr.ox,oy=fr.oy,W=466;Surface&g=fr.g;const int y0=std::max(0,oy),y1=std::min(W,oy+240),n=y1-y0;const C3 dk{5,10,26};
+inline void extendRound(Fr&fr){   // 2026-12-13: 同じ絵のまま速く（StopWatch の題・港で 1 回 約 65ms。帯の平均は 7 行の和を足し引き・上下は行を写す・画素は行のポインタへ）
+ const Scene&sc=fr.sc;const int ox=fr.ox,oy=fr.oy,W=466;Surface&g=fr.g;const int y0=std::max(0,oy),y1=std::min(W,oy+240),n=y1-y0;const C3 dk{5,10,26};const bool sw=g.swapped;
+ auto RD=[sw](const uint16_t*r,int x)->uint16_t{return sw?engine::swap16(r[x]):r[x];};
+ auto WV=[sw](uint16_t c)->uint16_t{return sw?engine::swap16(c):c;};
  for(int side=0;side<2;side++){
-  const int ex=side?ox+319:ox,bx=side?304:0,w=side?W-(ox+320):ox;if(w<=0)continue;
-  for(int y=y0;y<y1;y++){
-   int i=y-y0,lo=std::max(0,i-3),hi=std::min(n-1,i+3)+1;long sr=0,sg=0,sb=0;
-   for(int yy=y0+lo;yy<y0+hi;yy++)for(int x=0;x<16;x++){C3 p=u565(g.get(ox+bx+x,yy));sr+=p.r;sg+=p.g;sb+=p.b;}
-   int cnt=(hi-lo)*16;C3 band{int(sr/cnt),int(sg/cnt),int(sb/cnt)},edge=u565(g.get(side?ox+319:ox,y));
+  const int ex=side?ox+319:ox,bx=side?304:0,w=side?W-(ox+320):ox;if(w<=0||n<=0)continue;
+  int t2s[W];for(int d=1;d<=w;d++)t2s[d]=d*80/w;
+  auto rowSum=[&](int yy,long&r,long&gg,long&b){const uint16_t*q=g.row(yy);for(int x=0;x<16;x++){C3 p=u565(RD(q,ox+bx+x));r+=p.r;gg+=p.g;b+=p.b;}};
+  long sr=0,sg=0,sb=0;for(int k=0;k<=std::min(n-1,3);k++)rowSum(y0+k,sr,sg,sb);
+  for(int i=0;i<n;i++){
+   if(i>0){if(i+3<=n-1)rowSum(y0+i+3,sr,sg,sb);if(i-4>=0){long r=0,gg=0,b=0;rowSum(y0+i-4,r,gg,b);sr-=r;sg-=gg;sb-=b;}}
+   const int y=y0+i,lo=std::max(0,i-3),hi=std::min(n-1,i+3)+1;const int cnt=(hi-lo)*16;
+   uint16_t*row=g.row(y);const C3 band{int(sr/cnt),int(sg/cnt),int(sb/cnt)},edge=u565(RD(row,side?ox+319:ox));
    for(int d=1;d<=w;d++){
     int m=std::min(d,8)*32;C3 c{(edge.r*(256-m)+band.r*m)>>8,(edge.g*(256-m)+band.g*m)>>8,(edge.b*(256-m)+band.b*m)>>8};
-    int t2=d*80/w;c={(c.r*(256-t2)+dk.r*t2)>>8,(c.g*(256-t2)+dk.g*t2)>>8,(c.b*(256-t2)+dk.b*t2)>>8};
-    fr.wr(side?ex+d:ex-d,y,p565(c));
+    const int t2=t2s[d];c={(c.r*(256-t2)+dk.r*t2)>>8,(c.g*(256-t2)+dk.g*t2)>>8,(c.b*(256-t2)+dk.b*t2)>>8};
+    row[side?ex+d:ex-d]=WV(p565(c));
    }
   }
  }
  if(y0>0){
   if(sc.hasTop){
    const C3 z=[&]{C3 ca=weather1(hx(sc.top[fr.env.ta]),R_SKY,fr.env.ta,fr.env,nullptr);return fr.env.tk?mix3(ca,weather1(hx(sc.top[fr.env.tb]),R_SKY,fr.env.tb,fr.env,nullptr),fr.env.tk):ca;}();
-   for(int y=0;y<y0;y++){int t2=(y0-y)*192/y0;for(int x=0;x<W;x++){C3 r=u565(g.get(x,y0));fr.wr(x,y,p565({(r.r*(256-t2)+z.r*t2)>>8,(r.g*(256-t2)+z.g*t2)>>8,(r.b*(256-t2)+z.b*t2)>>8}));}}
-  }else for(int y=0;y<y0;y++)for(int x=0;x<W;x++)fr.wr(x,y,g.get(x,y0));
+   uint16_t src[W];{const uint16_t*q=g.row(y0);for(int x=0;x<W;x++)src[x]=RD(q,x);}
+   for(int y=0;y<y0;y++){int t2=(y0-y)*192/y0;uint16_t*row=g.row(y);uint16_t lastIn=0,lastOut=0;bool have=false;
+    for(int x=0;x<W;x++){const uint16_t v=src[x];if(!have||v!=lastIn){C3 r=u565(v);lastOut=WV(p565({(r.r*(256-t2)+z.r*t2)>>8,(r.g*(256-t2)+z.g*t2)>>8,(r.b*(256-t2)+z.b*t2)>>8}));lastIn=v;have=true;}row[x]=lastOut;}}
+  }else{const uint16_t*q=g.row(y0);for(int y=0;y<y0;y++)std::memcpy(g.row(y),q,size_t(W)*2);}
  }
- for(int y=y1;y<W;y++)for(int x=0;x<W;x++)fr.wr(x,y,g.get(x,y1-1));
- if(sc.below>=0&&y1<W)for(int y=y1;y<W;y++)for(int x=0;x<W;x++)fr.wr(x,y,p565(hx(uint32_t(sc.below))));
+ if(y1<W){
+  if(sc.below>=0){const uint16_t v=WV(p565(hx(uint32_t(sc.below))));for(int y=y1;y<W;y++){uint16_t*row=g.row(y);for(int x=0;x<W;x++)row[x]=v;}}
+  else{const uint16_t*q=g.row(y1-1);for(int y=y1;y<W;y++)std::memcpy(g.row(y),q,size_t(W)*2);}
+ }
 }
 inline void drawFx(Fr&fr){
  const Scene&sc=fr.sc;const Ec&env=fr.env;const State&st=fr.st;int64_t t=fr.t;int wind=env.wind(t);const int W=fr.W,H=fr.H,ox=fr.ox,oy=fr.oy;const int flash=fr.flash;
@@ -415,6 +424,8 @@ inline void drawWeather(Fr&fr){
 }
 // 1 コマ。下地の代わりに呼ぶ（この後に札・ボタンを描く）。g は CoreS3 なら 320x240・丸い画面なら 466x466（round=true）。tMs は画面を開いてからの ms でなくてよい（任意の単調な時刻）
 // win を渡すと、絵の y0..y1 行だけを画面の oy に置いて描く（丸い画面の外への伸ばしはしない。呼び出し側が左右・上を埋める）。nullptr なら全面（golden の 18 条件はこちら）
+// 測り（診断・t scrprof）: clock を入れると段ごとの時間を足す。0=表と霞・1=下地・2=丸い画面の外への伸ばし・3=効果と天気
+inline uint32_t(*clock)()=nullptr;inline uint64_t profUs[4]{};
 inline void draw(Surface&g,State&st,const Env&env0,uint32_t tMs,bool round,const Win*win=nullptr){
  if(!st.ready())return;
  const Scene&sc=kScenes[st.id];const Ec env=makeEc(sc,env0);const int64_t t=tMs;
@@ -429,13 +440,18 @@ inline void draw(Surface&g,State&st,const Env&env0,uint32_t tMs,bool round,const
  if(sc.indoor&&fr.flash)fr.flash>>=1;
  int per=0;for(int i=0;i<sc.nFx;i++)if(sc.fx[i].kind==FX_NEON){per=sc.fx[i].a[0];break;}
  int pulse=per?52+(((sin8((t*256/per)&255))+127)*28/254):64;
+ const uint32_t q0=clock?clock():0;
  hazeRows(st,sc,env,t);
  uint64_t key=uint64_t(env.ta)|uint64_t(env.tb)<<2|uint64_t(env.tk)<<4|uint64_t(env.weather)<<13|uint64_t(fr.flash)<<15|uint64_t(pulse)<<24|uint64_t(st.id)<<32|uint64_t(st.hasHaze)<<40;
  if(key!=st.tabKey){buildTables(st,sc,env,fr.flash,pulse);st.tabKey=key;st.hazeKey=~uint64_t(0);}
  if(st.hasHaze&&st.hazeKey!=key){buildHaze(st);st.hazeKey=key;}
+ const uint32_t q1=clock?clock():0;
  baseLayer(fr);
+ const uint32_t q2=clock?clock():0;
  if(round&&!win)extendRound(fr);
+ const uint32_t q3=clock?clock():0;
  if(!(win&&win->plain)){drawFx(fr);drawWeather(fr);}
+ if(clock){profUs[0]+=q1-q0;profUs[1]+=q2-q1;profUs[2]+=q3-q2;profUs[3]+=clock()-q3;}
 }
 }
 }

@@ -813,6 +813,8 @@ static void testCommand(const char*c){
   for(int i=0;i<hn;i++)Serial.printf("T HB %08lx %8lu %s\n",(unsigned long)hb[i].p,(unsigned long)hb[i].n,hb[i].u?"used":"FREE");
   v2::C.store.each([](const char*n,const void*p,size_t sz,const void*ring){if(sz>=16384)Serial.printf("T HS %08lx %8lu %s%s\n",(unsigned long)uintptr_t(p?p:ring),(unsigned long)sz,n,ring?" (ring)":"");});
   Serial.println("T HB end");}
+ else if(!strncmp(c,"scrprof",7)){if(!strcmp(c+7," reset")){chaos::scenefx::clock=[]()->uint32_t{return uint32_t(micros());};for(auto&u:chaos::scenefx::profUs)u=0;scrfw::prof=scrfw::ScrProf{};Serial.println("T SCRPROF RESET");}
+  else{const double n=std::max<uint32_t>(1,scrfw::prof.n);const auto&f=chaos::scenefx::profUs;Serial.printf("T SCRPROF n=%lu draw=%.0f push=%.0f fx_tab=%.0f fx_base=%.0f fx_ext=%.0f fx_fx=%.0f\n",(unsigned long)scrfw::prof.n,scrfw::prof.draw/n,scrfw::prof.push/n,f[0]/n,f[1]/n,f[2]/n,f[3]/n);}}   // 画面（港・題など）の 1 回の描きの内訳（us）
  else if(!strcmp(c,"prof reset")){v3::d3clock=[]()->uint32_t{return uint32_t(micros());};v3::d3prof=v3::D3Prof{};v3::roundProfUs[0]=v3::roundProfUs[1]=v3::roundProfUs[2]=0;v3::terrTileUs=0;for(auto&u:v3::worldUs)u=0;Serial.println("T PROF RESET");}
  else Serial.println("T ERR commands: dive | dun N | leave | end | back | stack | state | prof | prof reset");
 }
