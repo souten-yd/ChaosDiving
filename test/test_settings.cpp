@@ -28,7 +28,7 @@ static void logic(){
  assert(gx::shownPreset({gx::Mid,0},false)==0&&gx::shownPreset({gx::Mid,0},true)==1&&gx::shownPreset({gx::Lite,0},false)==2&&gx::shownPreset({gx::Custom,5},true)==-1);
  // 項目の並びに重複・抜けが無い（StopWatch 6・CoreS3 5。CoreS3 は細かさ以外）
  {uint8_t all=0;for(auto b:gx::kItemsRound){assert(!(all&b));all|=b;}assert(all==gx::kMask);all=0;for(auto b:gx::kItemsFlat){assert(!(all&b));all|=b;}assert(all==(gx::kMask&~gx::kHalf));}
- assert(gx::kFps[0]==12&&gx::kFps[1]==18&&gx::kFps[2]==21);
+ assert(gx::kFps[0]<gx::kFps[1]&&gx::kFps[1]<gx::kFps[2]);   // 値は実測で変わる（settings.hpp）。高＜中＜軽の順だけを見る
 }
 static void hits(){
  {namespace R=chaos::scrr;
