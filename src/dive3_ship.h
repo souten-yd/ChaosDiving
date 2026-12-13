@@ -179,9 +179,27 @@ inline void drawShipRoom(Surface&g,const Scenery&S,ShipWork&wk,int room,float tm
 }
 #include "dive3_dunwall.h"   // 鳴き洞（D2）・旧・海洋研究所（D3）の奥の壁（drawDunRoom）
 namespace v3 {
+// その部屋の描画が最初に面の全体を塗る（前の下地が全部隠れる）か。drawDunRoom の部屋の丸め方と同じ。確実なものだけ true
+inline bool dunFillsAll(int dn,int room){
+ if(dn<1)return true;                      // 遺棄船: fillRect(cw)
+ if(room<0)room=0;if(room>=SHIP_ROOMS)room=SHIP_ROOMS-1;
+ if(dn>=5){if(room>2&&dn!=6)room=2;return dn!=5||room!=1;}   // 書庫の閲覧の間（レンガの下地）だけ確かめていない
+ if(dn==3||dn==4||dn==1)return true;
+ return room!=3;                           // 研究所: 連絡橋（外の海）は海の塗りが下に届かないことがある
+}
 // 奥の壁の全部（持っている部屋を、部屋の境で切って描く）。船内の背景の単色の代わり
 inline void drawShipBack(Surface&g,const Scenery&S,ShipWork&wk,const Game&G,float tm,int cx,int cy){
  wk.nsl=0;wk.nhint=0;wk.freezerOff=G.dun==4&&(G.runs[4].doors&8)!=0;
+ // 地の縦グラデーション: 部屋が全面を塗り直す列は塗らない（上書きされて無駄）。部屋の無い列だけ塗る
+ {int cov[2][2]={{0,0},{0,0}};int nc=0;
+  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z||z->layer<4)continue;
+   const int x0=int(G.zoneX(*z))-cx,xa=std::max(0,x0),xb=std::min(g.w,x0+int(WW));if(xb<=xa)continue;
+   if(dunFillsAll(z->layer-4,z->zone)){cov[nc][0]=xa;cov[nc][1]=xb;nc++;}}
+  if(nc==2&&cov[1][0]<cov[0][0]){std::swap(cov[0][0],cov[1][0]);std::swap(cov[0][1],cov[1][1]);}
+  const uint16_t gc0=rgb565(0x0c,0x10,0x1e),gc1=rgb565(0x05,0x07,0x10);int x=0;
+  for(int i=0;i<=nc;i++){const int e=i<nc?cov[i][0]:g.w;
+   if(e>x){if(x==0&&e==g.w)vGradient(g,g.full(),gc0,gc1);else{Surface part=g.cols(x,e);vGradient(part,part.full(),gc0,gc1);}}
+   if(i<nc)x=std::max(x,cov[i][1]);}}
  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z||z->layer<4)continue;
   const int x0=int(G.zoneX(*z))-cx,xa=std::max(0,x0),xb=std::min(g.w,x0+int(WW));if(xb<=xa)continue;
   Surface sub=g.cols(xa,xb);
