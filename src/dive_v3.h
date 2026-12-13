@@ -12,7 +12,8 @@ inline TaskHandle_t task=nullptr;inline bool failed=false;inline void(*fn)(void*
 inline void body(void*){for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);auto f=__atomic_load_n(&fn,__ATOMIC_ACQUIRE);if(f)f(arg);
   const uint32_t hw=uxTaskGetStackHighWaterMark(nullptr);if(!hiWater||hw<hiWater){hiWater=hw;Serial.printf("[nbw] stack free min=%u\n",unsigned(hw));}}}
 inline bool run(void(*f)(void*),void*a){
- if(!task&&!failed){const uint32_t ss=20480;StaticTask_t*tcb=(StaticTask_t*)heap_caps_malloc(sizeof(StaticTask_t),MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);StackType_t*stk=(StackType_t*)heap_caps_malloc(ss,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+ if(!task&&!failed){const uint32_t ss=40960;   // 20KB では区 5 の境目で残り 356B（0.9.26 実測）。PSRAM なので倍に
+ StaticTask_t*tcb=(StaticTask_t*)heap_caps_malloc(sizeof(StaticTask_t),MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);StackType_t*stk=(StackType_t*)heap_caps_malloc(ss,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
   if(tcb&&stk)task=xTaskCreateStaticPinnedToCore(body,"cdnbprep",ss,nullptr,1,stk,tcb,1);
   if(!task){failed=true;if(tcb)heap_caps_free(tcb);if(stk)heap_caps_free(stk);}Serial.printf("[nbw] task=%d\n",task!=nullptr);}
  if(!task)return false;arg=a;__atomic_store_n(&fn,f,__ATOMIC_RELEASE);xTaskNotifyGive(task);return true;}
