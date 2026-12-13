@@ -26,6 +26,14 @@ static void onScene(v3::View&V,Game&G,bool round){
  // 送りで作る道: 丸い面は前のコマの絵（ここでは kFill）のまま、HUD の升だけ広げて HUD を描く
  std::vector<uint16_t> F(size_t(RW)*RH,kFill),hb(hn,0);HudMask M;
  {V.rs=rs0;Surface o(F.data(),RW,RH,true);o.span=sp;Surface h=mk(hb.data());drawDiveRound(o,V,G,&h,&M);}
+ // 5. 描いていない画素を読まない（2026-12-13 レビュー）: 世界の面を 0 と 0xA5A5 で埋めて描き、送りの絵が見える範囲で同じ
+ if(c3){std::vector<uint16_t> g0(hn,0),g1(hn,0xA5A5),F0(size_t(RW)*RH,kFill),F1(size_t(RW)*RH,kFill);HudMask M0,M1;
+  {V.rs=rs0;Surface o(F0.data(),RW,RH,true);o.span=sp;Surface h=mk(g0.data());drawDiveRound(o,V,G,&h,&M0);}
+  {V.rs=rs0;Surface o(F1.data(),RW,RH,true);o.span=sp;Surface h=mk(g1.data());drawDiveRound(o,V,G,&h,&M1);}
+  uint64_t gb=0;std::vector<uint16_t> r0(RW),r1(RW);
+  for(int y=0;y<RH;y++){const int x0=sp[2*y],x1=sp[2*y+1];if(x0>=x1)continue;composeRow(r0.data(),y,x0,x1,F0.data(),g0.data(),M0,true,c3Smooth);composeRow(r1.data(),y,x0,x1,F1.data(),g1.data(),M1,true,c3Smooth);
+   for(int x=0;x<x1-x0;x++)if(r0[x]!=r1[x])gb++;}
+  if(gb){printf("NG: %s 描いていない画素を %llu 画素読んだ\n",curName.c_str(),(unsigned long long)gb);fails++;}}
  uint64_t bad=0,leak=0;std::vector<uint16_t> row(RW);
  for(int y=0;y<RH;y++){const int x0=sp[2*y],x1=sp[2*y+1];if(x0>=x1)continue;composeRow(row.data(),y,x0,x1,F.data(),hb.data(),M,c3,c3&&c3Smooth);
   for(int x=x0;x<x1;x++){if(row[x-x0]!=a[size_t(y)*RW+x])bad++;

@@ -89,7 +89,9 @@ inline int c3Y(int Y){return Y*2/3;}
 inline const int16_t* c3Span(){
  static int16_t t[2*CW];static bool made=false;
  if(!made){const int16_t*r=roundSpan();for(int y=0;y<CW;y++){t[2*y]=int16_t(CW);t[2*y+1]=0;}
-  for(int Y=0;Y<RH;Y++){const int a=r[2*Y],b=r[2*Y+1];if(a>=b)continue;const int y=c3Y(Y);t[2*y]=int16_t(std::min<int>(t[2*y],a*2/3));t[2*y+1]=int16_t(std::max<int>(t[2*y+1],(b-1)*2/3+1));}
+  // なめらかな 1.5 倍（c3SmoothRow）は x=3k+1 で列 2k+1、Y=3q+1 で行 2q+1 も読む。その画素も描く範囲に入れる（入れないと、円の縁で描いていない画素を混ぜた。2026-12-13 レビュー）。最近傍の絵は変わらない
+  for(int Y=0;Y<RH;Y++){const int a=r[2*Y],b=r[2*Y+1];if(a>=b)continue;const int lo=a*2/3,hi=std::min(CW-1,(b-1)*2/3+((b-1)%3==1?1:0))+1;
+   for(int y:{c3Y(Y),Y%3==1?std::min(CW-1,2*(Y/3)+1):-1}){if(y<0)continue;t[2*y]=int16_t(std::min<int>(t[2*y],lo));t[2*y+1]=int16_t(std::max<int>(t[2*y+1],hi));}}
   for(int y=0;y<CW;y++)if(t[2*y]>=t[2*y+1])t[2*y]=t[2*y+1]=0;made=true;}
  return t;
 }
