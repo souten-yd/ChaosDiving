@@ -108,17 +108,20 @@ inline void drawCave(DunWall&D){
  // 波打つ地層（26px の層。全部の層が同じうねりで平行に流れる）。層ごとに暗い層・明るい層・筋だけ。筋は所々で切れる
  const int BH=26;
  for(int k=fdiv(oy-30,BH);k<=fdiv(oy+g.h+4,BH);k++){const uint32_t hk=sh2(uint32_t(k+room*77),5u);const int kind=int(hk%6u);
+  if(k*BH-oy>=g.y1||k*BH+30+BH+2-oy<g.y0)continue;   // 層の y は k*BH..+30、描くのはその +BH+1 まで。帯の外の層は飛ばす
   for(int x=-pmod(ox,8);x<g.w;x+=8){const int u=x+ox,y=k*BH+int(vn1(u,110,uint32_t(room*7+3))*26.f)+int(vn1(u,29,hk)*4.f)-oy;const uint32_t hs=sh2(uint32_t(u>>3),hk);
    if(kind==0)ditherRect(g,x,y+1,8,BH,c[1],5);else if(kind==1)ditherRect(g,x,y+1,8,BH/2,c[3],4);
    if(hs%4u==0u)continue;fillRect(g,{x,y,8,1},c[1]);if(kind>=2&&(hs>>3)%3u)fillRect(g,{x,y+1,8,1},c[3]);}}
  // 岩の塊（左と上の縁が明るく、右と下が暗い＝出っ張り。大きさはまちまち）
  for(int cv=fdiv(oy-40,38);cv<=fdiv(oy+g.h,38);cv++)for(int cu=fdiv(ox-60,54);cu<=fdiv(ox+g.w,54);cu++){
   const uint32_t h=sh2(uint32_t(cu+room*419+9000),uint32_t(cv+77));if(h%5u>=2u)continue;const int w=14+int((h>>4)%40u),hh=8+int((h>>10)%20u),x=cu*54+int((h>>16)%30u)-ox,y=cv*38+int((h>>21)%20u)-oy;
+  if(y>=g.y1||y+hh<g.y0)continue;   // 岩の絵は y..y+hh に収まる
   if((h>>26)%3u==0u)ditherRect(g,x+1,y+1,w-2,hh-2,c[3],4);else if((h>>26)%3u==1u)ditherRect(g,x+1,y+1,w-2,hh-2,c[1],4);
   const int e=2+int((h>>28)%4u);fillRect(g,{x+e,y,w*2/3-e,1},c[(h>>30)&1u?4:3]);fillRect(g,{x,y+e,1,hh/2},c[3]);px(g,x+1,y+e-1,c[3]);px(g,x+e-1,y+1,c[3]);fillRect(g,{x+w/3,y+hh-1,w*2/3-e,1},c[1]);fillRect(g,{x+w-1,y+hh/2,1,hh/2-e},c[1]);px(g,x+w-2,y+hh-2,c[1]);}
  // 水の染み（縦に垂れる暗い筋と、濡れた照り）・ひび
  for(int cv=fdiv(oy-80,84);cv<=fdiv(oy+g.h,84);cv++)for(int cu=fdiv(ox-12,62);cu<=fdiv(ox+g.w,62);cu++){
   const uint32_t h=sh2(uint32_t(cu+room*977+3000),uint32_t(cv+31));const int x=cu*62+int((h>>8)%50u)-ox,y=cv*84+int((h>>16)%60u)-oy;
+  if(y>=g.y1||y+68<g.y0)continue;   // 染みは y..y+65 まで（L<=65）
   switch(h%5u){
    case 0:case 1:{const int L=22+int((h>>20)%44u),w=2+int((h>>4)%3u);ditherRect(g,x,y,w,L,c[1],7);ditherRect(g,x-1,y,w+2,L/3,c[1],4);for(int q=3;q<L;q+=5+int((h>>26)%3u))px(g,x,y+q,c[4]);}break;
    case 2:{int xx=x,yy=y;for(int q=0;q<16;q++){px(g,xx,yy,c[0]);px(g,xx+1,yy,c[3]);yy++;xx+=int((sh2(h,uint32_t(q))%3u))-1;}}break;
@@ -127,7 +130,9 @@ inline void drawCave(DunWall&D){
  const int GH=caveGH(room),m0=fdiv(oy-GH,GH),m1=fdiv(oy+g.h+GH,GH);
  struct Prev{int yc,yf;bool open;};Prev pv[10];for(auto&p:pv)p={0,0,false};
  for(int x=-pmod(ox,4);x<g.w;x+=4){const int u=x+ox;
-  for(int m=m0;m<=m1&&m-m0<10;m++){Prev&P=pv[m-m0];int vc,vf;caveContour(room,m,u,vc,vf);const int yc=vc-oy,yf=vf-oy;const bool open=vf-vc>=8;
+  for(int m=m0;m<=m1&&m-m0<10;m++){Prev&P=pv[m-m0];
+   {const int mid=m*GH+GH/2-oy;if(mid-140>=g.y1||mid+112<g.y0)continue;}   // この段の岩の線は中心の -113..+88、縁の描き足しで -8..+8（帯の外なら何も描かない）
+   int vc,vf;caveContour(room,m,u,vc,vf);const int yc=vc-oy,yf=vf-oy;const bool open=vf-vc>=8;
    if(open&&yf>=0&&yc<g.h){
     const int uf=x+oxf;const uint32_t hp=sh2(uint32_t(fdiv(uf,78)+m*11+room*5),61u);const int pc=fdiv(uf,78)*78+14+int((hp>>4)%44u),pw=4+int((hp>>10)%5u);
     const bool pil=hp%5u<2u&&std::abs(uf-pc)<=pw;
