@@ -184,6 +184,25 @@ inline void drawBasketRound(Surface&g,View&V,const Game&G,float tm){
  if(drawBasketTag(g,V,G,380,66,tm,bump)<0)drawBasketArc(g,G,tm);
 }
 // ---- 上の札（深さ・潮）・連鎖・逆流・浮上の札
+// 警告の赤い縁（r=226〜232 の輪を 7 本、circ で混ぜたのと同じ画素・同じ回数）。画素の並びと重なりの回数を 1 回だけ作って取っておき、
+// 毎コマは混ぜるだけにする（中点法の計算・範囲の確かめ・1 画素ずつの呼び出しを省く。深く潜ると毎コマ出る・2026-12-13）
+struct RingPt{int16_t x,y;uint8_t n;};
+inline const std::vector<RingPt>& warnRingPts(){
+ static std::vector<RingPt> v;if(!v.empty())return v;
+ std::vector<uint32_t> raw;   // (y<<16)|x を、circ と同じ順で（重なりも数える）
+ for(int r=226;r<=232;r++){int x=r,y=0,e=1-r;auto P=[&](int X,int Y){if(X>=0&&Y>=0)raw.push_back(uint32_t(Y)<<16|uint32_t(X));};
+  while(x>=y){P(RC+x,RC+y);P(RC-x,RC+y);P(RC+x,RC-y);P(RC-x,RC-y);P(RC+y,RC+x);P(RC-y,RC+x);P(RC+y,RC-x);P(RC-y,RC-x);y++;if(e<0)e+=2*y+1;else{x--;e+=2*(y-x)+1;}}}
+ std::sort(raw.begin(),raw.end());
+ for(size_t i=0;i<raw.size();){size_t j=i;while(j<raw.size()&&raw[j]==raw[i])j++;v.push_back({int16_t(raw[i]&0xFFFF),int16_t(raw[i]>>16),uint8_t(j-i)});i=j;}
+ return v;
+}
+inline void warnRing(Surface&g,uint16_t c,unsigned a){
+ if(!a)return;
+ for(const RingPt&p:warnRingPts()){
+  if(unsigned(p.x)>=unsigned(g.w)||unsigned(p.y-g.y0)>=unsigned(g.y1-g.y0))continue;
+  if(g.mark&&g.dry){g.put(p.x,p.y,0);continue;}
+  uint16_t v=g.get(p.x,p.y);for(int k=0;k<p.n;k++)v=a>=16?c:blend565(c,v,a);g.put(p.x,p.y,v);}
+}
 inline void drawHudRound(Surface&g,View&V,const Game&G,float tm){
  const Col&C=col();const Diver&d=G.d;int warn=G.warn;
  drawAirArc(g,V,G,tm);drawBasketRound(g,V,G,tm);
@@ -207,7 +226,7 @@ inline void drawHudRound(Surface&g,View&V,const Game&G,float tm){
   float prog=-1;if(G.ptr.on&&G.ptr.kind==PtrKind::Btn)prog=(G.real-G.ptr.t0)/T.btnHold;else if(G.kb.on&&!G.kb.used)prog=(G.real-G.kb.t0)/T.btnHold;
   if(prog>=0)rect(g,B_X+4,B_Y+B_H-5,int(std::lround((B_W-8)*clampf(prog,0,1))),3,C.g);}
  // 赤い縁（警告。丸い枠のすぐ内側）
- if(warn&&G.state==State::Dive){float a2=(warn==2?.4f:.2f)*(.6f+.4f*std::sin(tm*(warn==2?10:5)));unsigned a=A16(a2);for(int r=226;r<=232;r++)circ(g,RC,RC,r,C.r,0,0,a);}
+ if(warn&&G.state==State::Dive){float a2=(warn==2?.4f:.2f)*(.6f+.4f*std::sin(tm*(warn==2?10:5)));unsigned a=A16(a2);warnRing(g,C.r,a);}
 }
 // ---- 結果（見本 stopwatch_03_result）。出口の札を押す／A・B で次へ
 inline void drawResultRound(Surface&g,View&V,const Game&G,float tm){
