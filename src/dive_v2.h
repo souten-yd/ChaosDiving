@@ -144,12 +144,12 @@ inline void musicFetchBody(void*arg){MusicFetch&F=*static_cast<MusicFetch*>(arg)
   ok=ok&&engine::crc32(F.buf,F.n)==F.crc;
   F.ms=millis()-F.t0;__asm__ __volatile__("memw":::"memory");F.st=ok?2:3;}
 }
-inline bool startFetchTask(MusicFetch&F,const char*name,UBaseType_t prio=1){
+inline bool startFetchTask(MusicFetch&F,const char*name,UBaseType_t prio=1,int core=-1){
  if(F.task)return true;if(F.failed)return false;edev::readerLockInit();if(!edev::readerMx){F.failed=true;return false;}
  const uint32_t ss=8192;
  StaticTask_t*tcb=(StaticTask_t*)heap_caps_malloc(sizeof(StaticTask_t),MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);   // 管理の部分は内蔵 RAM（ELF の static は PSRAM で FreeRTOS が止める）。タスクは消さないので 1 回だけ取る
  StackType_t*stk=(StackType_t*)heap_caps_malloc(ss,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
- if(tcb&&stk)F.task=xTaskCreateStaticPinnedToCore(musicFetchBody,name,ss,&F,prio,stk,tcb,fetchMode==2?0:1);
+ if(tcb&&stk)F.task=xTaskCreateStaticPinnedToCore(musicFetchBody,name,ss,&F,prio,stk,tcb,core>=0?core:(fetchMode==2?0:1));
  if(!F.task){F.failed=true;if(tcb)heap_caps_free(tcb);if(stk)heap_caps_free(stk);}Serial.printf("[engine] %s fetch task=%d\n",name,F.task!=nullptr);return F.task!=nullptr;
 }
 inline bool startMusicFetch(){return startFetchTask(MF,"cdmusic");}
@@ -166,7 +166,7 @@ inline bool beginFetch(MusicFetch&F,const char*name,const char*path,engine::Kind
 // 門は beginFetch と同じ（丸い画面・安くない読み口）に、shim の backgroundSafe（SD へ書き戻さない）を足す
 inline bool planFetch(MusicFetch&F,const char*name,const char*path,engine::Kind kind,UBaseType_t prio=1){
  if(!board::round||!launcher::assets::backgroundSafe()||(C.store.reader()&&C.store.reader()->cheapRandomRead()))return false;
- if(F.st)return false;uint32_t n=0,crc=0;if(C.store.holds(path)||!C.store.fetchPlan(path,kind,n,crc)||!startFetchTask(F,name,prio))return false;
+ if(F.st)return false;uint32_t n=0,crc=0;if(C.store.holds(path)||!C.store.fetchPlan(path,kind,n,crc)||!startFetchTask(F,name,prio,0))return false;   // core 0 で取る（core 1 だと題の描きと取り合い、loop の 1 周が最大 0.81 秒に延びて短い押しを取りこぼした。core 0 で 0.2 秒・2026-12-14 StopWatch）
  uint8_t*b=(uint8_t*)C.store.allocRaw(n);if(!b)return false;
  std::strncpy(F.path,path,sizeof F.path-1);F.buf=b;F.n=n;F.crc=crc;__asm__ __volatile__("memw":::"memory");F.st=4;return true;
 }
