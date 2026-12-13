@@ -3,6 +3,7 @@
 // dive3_view.h の中から読み込む（px・rect・spr・Ref・col() を使う）。Arduino・M5 に依存しない（firmware と host の見本で同じコード）。
 // 計算量の考え方（ESP32-S3）: 半透明の重ねは粒（数十点）だけ。遠景は 4px 幅の柱の塗り（1 画面ぶん以下の書き込み）・光の筋と暗がりは Bayer の網目の書き込みだけ（画素を読まない）。
 #pragma once
+#include <bitset>
 namespace v3 {
 // ---- 整数のハッシュ（見た目だけに使う）
 inline uint32_t sh2(uint32_t a,uint32_t b){uint32_t h=a*73856093u^b*19349663u;h^=h>>13;h*=0x5bd1e995u;h^=h>>15;return h;}
@@ -233,6 +234,7 @@ struct Scenery{
  std::vector<DecoItem> items;
  // このコマの遠景（暗がりの色分けにも使う）。top[k][i]: 山並み k の i 本目の柱の上の端（画面の y）・bot[k]: 下の端・off[k]: 柱の並びの左のずれ
  int16_t top[FAR_RANGES][FAR_COLS];int bot[FAR_RANGES],off[FAR_RANGES],minTop[FAR_RANGES],ncol=0,tintL=0;bool farOn=false;
+ std::bitset<480> seaCov[16];int seaNg=0,seaH=0;   // 海の背景の 32px の組ごとに、遠景の柱が後で必ず上塗りする行（prepareFar の終わりで 1 コマに 1 回。0 組＝使わない）
  // 帯ごとに描くとき、柱の高さなどの画面全体の計算は 1 コマに 1 回だけ（beginDiveFrame が prepareFar を呼ぶ。描く間は読むだけ）
  int farBase[FAR_RANGES],farFx0[FAR_RANGES],farMaxTop[FAR_RANGES];bool farOnK[FAR_RANGES];uint8_t farLay[FAR_RANGES][FAR_COLS];
  int decoMargin=0;   // 飾りの絵・光のにじみが、置いた点（sy）から縦にはみ出す最大の画素数（帯の外の飾りを飛ばす判断に使う）
@@ -342,6 +344,15 @@ inline int farHeight(int k,int col,int L){
  return ((h*kFar[k].hmax/150)&~3)+8;
 }
 // 遠景の画面全体の計算（柱の上の端・層・暗がりの色分けの元）。1 コマに 1 回、描く前に（beginDiveFrame から）呼ぶ。w・h は画面全体の幅・高さ（帯の幅・高さでなく）
+// 遠景の柱が後で必ず上塗りする行（2026-12-14 軽量化）。drawFar は山並み k の柱 i を [top,bot) まで不透明に塗る（手前の山並みに隠れる所は手前の柱が塗る）。
+// x0..x1 の全部の列で塗られる行の集まりを返す。海の背景はここを描かなくても最後の絵は同じ（深い所では画面の 5〜7 割）
+inline std::bitset<480> farCover(const Scenery&S,int x0,int x1,int h){
+ std::bitset<480> all;all.set();
+ for(int x=x0;x<x1;x++){std::bitset<480> c;
+  for(int k=0;k<FAR_RANGES;k++){if(!S.farOnK[k])continue;const int i=(x+S.off[k])>>2;if(i<0||i>=S.ncol)continue;const int t=std::max(0,int(S.top[k][i])),bt=std::min(h,S.bot[k]);for(int y=t;y<bt;y++)c.set(size_t(y));}
+  all&=c;if(all.none())break;}
+ return all;
+}
 inline void prepareFar(Scenery&S,const Game&G,int cx,int cy,int w,int h){
  int (&base)[FAR_RANGES]=S.farBase;int (&fx0)[FAR_RANGES]=S.farFx0;int (&maxTop)[FAR_RANGES]=S.farMaxTop;bool (&on)[FAR_RANGES]=S.farOnK;uint8_t (&lay)[FAR_RANGES][FAR_COLS]=S.farLay;
  S.farOn=false;S.ncol=std::min(FAR_COLS,w/4+2);S.tintL=layerAtX(G,float(cx+w/2));const int camY=cy+h/2;
@@ -355,6 +366,7 @@ inline void prepareFar(Scenery&S,const Game&G,int cx,int cy,int w,int h){
   for(int i=0;i<S.ncol;i++){const int L=layerAtX(G,float(cx+i*4-S.off[k]));lay[k][i]=uint8_t(L);const int top=base[k]-farHeight(k,col0+i,L);
    S.top[k][i]=int16_t(top);if(top<S.minTop[k])S.minTop[k]=top;if(top>maxTop[k])maxTop[k]=top;}
  }
+ S.seaNg=0;S.seaH=h;if(w<=16*32&&h<=480)for(int X0=0;X0<w;X0+=32)S.seaCov[S.seaNg++]=farCover(S,X0,std::min(w,X0+32),h);
 }
 // 遠景を描く（奥の海の 1 枚絵の上・地形の下）。山並み→沈んだ船や星船の影→中層の昆布の森→星船の域の窓の光。prepareFar の後（S は読むだけ）
 inline void drawFar(Surface&g,const Scenery&S,const Game&G,float tm,int cx,int cy){
