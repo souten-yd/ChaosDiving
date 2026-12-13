@@ -625,6 +625,8 @@ public:
   if(state!=State::Dive)return;
   if(isB){kb={true,false,real};ev("ui_tap",.5f);}else{if(ka.on)return;ka={true,false,real};}
  }
+ // 2 つのキーを同時に押した（設定を開く長押し）: 押していたキーの操作を、放つ・ダッシュ・浮上をせずに取り消す
+ void keyCancel(){ka.on=kb.on=false;}
  void keyUp(bool isB){
   if(isB){
    if(!kb.on)return;Key k=kb;kb.on=false;if(state!=State::Dive||k.used)return;

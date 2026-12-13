@@ -18,6 +18,7 @@ struct Z_{
  chaos::scenefx::State fx;s3::FxCtx fxc;const SpriteSet* fxSpr=nullptr;bool fxSprTried=false;uint32_t fxFail=0,lastFx=0;
 };
 static Z_ Z;
+inline int lastId=-1;inline uint32_t renders=0;   // 最後に送った画面 id と送った回数（試しの命令 t ui）
 inline bool onTitle(){return Z.title;}
 inline const LayerView* bgOf(int id,void*){
  if(id<0||id>=s3::BG_N)return nullptr;
@@ -56,6 +57,7 @@ inline void unload(){
 // 潜水から画面へ戻る（従来の画面へも）: 潜水の素材を手放す
 inline void endDive(){v2::leave();v3fw::leave();v3fw::unload();}
 inline bool wanted(){return v2::active();}
+inline uint32_t failAt=0,retryGap=30000;   // 札が揃わなかった時刻と、次に読み直すまでの間（30 秒から倍々に 8 分まで。揃えば 30 秒へ戻す）
 // 素材を 1 回だけ取りに行く。札が揃っていれば true
 inline bool ready(){
  if(!wanted())return false;
@@ -71,12 +73,14 @@ inline bool ready(){
   if(!Z.nv)Z.nv=new v3::View();Z.nv->art.ui=C.store.sprites("spr_ui.cds");Z.nv->art.bind();Z.ctx.nv=Z.nv;Z.ctx.bg=bgOf;
   const size_t lb=heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);{const size_t keep=C.store.keepFreeAll;C.store.keepFreeAll=size_t(64)*1024;Z.ctx.pl=C.store.sprites("spr_scr.cds");if(Z.ctx.pl)Z.ctx.gf=C.store.sprites(chaos::gfxset::kPack);C.store.keepFreeAll=keep;}   // 設定の札（spr_gfx.cds・小さい）は札の直後に。取れなくても港の札が「音」のままになるだけ   // 札は画面に要る物。残す空きを潜水の必須の素材と同じ 64KB に（潜水の後は鳴り終わっていない音が真ん中に残ることがある）
   if(freeCv&&!Z.ctx.pl){v2::makeCanvas(false);if(!C.pres.setMode(edev::PresentMode::DbufDiff))C.pres.setMode(edev::PresentMode::Full);}
-  Z.ok=s3::ready(Z.ctx);Z.ok2=Z.ok&&s3::ready2(Z.ctx);   // ok2: 画面の作り直し 2 の札も揃っている（古い素材の組だと false → その画面だけ従来の英字）
+  Z.ok=s3::ready(Z.ctx);Z.ok2=Z.ok&&s3::ready2(Z.ctx);if(Z.ok){failAt=0;retryGap=30000;}else{if(failAt)retryGap=std::min<uint32_t>(retryGap*2,480000);failAt=millis()|1;}   // ok2: 画面の作り直し 2 の札も揃っている（古い素材の組だと false → その画面だけ従来の英字）
   Serial.printf("[screens] plates=%d ui=%d ready=%d ready2=%d heap=%lu psram=%lu psram_largest=%lu before=%lu\n",Z.ctx.pl!=nullptr,Z.nv->art.ui!=nullptr,Z.ok,Z.ok2,(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),(unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),(unsigned long)lb);
  }
  return Z.ok;
 }
 inline bool ready2(){return ready()&&Z.ok2;}
+// 札が揃わず従来の画面に落ちたとき（起動の時に ControlDeck が止まっていた・空きが足りなかった）、間を空けて読み直す（30 秒・1 分・2 分…8 分。2.3MB を何度も取りに行かない）。港にいる間だけ main が呼ぶ。読み直したら true（呼び手が描き直す）
+inline bool retryFailed(){if(!Z.tried||Z.ok||!failAt||!wanted()||v2::C.inDive||millis()-failAt<retryGap)return false;Serial.println("[screens] retry");Z.tried=false;return true;}
 // 従来の画面（M5.Display へ直接）へ移る。転送中の DMA を待ち、次に新しい画面へ戻るときは全面を送り直す
 inline void legacy(){Z.ctx.fx=nullptr;Z.onCanvas=false;v2::C.pres.settle();if(board::round&&v3fw::D.roundCv&&!v3fw::D.on)v3fw::roundEnd();}   // 丸い画面: 面を従来の大きさへ戻す（従来の潜水 v2 が使う）
 inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
@@ -115,7 +119,7 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
    case Id::Skills:s3r::drawSkills(s,Z.ctx,gm,Z.u2);break;
    case Id::Settings:s3r::drawSettings(s,Z.ctx,Z.u2);break;
   }
-  C.pres.push();return true;
+  lastId=int(id);++renders;C.pres.push();return true;
  }
  Surface s(b,v2::cw,v2::ch,true);
  switch(id){
@@ -141,6 +145,26 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
   case Id::Skills:s3::drawSkills(s,Z.ctx,gm,Z.u2);break;
   case Id::Settings:s3::drawSettings(s,Z.ctx,Z.u2);break;
  }
- C.pres.push();return true;
+ lastId=int(id);++renders;C.pres.push();return true;
 }
+}
+
+// ---- 潜水の一時停止の上の設定の画面（main の divePaused）。潜水の面へ直に描く（港の札 spr_scr は潜水中は手放してあるので使わない。
+//      下地は計算で描く物・数字は潜水中も残る spr_ui（Z.nv）・札は spr_gfx（39KB。開くときに読む）
+namespace v3fw {
+inline const engine::SpriteSet* pauseGf=nullptr;
+inline bool pauseBegin(){
+ if(!D.on||!D.g)return false;auto&C=v2::C;
+ pauseGf=C.store.sprites(chaos::gfxset::kPack);
+ if(!pauseGf||pauseGf->find(chaos::gfxset::kPlSet)<0){Serial.printf("[set] pause: gfx plates missing psram_largest=%lu\n",(unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));pauseGf=nullptr;return false;}
+ if(D.keyA)D.g->keyUp(false);if(D.keyB)D.g->keyUp(true);D.keyA=D.keyB=false;   // 押していたキー・指を遊びから外す（止めている間に押しっぱなしにならない）
+ if(D.down){D.g->up(D.lx,D.ly);D.down=false;}
+ C.pres.settle();return true;}
+inline void pauseDraw(const s3::Ui2&u){
+ auto&C=v2::C;s3::Ctx dc;dc.nv=scrfw::Z.nv;dc.gf=pauseGf;
+ C.pres.settle();C.pres.setCompose(nullptr,nullptr);
+ if(board::round){auto*buf=C.pres.drawBuffer();if(!buf)return;Surface out(buf,v3::RW,v3::RH,true);s3r::drawSettings(out,dc,u);}
+ else{auto*buf=(uint16_t*)C.canvas.getBuffer();if(!buf)return;Surface out(buf,v2::cw,v2::ch,true);s3::drawSettings(out,dc,u);C.pres.invalidate();}
+ C.pres.push();scrfw::lastId=int(scrfw::Id::Settings);++scrfw::renders;}
+inline void pauseEnd(uint32_t now){auto&C=v2::C;C.pres.settle();C.pres.invalidate();pauseGf=nullptr;D.last=now;}   // 続きから（止めていた間の時間は進めない）
 }

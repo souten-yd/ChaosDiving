@@ -15,7 +15,7 @@ static const char* const kSfx[]={"bubble_emit","bubble_grow","bubble_wrap","bubb
  "bubble_pop","multi_catch","chain_1","chain_2","chain_3","chain_4","chain_5","chain_6","perfect","charge_step","charge_over","dash","wall_bump","squid_ink","octopus_out","fish_release","basket_full","shard_pick","secret_room",
  "jingle.catch","jingle.discovery","jingle.return"};
 constexpr int kSfxN=int(sizeof(kSfx)/sizeof(kSfx[0]));
-struct S{dive3::Game*g=nullptr;uint32_t dunSerial=~0u;v3::View*V=nullptr;bool on=false,down=false,done=false,keyA=false,keyB=false,roundCv=false,roundFail=false,bgmOn=false,low=false;uint32_t last=0;float lx=0,ly=0;ClipHandle clip[kSfxN];bool ok[kSfxN]{};uint32_t playedAt[kSfxN]{};int band=0,candBand=0;uint32_t candSince=0;};
+struct S{bool bothKeys=false;dive3::Game*g=nullptr;uint32_t dunSerial=~0u;v3::View*V=nullptr;bool on=false,down=false,done=false,keyA=false,keyB=false,roundCv=false,roundFail=false,bgmOn=false,low=false;uint32_t last=0;float lx=0,ly=0;ClipHandle clip[kSfxN];bool ok[kSfxN]{};uint32_t playedAt[kSfxN]{};int band=0,candBand=0;uint32_t candSince=0;};
 static S D;
 inline bool roundSpanUse=true;   // 丸い画面の四隅へ書かない（試し: t rspan 0/1）
 inline bool roundSendSpan=true;   // 丸い画面の見えない四隅を送らない（試し: t rsend 0/1）
@@ -122,6 +122,9 @@ inline void pollTouch(){
  if(D.down&&!d.isPressed()&&!d.wasPressed()){D.g->up(D.lx,D.ly);D.down=false;}
  if(board::round){   // 実機のボタン（A 黄・B 青）。押した・離した の変わり目だけ決まりへ
   bool a=M5.BtnA.isPressed(),b=M5.BtnB.isPressed();
+  // 2 つ同時（設定を開く長押し）: 遊びのキーを取り消し、両方を離すまで遊びへ渡さない（B の長押しの浮上が始まらない）
+  if(a&&b){if(!D.bothKeys){D.bothKeys=true;D.g->keyCancel();}D.keyA=a;D.keyB=b;return;}
+  if(D.bothKeys){if(!a&&!b)D.bothKeys=false;D.keyA=a;D.keyB=b;return;}
   if(a&&!D.keyA)D.g->keyDown(false);if(!a&&D.keyA)D.g->keyUp(false);
   if(b&&!D.keyB)D.g->keyDown(true);if(!b&&D.keyB)D.g->keyUp(true);
   D.keyA=a;D.keyB=b;

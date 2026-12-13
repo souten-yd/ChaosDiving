@@ -25,7 +25,7 @@ static Guide guide;static bool guideSeen=false;
 static Performance performance;
 struct PerfScope{Metric metric;uint32_t started;explicit PerfScope(Metric m):metric(m),started(micros()){}~PerfScope(){performance.stats[metric].add(micros()-started);}};
 static int menuPage=0,gearPage=0,gearConfirm=-1;
-static bool stormConfirm=false;static bool setOpen=false;static uint8_t setPage=0;   // 設定の画面（港の上。港からだけ開く・潜水中は開けない）。setPage: 0 音と画質・1 画質カスタム（StopWatch だけ。CoreS3 は 1 枚）
+static bool stormConfirm=false;static bool setOpen=false;static uint8_t setPage=0;   // 設定の画面（港の上。潜水中は一時停止の上に出す＝divePaused）。setPage: 0 音と画質・1 画質カスタム（StopWatch だけ。CoreS3 は 1 枚）
 static bool menuMode(){return game.scene!=Scene::Dive;}
 static int screenY(int y){return menuMode()?board::menuY(y):board::oy()+y;}
 static void printPerf(){
@@ -70,6 +70,12 @@ static void loadAudio(){
 }
 static void setSoundMode(uint8_t mode,uint32_t now){   // 音 0 切・1 小・2 大（港の札の順送りも、設定の画面の 3 つの札も同じ道。保存は NVS sound）
  soundMode=mode>2?1:mode;board::soundStop();sound.reset(now);
+ if(soundMode){if(!speakerOK)speakerOK=board::soundBegin();if(speakerOK)board::soundVolume(soundMode==1?32:64);}
+ Preferences p;if(p.begin("chaosdiving",false)){p.putUChar("sound",soundMode);p.end();}
+}
+// 潜水中（一時停止の上の設定）: スピーカーを止めない（M5.Speaker.stop は曲を流す仕組みごと止め、再開後に音が途切れ・コマが遅くなった。2026-12-13 StopWatch）。音量だけ替え、切は混ぜ手が曲を止める（audioTick）
+static void setSoundModeLive(uint8_t mode){
+ soundMode=mode>2?1:mode;
  if(soundMode){if(!speakerOK)speakerOK=board::soundBegin();if(speakerOK)board::soundVolume(soundMode==1?32:64);}
  Preferences p;if(p.begin("chaosdiving",false)){p.putUChar("sound",soundMode);p.end();}
 }
@@ -284,6 +290,7 @@ static bool setPlates(){return scrfw::Z.ctx.gf&&s3::setReady(scrfw::Z.ctx);}   /
 static bool setShown(){return setOpen&&game.scene==Scene::Harbor&&!stormConfirm&&!guide.active&&!scrfw::Z.title&&setPlates();}
 static void saveGfx(){Preferences p;if(p.begin("chaosdiving",false)){p.putUChar("gfx",v3fw::gfxLevel);p.putUChar("gfxc",v3fw::gfxCustom);p.end();}}
 static void applySetGfx(chaos::gfxset::Gfx g){v3fw::gfxLevel=g.level;v3fw::gfxCustom=g.custom;saveGfx();}   // 潜水中に替わる道は作らない（applyGfx は呼ばない。次の潜水の enter が読む）
+static int settingsHit(int x,int y,uint32_t now,bool live=false);
 static bool scrResultNew(){return game.scene==Scene::Result&&game.outcome==End::Returned&&!game.newRelics&&!game.newRecords&&!game.analyzed;}
 static bool scrActive(){
  if(!saveOK||game.scene==Scene::Dive||!scrfw::ready())return false;   // 潜水中は画面の素材を取らない（予算のため手放してある）
@@ -545,22 +552,7 @@ static bool scrTouch(int x,int y,uint32_t now){
   return true;}
  switch(game.scene){
   case Scene::Harbor:{
-   if(setShown()){   // 設定の画面: 音（切・小・大）・画質。変えたらすぐ保存。戻る（StopWatch の 2 枚目は 1 枚目へ）
-    using namespace chaos::gfxset;const Gfx cur{v3fw::gfxLevel,v3fw::gfxCustom};
-    if(kBack.contains(x,y)){if(board::round&&setPage){setPage=0;}else setOpen=false;draw();return true;}   // 2 枚目（StopWatch）は 1 枚目へ・1 枚目は港へ
-    int i=-1;
-#if defined(APP_BOARD_STOPWATCH)
-    if(setPage==0){
-     i=setSndAt(x,y);if(i>=0){setSoundMode(uint8_t(i),now);draw();return true;}
-     i=setGfxAt(x,y);if(i>=0){applySetGfx(pickPreset(i));draw();return true;}
-     if(setCus.contains(x,y)){setPage=1;draw();return true;}
-    }else{i=setTogAt(x,y);if(i>=0){applySetGfx(toggle(cur,kItemsRound[i]));draw();return true;}}
-#else
-    i=setSndAt(x,y);if(i>=0){setSoundMode(uint8_t(i),now);draw();return true;}
-    i=setGfxAt(x,y);if(i>=0){applySetGfx(i==2?pickCustom(cur):pickPreset(i==0?0:2));draw();return true;}   // 高・軽・カスタム
-    i=setTogAt(x,y);if(i>=0){applySetGfx(toggle(cur,kItemsFlat[i]));draw();return true;}
-#endif
-    return true;}
+   if(setShown()){const int r=settingsHit(x,y,now);if(r==2)setOpen=false;if(r)draw();return true;}   // 設定の画面: 音（切・小・大）・画質。変えたらすぐ保存。戻る（StopWatch の 2 枚目は 1 枚目へ）
    if(stormConfirm){   // 7 日目の最後の潜水の確認（潜る・やめる）
     if(stGo.contains(x,y)){if(beginDive())lastTick=now;draw();}else if(stNo.contains(x,y)){stormConfirm=false;draw();}
     return true;}
@@ -698,9 +690,51 @@ static bool scrTouch(int x,int y,uint32_t now){
 //  どこでも触れば進む画面（題・新しい魚・結果の段・まとめ）は A/B でも進む。ほかの画面では何もしない（押し間違いで売る・強くするが起きない）
 // 物理ボタンで設定を開く・閉じる（launcher_keys.h。全アプリ共通の決まり: CoreS3 電源の短押し・StopWatch 2 キー長押し）。
 // 題の画面・港と港から入る画面（工房・図鑑・海図・研究・研究室・目標・技）から開ける（港へ戻して開く）。潜水・釣り・結果・店・ドローンの最中と、案内・嵐の確認の間は開かない
+static void settingsToggle();
+// 設定の画面の触り（港の上と、潜水の一時停止の上で同じ）。0 何もしない・1 変えた（描き直す）・2 閉じる
+static int settingsHit(int x,int y,uint32_t now,bool live){   // live: 潜水中（スピーカーを止めない音の道）
+ using namespace chaos::gfxset;using namespace hits;const Gfx cur{v3fw::gfxLevel,v3fw::gfxCustom};
+ if(kBack.contains(x,y)){if(board::round&&setPage){setPage=0;return 1;}return 2;}   // 2 枚目（StopWatch）は 1 枚目へ・1 枚目は閉じる
+ int i=-1;
+#if defined(APP_BOARD_STOPWATCH)
+ if(setPage==0){
+  i=setSndAt(x,y);if(i>=0){if(live)setSoundModeLive(uint8_t(i));else setSoundMode(uint8_t(i),now);return 1;}
+  i=setGfxAt(x,y);if(i>=0){applySetGfx(pickPreset(i));return 1;}
+  if(setCus.contains(x,y)){setPage=1;return 1;}
+ }else{i=setTogAt(x,y);if(i>=0){applySetGfx(toggle(cur,kItemsRound[i]));return 1;}}
+#else
+ i=setSndAt(x,y);if(i>=0){if(live)setSoundModeLive(uint8_t(i));else setSoundMode(uint8_t(i),now);return 1;}
+ i=setGfxAt(x,y);if(i>=0){applySetGfx(i==2?pickCustom(cur):pickPreset(i==0?0:2));return 1;}   // 高・軽・カスタム
+ i=setTogAt(x,y);if(i>=0){applySetGfx(toggle(cur,kItemsFlat[i]));return 1;}
+#endif
+ return 0;
+}
+// 潜水の一時停止と設定（物理ボタンで開く。潜水の時間・空気は止まる。音はその場で効き、画質は次の潜水から＝applySetGfx は applyGfx を呼ばない）
+static bool divePaused=false,pauseBoth=false;static uint8_t pauseDirty=0;
+static void pauseUi(s3::Ui2&u){u=scrfw::Z.u2;u.setSound=soundMode;u.setLevel=v3fw::gfxLevel;u.setCustom=v3fw::gfxCustom;u.setPage=board::round?setPage:0;}
+static bool openDivePause(){
+ if(!v3fw::pauseBegin())return false;
+ divePaused=true;pauseBoth=launcher::settingsKeysHeld();setPage=0;pauseDirty=2;Serial.println("[set] dive paused");return true;}
+static void closeDivePause(){divePaused=false;setPage=0;v3fw::pauseEnd(millis());Serial.println("[set] dive resumed");}
+// 一時停止の間の毎ループ: 触り・キーを設定へ回し、変わったら描く（丸い画面は 2 枚の面を交互に送るので 2 回）
+static void divePauseTick(uint32_t now){
+ int x,y;
+ if(board::round?board::tapRaw(x,y):board::tap(x,y)){const int r=settingsHit(x,y,now,true);if(r==2){closeDivePause();return;}if(r)pauseDirty=2;}
+ if(board::round){   // A・B を離したら閉じる（開いた 2 キーの長押しを離す間は何もしない）
+  if(launcher::settingsKeysHeld())pauseBoth=true;
+  if(pauseBoth){if(!M5.BtnA.isPressed()&&!M5.BtnB.isPressed())pauseBoth=false;}
+  else if(M5.BtnA.wasReleased()||M5.BtnB.wasReleased()){if(setPage){setPage=0;pauseDirty=2;}else{closeDivePause();return;}}
+ }
+ static uint32_t lastDraw=0;
+ if(pauseDirty&&now-lastDraw>=40){lastDraw=now;--pauseDirty;s3::Ui2 u;pauseUi(u);v3fw::pauseDraw(u);}
+}
 static void settingsByKey(){
  if(!launcher::settingsKey())return;
+ settingsToggle();
+}
+static void settingsToggle(){
  Serial.printf("[set] key scene=%d title=%d guide=%d storm=%d plates=%d open=%d\n",int(game.scene),int(scrfw::Z.title),int(guide.active),int(stormConfirm),int(setPlates()),int(setOpen));   // 開かないときの切り分け
+ if(saveOK&&game.scene==Scene::Dive){if(divePaused)closeDivePause();else if(v3fw::active()&&!openDivePause())Serial.println("[set] dive pause failed");return;}
  if(!saveOK||!scrActive())return;
  if(setShown()){if(board::round&&setPage)setPage=0;setOpen=false;draw();return;}
  switch(game.scene){case Scene::Harbor:case Scene::Workshop:case Scene::Journal:case Scene::Chart:case Scene::Research:case Scene::Lab:case Scene::Goals:case Scene::Skills:break;default:return;}
@@ -749,6 +783,19 @@ static void testCommand(const char*c){
  // t gfx 0..3[s]: 画質を替える（s で NVS に残す）。港で使う。潜水中に替えるのは測りのときだけ: 半分の面を潜水の途中で取り直すと PSRAM が細切れになり、港へ戻った直後の 1 回だけ札（spr_scr）が入らないことがある（2026-12-14 実測。設定の画面は港でしか替えない）
  else if(!strncmp(c,"gfx",3)){if(c[3]==' '){const int g=atoi(c+4);if(g>=0&&g<=3){v3fw::gfxLevel=uint8_t(g);v3fw::applyGfx();if(c[5]=='s'){Preferences p;if(p.begin("chaosdiving",false)){p.putUChar("gfx",uint8_t(g));p.putUChar("gfxc",v3fw::gfxCustom);p.end();}}}}Serial.printf("T GFX level=%d opts=%02x half=%d lite=%d\n",int(v3fw::gfxLevel),unsigned(v3fw::gfxOpts()),int(v3fw::halfOn()),v3fw::D.V?int(v3fw::D.V->lite):-1);}   // 画質の試し: t gfx 0|1|2|3（3=カスタム。潜水中も効く）・t gfx 1s（NVS にも残す）
  else if(!strncmp(c,"rsend",5)){auto&P=v2::C.pres;if(c[5]==' '){v3fw::roundSendSpan=atoi(c+6)!=0;P.settle();P.sendSpan=v3fw::roundSendSpan&&v3fw::D.roundCv?v3::roundSpan():nullptr;}else if(c[5]=='r')P.sendReset();Serial.printf("T RSEND use=%d send_avg_us=%lu n=%lu\n",int(v3fw::roundSendSpan),(unsigned long)(P.sendN()?P.sendUs()/P.sendN():0),(unsigned long)P.sendN());}
+ // 仮想のボタン・タップ（本物と同じ道。launcher_keys.h）: t key a|b|ab|pwr [ms] / t tap x y（画面の座標）。押した後は t ui・t shot で画面を確かめる
+ else if(!strncmp(c,"key ",4)){char w[8]{};int ms=100;sscanf(c+4,"%7s %d",w,&ms);uint8_t m=0;if(!strcmp(w,"a"))m=1;else if(!strcmp(w,"b"))m=2;else if(!strcmp(w,"ab"))m=3;else if(!strcmp(w,"pwr"))m=4;
+  if(!m){Serial.println("T KEY ERR a|b|ab|pwr");return;}launcher::vkeyPress(m,uint32_t(std::max(ms,1)));Serial.printf("T KEY OK %s %d\n",w,ms);}
+ else if(!strncmp(c,"tap ",4)){int tx=0,ty=0;if(sscanf(c+4,"%d %d",&tx,&ty)!=2){Serial.println("T TAP ERR");return;}launcher::vtap(tx,ty);Serial.printf("T TAP OK %d %d\n",tx,ty);}
+ else if(!strcmp(c,"ui")){Serial.printf("T UI paused=%d scene=%d id=%d renders=%lu title=%d set_open=%d set_page=%d set_shown=%d plates=%d scr=%d dive3=%d guide=%d storm=%d\n",int(divePaused),int(game.scene),scrfw::lastId,(unsigned long)scrfw::renders,int(scrfw::Z.title),int(setOpen),int(setPage),int(setShown()),int(setPlates()),int(scrActive()),int(v3fw::active()),int(guide.active),int(stormConfirm));}
+ else if(!strcmp(c,"shot")){   // 描く面（canvas）を base64 で送る: "T SHOT w h" の後に "S <base64>" の行、最後に "T SHOT END"
+  auto&cv=v2::C.canvas;v2::C.pres.settle();const uint8_t*b=(const uint8_t*)v2::C.pres.shownBuffer();const int w=cv.width(),h=cv.height();if(!b){Serial.println("T SHOT ERR");return;}
+  Serial.printf("T SHOT %d %d\n",w,h);static const char tb[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const size_t n=size_t(w)*h*2;char line[80];for(size_t o=0;o<n;o+=57){const size_t k=std::min<size_t>(57,n-o);int q=0;line[q++]='S';line[q++]=' ';
+   for(size_t i=0;i<k;i+=3){uint32_t v=uint32_t(b[o+i])<<16|(i+1<k?uint32_t(b[o+i+1])<<8:0)|(i+2<k?b[o+i+2]:0);line[q++]=tb[v>>18&63];line[q++]=tb[v>>12&63];line[q++]=i+1<k?tb[v>>6&63]:'=';line[q++]=i+2<k?tb[v&63]:'=';}
+   line[q]=0;Serial.println(line);}
+  Serial.println("T SHOT END");}
+ else if(!strcmp(c,"setkey")){settingsToggle();Serial.printf("T SETKEY shown=%d open=%d scene=%d scr=%d plates=%d\n",int(setShown()),int(setOpen),int(game.scene),int(scrActive()),int(setPlates()));}   // 設定の物理ボタンと同じ道（キーの判定だけ飛ばす）
  else if(!strcmp(c,"state")){auto*g=v3fw::D.g;Serial.printf("T STATE scene=%d dive3=%d dun=%d day=%d\n",int(game.scene),int(v3fw::active()),g?g->dun:-9,int(game.permanent.day));}
  else if(!strcmp(c,"prof")){static const char*nm[12]={"sea","far","wash","terrain","deco","fish","dark","glow","objs","diver","kelp","parts"};auto&P=v3::d3prof;uint32_t n=P.n?P.n:1;uint64_t tot=0;for(int i=0;i<12;i++)tot+=P.us[i];
   Serial.printf("T PROF frames=%u total_avg_us=%u",unsigned(P.n),unsigned(tot/n));for(int i=0;i<12;i++)Serial.printf(" %s=%u",nm[i],unsigned(P.us[i]/n));Serial.printf(" up=%u tiles=%u hud=%u",unsigned(v3::roundProfUs[0]/n),unsigned(v3::roundProfUs[2]/n),unsigned(v3::roundProfUs[1]/n));Serial.printf(" tl=%u w0=%u w1=%u w2=%u",unsigned(v3::terrTileUs/n),unsigned(v3::worldUs[0]/n),unsigned(v3::worldUs[1]/n),unsigned(v3::worldUs[2]/n));Serial.println();}
@@ -777,7 +824,7 @@ void setup(){
 }
 void loop(){
  v2::AudioGuard audioGuard;   // 音の錠（描く・送る間だけ外す。dive_v2.h）
- uint32_t loopStart=micros();M5.update();uint32_t now=millis();int x,y;
+ uint32_t loopStart=micros();launcher::update();uint32_t now=millis();int x,y;
  game.observeClock(board::clock());
  if(saveOK&&game.scene!=Scene::Dive&&game.settle()){saveOK=save();draw();}
  if(saveOK&&game.scene==Scene::Drone&&game.permanent.mission.active&&now-lastDroneDraw>=1000){lastDroneDraw=now;++visualFrame;draw();}
@@ -800,6 +847,7 @@ void loop(){
   if(redraw&&now-lastTree>=40){lastTree=now;draw();}
  }
  // 丸い画面の新しい画面: 画面の画素のままの座標で当てる（従来の画面は下の 320x240 へ直した座標）
+ if(saveOK&&game.scene==Scene::Harbor&&!scrActive()&&scrfw::retryFailed())draw();   // 札が揃わず従来の画面に落ちていたら読み直す
  settingsByKey();
  if(board::round&&game.scene!=Scene::Dive&&(scrActive()||scrFail())){PerfScope timing(TouchWork);if(board::tapRaw(x,y))scrTouch(x,y,now);else scrKeys(now);}
  else if((game.scene==Scene::Dive?(v3fw::active()?false:board::tapDive(x,y)):board::tap(x,y))&&(game.scene==Scene::Dive||game.scene==Scene::Harbor||(y>=0&&y<240))){PerfScope timing(TouchWork);
@@ -908,7 +956,8 @@ void loop(){
   if(game.scene!=Scene::Dive){resultStart=lastResultFrame=now;resultSkipped=false;saveOK=save();draw();}
   else{updateDive(before);hud();}
  }
- if(saveOK&&game.scene==Scene::Dive&&v3fw::wanted()){if(!v3fw::active())draw();else{uint32_t t=micros();static uint32_t prev3=0;bool ended;{PerfScope total(Draw);ended=v3fw::frame(now,game);}if(prev3&&t-prev3<500000)performance.frame(t-prev3);prev3=t;if(ended){resultStart=lastResultFrame=now;resultSkipped=false;saveOK=save();draw();}}}
+ if(saveOK&&game.scene==Scene::Dive&&divePaused&&v3fw::active()){divePauseTick(now);}
+ else if(saveOK&&game.scene==Scene::Dive&&v3fw::wanted()){if(!v3fw::active())draw();else{uint32_t t=micros();static uint32_t prev3=0;bool ended;{PerfScope total(Draw);ended=v3fw::frame(now,game);}if(prev3&&t-prev3<500000)performance.frame(t-prev3);prev3=t;if(ended){resultStart=lastResultFrame=now;resultSkipped=false;saveOK=save();draw();}}}
  else if(diveV2()){if(!v2::C.inDive)draw();if(now-v2::C.last>=v2::kFrameMs){uint32_t t=micros();static uint32_t prevFrame=0;if(prevFrame&&t-prevFrame<500000)performance.frame(t-prevFrame);prevFrame=t;v2::frame(now,game,facingLeft,visualFrame);++visualFrame;}}
  else if(saveOK&&game.scene==Scene::Dive&&now-lastVisual>=100){lastVisual=now;auto before=diveVisual(game,visualFrame,facingLeft);++visualFrame;updateDive(before);}
  audioTick(millis());
