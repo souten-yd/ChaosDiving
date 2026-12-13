@@ -144,6 +144,9 @@ class Store{
   e.data=f->data;e.size=f->size;return true;
  }
  bool tryExternal(Entry&e,const ManifestEntry&m){
+  if(!(e.kind==Kind::Music&&m.stream())){   // 丸ごと読む物は、目録の大きさで先に予算と空きを見る（読み口に触らない。裏で曲・壁の絵を取っている間に loop が読み口を待たない＝音が途切れない。結果は今までと同じ: 大きさが違えば下で落ちる）
+   if(stats.used+m.size>budget_){++stats.overBudget;return false;}
+   if(freeFn&&freeFn()<m.size+(e.kind==Kind::Sfx?keepFreeSfx:keepFreeAll)){++stats.overBudget;return false;}}
   uint32_t n=0;if(!ext_->size(e.path,n)){return false;}
   if(n!=m.size){++stats.sizeMismatch;return false;}
   if(e.kind==Kind::Music&&m.stream()&&ext_->cheapRandomRead()){ // ストリーム: 先頭だけ読み、輪を確保

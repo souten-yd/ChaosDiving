@@ -67,7 +67,7 @@ inline void roundEnd(){
  v2::C.pres.settle();v2::C.pres.sendSpan=nullptr;
  if(D.roundCv){D.roundCv=false;v2::makeCanvas(false);if(!v2::C.pres.setMode(edev::PresentMode::DbufDiff))v2::C.pres.setMode(edev::PresentMode::Full);}
 }
-inline void leave(){freeHalf();if(D.g){delete D.g;D.g=nullptr;}D.on=false;D.bgmOn=D.low=false;D.down=false;D.keyA=D.keyB=false;D.roundFail=false;roundEnd();v3::releaseArcCaches();}
+inline void leave(){freeHalf();if(D.g){delete D.g;D.g=nullptr;}D.on=false;D.bgmOn=D.low=false;D.down=false;D.keyA=D.keyB=false;D.roundFail=false;roundEnd();v3::releaseArcCaches();v2::abandonFetch(v2::TF);}   // 壁の絵を裏で取る入れ物も手放す（港の札の空きを作る）
 inline void enter(const chaos::Game&gm){
  auto&C=v2::C;C.pres.settle();leave();
  if(board::round){   // StopWatch: 素材は Wi-Fi で取る（数 MB・数秒）ので、取る前に読み込みの表示を出す。決まりは 346x346 の画面を見る
@@ -158,14 +158,28 @@ inline void finishInto(chaos::Game&gm){chaos::finishDive3(gm,*D.g);}   // 結果
 // 1 ループ分。戻りは「潜水が終わり、game を Result へ進めた」とき true
 // ダンジョンの壁の絵（terrain_dN.cdl・1 つ約 360KB）を、要る物だけ持つ: いまの区・隣の区に入口があるダンジョンと、入っているダンジョン。区が替わったら見直す
 inline void syncDunTiles(){
- if(!D.g||!D.V)return;dive3::Game&G=*D.g;if(uint32_t(G.zoneSerial)==D.dunSerial)return;D.dunSerial=uint32_t(G.zoneSerial);
+ if(!D.g||!D.V)return;dive3::Game&G=*D.g;auto&C=v2::C;auto&T=v2::TF;
+ static uint32_t retryAt=0;const uint32_t nowMs=millis();   // 取れなかった壁（予算・空きが足りない）は 1 秒ごとに取り直す（区が替わったときだけ見ると、曲を取り終えて空いても取らない）
+ if(uint32_t(G.zoneSerial)==D.dunSerial&&!T.st&&!(retryAt&&int32_t(nowMs-retryAt)>=0))return;D.dunSerial=uint32_t(G.zoneSerial);retryAt=0;
  bool need[dive3::DUN_BANDS]{};if(G.dun>=0&&G.dun<dive3::DUN_BANDS)need[G.dun]=true;
  if(G.dun<0){const dive3::Seabed*zs[2]={&G.sb,G.nbOn?&G.nb:nullptr};for(const dive3::Seabed*z:zs){if(!z)continue;for(auto&it:z->items)if(it.kind==dive3::ObjKind::Entrance&&it.tag>0&&it.tag<=dive3::DUN_BANDS)need[it.tag-1]=true;}}
- v3::Art&A=D.V->art;
- for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);
-  if(!need[k]&&A.dunT[k]){A.dunT[k]=nullptr;v2::C.store.release(fn);}}
- for(int k=0;k<dive3::DUN_BANDS;k++){char fn[24];snprintf(fn,sizeof fn,"terrain_d%d.cdl",k+1);
-  if(need[k]&&!A.dunT[k]){const size_t keep=v2::C.store.keepFreeAll;if(k==G.dun)v2::C.store.keepFreeAll=size_t(64)*1024;A.dunT[k]=v2::C.store.layer(fn);v2::C.store.keepFreeAll=keep;}}   // 入っているダンジョンの壁は要る物（空きの下限を下げる）
+ v3::Art&A=D.V->art;char fn[dive3::DUN_BANDS][24];for(int k=0;k<dive3::DUN_BANDS;k++)snprintf(fn[k],sizeof fn[k],"terrain_d%d.cdl",k+1);
+ // 裏で取り終えた物: 要るなら登録して使う。要らなくなっていれば手放す（2026-12-14: 入口のある区が隣に来たとき、1 コマの中で 360KB を読んで CoreS3 320ms・StopWatch 482ms と音の途切れが出ていた）
+ if(T.st>=2){__asm__ __volatile__("memw":::"memory");int k=-1;for(int q=0;q<dive3::DUN_BANDS;q++)if(!std::strcmp(T.path,fn[q]))k=q;
+  if(T.st==2&&k>=0&&need[k]&&!A.dunT[k]&&C.store.adopt(T.path,engine::Kind::Layer,T.buf,T.n)){A.dunT[k]=C.store.layer(fn[k]);Serial.printf("[dun] %s %luB %lums（裏）\n",T.path,(unsigned long)T.n,(unsigned long)T.ms);}
+  else if(T.st==3||!(k>=0&&need[k]&&!A.dunT[k]))C.store.releaseRaw(T.buf);   // adopt の失敗は adopt が手放す
+  T.buf=nullptr;T.st=0;}
+ for(int k=0;k<dive3::DUN_BANDS;k++)if(!need[k]&&A.dunT[k]){A.dunT[k]=nullptr;C.store.release(fn[k]);}
+ for(int k=0;k<dive3::DUN_BANDS;k++){if(!need[k]||A.dunT[k])continue;
+  if(k==G.dun){   // 入っているダンジョンの壁は今要る: 裏で取っていれば待って使い、無ければその場で読む（空きの下限を下げて）
+   if(T.st==1&&!std::strcmp(T.path,fn[k])){while(T.st==1)vTaskDelay(pdMS_TO_TICKS(2));D.dunSerial=~0u;syncDunTiles();return;}
+   v2::abandonFetch(T);const size_t keep=C.store.keepFreeAll;C.store.keepFreeAll=size_t(64)*1024;A.dunT[k]=C.store.layer(fn[k]);C.store.keepFreeAll=keep;continue;}
+  if(C.store.holds(fn[k])){A.dunT[k]=C.store.layer(fn[k]);continue;}   // もう持っている（前の潜水から残っている）: 読まずに使う
+  if(T.st)continue;   // 1 つずつ裏で取る（取り終えたら次のコマで続き）
+  {const size_t keep=C.store.keepFreeAll;C.store.keepFreeAll=size_t(64)*1024;v2::beginFetch(T,"cddun",fn[k],engine::Kind::Layer);C.store.keepFreeAll=keep;}}   // 入口の先の壁は裏でだけ取る（残す空きは、入ったときにその場で読むのと同じ 64KB。256KB では StopWatch が 2KB、128KB では CoreS3 が足りず取れなかった）。
+   // 取れないとき（予算・空きが足りない）は 1 秒ごとに取り直し、入ったときに要ればその場で読む（その場で読むと 1 コマ 320〜480ms 止まる）
+ if(T.st)D.dunSerial=~0u;   // 取っている間は毎コマ見る
+ else for(int k=0;k<dive3::DUN_BANDS;k++)if(need[k]&&!A.dunT[k]){retryAt=nowMs+1000u;if(!retryAt)retryAt=1;break;}
 }
 // ---- core 0 で帯を描くタスク（2026-12-12）。core 1 が beginDiveFrame の後に帯を渡し（タスク通知）、描き終えたら知らせ返す。
 // 描く間は V・G を誰も書かない。描き手ごとに別の BandCtx（core 0 は W.bc）。SD・画面には触らない（描く関数は触らないと点検済み）
