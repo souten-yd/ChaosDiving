@@ -42,11 +42,11 @@ inline uint8_t gfxPreset(int k){return k==0?0:k==1?GfxHalf:uint8_t(GfxHalf|v3::V
 inline uint8_t gfxOpts(){return gfxLevel<=2?gfxPreset(gfxLevel):gfxCustom;}
 inline bool gfxCompose=true;   // 中・軽の送り方: HUD の升だけを丸い面へ広げ、ほかは送るときに半分の面から作る（試し: t gfxsend 0/1。0 は世界を丸い面へ全部広げる）
 // 半分の面（233x233・PSRAM 約 106KB）と HUD の升の印を 2 組。core 0 が 1 組を読んで送る間に、core 1 がもう 1 組へ次のコマを描く。中・軽の潜水の間だけ持つ
-struct ComposeCtx{const uint16_t*H=nullptr;const v3::HudMask*M=nullptr;bool c3=false;};
+struct ComposeCtx{const uint16_t*H=nullptr;const v3::HudMask*M=nullptr;bool c3=false,smooth=false;};
 inline bool gfxC3=true;   // 中・軽の世界の描き方: true=CoreS3 相当（311 で描いて 1.5 倍・2026-12-13 利用者の決定）、false=1 画素おきに 233（見える範囲は高と同じ。試し: t gfxc3 0/1）
 struct HalfSet{uint16_t*buf[2]{};v3::HudMask*mask[2]{};ComposeCtx ctx[2];int cur=0;bool compose=false,c3=false;};
 inline HalfSet HS;
-inline void composeCb(void*c,const uint16_t*F,uint16_t*out,int y,int x0,int x1){const auto*k=static_cast<const ComposeCtx*>(c);v3::composeRow(out,y,x0,x1,F,k->H,*k->M,k->c3);}
+inline void composeCb(void*c,const uint16_t*F,uint16_t*out,int y,int x0,int x1){const auto*k=static_cast<const ComposeCtx*>(c);v3::composeRow(out,y,x0,x1,F,k->H,*k->M,k->c3,k->smooth);}
 inline bool halfOn(){return board::round&&D.roundCv&&HS.buf[0];}
 inline void freeHalf(){
  if(!HS.buf[0]&&!HS.buf[1]&&!HS.mask[0]&&!HS.mask[1])return;
@@ -59,7 +59,8 @@ inline void applyGfx(){
  if(!D.g||!D.V)return;
  const uint8_t o=gfxOpts();D.V->lite=uint8_t(o&0x1F);
  if(!board::round)return;
- const bool want=(o&GfxHalf)&&D.roundCv;
+ const bool want=((o&GfxHalf)||(gfxLevel==0&&gfxC3))&&D.roundCv;   // 高も CoreS3 相当（なめらかに 1.5 倍・2026-12-13 利用者）
+ v3::c3Smooth=gfxLevel==0&&gfxC3;
  freeHalf();
  if(want){bool ok=true;
   for(int i=0;i<2&&ok;i++){HS.buf[i]=(uint16_t*)heap_caps_malloc(gfxC3?size_t(v3::CW)*v3::CW*2:size_t(v3::HW)*v3::HW*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);HS.mask[i]=(v3::HudMask*)heap_caps_malloc(sizeof(v3::HudMask),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);ok=HS.buf[i]&&HS.mask[i];}
@@ -250,7 +251,7 @@ inline bool frame(uint32_t now,chaos::Game&gm){
  v2::audioUnlock();   // 描く・送る間は core 0 が音を混ぜる（dive_v2.h の音の錠）
  if(board::round){Surface out(buf,v3::RW,v3::RH,true);if(roundSpanUse)out.span=v3::roundSpan();
   if(halfOn()){const int c=HS.cur;Surface h=HS.c3?v3::c3Surface(HS.buf[c],true,roundSpanUse):v3::subSurface(HS.buf[c],true,roundSpanUse);
-   if(HS.compose){v3::drawDiveRound(out,*D.V,*D.g,&h,HS.mask[c]);HS.ctx[c]={HS.buf[c],HS.mask[c],HS.c3};C.pres.setCompose(composeCb,&HS.ctx[c]);}   // 送りが HUD の升以外を半分の面から作る
+   if(HS.compose){v3::drawDiveRound(out,*D.V,*D.g,&h,HS.mask[c]);HS.ctx[c]={HS.buf[c],HS.mask[c],HS.c3,HS.c3&&v3::c3Smooth};C.pres.setCompose(composeCb,&HS.ctx[c]);}   // 送りが HUD の升以外を半分の面から作る
    else v3::drawDiveRound(out,*D.V,*D.g,&h);
    HS.cur^=1;}
   else v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();v2::audioLock();return false;}
