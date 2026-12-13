@@ -9,7 +9,7 @@
 #include <functional>
 // 場面を作り終えたあと、PPM を書く代わりに呼ぶ道具（帯の試験が、同じ場面を全画面と帯で描き比べる）。V・G・丸い画面か
 inline std::function<void(v3::View&,dive3::Game&,bool)> g_render_hook;
-inline int render_v3(const std::string&dir,const char*out,const std::string&scene,bool round=false){
+inline int render_v3(const std::string&dir,const char*out,const std::string&scene,bool round=false,int gfx=0){   // gfx: 画質 0=高・1=中（丸い画面は 233 を 2 倍）・2=軽（中から光の筋・水の色を省く）
  using namespace dive3;using namespace engine;static std::vector<Blob> blobs;static std::map<std::string,size_t> blobAt;   // 読んだ素材は 1 度だけ（場面ごとに読み直さない）
  v3::View V;static SpriteSet ui,dv,fh,pr,mn,fxs,dc;static LayerView ter,sea;
  auto spr=[&](SpriteSet&s,const char*n)->const SpriteSet*{std::string p=dir+"/"+n;if(!exists(p))return nullptr;if(!blobAt.count(p)){blobs.push_back(loadFile(p));blobAt[p]=blobs.size()-1;}const Blob&b=blobs[blobAt[p]];return s.parse(b.data(),b.size())?&s:nullptr;};
@@ -29,7 +29,7 @@ inline int render_v3(const std::string&dir,const char*out,const std::string&scen
   const int bb=int(kv["b"]);bool found=false;for(uint64_t k=1;k<4000&&!found;k++){const uint64_t sd=k*0x9E3779B97F4A7C15ULL;for(int z=bb/5*3;z<bb/5*3+3;z++)if(zoneBiome(sd,z)==bb){ssp.seed=sd;kv["z"]=float(z);found=true;break;}}
   if(!kv.count("lit"))ssp.lit=0;ssp.home=0;}
 ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("costume"))ssp.costume=uint8_t(kv["costume"]);   // costume=N: 着ている衣装（0〜7）ssp.lit=uint16_t(kv.count("lit")?kv["lit"]:0);   // zn,sea=5,home=0,lit=0,z=2,x=..: 12 区の海（x は区の左端からの px）
- std::unique_ptr<Game> gp(new Game(7,T.cap,znScene?nullptr:sp,1,1,1,nullptr,Wx::Clear,&fxd,znScene?&ssp:nullptr));Game&G=*gp;if(round)G.setView(VIEW_ROUND);G.start();const float DT=1.f/60;const int ox=(G.vs.w-320)/2,oy=(G.vs.h-240)/2;   // 画面の大きさが違うとき、画面の座標で渡す物はずらす
+ std::unique_ptr<Game> gp(new Game(7,T.cap,znScene?nullptr:sp,1,1,1,nullptr,Wx::Clear,&fxd,znScene?&ssp:nullptr));Game&G=*gp;const int gop=gfx<=2?(gfx==0?0:gfx==1?0x20:0x27):(gfx&0x3F);const bool ghalf=round&&(gop&0x20);if(round)G.setView(VIEW_ROUND);V.lite=uint8_t(gop&0x1F);G.start();const float DT=1.f/60;const int ox=(G.vs.w-320)/2,oy=(G.vs.h-240)/2;   // 画面の大きさが違うとき、画面の座標で渡す物はずらす。gfx 3 以上はカスタムの項目（0x20 半分・下 5 ビットは省く見た目）
  auto sim=[&](float sec){for(float t=0;t<sec;t+=DT){G.update(DT);G.events.clear();}};
  auto toS=[&](float x,float y){return Pt{x-G.cam.x,y-G.cam.y};};
  auto stop=[&](){G.d.path.clear();G.d.hasTgt=false;};
@@ -150,8 +150,9 @@ ssp.home=int(kv.count("home")?kv["home"]:0);if(kv.count("costume"))ssp.costume=u
   buf.assign(size_t(W)*H,0);Surface o(buf.data(),W,H,false);G.time=3.f;v3::drawScene(o,V,G,false);
   FILE*of=fopen(out,"wb");fprintf(of,"P6\n%d %d\n255\n",W,H);for(int i=0;i<W*H;i++){uint16_t v=buf[size_t(i)];uint8_t p3[3]={uint8_t((v>>11)<<3|(v>>13)),uint8_t(((v>>5)&63)<<2|((v>>9)&3)),uint8_t((v&31)<<3|((v>>2)&7))};fwrite(p3,1,3,of);}
   fclose(of);printf("wrote %s overview zone=%d\n",out,zi);return 0;}
- if(kv.count("reps")){const int w2=round?v3::RW:W,h2=round?v3::RH:H;buf.assign(size_t(w2)*h2,0);Surface s(buf.data(),w2,h2,false);auto t0=std::chrono::steady_clock::now();const int n=int(kv["reps"]);for(int i=0;i<n;i++){G.time+=.016f;if(round)v3::drawDiveRound(s,V,G);else v3::drawDive(s,V,G);}double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();printf("draw %.3f ms/frame (%d frames)\n",ms/n,n);}   // reps=N: 描画の時間（host。見本の道具）
- if(round){W=v3::RW;H=v3::RH;buf.assign(size_t(W)*H,0);Surface o(buf.data(),W,H,false);v3::drawDiveRound(o,V,G);}
+ std::vector<uint16_t> hb(size_t(v3::HW)*v3::HW,0);auto drawR=[&](Surface&o){if(!ghalf){v3::drawDiveRound(o,V,G);return;}Surface h=v3::subSurface(hb.data(),false,false);v3::drawDiveRound(o,V,G,&h);};
+ if(kv.count("reps")){const int w2=round?v3::RW:W,h2=round?v3::RH:H;buf.assign(size_t(w2)*h2,0);Surface s(buf.data(),w2,h2,false);auto t0=std::chrono::steady_clock::now();const int n=int(kv["reps"]);for(int i=0;i<n;i++){G.time+=.016f;if(round)drawR(s);else v3::drawDive(s,V,G);}double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();printf("draw %.3f ms/frame (%d frames)\n",ms/n,n);}   // reps=N: 描画の時間（host。見本の道具）
+ if(round){W=v3::RW;H=v3::RH;buf.assign(size_t(W)*H,0);Surface o(buf.data(),W,H,false);drawR(o);}
  else{buf.assign(size_t(W)*H,0);Surface s(buf.data(),W,H,false);v3::drawDive(s,V,G);}
  if(round)for(int y=0;y<H;y++)for(int x=0;x<W;x++){float dx=x+.5f-W/2.f,dy=y+.5f-H/2.f;if(dx*dx+dy*dy>(W/2.f)*(W/2.f))buf[size_t(y)*W+x]=0;}   // 丸い画面の外は無い画素
  FILE*o=fopen(out,"wb");fprintf(o,"P6\n%d %d\n255\n",W,H);

@@ -32,8 +32,9 @@ inline void px(Surface&s,int x,int y,uint16_t c,unsigned a=16){
 }
 inline void rect(Surface&s,int x,int y,int w,int h,uint16_t c,unsigned a=16){
  if(a>=16){fillRect(s,{x,y,w,h},c);return;}
- if(!a)return;Rect r=Rect::intersect({x,y,w,h},s.bounds());if(r.empty())return;   // 行ごとに直接混ぜる（px を 1 画素ずつ呼ぶと HUD だけで 1 コマ 5ms・2026-12-12 実測）。計算は px と同じ blend565
- for(int j=r.y;j<r.y+r.h;j++){int xa=r.x,xb=r.x+r.w;if(!s.spanClip(j,0,xa,xb))continue;uint16_t*p=s.row(j)+xa;const int nw=xb-xa;
+ if(!a)return;Rect r=Rect::intersect({x,y,w,h},s.bounds());if(r.empty())return;if(s.mark){s.markRect(r.x,r.y,r.w,r.h);if(s.dry)return;}   // 行ごとに直接混ぜる（px を 1 画素ずつ呼ぶと HUD だけで 1 コマ 5ms・2026-12-12 実測）。計算は px と同じ blend565
+ for(int j=r.y;j<r.y+r.h;j++){int xa=r.x,xb=r.x+r.w;if(!s.spanClip(j,0,xa,xb))continue;if(s.sub){uint16_t*q=s.rowS(j);if(!q)continue;for(int x=s.firstX(xa);x<xb;x+=2){uint16_t&o=q[s.ix(x)];o=s.swapped?swap16(blend565(c,swap16(o),a)):blend565(c,o,a);}continue;}   // 1 画素おきの面は偶数の画素を直に混ぜる
+  uint16_t*p=s.row(j)+xa;const int nw=xb-xa;
   if(s.swapped)for(int i=0;i<nw;i++)p[i]=swap16(blend565(c,swap16(p[i]),a));else for(int i=0;i<nw;i++)p[i]=blend565(c,p[i],a);}
 }
 inline void disc(Surface&s,int cx,int cy,int r,uint16_t c,unsigned a=16,bool add=false){
@@ -78,14 +79,20 @@ template<bool Sw> const uint16_t* palLutTint(const Src&src,const dive3::Tint&tn0
  }
  return p->v;
 }
-template<bool Sw> void blitTintPalT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn0,PalLut*lc){
+// 色替えの写しの行（2026-12-13）: Sub は 1 画素おきの面へ偶数の画素を直に書く（行の作業場の写し込み・書き戻しをしない＝PSRAM の行き来が半分）。d[x] は写し先の x（dx からの位置）
+template<bool Sub> struct DRow{uint16_t*p=nullptr;uint16_t&operator[](int x)const{return p[x];}};
+template<> struct DRow<true>{uint16_t*p=nullptr;int o=0;uint16_t&operator[](int x)const{return p[(x+o)>>1];}};
+template<bool Sub> inline bool dRowAt(Surface&dst,int y,int dx,DRow<Sub>&d){
+ if constexpr(Sub){d.p=dst.rowS(y);d.o=dx+dst.subOx;return d.p!=nullptr;}else{d.p=dst.row(y)+dx;return true;}
+}
+template<bool Sw,bool Sub=false> void blitTintPalT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn0,PalLut*lc){
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
  PalLut tmp;const uint16_t*lut=palLutTint<Sw>(src,tn0,lc,tmp);
  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
-  uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;
-  if(!flip&&ga>=16&&src.opaque){const uint8_t*q=sp+sx;for(int x=cx0;x<cx1;x++)d[x]=lut[q[x]];continue;}
-  for(int x=cx0;x<cx1;x++){
+  DRow<Sub> d;if(!dRowAt<Sub>(dst,dy+y,dx,d))continue;const int ST_=dst.stepX(),X0_=dst.firstX(dx+cx0)-dx;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;
+  if(!flip&&ga>=16&&src.opaque){const uint8_t*q=sp+sx;for(int x=X0_;x<cx1;x+=ST_)d[x]=lut[q[x]];continue;}
+  for(int x=X0_;x<cx1;x+=ST_){
    const int sxx=flip?w-1-x:x;const unsigned i=sp[sx+sxx];
    if(!src.opaque&&i==src.keyIdx)continue;
    unsigned a=16;if(ga<16)a=a*ga>>4;
@@ -94,25 +101,25 @@ template<bool Sw> void blitTintPalT(Surface&dst,const Src&src,int sx,int sy,int 
   }
  }}
 }
-template<bool Sw> void blitTintT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn0){
+template<bool Sw,bool Sub=false> void blitTintT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn0){
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
  TintFast tn;tn.from(tn0);   // タイル 1 枚ごとに組む（192 回の手間。表は小さいので内蔵 RAM のスタックに置ける）
  if(!flip&&ga>=16&&!src.alpha&&src.opaque){
-  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;uint16_t*d=dst.row(dy+y)+dx;const uint16_t*q=reinterpret_cast<const uint16_t*>(src.px+(size_t(sy+y)*src.stride+sx)*2);
-   if(uintptr_t(q)&1){for(int x=cx0;x<cx1;x++){const uint8_t*b=reinterpret_cast<const uint8_t*>(q+x);d[x]=detail::fromHw<Sw>(tn(uint16_t(b[0]|(b[1]<<8))));}continue;}
-   for(int x=cx0;x<cx1;x++)d[x]=detail::fromHw<Sw>(tn(q[x]));}}
+  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;DRow<Sub> d;if(!dRowAt<Sub>(dst,dy+y,dx,d))continue;const int ST_=dst.stepX(),X0_=dst.firstX(dx+cx0)-dx;const uint16_t*q=reinterpret_cast<const uint16_t*>(src.px+(size_t(sy+y)*src.stride+sx)*2);
+   if(uintptr_t(q)&1){for(int x=X0_;x<cx1;x+=ST_){const uint8_t*b=reinterpret_cast<const uint8_t*>(q+x);d[x]=detail::fromHw<Sw>(tn(uint16_t(b[0]|(b[1]<<8))));}continue;}
+   for(int x=X0_;x<cx1;x+=ST_)d[x]=detail::fromHw<Sw>(tn(q[x]));}}
   return;
  }
  if(!flip&&ga>=16&&src.alpha&&!(uintptr_t(src.px)&1)){   // 半透明の網（4 ビット）つき・反転なし: 2 画素ずつ網を読む
-  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;uint16_t*d=dst.row(dy+y)+dx;const uint16_t*q=reinterpret_cast<const uint16_t*>(src.px+(size_t(sy+y)*src.stride+sx)*2);const size_t nib0=size_t(sy+y)*src.stride+sx;
-   for(int x=cx0;x<cx1;x++){const size_t k=nib0+x;unsigned v=src.alpha[k>>1];v=(k&1)?(v&15):(v>>4);if(!v)continue;
+  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;DRow<Sub> d;if(!dRowAt<Sub>(dst,dy+y,dx,d))continue;const int ST_=dst.stepX(),X0_=dst.firstX(dx+cx0)-dx;const uint16_t*q=reinterpret_cast<const uint16_t*>(src.px+(size_t(sy+y)*src.stride+sx)*2);const size_t nib0=size_t(sy+y)*src.stride+sx;
+   for(int x=X0_;x<cx1;x+=ST_){const size_t k=nib0+x;unsigned v=src.alpha[k>>1];v=(k&1)?(v&15):(v>>4);if(!v)continue;
     const uint16_t c=tn(q[x]);if(v==15)d[x]=detail::fromHw<Sw>(c);else{const unsigned a=v+(v>>3);const uint16_t o=detail::fromHw<Sw>(d[x]);d[x]=detail::fromHw<Sw>(blend565(c,o,a));}}}}
   return;
  }
  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
-  uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;const size_t nib0=size_t(sy+y)*src.stride;
-  for(int x=cx0;x<cx1;x++){
+  DRow<Sub> d;if(!dRowAt<Sub>(dst,dy+y,dx,d))continue;const int ST_=dst.stepX(),X0_=dst.firstX(dx+cx0)-dx;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;const size_t nib0=size_t(sy+y)*src.stride;
+  for(int x=X0_;x<cx1;x+=ST_){
    const int sxx=flip?w-1-x:x;const uint8_t*q=sp+size_t(sx+sxx)*2;const uint16_t c0=uint16_t(q[0]|(q[1]<<8));unsigned a=16;
    if(src.alpha){const size_t k=nib0+sx+sxx;unsigned v=src.alpha[k>>1];v=(k&1)?(v&15):(v>>4);a=v+(v>>3);if(!a)continue;}
    else if(!src.opaque&&c0==src.key)continue;
@@ -124,8 +131,9 @@ template<bool Sw> void blitTintT(Surface&dst,const Src&src,int sx,int sy,int w,i
 }
 inline void blitRegionTint(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,bool flip,unsigned ga,const dive3::Tint&tn,PalLut*lc=nullptr){
  if(!dst.px||!src.px||w<=0||h<=0)return;
- if(src.pal){if(dst.swapped)blitTintPalT<true>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn,lc);else blitTintPalT<false>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn,lc);return;}
- if(dst.swapped)blitTintT<true>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn);else blitTintT<false>(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn);
+ if(dst.mark){dst.markRect(dx,dy,w,h);if(dst.dry)return;}
+ if(src.pal){if(dst.swapped)(dst.sub?blitTintPalT<true,true>:blitTintPalT<true,false>)(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn,lc);else (dst.sub?blitTintPalT<false,true>:blitTintPalT<false,false>)(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn,lc);return;}
+ if(dst.swapped)(dst.sub?blitTintT<true,true>:blitTintT<true,false>)(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn);else (dst.sub?blitTintT<false,true>:blitTintT<false,false>)(dst,src,sx,sy,w,h,dx,dy,flip,ga,tn);
 }
 inline void blitFrameTint(Surface&dst,const Frame&f,uint16_t key,int x,int y,bool flip,unsigned ga,const dive3::Tint&tn){
  Src s;s.px=f.px;s.alpha=f.alpha;s.stride=f.w;s.key=key;const int ox=flip?f.w-1-f.ox:f.ox;
@@ -134,12 +142,12 @@ inline void blitFrameTint(Surface&dst,const Frame&f,uint16_t key,int x,int y,boo
 // タイルの層（地形）を色替えで描く。drawLayer のタイルの枝と同じ並べ方（折り返しは地形では使わない）
 // 区の境目の色の混ぜ: 境目から EdgeBlend px のあいだ、隣の区の色替えと混ぜる（境目でちょうど半々＝両側が同じ色に合う。奥へ向かって 0 へ）。lx0 = このタイルの区の左端からの px
 constexpr int EdgeBlend=3*48;
-template<bool Sw> void blitTintEdgeT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,const dive3::Tint&tn,const dive3::Tint*tl,const dive3::Tint*tr,int lx0,int zoneW){
+template<bool Sw,bool Sub=false> void blitTintEdgeT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,const dive3::Tint&tn,const dive3::Tint*tl,const dive3::Tint*tr,int lx0,int zoneW){
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
-  uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;const size_t nib0=size_t(sy+y)*src.stride;
-  for(int x=cx0;x<cx1;x++){
+  DRow<Sub> d;if(!dRowAt<Sub>(dst,dy+y,dx,d))continue;const int ST_=dst.stepX(),X0_=dst.firstX(dx+cx0)-dx;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;const size_t nib0=size_t(sy+y)*src.stride;
+  for(int x=X0_;x<cx1;x+=ST_){
    const uint8_t*q=sp+size_t(sx+x)*2;const uint16_t c0=uint16_t(q[0]|(q[1]<<8));unsigned a=16;
    if(src.alpha){const size_t k=nib0+sx+x;unsigned v=src.alpha[k>>1];v=(k&1)?(v&15):(v>>4);a=v+(v>>3);if(!a)continue;}
    else if(!src.opaque&&c0==src.key)continue;
@@ -152,13 +160,13 @@ template<bool Sw> void blitTintEdgeT(Surface&dst,const Src&src,int sx,int sy,int
  }}
 }
 // 区の境目（blitTintEdgeT）のパレット版。主の色替えは lut、隣の区の色は表の元の色から
-template<bool Sw> void blitTintEdgePalT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,const dive3::Tint&tn0,const dive3::Tint*tl,const dive3::Tint*tr,int lx0,int zoneW,PalLut*lc){
+template<bool Sw,bool Sub=false> void blitTintEdgePalT(Surface&dst,const Src&src,int sx,int sy,int w,int h,int dx,int dy,const dive3::Tint&tn0,const dive3::Tint*tl,const dive3::Tint*tr,int lx0,int zoneW,PalLut*lc){
  int cx0=std::max(0,-dx),cy0=std::max(0,dst.y0-dy),cx1=std::min(w,dst.w-dx),cy1=std::min(h,dst.y1-dy);
  if(cx0>=cx1||cy0>=cy1)return;
  PalLut tmp;const uint16_t*lut=palLutTint<Sw>(src,tn0,lc,tmp);
  {const int kx0=cx0,kx1=cx1;for(int y=cy0;y<cy1;y++){int cx0=kx0,cx1=kx1;if(!dst.spanClip(dy+y,dx,cx0,cx1))continue;
-  uint16_t*d=dst.row(dy+y)+dx;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;
-  for(int x=cx0;x<cx1;x++){
+  DRow<Sub> d;if(!dRowAt<Sub>(dst,dy+y,dx,d))continue;const int ST_=dst.stepX(),X0_=dst.firstX(dx+cx0)-dx;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;
+  for(int x=X0_;x<cx1;x+=ST_){
    const unsigned i=sp[sx+x];
    if(!src.opaque&&i==src.keyIdx)continue;
    uint16_t c=detail::fromHw<Sw>(lut[i]);const int lx=lx0+sx+x;
@@ -199,8 +207,8 @@ inline void drawLayerTint(Surface&dst,const LayerView&L,float camX,float camY,co
   const int dx=c*tw-offX,dy=r*th-offY;const Rect t0=Rect::intersect({dx,dy,tw,th},area);if(t0.empty())continue;
   if(t>=dive3::BANK_SLOT*4){blitRegionTint(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,identityTint(),&lcId);continue;}   // ダンジョンの建物（入口の洞・ビル・船体）の壁は海の色替えを受けない（どの海でも同じ色で目立つ）
   if((tl||tr)&&(c*tw<EdgeBlend||(c+1)*tw>zoneW-EdgeBlend)){   // 境目のタイル: 隣の区の色と混ぜる
-   if(ts.pal){if(dst.swapped)blitTintEdgePalT<true>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW,&lc);else blitTintEdgePalT<false>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW,&lc);}
-   else if(dst.swapped)blitTintEdgeT<true>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);else blitTintEdgeT<false>(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);
+   if(ts.pal){if(dst.swapped)(dst.sub?blitTintEdgePalT<true,true>:blitTintEdgePalT<true,false>)(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW,&lc);else (dst.sub?blitTintEdgePalT<false,true>:blitTintEdgePalT<false,false>)(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW,&lc);}
+   else if(dst.swapped)(dst.sub?blitTintEdgeT<true,true>:blitTintEdgeT<true,false>)(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);else (dst.sub?blitTintEdgeT<false,true>:blitTintEdgeT<false,false>)(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,tn,tl,tr,c*tw,zoneW);
   }else blitRegionTint(dst,ts,t0.x-dx,t0.y-dy,t0.w,t0.h,t0.x,t0.y,false,16,tn,&lc);
  }
 }
@@ -279,6 +287,7 @@ struct Art{
 // ---- 段ごとの描く時間の計測（実機の t prof）。帯の作業場（BandCtx）ごとに数え、描き終えてから d3prof へ足し合わせる（core 0 の分も別に数えられる）
 struct D3Prof{uint64_t us[12]{};uint32_t n=0;void add(const D3Prof&o){for(int i=0;i<12;i++)us[i]+=o.us[i];n+=o.n;}void clear(){*this=D3Prof{};}};
 inline uint32_t (*d3clock)()=nullptr;
+inline uint64_t terrTileUs=0;inline uint64_t worldUs[4]{};   // 世界の内訳（t prof の w0..w3）: 0 出口の光と縄・1 流れの粒・2 世界の外と水面の光・3 drawWorld の外（3 地形の箱の残り）   // 地形のタイルだけの時間（t prof の tl=・prof reset で 0）
 inline D3Prof d3prof;   // 全部の帯の合計（mergeProf が足す）。描く間は誰も書かない
 // ---- 帯の作業場。drawDiveBand を呼ぶ「描き手」（コア・タスク）ごとに 1 つ持ち、帯ごとに drawDiveBand へ渡す。描く途中に書く物は全部ここ（グローバルの static へ書かない）
 // 2 つのコアが別々の帯を同時に描くときは、コアごとに別の BandCtx を渡す。BandCtx は PSRAM・ヒープに置く（約 5KB + 船内の画素の取り置き 65KB は初めて船内を描いたとき確保）
@@ -292,6 +301,9 @@ struct Kelp{float x,y,h,ph;bool gate,deepL;};   // deepL: 深場・星船の域�
 struct View{
  Art art;Scenery sc;BandCtx bc0;   // bc0: 1 つの描き手で描くとき（drawDive・BandCtx を渡さない drawDiveBand）の作業場
  std::vector<Kelp> kelp;uint16_t shaft[88*150];bool shaftReady=false;
+ // 画質の項目で省く物（ビット。2026-12-13 利用者「プリセット 3 種と各項目を変えられるカスタム」）。どれも見た目だけで、遊びの決まり・見える物（魚・地形・暗さ・墨・泡の弾け）は変えない
+ enum Lite:uint8_t{LiteShafts=1,LiteWash=2,LiteFar=4,LiteDeco=8,LiteDrift=16};   // 光の筋・水の色・遠景（山並み・遠くの群れ・遠い光）・飾り（床と天井の飾り・海藻）・漂う粒（雪・深部の霞）
+ uint8_t lite=0;
  uint32_t rs=12345;const void* kelpFor=nullptr;int kelpSerial=-1;int fcx=0,fcy=0;   // fcx・fcy: 1 コマの最初に決めるカメラ位置（揺れを含む。帯ごとに描いても同じ）
 
  dive3::Tint bt[dive3::BIOMES],ft[12],costumeT[8];bool tintReady=false;   // バイオームごとの地形の色替え・魚の色違い（biomes.hpp の表から 1 度だけ作る）
@@ -518,14 +530,17 @@ inline void drawTerrainFallback(Surface&g,int cx,int cy){
 inline void drawSurfaceLight(Surface&g,float tm,int cx,int cy,int wx0=2*TILE+3){
  const int yw=-cy;if(yw<=0)return;   // 水面の画面の y。空はこの上
  const int X0=wx0-cx,W=2*TILE-6,H=130;
- float ray[2*TILE];for(int i=0;i<W;i++)ray[i]=.55f+.3f*std::sin(i*.8f+tm*.7f)+.15f*std::sin(i*.31f-tm*.45f);   // 光の筋（列ごとの強さ）
- const uint16_t lt=rgb565(0xbf,0xee,0xe4);
+ if(std::max(g.y0,yw-H)>=std::min(yw,g.y1))return;   // 帯が光の行にかからなければ、列の強さを作らない（帯ごとの決まった手間を減らす）
+ float ray[2*TILE],edge[2*TILE];for(int i=0;i<W;i++){ray[i]=.55f+.3f*std::sin(i*.8f+tm*.7f)+.15f*std::sin(i*.31f-tm*.45f);edge[i]=std::min(1.f,std::min(i,W-1-i)/20.f);}   // 光の筋（列ごとの強さ）・左右の端もなだらかに
+ const uint16_t lt=rgb565(0xbf,0xee,0xe4),ltv=g.swapped?swap16(lt):lt;const int ia=std::max(0,-X0),ib=std::min(W,g.w-X0);if(ia>=ib)return;
+ // 軽量化（2026-12-13 StopWatch 実測: 水面の近くで 1 コマ約 13〜16ms）: 1 画素ずつ px（範囲の確かめ・読み・混ぜ・書き）を呼ばず、行へ直に混ぜる。値は px と同じ（高は前とバイト一致）
  for(int y=std::max(g.y0,yw-H);y<std::min(yw,g.y1);y++){
+  uint16_t*r=g.sub?g.rowS(y):g.row(y);if(!r)continue;
   const float t=float(yw-y)/H,v=std::pow(1.f-t,1.8f);   // 水面 0 → 上 1。上へ向かって薄れる
-  for(int i=0;i<W;i++){
-   const int x=X0+i;if(unsigned(x)>=unsigned(g.w))continue;
-   const float edge=std::min(1.f,std::min(i,W-1-i)/20.f),a=v*edge*ray[i]*.85f;   // 左右の端もなだらかに
-   const unsigned a16=A16(a);if(a16)px(g,x,y,lt,a16);
+  for(int i=ia;i<ib;i++){
+   const int x=X0+i;if(g.sub&&g.skipX(x))continue;
+   const float a=v*edge[i]*ray[i]*.85f;const unsigned a16=A16(a);if(!a16)continue;
+   uint16_t&o=r[g.ix(x)];if(a16>=16)o=ltv;else{const uint16_t c=blend565(lt,g.swapped?swap16(o):o,a16);o=g.swapped?swap16(c):c;}
   }
  }
 }
@@ -540,10 +555,11 @@ inline void drawWash(Surface&g,const Game&G,int cx,int cy,int circleR=0){
   const int lvl=(B.wash+3)/4;   // 16 段のうち 1〜2（およそ 6〜13%）。色は地形・飾り・粒で語らせる
   for(int y=std::max(g.y0,-cy);y<g.y1;y++){
    int ya=xa,yb=xb;if(circleR){const int dy=y-circleR,h2=circleR*circleR-dy*dy;if(h2<=0)continue;const int hw=int(std::sqrt(float(h2)));ya=std::max(xa,circleR-hw);yb=std::min(xb,circleR+hw);}
-   uint16_t*row=g.row(y);const uint8_t*b=dive3::kBayer4[y&3];
-   for(int k=0;k<4;k++)if(float(b[k])<float(lvl))for(int x=ya+((k-ya)&3);x<yb;x+=4){   // 軽量化: その列の Bayer の値が lvl 以上なら薄れても届かない（lv<=lvl）。全画素を回さない   // 区の境目は両側とも薄れて 0 へ（境目の縦の線を出さない。世界の端は薄れない）
+   if(!g.spanClip(y,0,ya,yb))continue;   // 丸い画面の見えない四隅（半分の面も）
+   WRow row(g,y);if(row.skip())continue;const uint8_t*b=bayRow(g,y);
+   for(int k=0;k<8;k++)if(float(b[k])<float(lvl)&&!g.skipX(k))for(int x=ya+((k-ya)&7);x<yb;x+=8){   // 軽量化: その列の Bayer の値が lvl 以上なら薄れても届かない（lv<=lvl）。全画素を回さない   // 区の境目は両側とも薄れて 0 へ（境目の縦の線を出さない。世界の端は薄れない）
     float lv=float(lvl);if(G.sea12){const int lx=x+cx-int(float(z)*WW);const int dl=z>0?lx:1<<20,dr=z+1<G.nz?int(WW)-1-lx:1<<20,dd=std::min(dl,dr);if(dd<WashFade)lv=lv*float(dd)/float(WashFade);}
-    if(float(b[k])<lv)row[x]=c;}
+    if(float(b[k])<lv)row.set(x,c);}
   }
  }
 }
@@ -552,21 +568,22 @@ inline void drawBeam(Surface&g,const Game&G,float tm,int cx,int cy){
  if(!G.bfx.beam)return;const float bx=G.beamX()-float(cx);const int half=int(Game::BeamHalf);
  const uint16_t c0=G.sb.layer>=3?rgb565(0x9B,0xF0,0xFF):rgb565(0x81,0xF5,0xDB);const uint16_t v=g.swapped?swap16(c0):c0;
  for(int y=std::max(g.y0,-cy+8);y<g.y1;y++){const float wy=float(y+cy);if(wy>float((ROWS-1)*TILE))break;
-  const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);const int tipw=half*(2+std::min(1.f,wy/float(8*TILE)))/3;   // 上は細く下は広い
+  const uint8_t*b=bayRow(g,y);WRow row(g,y);if(row.skip())continue;const int tipw=half*(2+std::min(1.f,wy/float(8*TILE)))/3;   // 上は細く下は広い
   const int xa=std::max(0,int(bx)-tipw),xb=std::min(g.w,int(bx)+tipw);
-  for(int x=xa;x<xb;x++){const int e=std::min(x-(int(bx)-tipw),int(bx)+tipw-1-x),lv=e<6?e/2+1:4;if(b[x&3]<lv)row[x]=v;}}
+  for(int x=g.firstX(xa);x<xb;x+=g.stepX()){const int e=std::min(x-(int(bx)-tipw),int(bx)+tipw-1-x),lv=e<6?e/2+1:4;if(b[x&7]<lv)row.set(x,v);}}
  (void)tm;
 }
 #include "hull_art.h"   // 潜水艇の絵（v3::drawHull は港・工房・海図。v3::drawAlly は潜水中の仲間の小さな艇）。rect・disc の後で読む
 inline void drawWorld(Surface&g,View&V,const Game&G,int cx,int cy){
 const Col&C=col();const float tm=G.time;Art&A=V.art;
  // 出口の光と浮き縄（絵は光→縄→目印の順）。出口は G.homeExit（連なりの海では出口のある区だけ。画面の近くにあるときだけ描く）
- const float ex=G.homeExit.x;const bool exitNear=ex>cx-120&&ex<cx+g.w+120;
+ const uint32_t wt0=d3clock?d3clock():0;const float ex=G.homeExit.x;const bool exitNear=ex>cx-120&&ex<cx+g.w+120;
  if(exitNear){
   if(V.shaftReady){Src sh;sh.px=reinterpret_cast<const uint8_t*>(V.shaft);sh.stride=88;sh.key=0xF81F;blitRegion(g,sh,0,0,88,150,int(ex)-44-cx,-cy);}
   for(int y=0;y<70;y+=6)rect(g,int(ex)+int(std::lround(std::sin(tm*1.5f+y*.08f)*2))-cx,y-cy,1,4,C.c);
   diamond(g,int(ex)+int(std::lround(std::sin(tm*1.5f+5.6f)*2))-cx,74-cy,4,C.g);
  }
+ const uint32_t wt1=d3clock?d3clock():0;if(d3clock)worldUs[0]+=wt1-wt0;
  // 逆流（帯の泡の粒）。持っている区の分（絶対の座標へずらす）
  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;const float zo=G.zoneX(*z);
   for(auto&Cu:z->currents){float ex=Cu.vx,ey=Cu.vy;if(Cu.mode)dive3::curNow(Cu,G.time,ex,ey);
@@ -581,7 +598,9 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
   for(auto&Cu:z->currents)for(int i=0;Cu.mode==0&&Cu.vy==0&&i<70;i++){
    float q=std::fmod(tm*(70+i%5*14)+i*53,Cu.x1-Cu.x0),pxx=zo+(Cu.vx<0?Cu.x1-q:Cu.x0+q);int py=int(Cu.y0+6+(i*29)%36);
    if(pxx<cx-8||pxx>cx+g.w)continue;rect(g,int(pxx)-cx,py+int(std::lround(std::sin(tm*3+i)*1.5f))-cy,2+i%3*2,1,i%3?C.s:C.w,i%3?A16(.55f):A16(.7f));}}
+ if(d3clock)worldUs[1]+=d3clock()-wt1;
  // 岩（持っている区を並べて描く。連なりの海では隣の区が見える）
+ {struct TlClock{uint32_t t0;TlClock():t0(d3clock?d3clock():0){}~TlClock(){if(d3clock)terrTileUs+=d3clock()-t0;}} tlc_;   // 地形のタイルだけの時間（t prof の tl=）
  if(A.terrain&&A.terrain->tiles&&A.terrain->tileCount>=dive3::BANK_SLOT*4){
   for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;
    LayerView L=*A.terrain;L.map=reinterpret_cast<const uint8_t*>(z->tiles.data());const int zb=G.zoneBio(z->zone);
@@ -595,21 +614,22 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
    else if(V.tintReady&&(tl||tr))drawLayerTint(g,L,float(cx)-G.zoneX(*z),float(cy),idT,tl,tr,int(WW),A.dunT);
    else if(dg)drawLayerDun(g,L,A.dunT,float(cx)-G.zoneX(*z),float(cy));
    else drawLayer(g,L,float(cx)-G.zoneX(*z),float(cy));}   // バイオームの色替え   // 見た目の地図は海底から本体で作った RAM の配列（tileset の絵はそのまま使う）
- }else drawTerrainFallback(g,cx,cy);
+ }else drawTerrainFallback(g,cx,cy);}
+ const uint32_t wt3=d3clock?d3clock():0;
  // 世界の外（出口の柱だけ光る）。連なりの海の左右の端は、区 1 の左と区 12 の右だけ
  uint16_t outc=rgb565(0x10,0x1e,0x3a);const float worldW=G.sea12?float(G.nz)*WW:WW;
  rect(g,0,0,g.w,-cy,outc);rect(g,0,int(WH)-cy,g.w,g.h,outc);rect(g,-cx-200,0,200,g.h,outc);rect(g,int(worldW)-cx,0,g.w,g.h,outc);
  if(exitNear&&G.dun<0)drawSurfaceLight(g,tm,cx,cy,G.sea12?int(ex)-TILE+3:2*TILE+3);
  for(int i=0;i<12;i++)rect(g,(G.sea12?int(ex)-TILE+3:2*TILE+3)+i*8+int(std::lround(std::sin(tm*2+i)*2))-cx,-3-(i%3)-cy,6,2,C.w);
+ if(d3clock)worldUs[2]+=d3clock()-wt3;
 }
 // ---- 深さの暗さとライト（計算は include/chaos/darkness.hpp）。画素ごとに 0..16 の暗さを決め、Bayer の網目で暗い色へ置き換える（書き込みだけ・画素を読まない）。
 // 行ごとに周りの明るさ（深さ）を 1 回だけ引く。ライトの外・横の外の区間は暗さが一定なので、網目だけで埋める。丸い画面は円の外を飛ばす（circleR=半径）。
 // 浅い行（周りが明るい）は何もしない＝浅場は今まで通りの速さ
-inline void darkRun(uint16_t*row,int y,int xa,int xb,int lvl,uint16_t v){
- if(lvl<=0||xb<=xa)return;
- if(lvl>=16){for(int x=xa;x<xb;x++)row[x]=v;return;}
- const uint8_t*b=dive3::kBayer4[y&3];
- for(int x=xa;x<xb;x++)if(b[x&3]<lvl)row[x]=v;
+inline void darkRun(const Surface&g,WRow&row,const uint8_t*b,int xa,int xb,int lvl,uint16_t v){   // b: bayRow の行。1 画素おきの面は偶数の画素だけ
+ if(lvl<=0||xb<=xa)return;const int st=g.stepX();xa=g.firstX(xa);
+ if(lvl>=16){for(int x=xa;x<xb;x+=st)row.set(x,v);return;}
+ for(int x=xa;x<xb;x+=st)if(b[x&7]<lvl)row.set(x,v);
 }
 inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circleR=0,const Scenery*S=nullptr){
  const float dk=G.darkNow();
@@ -624,8 +644,9 @@ inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circl
    dc.r=uint8_t(std::min(255,std::max(0,dc.r+int(da[0]*t))));dc.g=uint8_t(std::min(255,std::max(0,dc.g+int(da[1]*t))));dc.b=uint8_t(std::min(255,std::max(0,dc.b+int(da[2]*t))));}
   uint16_t v=rgb565(dc.r,dc.g,dc.b);if(g.swapped)v=swap16(v);
   int xa=0,xb=g.w;if(circleR){int dy=y-circleR;int h2=circleR*circleR-dy*dy;if(h2<=0)continue;int hw=int(std::sqrt(float(h2)));xa=circleR-hw;xb=circleR+hw;}
-  uint16_t*row=g.row(y);const int dy=y-ly,full=16-amb;
-  const uint8_t*b=dive3::kBayer4[y&3];
+  if(!g.spanClip(y,0,xa,xb))continue;
+  WRow row(g,y);if(row.skip())continue;const int dy=y-ly,full=16-amb;
+  const uint8_t*b=bayRow(g,y);
   // 遠景の影がある行（かなり暗い所だけ）: 影の所は暗い色を少し明るくする（暗がりが真っ黒の面にならず、遠い岩や塔の形がうっすら残る）。
   // 列は画面の 4px の升で見る（山並みごとの柱のずれ 0〜3px は暗がりでは見分けられないので無視して、行ごとの手間を列の数だけにする）
   if(farTint&&full>=9){
@@ -635,17 +656,17 @@ inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circl
     for(int i=0;i<ncs;i++){bool in=false;for(int a=0;a<na;a++)if(y>=S->top[act[a]][i]){in=true;break;}vcol[i]=in?vf:v;}
     const bool lit=!(dy*dy>=Ri*Ri||x1<=xa||x0>=xb);const int a0=lit?std::max(xa,x0):xb,a1=lit?std::min(xb,x1):xb;
     for(int i=xa>>2;i<ncs&&i*4<xb;){int j=i+1;while(j<ncs&&j*4<xb&&vcol[j]==vcol[i])j++;   // 同じ色の列をまとめて、ライトの外の左右を網目で埋める
-     const int s0=std::max(xa,i*4),s1=std::min(xb,j*4);darkRun(row,y,s0,std::min(s1,a0),full,vcol[i]);darkRun(row,y,std::max(s0,a1),s1,full,vcol[i]);i=j;}
+     const int s0=std::max(xa,i*4),s1=std::min(xb,j*4);darkRun(g,row,b,s0,std::min(s1,a0),full,vcol[i]);darkRun(g,row,b,std::max(s0,a1),s1,full,vcol[i]);i=j;}
     const int dy2=dy*dy;
-    for(int x=a0;x<a1;x++){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&3])row[x]=vcol[x>>2];}
+    for(int x=g.firstX(a0);x<a1;x+=g.stepX()){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&7])row.set(x,vcol[x>>2]);}
     continue;
    }
   }
-  if(dy*dy>=Ri*Ri||x1<=xa||x0>=xb){darkRun(row,y,xa,xb,full,v);continue;}
+  if(dy*dy>=Ri*Ri||x1<=xa||x0>=xb){darkRun(g,row,b,xa,xb,full,v);continue;}
   const int a0=std::max(xa,x0),a1=std::min(xb,x1);
-  darkRun(row,y,xa,a0,full,v);darkRun(row,y,a1,xb,full,v);
+  darkRun(g,row,b,xa,a0,full,v);darkRun(g,row,b,a1,xb,full,v);
   const int dy2=dy*dy;
-  for(int x=a0;x<a1;x++){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&3])row[x]=v;}   // dx: 向いている側へ伸びる楕円（懐中電灯）
+  for(int x=g.firstX(a0);x<a1;x+=g.stepX()){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&7])row.set(x,v);}   // dx: 向いている側へ伸びる楕円（懐中電灯）
  }
 }
 // 帰還ライン（空気がラインを切った）のとき、出口の向きを画面の端に矢印で示す。cxs,cys=画面の中心・rx,ry=中心から置く位置までの幅・高さ（丸い画面は円）
@@ -754,16 +775,16 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
   else if(A.sea){Src s=layerSrc(*A.sea);s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.full(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
  PM.m();   // 0 奥の海
  // 奥行き: 遠景の山並みと影（視差）→ 遠くの群れ → 水面からの光の筋。どれも地形の下
- if(G.dun<0){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない
+ if(G.dun<0){if(!(V.lite&View::LiteFar)){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);}if(!(V.lite&View::LiteShafts))drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない
  PM.m();   // 1 遠景
  drawJelly(g,G,tm,cx,cy,false);
- drawWash(g,G,cx,cy,g.w>400?g.w/2:0);   // バイオームの水の色
+ if(!(V.lite&View::LiteWash))drawWash(g,G,cx,cy,g.w>400?g.w/2:0);   // バイオームの水の色
  PM.m();   // 2 水の色
  drawWorld(g,V,G,cx,cy);PM.m();   // 3 地形
   drawDunBack(g,V.art.dun,G,tm,cx,cy);
- drawDeco(g,V.sc,G,tm,cx,cy,false);   // 床と天井の飾り（光らない物）・床から立つ泡
- drawKelp(g,V,tm,cx,cy,false);
- drawSnow(g,G,tm,cx,cy);PM.m();   // 4 飾り・海藻
+ if(!(V.lite&View::LiteDeco)){drawDeco(g,V.sc,G,tm,cx,cy,false);   // 床と天井の飾り（光らない物）・床から立つ泡
+  drawKelp(g,V,tm,cx,cy,false);}
+ if(!(V.lite&View::LiteDrift))drawSnow(g,G,tm,cx,cy);PM.m();   // 4 飾り・海藻
  // 魚（星の魚は暗い所でも見えるよう、暗さの後で描く）→ 暗さ → 光る物（星灯標・星のかけら・星の魚）。暗さはライト（潜水士の周り）の外を暗くする
  for(auto&f:G.fish)if(f.kind!=Star)drawFish(g,V,G,f,cx,cy,tm);
  if(G.dun>=0)shipPoolsSave(g,V.sc,bc.ship,tm,cx,cy);else bc.ship.npool=0;   // 非常灯の周りの画素を、暗さの前に取っておく
@@ -772,7 +793,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  if(G.dun>=0){shipPoolsRestore(g,V.sc,bc.ship,tm);drawShipGlow(g,bc.ship,G,tm,cx,cy);}else drawGateRims(g,G,tm,cx,cy);   // 船内: 非常灯の明かりと奥の光／海: 入口の船体の縁光
  PM.m();   // 6 暗さ
  // 暗がりでも見える景色: 光る結晶・茸・苔・星船の光る六角、遠い回路の光、夜光の粒と遠くの目
- drawDunGlow(g,V.art.dun,G,tm,cx,cy);if(G.dun<0)drawFarLights(g,V.sc,G,tm,cx,cy);drawDeco(g,V.sc,G,tm,cx,cy,true);drawJelly(g,G,tm,cx,cy,true);drawDarkLife(g,G,tm,cx,cy);drawBeam(g,G,tm,cx,cy);
+ drawDunGlow(g,V.art.dun,G,tm,cx,cy);if(G.dun<0&&!(V.lite&View::LiteFar))drawFarLights(g,V.sc,G,tm,cx,cy);if(!(V.lite&View::LiteDeco))drawDeco(g,V.sc,G,tm,cx,cy,true);drawJelly(g,G,tm,cx,cy,true);drawDarkLife(g,G,tm,cx,cy);drawBeam(g,G,tm,cx,cy);
  PM.m();   // 7 光る物
  // 星灯標（空気だまり）
  for(auto&b:G.beacons){int bx=SX(b.x),by=SY(b.y);if(by-160>=g.y1||by+40<g.y0)continue;   // 帯の外（絵・光は by-34 を中心に ±80px 以内）
@@ -829,7 +850,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  }
  PM.m();   // 8 灯標・星の魚・仲間・狙い
  drawDiver(g,V,G,cx,cy,tm);PM.m();   // 9 潜水士
- drawKelp(g,V,tm,cx,cy,true);PM.m();   // 10 手前の海藻
+ if(!(V.lite&View::LiteDeco))drawKelp(g,V,tm,cx,cy,true);PM.m();   // 10 手前の海藻
  for(auto&s:G.shotsLive)drawBubbleShot(g,A,s,cx,cy,tm);
  // 粒
  for(auto&p:G.parts){float k=p.life/p.max;int x=SX(p.x),y=SY(p.y);
@@ -843,7 +864,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
      if(p.r>=5)spr(g,A.ink,unsigned(std::min(3,int(k*4))),x,y);else spr(g,A.ink,0u,x,y,false,0,1,1,std::max(1u,A16(.8f*(1-k))));}
     else disc(g,x,y,int(std::lround(p.r+std::round(k*4))),C.i,A16(.7f*(1-k)));break;}}
  // 星霞の粒（深部）
- if(deep>0)for(int i=0;i<40;i++){float xx=std::fmod(std::fmod(i*97+tm*(3+i%4),float(g.w))+g.w,float(g.w)),yy=std::fmod(std::fmod(i*61-tm*(5+i%3),float(g.h))+g.h,float(g.h));
+ if(deep>0&&!(V.lite&View::LiteDrift))for(int i=0;i<40;i++){float xx=std::fmod(std::fmod(i*97+tm*(3+i%4),float(g.w))+g.w,float(g.w)),yy=std::fmod(std::fmod(i*61-tm*(5+i%3),float(g.h))+g.h,float(g.h));
   int sz=1+(i%7==0);rect(g,int(xx),int(yy),sz,sz,i%3?rgb565(0x8B,0x70,0xBE):C.s,A16(.7f*deep));}
  for(auto&p:G.pops)if(!p.screen)drawPop(g,V,p,p.x-cx,p.y-cy);
  if(G.flash>0)rect(g,0,0,g.w,g.h,C.w,std::min(16u,A16(G.flash*.7f)));

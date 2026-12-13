@@ -82,7 +82,7 @@ inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&
  using namespace chaos::scrr;const Pal&P=pal();bgR(g,c,BG_HARBOR,73,120,P.K1,-1,hex(0x3E8FD0));s3::harborSub(g,gm,73+62,120+174);
  coinChip(g,c,hCoins,gm.permanent.coins,u.pulseMs);treeChip(g,c,{hSkill.x,hSkill.y,hSkill.w,18},gm);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,hTide.x+10,hTide.y+9,5,tideColor(gm));
  if(u.gain>0){box(g,hGain.x,hGain.y,hGain.x+hGain.w,hGain.y+18,P.G1,P.K1);snumBig(g,c,"+Y",u.gain,hGain.x+hGain.w/2,hGain.y+3,'g',1);}
- btn(g,c,hGear,"h_gear");btn(g,c,hBook,"h_book");btn(g,c,hSound,!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2");btn(g,c,hExit,"h_exit");
+ btn(g,c,hGear,"h_gear");btn(g,c,hBook,"h_book");if(setReady(c))s3::buttonG(g,c,hSound,chaos::gfxset::kPlSet,false);else btn(g,c,hSound,!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2");btn(g,c,hExit,"h_exit");
  menuButton(g,c,hShop,"h_shop","ih_sushi",false,anyStock(gm));menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
  menuButton(g,c,hFish,"h_fish","ih_aji",false,false);menuButton(g,c,hUki,"h_uki","ih_uki",false,gm.permanent.rewardReady);
  s3::dunChip(g,c,gm,RC-s3::kDunChipW/2,128);fishLeftTag(g,c,hFish,gm.fishSeaLeft());awayTag(g,c,hFish,gm.permanent.fishAwayFish);if(u.gain<=0)matChipAt(g,c,144,84,gm.permanent.mats,0);

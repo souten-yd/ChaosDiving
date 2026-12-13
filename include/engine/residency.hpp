@@ -12,7 +12,7 @@ namespace residency{
 static const char* const kDiveFiles[]={"terrain.cdl","terrain_d1.cdl","terrain_d2.cdl","terrain_d3.cdl","terrain_d4.cdl","terrain_d5.cdl","terrain_d6.cdl","terrain_d7.cdl","terrain_d8.cdl","bg_sea.cdl","bg_sea_r.cdl","spr_diver.cds","spr_fish.cds","spr_props.cds","spr_main.cds","spr_bub.cds","spr_deco.cds",
  "spr_fx.cds","spr_hazard.cds","bg_far.cdl","bg_mid.cdl","tiles.cdl","bg_wide.cdl","bg_wide_r.cdl"};   // 後半 7 つは従来の潜水（v2）の分
 // 潜水へ入る前: 画面の素材を手放す。持ち手側（札・下地のポインタ）は先に忘れておくこと
-inline int releaseScreens(Store&s){int n=s.releasePrefix("scr_");if(s.release("spr_scr.cds"))++n;return n;}
+inline int releaseScreens(Store&s){int n=s.releasePrefix("scr_");if(s.release("spr_scr.cds"))++n;if(s.release("spr_gfx.cds"))++n;return n;}   // spr_gfx.cds＝設定の札（小さい。札と一緒に手放す）
 // 潜水から出た後: 潜水の素材を手放す。持ち手側（Art・v2::C の組・層）は先に忘れておくこと
 inline int releaseDive(Store&s){int n=0;for(auto f:kDiveFiles)if(s.release(f))++n;return n;}
 // 曲の入れ替え待ち。曲が替わったら retire(file)。鳴り終えた物から sweep が手放す

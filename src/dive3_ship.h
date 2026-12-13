@@ -24,7 +24,7 @@ static const ShipRoomDef kShipRoom[SHIP_ROOMS]={
 // Bayer の網目で色を置く（書き込みだけ）。lvl 0..16
 inline void ditherRect(Surface&g,int x,int y,int w,int h,uint16_t c,int lvl){
  if(lvl<=0)return;Rect r=Rect::intersect({x,y,w,h},g.bounds());if(r.empty())return;const uint16_t v=g.swapped?swap16(c):c;
- for(int j=r.y;j<r.y+r.h;j++){const uint8_t*b=dive3::kBayer4[j&3];uint16_t*row=g.row(j);for(int i=r.x;i<r.x+r.w;i++)if(b[i&3]<lvl)row[i]=v;}
+ for(int j=r.y;j<r.y+r.h;j++){const uint8_t*b=bayRow(g,j);WRow row(g,j);if(row.skip())continue;for(int i=r.x;i<r.x+r.w;i++)if(b[i&7]<lvl)row.set(i,v);}
 }
 // ---- 奥の壁（1 部屋ぶん）。g: その部屋の列だけに切った面（左端が画面の xa）・ax,ay: カメラの中心（部屋の中の座標 px）・W,H: 画面の大きさ
 // 光は S.sl へ「画面の座標」で積む（暗さの後に drawShipGlow が置く）
@@ -153,8 +153,8 @@ inline void drawShipRoom(Surface&g,const Scenery&S,ShipWork&wk,int room,float tm
    // 窓から差す光（左下へ傾く Bayer の帯。甲板の線まで）
    const int dk=deckY(u+40);
    for(int y=std::max(wy1+11,g.y0);y<std::min(g.y1,dk);y++){if(y<0)continue;const int t=y-wy1,xs=x+14-t*2/5,lvl=std::max(0,int((3.f+1.2f*std::sin(tm*.5f+i))*(1.f-float(t)/float(std::max(1,dk-wy1)))+1.f));
-    const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);const uint16_t v=g.swapped?swap16(rgb565(0x23,0x50,0x86)):rgb565(0x23,0x50,0x86);
-    for(int xx=std::max(0,xs);xx<std::min(g.w,xs+50);xx++)if(b[xx&3]<lvl)row[xx]=v;}
+    const uint8_t*b=bayRow(g,y);WRow row(g,y);if(row.skip())continue;const uint16_t v=g.swapped?swap16(rgb565(0x23,0x50,0x86)):rgb565(0x23,0x50,0x86);
+    for(int xx=std::max(0,xs);xx<std::min(g.w,xs+50);xx++)if(b[xx&7]<lvl)row.set(xx,v);}
   }
   prop(SBK_SEAT,11.f);const Pt c1=prop(SBK_CONSOLE,23.f);const Pt c2=prop(SBK_CONSOLE,31.5f,true);prop(SBK_HELM,17.f);
   for(const Pt*c:{&c1,&c2}){const int x0=int(c->x)-52,y0=int(c->y)-31;const bool fl=c==&c2;auto mx=[&](int q){return fl?103-q:q;};
@@ -218,7 +218,7 @@ inline void shipPoolsSave(Surface&g,const Scenery&S,ShipWork&wk,float tm,int cx,
   if(sx<-R||sx>=g.w+R||sy<-R||sy>=g.h+R)continue;if(wk.npool>=SHIP_POOLS)break;
   if(wk.poolBuf.size()<size_t(SHIP_POOLS)*D*D)wk.poolBuf.assign(size_t(SHIP_POOLS)*D*D,0);
   uint16_t*b=wk.poolBuf.data()+size_t(wk.npool)*D*D;
-  for(int y=0;y<D;y++){const int yy=sy-R+y;if(yy<g.y0||yy>=g.y1)continue;const uint16_t*row=g.row(yy);const int xs=std::max(0,sx-R),xe=std::min(g.w,sx+R+1);
+  for(int y=0;y<D;y++){const int yy=sy-R+y;if(yy<g.y0||yy>=g.y1)continue;const int xs=std::max(0,sx-R),xe=std::min(g.w,sx+R+1);SubRow sr_(g,yy,xs,xe);if(sr_.skip)continue;const uint16_t*row=sr_.p;
    if(xe>xs)std::memcpy(b+size_t(y)*D+(xs-(sx-R)),row+xs,size_t(xe-xs)*2);}
   wk.pool[wk.npool++]={int16_t(sx),int16_t(sy),int16_t(R),S.poolCol[d.kind]};}
  (void)tm;
@@ -226,9 +226,9 @@ inline void shipPoolsSave(Surface&g,const Scenery&S,ShipWork&wk,float tm,int cx,
 inline void shipPoolsRestore(Surface&g,const Scenery&S,const ShipWork&wk,float tm){
  const float beat=coreBeat(tm);const int R=SHIP_POOL_R,D=R*2+1;const float k=.62f+.38f*beat;const int r2=R*R;
  for(int i=0;i<wk.npool;i++){const ShipPool&P=wk.pool[i];const uint16_t*b=wk.poolBuf.data()+size_t(i)*D*D;
-  for(int y=0;y<D;y++){const int yy=P.y-R+y;if(yy<g.y0||yy>=g.y1)continue;uint16_t*row=g.row(yy);const uint8_t*bay=dive3::kBayer4[yy&3];const int dy=y-R;
+  for(int y=0;y<D;y++){const int yy=P.y-R+y;if(yy<g.y0||yy>=g.y1)continue;WRow row(g,yy);if(row.skip())continue;const uint8_t*bay=bayRow(g,yy);const int dy=y-R;
    const int hw=int(std::sqrt(float(r2-dy*dy)));const int xs=std::max(0,P.x-hw),xe=std::min(g.w,P.x+hw+1);
-   for(int xx=xs;xx<xe;xx++){const int dx=xx-P.x,d2=dx*dx+dy*dy;const int lvl=int(float(r2-d2)*26.f*k/float(r2));if(bay[xx&3]<lvl)row[xx]=b[size_t(y)*D+size_t(xx-(P.x-R))];}}
+   for(int xx=xs;xx<xe;xx++){const int dx=xx-P.x,d2=dx*dx+dy*dy;const int lvl=int(float(r2-d2)*26.f*k/float(r2));if(bay[xx&7]<lvl)row.set(xx,b[size_t(y)*D+size_t(xx-(P.x-R))]);}}
   glow(g,P.x,P.y,int(16+10*beat),P.c?P.c:S.lampKind>=0&&S.poolWarm?col().w:col().r,.04f+.05f*beat);}
 }
 // ---- 入口の船体（海の区に置かれた DunGate の四角）の縁光。暗さの後に、水に面した縁へ青緑の 1px を置く（深い区でも船体の形が分かる）。

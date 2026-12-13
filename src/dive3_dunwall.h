@@ -191,7 +191,7 @@ inline void drawCave(DunWall&D){
  if(room==0){   // 入口の洞: 洞の口（西）から差す光の帯。東へ行くほど薄い
   for(int k=0;k<4;k++){const int u0=D.U(1.f+float(k)*4.4f),lv=5-k;const uint16_t sc_=rgb565(84,80,100),v=g.swapped?swap16(sc_):sc_;const int sway=int(std::lround(std::sin(tm*.35f+float(k))*3.f));
    for(int y=g.y0;y<g.y1;y++){const int vv=y+oy,xs=u0+(vv-D.V(8.f))*2/5-ox+sway,lvl=std::max(0,lv-std::max(0,vv-D.V(11.f))/140);if(lvl<=0||xs>=g.w||xs+22<0)continue;
-    const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=g.row(y);for(int xx=std::max(0,xs);xx<std::min(g.w,xs+22);xx++)if(b[xx&3]<lvl)row[xx]=v;}}}
+    const uint8_t*b=bayRow(g,y);WRow row(g,y);if(row.skip())continue;for(int xx=std::max(0,xs);xx<std::min(g.w,xs+22);xx++)if(b[xx&7]<lvl)row.set(xx,v);}}}
  // 手前の岩の影（視差 0.8）: ふちがでこぼこした暗い柱。坑道は暗い坑木
  {const float pn=SHIP_PAR_NEAR;const int oxn=int(std::floor(D.ax*pn))-D.W/2+D.xa,oyn=int(std::floor(D.ay*pn))-D.H/2;const uint16_t c0=rgb565(kCaveRamp[room][0][0]*2/3,kCaveRamp[room][0][1]*2/3,kCaveRamp[room][0][2]*2/3+1);
   for(int i=fdiv(oxn-40,340);i<=fdiv(oxn+g.w+40,340);i++){const uint32_t h=sh2(uint32_t(i+room*131+400),17u);if(h%3u==0u)continue;const int xb=i*340+60+int((h>>8)%190u)-oxn,w=room==3?12:16+int((h>>16)%16u);
@@ -280,7 +280,7 @@ inline void labSea(Surface&w,const DunWall&D,int gy,int sxo,bool big){
  for(int k=0;k<(big?5:3);k++){const int x0=int(pmodf(float(k)*(big?97.f:131.f)-D.ax*.12f,float(W+120)))-60-D.xa-sxo+int(std::lround(std::sin(tm*.3f+float(k)*2.f)*5.f)),wd=14+k%3*8;
   const uint16_t lc_=rgb565(34,84,134),v=w.swapped?swap16(lc_):lc_;const int yb=std::min(w.h,gy-14);
   for(int y=std::max(std::max(0,w.y0),gy-(big?330:150));y<std::min(yb,w.y1);y++){const int lvl=std::max(1,int((3.4f+std::sin(tm*.5f+float(k)))*float(yb-y)/float(big?190:90)));const int xs=x0-(y-gy)*2/7;
-   const uint8_t*b=dive3::kBayer4[y&3];uint16_t*row=w.row(y);for(int xx=std::max(0,xs);xx<std::min(w.w,xs+wd);xx++)if(b[xx&3]<std::min(lvl,6))row[xx]=v;}}
+   const uint8_t*b=bayRow(w,y);WRow row(w,y);if(row.skip())continue;for(int xx=std::max(0,xs);xx<std::min(w.w,xs+wd);xx++)if(b[xx&7]<std::min(lvl,6))row.set(xx,v);}}
  // 遠い岩（視差 0.2）と、遠い星船の核の光（鼓動で明滅する。光の柱が上へ伸びる）
  {const float pf=.2f;const int fx=int(std::floor(D.ax*pf));
   for(int i=fdiv(fx-W/2,8);i<=fdiv(fx+W/2,8)+1;i++){const int x=i*8-fx+W/2-D.xa-sxo;if(x<-8||x>=w.w)continue;const int hgt=8+int(vn1(i*8,90,401u)*(big?70.f:34.f))+int(vn1(i*8,22,402u)*10.f)+(pmod(i,37)<3?18:0);

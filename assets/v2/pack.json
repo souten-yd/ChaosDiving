@@ -30228,6 +30228,398 @@
    ]
   },
   {
+   "out": "spr_gfx.cds",
+   "type": "sprites",
+   "mode": "key",
+   "sprites": [
+    {
+     "name": "g_about",
+     "frames": [
+      "gfx/g_about.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_back",
+     "frames": [
+      "gfx/g_back.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_cusgo",
+     "frames": [
+      "gfx/g_cusgo.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_cusgoh",
+     "frames": [
+      "gfx/g_cusgoh.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_cushd",
+     "frames": [
+      "gfx/g_cushd.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_deco",
+     "frames": [
+      "gfx/g_deco.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_drift",
+     "frames": [
+      "gfx/g_drift.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_far",
+     "frames": [
+      "gfx/g_far.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_fine",
+     "frames": [
+      "gfx/g_fine.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_fps",
+     "frames": [
+      "gfx/g_fps.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_fullh",
+     "frames": [
+      "gfx/g_fullh.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_gfx",
+     "frames": [
+      "gfx/g_gfx.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_half",
+     "frames": [
+      "gfx/g_half.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_hi",
+     "frames": [
+      "gfx/g_hi.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_hih",
+     "frames": [
+      "gfx/g_hih.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_lo",
+     "frames": [
+      "gfx/g_lo.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_loh",
+     "frames": [
+      "gfx/g_loh.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_next",
+     "frames": [
+      "gfx/g_next.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_off",
+     "frames": [
+      "gfx/g_off.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_offh",
+     "frames": [
+      "gfx/g_offh.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_onh",
+     "frames": [
+      "gfx/g_onh.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_order",
+     "frames": [
+      "gfx/g_order.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_q_cus",
+     "frames": [
+      "gfx/g_q_cus.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_q_cush",
+     "frames": [
+      "gfx/g_q_cush.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_q_hi",
+     "frames": [
+      "gfx/g_q_hi.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_q_hih",
+     "frames": [
+      "gfx/g_q_hih.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_q_lite",
+     "frames": [
+      "gfx/g_q_lite.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_q_liteh",
+     "frames": [
+      "gfx/g_q_liteh.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_q_mid",
+     "frames": [
+      "gfx/g_q_mid.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_q_midh",
+     "frames": [
+      "gfx/g_q_midh.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_set",
+     "frames": [
+      "gfx/g_set.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_shaft",
+     "frames": [
+      "gfx/g_shaft.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_snd",
+     "frames": [
+      "gfx/g_snd.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_title",
+     "frames": [
+      "gfx/g_title.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "g_wash",
+     "frames": [
+      "gfx/g_wash.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
    "out": "scr_title.cdl",
    "type": "layer",
    "image": "bg/scr_title.png",

@@ -10,6 +10,7 @@
 #include "chaos/screen_hits.hpp"
 #include "chaos/workshop_rows.hpp"
 #include "chaos/scenefx.hpp"
+#include "chaos/settings.hpp"
 namespace s3 {
 using namespace engine;
 // ---- 色（ART.md の全体パレット）
@@ -29,6 +30,7 @@ struct Ctx{
  v3::View* nv=nullptr;                   // 数字（spr_ui.cds の n_w・n_g・n_r）
  const LayerView*(*bg)(int,void*)=nullptr;void* user=nullptr;   // 下地（Bg）を返す。無ければ nullptr
  const FxCtx* fx=nullptr;                // 動く下地（開いている画面の分だけ）。無ければ今までの下地
+ const SpriteSet* gf=nullptr;            // spr_gfx.cds（設定の画面の札）。外の素材。無ければ港の札は今までの「音」で、押すと音を切り替える
 };
 struct UiState{int gearSel=0,gearPage=0,jPage=0,jSel=-1,sound=1,nfId=0,shopArm=-1;uint64_t gain=0;uint32_t pulseMs=0;/*桁が増えてからの時間（ms。0=強調なし）*/uint32_t chartIdx=0;bool chartScan=false;bool soundOK=true;};
 inline bool ready(const Ctx&c){return c.pl&&c.pl->find("tl_main")>=0&&c.pl->find("h_shop")>=0&&c.pl->find("sb00")>=0&&c.pl->find("is_aji")>=0;}
@@ -112,11 +114,25 @@ inline void drawBg(Surface&g,const Ctx&c,int id,uint16_t fallback){
  const LayerView*L=c.bg?c.bg(id,c.user):nullptr;
  if(L&&L->w==320&&L->h==240&&!L->tiles)drawLayer(g,*L,0,0);else fillRect(g,g.bounds(),fallback);
 }
+// ---- 設定の札（spr_gfx.cds）。札の名前は include/chaos/settings.hpp と src/settings_v3.h が持つ（試験 tools/test_gfx_plates.py が突き合わせる）
+inline bool plateFrameG(const Ctx&c,const char*n,Frame&f){
+ if(!c.gf)return false;int i=c.gf->find(n);SpriteInfo si;if(i<0||!c.gf->sprite(unsigned(i),si)||!si.count)return false;return c.gf->frame(si.first,f);
+}
+inline bool setReady(const Ctx&c){return c.gf&&c.gf->find(chaos::gfxset::kPlSet)>=0;}   // 港の札を「設定」にしてよいか（束が読めている）
+inline void blitPlateG(Surface&g,const Ctx&c,const Frame&f,int x,int y){Src s;s.px=f.px;s.alpha=f.alpha;s.stride=f.w;s.key=c.gf->key();blitRegion(g,s,0,0,f.w,f.h,x,y,false,16u);}
+// 設定の札を (x,y)=左上へ。align 1=x が中心・2=x が右端。戻りは幅
+inline int TG(Surface&g,const Ctx&c,const char*n,int x,int y,int align=0){
+ Frame f;if(!plateFrameG(c,n,f))return 0;blitPlateG(g,c,f,x-(align==1?f.w/2:align==2?f.w:0),y);return f.w;
+}
+inline int pwG(const Ctx&c,const char*n){Frame f;return plateFrameG(c,n,f)?f.w:0;}
 // 見本の chip: 高さ 18。文字は中央
 inline void chip(Surface&g,const Ctx&c,int x,int y,int w,const char*plate,uint16_t border,int=0){
  box(g,x,y,x+w,y+18,border,pal().K1);Frame f;if(plateFrame(c,plate,f))blitPlate(g,c,f,x+(w-f.w)/2,y+(18-f.h)/2);
 }
 inline void chipHit(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*plate,uint16_t border){chip(g,c,b.x,b.y,b.w,plate,border);}
+inline void chipHitG(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*plate,uint16_t border){   // 札が設定の束の chip
+ box(g,b.x,b.y,b.x+b.w,b.y+18,border,pal().K1);Frame f;if(plateFrameG(c,plate,f))blitPlateG(g,c,f,b.x+(b.w-f.w)/2,b.y+(18-f.h)/2);
+}
 // 所持金の札。短い単位で（1.2万・35億）。桁が増えた直後（pulseMs が 0 でない間）は金の縁が点滅して光る
 inline void coinChip(Surface&g,const Ctx&c,const chaos::HitBox&b,uint64_t coins,uint32_t pulseMs=0){
  const bool hot=pulseMs>0&&pulseMs<1400;const bool on=hot&&((pulseMs/140)%2==0);
@@ -215,7 +231,8 @@ inline void drawHarbor(Surface&g,const Ctx&c,const chaos::Game&gm,const UiState&
  using namespace chaos::scr;const Pal&P=pal();drawBg(g,c,BG_HARBOR,P.K1);harborSub(g,gm,62,174);
  coinChip(g,c,hCoins,gm.permanent.coins,u.pulseMs);treeChip(g,c,hSkill,gm);chipHit(g,c,hExit,"h_exit",P.CR);chipHit(g,c,hTide,tidePlate(gm,0),P.CR);v3::diamond(g,114,13,5,tideColor(gm));
  chipHit(g,c,hGear,"h_gear",P.CR);chipHit(g,c,hBook,"h_book",P.CR);
- {const char*sn=!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2";chipHit(g,c,hSound,sn,P.CR);}
+ if(setReady(c))chipHitG(g,c,hSound,chaos::gfxset::kPlSet,P.CR);   // 「設定」（押すと設定の画面）。束が無いときは今までの「音」の札
+ else{const char*sn=!u.soundOK&&u.sound?"h_sndx":u.sound==0?"h_snd0":u.sound==1?"h_snd1":"h_snd2";chipHit(g,c,hSound,sn,P.CR);}
  if(u.gain>0){box(g,hGain.x,hGain.y,hGain.x+hGain.w,hGain.y+18,P.G1,P.K1);snumBig(g,c,"+Y",u.gain,hGain.x+hGain.w/2,hGain.y+3,'g',1);}
  menuButton(g,c,hShop,"h_shop","ih_sushi",false,anyStock(gm));
  menuButton(g,c,hDive,"h_dive","ih_diver",true,false);
