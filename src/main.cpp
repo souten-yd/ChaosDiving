@@ -4,6 +4,7 @@
 #include "Board.h"
 #include "launcher_shim.h"
 #include "launcher_assets.h"
+#include "launcher_keys.h"   // 設定を開く物理ボタン（CoreS3 電源の短押し・StopWatch 2 キー長押し）
 #include "generated_palette.h"
 #include "chaos/art.hpp"
 #include "chaos/render_cache.hpp"
@@ -695,8 +696,20 @@ static bool scrTouch(int x,int y,uint32_t now){
 // 丸い画面のボタン（A 黄・B 青）。画面の同じ場所を押したのと同じ道を通す（別の決まりを作らない）:
 //  ページのある画面（図鑑・目標・星船の記録・海図）は A＝次 ▶・B＝前 ◀。研究室は A/B で見出しを送る。ウキの強化は A＝次。
 //  どこでも触れば進む画面（題・新しい魚・結果の段・まとめ）は A/B でも進む。ほかの画面では何もしない（押し間違いで売る・強くするが起きない）
+// 物理ボタンで設定を開く・閉じる（launcher_keys.h。全アプリ共通の決まり: CoreS3 電源の短押し・StopWatch 2 キー長押し）。
+// 港と港から入る画面（工房・図鑑・海図・研究・研究室・目標・技）から開ける（港へ戻して開く）。潜水・釣り・結果・店・ドローンの最中と、題・案内・嵐の確認の間は開かない
+static void settingsByKey(){
+ if(!launcher::settingsKey()||!saveOK||!scrActive())return;
+ if(setShown()){if(board::round&&setPage)setPage=0;setOpen=false;draw();return;}
+ switch(game.scene){case Scene::Harbor:case Scene::Workshop:case Scene::Journal:case Scene::Chart:case Scene::Research:case Scene::Lab:case Scene::Goals:case Scene::Skills:break;default:return;}
+ if(stormConfirm||guide.active||scrfw::Z.title||!setPlates())return;
+ game.scene=Scene::Harbor;setOpen=true;setPage=0;draw();
+}
 static void scrKeys(uint32_t now){
- bool a=M5.BtnA.wasPressed(),b=M5.BtnB.wasPressed();if(!(a||b)||!scrActive())return;
+ // 離したときに動く（2 つ同時の長押し＝設定を開く操作の途中で、片方の押し始めが画面を動かさないように。2 つを押していた間の離しは何もしない）
+ static bool both=false;if(launcher::settingsKeysHeld())both=true;
+ if(both){if(!M5.BtnA.isPressed()&&!M5.BtnB.isPressed())both=false;return;}
+ bool a=M5.BtnA.wasReleased(),b=M5.BtnB.wasReleased();if(!(a||b)||!scrActive())return;
  auto press=[&](const HitBox&h){scrTouch(h.x+h.w/2,h.y+h.h/2,now);};
  if(scrfw::Z.title&&game.scene==Scene::Harbor){press(hits::kTitle);return;}
  if(guide.active){press(a?hits::gdNext:hits::gdPrev);return;}   // 案内: A＝つぎへ・B＝もどる
@@ -784,6 +797,7 @@ void loop(){
   if(redraw&&now-lastTree>=40){lastTree=now;draw();}
  }
  // 丸い画面の新しい画面: 画面の画素のままの座標で当てる（従来の画面は下の 320x240 へ直した座標）
+ settingsByKey();
  if(board::round&&game.scene!=Scene::Dive&&(scrActive()||scrFail())){PerfScope timing(TouchWork);if(board::tapRaw(x,y))scrTouch(x,y,now);else scrKeys(now);}
  else if((game.scene==Scene::Dive?(v3fw::active()?false:board::tapDive(x,y)):board::tap(x,y))&&(game.scene==Scene::Dive||game.scene==Scene::Harbor||(y>=0&&y<240))){PerfScope timing(TouchWork);
   if(!saveOK){if(scrFail()){scrTouch(x,y,now);}else if(loadBlocked){int action=splitButton(x,y);if(action==0){saveOK=restoreCampaign();draw();}else if(action==1){board::soundStop();launcher::back();}}else if(HitBox{8,190,304,42}.contains(x,y)){saveOK=save();draw();}}
