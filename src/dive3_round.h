@@ -102,6 +102,17 @@ struct ArcFinal{
  uint32_t*pos=nullptr;uint16_t*colr=nullptr;int n=0;uint32_t hits=0,builds=0;   // pos・colr は初めて使うときに PSRAM から（静的に置くと本体の版の DRAM を使う）
 };
 inline ArcFinal gArcFinal;
+// 弧の作り置き（並び 96KB・色 64KB＋32KB）を手放す。潜水を出るとき（v3fw::leave）に呼ぶ。潜水の中で初めて使うときに取るので、PSRAM の真ん中に残ると
+// 港の札（spr_scr 2.3MB）の一続きの空きを割る（2026-12-14 StopWatch 0.9.17: 潜水の後に before=1.77MB・plates=0）。次の潜水で取り直す（作り直しは数コマ）
+inline void releaseArcCaches(){
+ auto&P=gArcPix;auto&F=gArcFinal;
+#ifdef ESP_PLATFORM
+ if(P.pool)heap_caps_free(P.pool);if(F.pos)heap_caps_free(F.pos);if(F.colr)heap_caps_free(F.colr);
+#else
+ delete[] P.pool;delete[] F.pos;delete[] F.colr;
+#endif
+ P.pool=nullptr;P.used=0;for(auto&e:P.e)e=ArcPixCache::E{};F.pos=nullptr;F.colr=nullptr;F.n=0;F.nLast=-1;
+}
 // 弧だけ（取っておいた色を使う）。fa・fn は 0..1、warn は 0..2。戻り値は帰還ラインの角度
 inline float drawAirArcBands(Surface&g,float fa,float fn,int warn,bool useCache=true){
  const Col&C=col();
