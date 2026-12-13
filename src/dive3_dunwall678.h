@@ -218,21 +218,23 @@ inline void drawTowerNear(DunWall&D){
 // 肉の壁の地（なめらかな濃淡の斑・襞・小さな隆起）。8px の格子へ 2 次元の値ノイズ風の濃さを網目で置く
 inline void fleshBg(DunWall&D,int cell,int seed){
  Surface&g=D.g;const uint16_t*c=D.c;const int ox=D.ox,oy=D.oy;fillRect(g,g.bounds(),c[1]);const int B=8;
- for(int m=fdiv(oy,B);m<=fdiv(oy+g.h,B);m++)for(int n=fdiv(ox,B);n<=fdiv(ox+g.w,B);n++){const int x=n*B-ox,y=m*B-oy;
+ for(int m=fdiv(oy+g.y0,B);m<=fdiv(oy+g.y1-1,B);m++)for(int n=fdiv(ox,B);n<=fdiv(ox+g.w,B);n++){const int x=n*B-ox,y=m*B-oy;   // 帯にかかる行の升だけ
   const float v=vn1(n*B+int(vn1(m*B,70,uint32_t(seed+1))*90.f),58,uint32_t(seed))*.55f+vn1(m*B+int(vn1(n*B,80,uint32_t(seed+2))*50.f),44,uint32_t(seed+3))*.45f;
   const int l=int(v*v*14.f);if(l>0)ditherRect(g,x,y,B,B,c[2],l);if(v>.72f)ditherRect(g,x,y,B,B,c[3],int((v-.72f)*40.f));else if(v<.22f)ditherRect(g,x,y,B,B,c[0],int((.22f-v)*40.f));}
- for(int k=0;k<4;k++){const uint32_t h=sh2(uint32_t(k+seed),9u);const int yb=int(h%uint32_t(g.h+120))-60;for(int x=0;x<g.w;x+=2){const int y=yb+int(std::lround(std::sin(float(x+ox)*.018f+float(k))*10.f+std::sin(float(x+ox)*.05f)*3.f));px(g,x,y,c[0]);px(g,x,y-1,c[3]);}}   // 襞
- for(int n=fdiv(ox,cell*3);n<=fdiv(ox+g.w,cell*3);n++)for(int m=fdiv(oy,cell*3);m<=fdiv(oy+g.h,cell*3);m++){const uint32_t h=sh2(uint32_t(n+seed),uint32_t(m*7+3));if(h%3u)continue;const int x=n*cell*3-ox+int((h>>4)%uint32_t(cell*3)),y=m*cell*3-oy+int((h>>10)%uint32_t(cell*3));
-  const int r=3+int((h>>16)%4u);disc(g,x,y,r,c[2]);disc(g,x-1,y-1,r-1,c[3]);px(g,x-r/2,y-r/2,c[4]);fillRect(g,{x,y+r-1,r,1},c[0]);}   // 隆起（左上が明るい）
+ for(int k=0;k<4;k++){const uint32_t h=sh2(uint32_t(k+seed),9u);const int yb=int(h%uint32_t(g.h+120))-60;if(yb+15<g.y0||yb-16>=g.y1)continue;   // 襞の y は yb±13（px は y-1 まで）
+  for(int x=0;x<g.w;x+=2){const int y=yb+int(std::lround(std::sin(float(x+ox)*.018f+float(k))*10.f+std::sin(float(x+ox)*.05f)*3.f));px(g,x,y,c[0]);px(g,x,y-1,c[3]);}}   // 襞
+ for(int n=fdiv(ox,cell*3);n<=fdiv(ox+g.w,cell*3);n++)for(int m=fdiv(oy+g.y0-cell*3-8,cell*3);m<=fdiv(oy+g.y1+8,cell*3);m++){const uint32_t h=sh2(uint32_t(n+seed),uint32_t(m*7+3));if(h%3u)continue;const int x=n*cell*3-ox+int((h>>4)%uint32_t(cell*3)),y=m*cell*3-oy+int((h>>10)%uint32_t(cell*3));
+  const int r=3+int((h>>16)%4u);disc(g,x,y,r,c[2]);disc(g,x-1,y-1,r-1,c[3]);px(g,x-r/2,y-r/2,c[4]);fillRect(g,{x,y+r-1,r,1},c[0]);}   // 隆起（左上が明るい。升の中の y から -6..+7 までに描く）
 }
 // 肉の輪（管の肋）。x 中心・幅 w。上下へ張り出して曲がる（管の断面の輪が奥行きで見える）
 inline void fleshRib(DunWall&D,int x,int w,int bend,uint16_t body,uint16_t hi,uint16_t sh){
  Surface&g=D.g;const int mid=g.h/2;
- for(int y=0;y<g.h;y+=3){const float t=float(y-mid)/float(mid);const int dx=int(t*t*float(bend));fillRect(g,{x-w/2-dx,y,w,3},body);fillRect(g,{x-w/2-dx,y,2,3},hi);fillRect(g,{x+w/2-dx-2,y,2,3},sh);}
+ for(int y=g.y0-g.y0%3;y<g.y1;y+=3){const float t=float(y-mid)/float(mid);const int dx=int(t*t*float(bend));fillRect(g,{x-w/2-dx,y,w,3},body);fillRect(g,{x-w/2-dx,y,2,3},hi);fillRect(g,{x+w/2-dx-2,y,2,3},sh);}
 }
 // 発光の血管 1 本（画面を横切る。パケット＝明るい玉が流れる）。y0 基準・amp 振れ・spd 流れる速さ・gold: 金（無ければシアン）
 inline void fleshVein(DunWall&D,int ox,int y0,int amp,uint32_t h,float spd,bool gold){
  Surface&g=D.g;const float tm=D.tm;const uint16_t dim=gold?rgb565(120,84,28):rgb565(20,100,112),mid=gold?rgb565(230,170,60):rgb565(48,200,206),hi=gold?rgb565(255,236,160):rgb565(190,255,250);
+ if(y0+int(float(amp)*1.4f)+70<g.y0||y0-int(float(amp)*1.4f)-70>=g.y1)return;   // 血管の y は y0±1.4amp。光の半径 18 の余裕を見て離れた帯では何もしない
  float prevU=0;int prevY=y0;
  for(int x=0;x<g.w;x+=2){const int wx=x+ox;const int y=y0+int(std::lround(std::sin(float(wx)*.021f+float(h&15u))*float(amp)+std::sin(float(wx)*.057f+float(h>>4&15u))*float(amp)*.4f));
   const float u=pmodf(float(wx)*.0042f-tm*spd,1.f);fillRect(g,{x,std::min(y,prevY),2,std::abs(y-prevY)+1},dim);
