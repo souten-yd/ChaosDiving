@@ -133,8 +133,12 @@ struct MusicFetch{TaskHandle_t task=nullptr;bool failed=false;volatile uint8_t s
 inline MusicFetch MF;
 inline void musicFetchBody(void*){
  for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
-  bool ok=MF.buf&&C.store.reader();   // 32KB ずつ読む（読み口の錠は 1 回の read の間だけ持つ。合間に loop がほかの素材を読める＝音の錠を持ったまま長く待たない）
-  for(uint32_t off=0;ok&&off<MF.n;off+=32768u){const uint32_t k=std::min<uint32_t>(32768u,MF.n-off);ok=C.store.reader()->read(MF.path,off,MF.buf+off,k);taskYIELD();}
+  // SD・本体: 32KB ずつ読む（読み口の錠は 1 回の read の間だけ持つ。合間に loop がほかの素材を読める）。
+  // Wi-Fi: 32KB ごとに 1 回の HTTP の取り寄せになり、港では 1 回 70〜714ms かかって 410KB に 7〜9 秒かかった（0.9.19 StopWatch）。最初の 32KB で道を見て、Wi-Fi なら残りを 1 回で取る
+  bool ok=MF.buf&&C.store.reader();bool http=false;
+  for(uint32_t off=0;ok&&off<MF.n;){uint32_t k=std::min<uint32_t>(32768u,MF.n-off);if(http)k=MF.n-off;
+   {edev::ReaderGuard g;ok=C.store.reader()->read(MF.path,off,MF.buf+off,k);if(off==0)http=launcher::assets::lastRoute()==1;}   // 錠は再帰なので、読んだ道を同じ錠の中で見る
+   off+=k;taskYIELD();}
   ok=ok&&engine::crc32(MF.buf,MF.n)==MF.crc;
   MF.ms=millis()-MF.t0;__asm__ __volatile__("memw":::"memory");MF.st=ok?2:3;}
 }
