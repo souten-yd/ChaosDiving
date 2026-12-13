@@ -629,7 +629,7 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
 inline void darkRun(const Surface&g,WRow&row,const uint8_t*b,int xa,int xb,int lvl,uint16_t v){   // b: bayRow の行。1 画素おきの面は偶数の画素だけ
  if(lvl<=0||xb<=xa)return;const int st=g.stepX();xa=g.firstX(xa);
  if(!row.sub){uint16_t*p=row.p;   // ふつうの面: 画素ごとの比べと分かれ道をやめる（網目は 8 画素で繰り返すので、塗る位置 o ごとに 8 画素おきに書く。書く画素は同じ。2026-12-14）
-  if(lvl>=16){for(int x=xa;x<xb;x++)p[x]=v;return;}
+  if(lvl>=16){int x=xa;if(xb-x>=4){if(reinterpret_cast<uintptr_t>(p+x)&2)p[x++]=v;const uint32_t w=uint32_t(v)|(uint32_t(v)<<16);for(;x+2<=xb;x+=2)std::memcpy(p+x,&w,4);}for(;x<xb;x++)p[x]=v;return;}   // 2 画素ずつ（4 バイト境界）で書く
   for(int o=0;o<8;o++){if(b[o]>=lvl)continue;int x=xa+((o-xa)&7);for(;x<xb;x+=8)p[x]=v;}return;}
  if(lvl>=16){for(int x=xa;x<xb;x+=st)row.set(x,v);return;}
  for(int x=xa;x<xb;x+=st)if(b[x&7]<lvl)row.set(x,v);
