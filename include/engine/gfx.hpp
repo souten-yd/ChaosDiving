@@ -118,8 +118,9 @@ inline void fill16(uint16_t*p,int n,uint16_t v){
  if(n<=0)return;
  if(n<4){for(int i=0;i<n;i++)p[i]=v;return;}
  if(reinterpret_cast<uintptr_t>(p)&2u){*p++=v;--n;}
- const uint32_t w=uint32_t(v)|(uint32_t(v)<<16);const int m=n>>1;
- for(int i=0;i<m;i++)std::memcpy(p+2*i,&w,4);   // p は 4 バイト境界（memcpy は別名の規則に触れず、1 回の 32 ビットの書き込みになる）
+ typedef uint32_t __attribute__((may_alias,aligned(4))) U32A;   // 別名の規則に触れない 4 バイト境界の 32 ビット（Xtensa で s32i 1 回）
+ const uint32_t w=uint32_t(v)|(uint32_t(v)<<16);const int m=n>>1;U32A*q=reinterpret_cast<U32A*>(p);
+ for(int i=0;i<m;i++)q[i]=w;   // memcpy の形は Xtensa の gcc が 1 バイトずつ 4 回（s8i）に落とし、ふつうのループより遅かった（2026-12-13 に出力で確かめた）
  if(n&1)p[n-1]=v;
 }
 inline void fillRect(Surface&s,Rect r,uint16_t c){
