@@ -658,6 +658,10 @@ inline void darkLitBand(const Surface&g,WRow&row,const uint8_t*b,int a0,int a1,c
  if(vc){darkRunVc(g,row,b,a0,eL,full,vc);darkRunVc(g,row,b,eR,a1,full,vc);}else{darkRun(g,row,b,a0,eL,full,v);darkRun(g,row,b,eR,a1,full,v);}
  const int st=g.stepX();
  for(int pass=0;pass<2;pass++){const int s0=pass?mR:eL,s1=pass?eR:mL;
+  if(!row.sub){uint16_t*p=row.p;
+   if(vc){for(int x=s0;x<s1;x++)if(lv[(uint32_t(dxx[x]+dy2)*k)>>16]>b[x&7])p[x]=vc[x>>2];}
+   else for(int x=s0;x<s1;x++)if(lv[(uint32_t(dxx[x]+dy2)*k)>>16]>b[x&7])p[x]=v;
+   continue;}
   for(int x=g.firstX(s0);x<s1;x+=st){const int lvl=lv[(uint32_t(dxx[x]+dy2)*k)>>16];if(lvl>b[x&7])row.set(x,vc?vc[x>>2]:v);}}
 }
 inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circleR=0,const Scenery*S=nullptr){
