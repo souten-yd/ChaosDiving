@@ -697,12 +697,15 @@ static bool scrTouch(int x,int y,uint32_t now){
 //  ページのある画面（図鑑・目標・星船の記録・海図）は A＝次 ▶・B＝前 ◀。研究室は A/B で見出しを送る。ウキの強化は A＝次。
 //  どこでも触れば進む画面（題・新しい魚・結果の段・まとめ）は A/B でも進む。ほかの画面では何もしない（押し間違いで売る・強くするが起きない）
 // 物理ボタンで設定を開く・閉じる（launcher_keys.h。全アプリ共通の決まり: CoreS3 電源の短押し・StopWatch 2 キー長押し）。
-// 港と港から入る画面（工房・図鑑・海図・研究・研究室・目標・技）から開ける（港へ戻して開く）。潜水・釣り・結果・店・ドローンの最中と、題・案内・嵐の確認の間は開かない
+// 題の画面・港と港から入る画面（工房・図鑑・海図・研究・研究室・目標・技）から開ける（港へ戻して開く）。潜水・釣り・結果・店・ドローンの最中と、案内・嵐の確認の間は開かない
 static void settingsByKey(){
- if(!launcher::settingsKey()||!saveOK||!scrActive())return;
+ if(!launcher::settingsKey())return;
+ Serial.printf("[set] key scene=%d title=%d guide=%d storm=%d plates=%d open=%d\n",int(game.scene),int(scrfw::Z.title),int(guide.active),int(stormConfirm),int(setPlates()),int(setOpen));   // 開かないときの切り分け
+ if(!saveOK||!scrActive())return;
  if(setShown()){if(board::round&&setPage)setPage=0;setOpen=false;draw();return;}
  switch(game.scene){case Scene::Harbor:case Scene::Workshop:case Scene::Journal:case Scene::Chart:case Scene::Research:case Scene::Lab:case Scene::Goals:case Scene::Skills:break;default:return;}
- if(stormConfirm||guide.active||scrfw::Z.title||!setPlates())return;
+ if(stormConfirm||guide.active||!setPlates())return;
+ scrfw::Z.title=false;   // 題の画面からも開く（題を閉じて港の上に出す）
  game.scene=Scene::Harbor;setOpen=true;setPage=0;draw();
 }
 static void scrKeys(uint32_t now){
