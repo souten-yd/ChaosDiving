@@ -155,6 +155,9 @@ inline bool startFetchTask(MusicFetch&F,const char*name,UBaseType_t prio=1){
 inline bool startMusicFetch(){return startFetchTask(MF,"cdmusic");}
 // 裏で取り始める（loop から）。fetchPlan が通り、入れ物が取れたら true
 inline bool beginFetch(MusicFetch&F,const char*name,const char*path,engine::Kind kind,UBaseType_t prio=1){
+ // SD・本体の道（安い読み口）では裏で読まない: CoreS3 の SD は画面と同じ SPI で、読む前の SdSource::quiesce（M5.Display.endWrite）を裏のタスクが呼ぶと、表の持つ SPI の錠を裏が返して落ちる（2026-12-13 0.9.21・0.9.22 CoreS3 で潜水中に assert xTaskPriorityDisinherit）。表で読む（0.9.20 までと同じ）
+ // Wi-Fi の道でも、SD のある機器は取った物を SD へ書き戻す（shim の chain.sink）ので同じく落ちうる。SD のある機器（CoreS3＝丸くない画面）では裏で取らない
+ if(!board::round||(C.store.reader()&&C.store.reader()->cheapRandomRead()))return false;
  if(F.st)return false;uint32_t n=0,crc=0;if(C.store.holds(path)||!C.store.fetchPlan(path,kind,n,crc)||!startFetchTask(F,name,prio))return false;
  uint8_t*b=(uint8_t*)C.store.allocRaw(n);if(!b)return false;
  std::strncpy(F.path,path,sizeof F.path-1);F.buf=b;F.n=n;F.crc=crc;F.t0=millis();__asm__ __volatile__("memw":::"memory");F.st=1;xTaskNotifyGive(F.task);return true;
