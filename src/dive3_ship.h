@@ -29,7 +29,7 @@ inline void ditherRect(Surface&g,int x,int y,int w,int h,uint16_t c,int lvl){
   // 行の網目を 8 画素ぶんの bit に畳む（画素ごとの比較をやめる）。全部立つ（lvl>=16）・全部空の行は分岐なしで書く／飛ばす
   const uint8_t*b=bayRow(g,j);unsigned m=0;for(int k=0;k<8;k++)m|=unsigned(b[k]<lvl)<<k;
   if(!m)continue;
-  if(m==0xFFu){if(!row.sub){uint16_t*q=row.p;for(int i=r.x;i<xe;i++)q[i]=v;}else for(int i=r.x;i<xe;i++)row.set(i,v);continue;}
+  if(m==0xFFu){if(!row.sub)fill16(row.p+r.x,xe-r.x,v);else for(int i=r.x;i<xe;i++)row.set(i,v);continue;}
   if(!row.sub){uint16_t*q=row.p;for(int k=0;k<8;k++)if((m>>k)&1u)for(int i=r.x+((k-r.x)&7);i<xe;i+=8)q[i]=v;}   // 立っている位相ごとに 8 画素おきに書く（比較なし）
   else for(int i=r.x;i<xe;i++)if((m>>(i&7))&1u)row.set(i,v);}
 }
