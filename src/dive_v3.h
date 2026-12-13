@@ -6,6 +6,18 @@
 #include "dive3_round.h"
 #include "chaos/dive_result.hpp"
 #include <esp_heap_caps.h>
+// 隣の区を裏で前もって作る係（Game::startPrep が渡す仕事を走らせる）。core 1・優先度 1（壁の絵・曲を裏で取る係と同じ）。タスクは消さず、1 度だけ作る
+namespace nbw {
+inline TaskHandle_t task=nullptr;inline bool failed=false;inline void(*fn)(void*)=nullptr;inline void*arg=nullptr;inline uint32_t hiWater=0;
+inline void body(void*){for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);auto f=__atomic_load_n(&fn,__ATOMIC_ACQUIRE);if(f)f(arg);
+  const uint32_t hw=uxTaskGetStackHighWaterMark(nullptr);if(!hiWater||hw<hiWater){hiWater=hw;Serial.printf("[nbw] stack free min=%u\n",unsigned(hw));}}}
+inline bool run(void(*f)(void*),void*a){
+ if(!task&&!failed){const uint32_t ss=20480;StaticTask_t*tcb=(StaticTask_t*)heap_caps_malloc(sizeof(StaticTask_t),MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);StackType_t*stk=(StackType_t*)heap_caps_malloc(ss,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+  if(tcb&&stk)task=xTaskCreateStaticPinnedToCore(body,"cdnbprep",ss,nullptr,1,stk,tcb,1);
+  if(!task){failed=true;if(tcb)heap_caps_free(tcb);if(stk)heap_caps_free(stk);}Serial.printf("[nbw] task=%d\n",task!=nullptr);}
+ if(!task)return false;arg=a;__atomic_store_n(&fn,f,__ATOMIC_RELEASE);xTaskNotifyGive(task);return true;}
+inline void wait(){vTaskDelay(1);}
+}
 namespace v3fw {
 using namespace engine;
 // 効果音（sfx_<名前>.cda）。決まりが ev() で出す名前のうち、素材があるもの。無ければ鳴らさない
@@ -88,7 +100,7 @@ inline void enter(const chaos::Game&gm){
  const dive3::SeaSpec sea{chaos::seaSeedOf(gm.permanent),chaos::startZone(gm.permanent),chaos::litZones(gm.permanent),uint16_t(gm.permanent.dunLooted),gm.permanent.costumeWorn};
  {const auto td=chaos::tide(gm.permanent);const dive3::Wx wx=gm.permanent.day==7?dive3::Wx::Storm:td==chaos::Tide::Clear?dive3::Wx::Clear:td==chaos::Tide::Haze?dive3::Wx::Haze:dive3::Wx::Rain;   // 天気（潮と日から。一枚絵と同じ決まり）
   const dive3::Effects fx=gm.diveEffects();   // 装備の効果（rig.hpp。外からの補正はここで足す）
-  D.g=new dive3::Game(seed?seed:1,fx.cap+2,nullptr,int(gm.permanent.day),1.f,1.f,nullptr,wx,&fx,&sea);}if(board::round)D.g->setView(dive3::VIEW_ROUND);applyGfx();D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
+  D.g=new dive3::Game(seed?seed:1,fx.cap+2,nullptr,int(gm.permanent.day),1.f,1.f,nullptr,wx,&fx,&sea);}if(board::round)D.g->setView(dive3::VIEW_ROUND);applyGfx();D.g->prepRun=nbw::run;D.g->prepWait=nbw::wait;D.g->start();   // かごは道具の「かご」の段階で広がる（6/8/10 + 2）
  // 効果音は潜水の本体（Game）を作った後に読む（PSRAM が足りなければ読まずに鳴らさない。store の keepFreeSfx）
  for(int i=0;i<kSfxN;i++){char p[48];snprintf(p,sizeof p,"sfx_%s",kSfx[i]);for(char*q=p;*q;q++)if(*q=='.')*q='_';strncat(p,".cda",sizeof p-strlen(p)-1);   /* 拡張子の "." は残す（前は sfx_jingle_return_cda を探して失敗していた） */D.ok[i]=C.store.clip(p,D.clip[i]);D.playedAt[i]=0;}
  // 飾り（spr_deco 1.6MB）は最後に、曲の分（約 1MB）を残せるときだけ読む。足りなければ飾りなしで動く（StopWatch の ELF: 効果音と曲を先に）

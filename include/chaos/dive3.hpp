@@ -215,6 +215,8 @@ public:
  double shownCount=0;float countBump=0;   // 取った数の見せ方（勢いよく増える字）
  Stats stats;Diver d;std::vector<Fish> fish;std::vector<Shard> shards;std::vector<Beacon> beacons;std::vector<Lamp> lamps;std::vector<School> schools;
  const Current* inCurrent=nullptr;Rng rnd;
+ using PrepRun=bool(*)(void(*)(void*),void*);   // 裏で fn(arg) を走らせる。走らせられなければ false
+ PrepRun prepRun=nullptr;void(*prepWait)()=nullptr;   // 実機が渡す（無ければ前もって作らない）
  Game(const Game&)=delete;Game& operator=(const Game&)=delete;   // 魚へのポインタを持つので写さない
  // seabed: この潜水の海底（海のシードから generateZone で作ったもの。無ければ手描きの地図）。day: 日（魚の置き場所が日ごとに変わる）。count/size: 魚の数・群れの大きさの倍率（天気など）
  Seabed sb;BiomeParams biome;int day=1;
@@ -307,12 +309,13 @@ private:
   void populate(float count,float size){popCount=count;popSize=size;populateZone(sb,count,size);}
  int tagZone=0;
  // 1 区ぶんの魚・群れ・かけら・星を置く（連なりでは座標を区の位置へずらし、区の番号を付ける＝手放すとき区ごとに消せる）
- void populateZone(const Seabed&z,float count,float size){
+ void populateZone(const Seabed&z,float count,float size,const std::vector<Placed>*pre=nullptr){   // pre: 裏で前もって計算した spawn の結果（同じ入力の物）
   if(dun>=0){populateDun(z);return;}
   const BiomeParams bp=sea12?zoneParams(sea.seed,z.zone):biome;const int zi=sea12?z.zone:0;const float off=sea12?float(z.zone*COLS):0.f;
   Fish* base=fish.data();tagZone=zi;
   if(wx==Wx::Storm)size*=StormGroup;
-  for(auto&o0:spawn(z,bp,day,count,size,wx)){
+  std::vector<Placed> own;if(!pre){own=spawn(z,bp,day,count,size,wx);pre=&own;}
+  for(auto&o0:*pre){
    Placed o=o0;o.c+=off;const size_t nf0=fish.size();
    switch(o.kind){
     case ObjKind::School:
@@ -532,7 +535,24 @@ private:
   if(dist2(d.x,d.y,homeExit.x,homeExit.y)>84.f*84.f)dunArm=true;
  }
  static float dist2(float ax,float ay,float bx,float by){return (ax-bx)*(ax-bx)+(ay-by)*(ay-by);}
- void loadNeighbor(int zi){nb=makeZone(zi);nbOn=true;bindWorld();populateZone(nb,popCount,popSize);rebuildSites();++zoneSerial;}
+ void loadNeighbor(int zi){
+  if(prep&&prep->zone==zi&&prep->st()!=0){while(prep->st()==1&&prepWait)prepWait();}   // 裏で作っている途中なら待つ（作り直すより短い）
+  if(prep&&prep->st()==2&&prep->zone==zi){nb=std::move(prep->z);nbOn=true;bindWorld();populateZone(nb,popCount,popSize,&prep->sp);prep->sp.clear();prep->set(0);}
+  else{nb=makeZone(zi);nbOn=true;bindWorld();populateZone(nb,popCount,popSize);}
+  rebuildSites();++zoneSerial;}
+ // ---- 隣の区を裏で前もって作る（海の区だけ）。裏では地形・区の仕上げ・魚の置き場の計算だけをし、Game の状態は書かない（魚を入れるのは loadNeighbor）
+ struct NbPrep{int state=0;int zone=-1;Seabed z;std::vector<Placed> sp;void(*wait)()=nullptr;   // state: 0 空き・1 作っている・2 できた。受け渡しは __atomic（取得・解放。Xtensa では memw 付きの読み書き。std::atomic は ELF で使えない）
+  int st()const{return __atomic_load_n(&state,__ATOMIC_ACQUIRE);}void set(int v){__atomic_store_n(&state,v,__ATOMIC_RELEASE);}
+  ~NbPrep(){while(st()==1&&wait)wait();}};
+ static constexpr float PrepM=LoadM+6.f*TILE;   // 前もって作り始める距離（端から）
+ static void prepBody(void*a){Game&G=*static_cast<Game*>(a);NbPrep&P=*G.prep;
+  Seabed z=generateSeaZone(G.sea.seed,P.zone);G.prepZone(z);   // 道のり（gateCost）は startPrep が先に用意したので、ここでは読むだけ
+  float size=G.popSize;if(G.wx==Wx::Storm)size*=StormGroup;
+  P.sp=spawn(z,zoneParams(G.sea.seed,z.zone),G.day,G.popCount,size,G.wx);P.z=std::move(z);P.set(2);}
+ void startPrep(int zi){
+  if(!prep)prep.reset(new NbPrep());const int ps=prep->st();if(ps==1||(ps==2&&prep->zone==zi))return;
+  ensureGateCost(zi);prep->zone=zi;prep->wait=prepWait;prep->sp.clear();prep->set(1);
+  if(!prepRun(&prepBody,this))prep->set(0);}
  // 潜水士のいる区に合わせて、いまの区・隣の区を入れ替え・読み込み・手放しする（毎コマ呼ぶ。区が変わらなければ何もしない）
  void syncZones(){
   if(!sea12)return;
@@ -549,6 +569,8 @@ private:
    if(want==nb.zone){}
    else{const float away=nb.zone<z?lx:WW-lx;if(away>UnloadM||nb.zone==z){dropZone(nb.zone);nbOn=false;bindWorld();rebuildSites();++zoneSerial;}}
   }
+  if(prepRun&&dun<0){int pw=-1;if(lx<PrepM&&z>0)pw=z-1;else if(WW-lx<PrepM&&z<nz-1)pw=z+1;
+   if(pw>=0&&pw!=want&&!(nbOn&&nb.zone==pw))startPrep(pw);}   // 読む距離の少し手前で、隣の区を裏で作り始める
   if(!nbOn&&want>=0)loadNeighbor(want);
  }
  // ---- 粒・輪・文字
@@ -1159,5 +1181,6 @@ public:
   r.stars=rescued?0:autoReturned?1:score>=900?3:score>=450?2:1;   // 自動帰還は星 1（代償）
   return r;
  }
+ std::unique_ptr<NbPrep> prep;   // 最後に置く（最初に壊れ、裏が終わるのを待ってから残りを壊す）
 };
 }
