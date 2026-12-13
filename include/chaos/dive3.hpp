@@ -188,6 +188,8 @@ constexpr float BTN_X=258,BTN_Y=182,BTN_W=58,BTN_H=54;   // 右下の浮上ボ�
 struct ViewSpec{int w,h;float bx,by,bw,bh;float basketX,basketY;float coinX,coinY;};
 inline constexpr ViewSpec VIEW_CORE{SW,SH,BTN_X,BTN_Y,BTN_W,BTN_H,268,14,250,30};
 inline constexpr ViewSpec VIEW_ROUND{466,466,203,400,60,40,416,119,300,50};
+// StopWatch の画質「中・軽」（2026-12-13 利用者「CoreS3 相当にしてほしい」）: 世界を 311x311 で描いて 1.5 倍に広げる。決まりの画面は VIEW_ROUND の 2/3（ボタン・かご・売値の印は丸い面の同じ場所）
+inline constexpr ViewSpec VIEW_ROUND_C3{311,311,203/1.5f,400/1.5f,60/1.5f,40/1.5f,416/1.5f,119/1.5f,300/1.5f,50/1.5f};
 // ダンジョンへ入る条件（WORLD_PLAN 4）。足りない物の bit を返す（0=入れる）。D4 星船の格納庫はライト 2 段・D7 落ちた軌道塔は推進 2 段・D8 核への回廊は防衛の盾と姿勢制御（スーツの鍵）と嵐の日
 // 段は装備の段にスキル・スーツの補正を足した値（Effects）で見る＝ライト 2 段は半径 124px 以上・推進 2 段は泳ぎ 1.10 倍以上
 inline int dunNeed(int id,const Effects&fx,bool storm){

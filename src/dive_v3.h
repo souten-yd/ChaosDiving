@@ -42,10 +42,11 @@ inline uint8_t gfxPreset(int k){return k==0?0:k==1?GfxHalf:uint8_t(GfxHalf|v3::V
 inline uint8_t gfxOpts(){return gfxLevel<=2?gfxPreset(gfxLevel):gfxCustom;}
 inline bool gfxCompose=true;   // 中・軽の送り方: HUD の升だけを丸い面へ広げ、ほかは送るときに半分の面から作る（試し: t gfxsend 0/1。0 は世界を丸い面へ全部広げる）
 // 半分の面（233x233・PSRAM 約 106KB）と HUD の升の印を 2 組。core 0 が 1 組を読んで送る間に、core 1 がもう 1 組へ次のコマを描く。中・軽の潜水の間だけ持つ
-struct ComposeCtx{const uint16_t*H=nullptr;const v3::HudMask*M=nullptr;};
-struct HalfSet{uint16_t*buf[2]{};v3::HudMask*mask[2]{};ComposeCtx ctx[2];int cur=0;bool compose=false;};
+struct ComposeCtx{const uint16_t*H=nullptr;const v3::HudMask*M=nullptr;bool c3=false;};
+inline bool gfxC3=true;   // 中・軽の世界の描き方: true=CoreS3 相当（311 で描いて 1.5 倍・2026-12-13 利用者の決定）、false=1 画素おきに 233（見える範囲は高と同じ。試し: t gfxc3 0/1）
+struct HalfSet{uint16_t*buf[2]{};v3::HudMask*mask[2]{};ComposeCtx ctx[2];int cur=0;bool compose=false,c3=false;};
 inline HalfSet HS;
-inline void composeCb(void*c,const uint16_t*F,uint16_t*out,int y,int x0,int x1){const auto*k=static_cast<const ComposeCtx*>(c);v3::composeRow(out,y,x0,x1,F,k->H,*k->M);}
+inline void composeCb(void*c,const uint16_t*F,uint16_t*out,int y,int x0,int x1){const auto*k=static_cast<const ComposeCtx*>(c);v3::composeRow(out,y,x0,x1,F,k->H,*k->M,k->c3);}
 inline bool halfOn(){return board::round&&D.roundCv&&HS.buf[0];}
 inline void freeHalf(){
  if(!HS.buf[0]&&!HS.buf[1]&&!HS.mask[0]&&!HS.mask[1])return;
@@ -61,10 +62,10 @@ inline void applyGfx(){
  const bool want=(o&GfxHalf)&&D.roundCv;
  freeHalf();
  if(want){bool ok=true;
-  for(int i=0;i<2&&ok;i++){HS.buf[i]=(uint16_t*)heap_caps_malloc(size_t(v3::HW)*v3::HW*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);HS.mask[i]=(v3::HudMask*)heap_caps_malloc(sizeof(v3::HudMask),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);ok=HS.buf[i]&&HS.mask[i];}
+  for(int i=0;i<2&&ok;i++){HS.buf[i]=(uint16_t*)heap_caps_malloc(gfxC3?size_t(v3::CW)*v3::CW*2:size_t(v3::HW)*v3::HW*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);HS.mask[i]=(v3::HudMask*)heap_caps_malloc(sizeof(v3::HudMask),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);ok=HS.buf[i]&&HS.mask[i];}
   if(!ok){freeHalf();Serial.println("[dive3] half canvas failed -> gfx high");}
-  else{HS.compose=gfxCompose&&v2::C.pres.asyncSend&&v2::C.pres.startAsync()&&v2::C.pres.composeReady();}}
- D.g->setView(dive3::VIEW_ROUND);   // 中・軽も見える範囲は高と同じ（1 画素おきに描く・2026-12-13 利用者「世界を広く」）
+  else{HS.c3=gfxC3;HS.compose=gfxCompose&&v2::C.pres.asyncSend&&v2::C.pres.startAsync()&&v2::C.pres.composeReady();}}
+ D.g->setView(halfOn()&&HS.c3?dive3::VIEW_ROUND_C3:dive3::VIEW_ROUND);   // 中・軽は CoreS3 相当の見える範囲（2026-12-13 利用者）。高と 1 画素おきの形は 466 の画面
 }
 inline bool wanted(){return v2::active()&&!D.roundFail;}   // 丸い画面の面が取れなかったときは、その潜水だけ従来の絵で遊ぶ
 inline bool active(){return D.on;}
@@ -127,7 +128,8 @@ inline void pollTouch(){
  // 画面の座標（決まりの画面）へ。丸い画面は 466 の画素のまま（1 倍）。指の最初の置き場は円の内側（半径 217）だけ
  float fx,fy;bool inside;
  if(board::round){float px_=float(tdx-(M5.Display.width()-v3::RW)/2),py_=float(tdy-(M5.Display.height()-v3::RH)/2);fx=px_;fy=py_;
-  float dx=px_-v3::RC,dy=py_-v3::RC;inside=dx*dx+dy*dy<=217.f*217.f;}
+  float dx=px_-v3::RC,dy=py_-v3::RC;inside=dx*dx+dy*dy<=217.f*217.f;
+  if(halfOn()&&HS.c3){fx/=1.5f;fy/=1.5f;}}   // CoreS3 相当: 決まりの画面は 311（丸い面の 2/3）
  else{int x=tdx-board::ox(),y=tdy-board::oy();fx=float(x);fy=float(y);inside=x>=0&&x<dive3::SW&&y>=0&&y<dive3::SH;}
  const float VW=float(D.g->vs.w),VH=float(D.g->vs.h);
  if(d.wasPressed()){if(inside){D.down=true;D.lx=fx;D.ly=fy;D.g->down(D.lx,D.ly);}}
@@ -247,8 +249,8 @@ inline bool frame(uint32_t now,chaos::Game&gm){
  auto*buf=D.roundCv?C.pres.drawBuffer():(uint16_t*)C.canvas.getBuffer();if(!buf)return false;   // 丸い画面は Flip の送っていない方の面へ描く
  v2::audioUnlock();   // 描く・送る間は core 0 が音を混ぜる（dive_v2.h の音の錠）
  if(board::round){Surface out(buf,v3::RW,v3::RH,true);if(roundSpanUse)out.span=v3::roundSpan();
-  if(halfOn()){const int c=HS.cur;Surface h=v3::subSurface(HS.buf[c],true,roundSpanUse);
-   if(HS.compose){v3::drawDiveRound(out,*D.V,*D.g,&h,HS.mask[c]);HS.ctx[c]={HS.buf[c],HS.mask[c]};C.pres.setCompose(composeCb,&HS.ctx[c]);}   // 送りが HUD の升以外を半分の面から作る
+  if(halfOn()){const int c=HS.cur;Surface h=HS.c3?v3::c3Surface(HS.buf[c],true,roundSpanUse):v3::subSurface(HS.buf[c],true,roundSpanUse);
+   if(HS.compose){v3::drawDiveRound(out,*D.V,*D.g,&h,HS.mask[c]);HS.ctx[c]={HS.buf[c],HS.mask[c],HS.c3};C.pres.setCompose(composeCb,&HS.ctx[c]);}   // 送りが HUD の升以外を半分の面から作る
    else v3::drawDiveRound(out,*D.V,*D.g,&h);
    HS.cur^=1;}
   else v3::drawDiveRound(out,*D.V,*D.g);C.pres.push();v2::audioLock();return false;}

@@ -776,6 +776,7 @@ static void testCommand(const char*c){
  else if(!strcmp(c,"stack")){Serial.printf("T STACK free_min=%u heap=%u psram=%u\n",unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(ESP.getFreeHeap()),unsigned(ESP.getFreePsram()));}
  else if(!strncmp(c,"rspan",5)){if(c[5]==' ')v3fw::roundSpanUse=atoi(c+6)!=0;Serial.printf("T RSPAN use=%d\n",int(v3fw::roundSpanUse));}
  else if(!strncmp(c,"rdma",4)){if(c[4]==' ')v2::C.pres.sendDma(atoi(c+5)!=0);Serial.printf("T RDMA on=%d\n",int(v2::C.pres.sendDmaOn()));}   // 丸い画面の送りを内蔵 RAM の 2 つの入れ物で DMA（試し）
+ else if(!strncmp(c,"gfxc3",5)){if(c[5]==' '){v3fw::gfxC3=atoi(c+6)!=0;v3fw::applyGfx();}Serial.printf("T GFXC3 on=%d\n",int(v3fw::HS.c3));}   // 中・軽の世界: 1=CoreS3 相当（311 を 1.5 倍）・0=1 画素おきの 233（測りのとき）
  else if(!strncmp(c,"gfxsend",7)){if(c[7]==' '){v3fw::gfxCompose=atoi(c+8)!=0;v3fw::applyGfx();}Serial.printf("T GFXSEND compose=%d on=%d\n",int(v3fw::gfxCompose),int(v3fw::HS.compose));}   // 中・軽の送り方の試し
  else if(!strncmp(c,"gfxc",4)){if(c[4]==' '){v3fw::gfxCustom=uint8_t(strtoul(c+5,nullptr,16)&0x3F);v3fw::gfxLevel=3;v3fw::applyGfx();}Serial.printf("T GFXC level=%d custom=%02x\n",int(v3fw::gfxLevel),unsigned(v3fw::gfxCustom));}   // カスタムの項目の試し（16 進。20=半分・01 光の筋・02 水の色・04 遠景・08 飾り・10 漂う粒を省く）
  else if(!strcmp(c,"tl"))v3fw::printTl();
