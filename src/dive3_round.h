@@ -79,10 +79,26 @@ inline uint64_t roundProfUs[3]{};   // 丸い画面の計測（d3clock のとき
 // 1 画素おきの面（2026-12-13 利用者「世界を広く・潜水士もその分小さく」）: HW x HW の入れ物を、座標は丸い面（RW x RH）のまま 1 画素おきに描く面にする。
 // 見える範囲・決まりの視野は VIEW_ROUND のまま（大きさも 466 と同じ）。等倍の絵の偶数の画素だけを描いた物になる
 inline Surface subSurface(uint16_t*buf,bool sw,bool useSpan=true){Surface s(buf,RW,RH,sw,HW);s.sub=true;if(useSpan)s.span=roundSpan();return s;}
-inline const uint16_t* halfRow(const Surface&s,int Y){return s.sub?s.px+size_t(Y>>1)*s.stride:s.row(Y>>1);}   // 丸い面の行 Y に当たる入れ物の行
+// ---- 画質「中・軽」の CoreS3 相当（2026-12-13 利用者の決定）: 世界を CW x CW（311）のふつうの面へ等倍で描き、丸い面（466）へ 1.5 倍に広げる（最近傍）。
+// 見える範囲は CoreS3（320）とほぼ同じで、潜水士・魚は高の 1.5 倍に見える。1.5 倍は網目（2 画素）が 3 画素で繰り返すので、2 画素ずつずらす奥の海はちらつかない
+constexpr int CW=311;
+inline bool isC3(const Surface&s){return !s.sub&&s.w==CW;}
+inline const uint16_t* c3X(){static uint16_t t[RW];static bool made=false;if(!made){for(int x=0;x<RW;x++)t[x]=uint16_t(x*2/3);made=true;}return t;}   // 丸い面の列 → 311 の列
+inline int c3Y(int Y){return Y*2/3;}
+// 311 の面で見える横の範囲（丸い面の roundSpan を写した物）
+inline const int16_t* c3Span(){
+ static int16_t t[2*CW];static bool made=false;
+ if(!made){const int16_t*r=roundSpan();for(int y=0;y<CW;y++){t[2*y]=int16_t(CW);t[2*y+1]=0;}
+  for(int Y=0;Y<RH;Y++){const int a=r[2*Y],b=r[2*Y+1];if(a>=b)continue;const int y=c3Y(Y);t[2*y]=int16_t(std::min<int>(t[2*y],a*2/3));t[2*y+1]=int16_t(std::max<int>(t[2*y+1],(b-1)*2/3+1));}
+  for(int y=0;y<CW;y++)if(t[2*y]>=t[2*y+1])t[2*y]=t[2*y+1]=0;made=true;}
+ return t;
+}
+inline Surface c3Surface(uint16_t*buf,bool sw,bool useSpan=true){Surface s(buf,CW,CW,sw);if(useSpan)s.span=c3Span();return s;}
+inline const uint16_t* halfRow(const Surface&s,int Y){if(isC3(s))return s.row(c3Y(Y));return s.sub?s.px+size_t(Y>>1)*s.stride:s.row(Y>>1);}   // 丸い面の行 Y に当たる入れ物の行
 // 半分の面 src（HW x HW）を丸い面 dst（RW x RH）へ 2 倍に広げる（最近傍）。dst.span があれば見える範囲だけ書く（左右は偶数へ広げる）。
 // 1 画素を 32 ビットで 2 つ書く（PSRAM への書き込みの数を半分に）
 inline void upscale2(Surface&dst,const Surface&src){   // src の帯（src.y0..y1）の分だけ（dst の 2*y0..2*y1 の行。sub の面は y0..y1 がそのまま丸い面の行）
+ if(isC3(src)){const uint16_t*X=c3X();for(int Y=0;Y<RH;Y++){int a=0,b=RW;if(dst.span){a=dst.span[2*Y];b=dst.span[2*Y+1];if(a>=b)continue;}const uint16_t*s=halfRow(src,Y);uint16_t*d=dst.row(Y);for(int x=a;x<b;x++)d[x]=s[X[x]];}return;}   // CoreS3 相当: 1.5 倍
  const int ya=src.sub?src.y0:2*src.y0,yb=src.sub?src.y1:2*src.y1;
  for(int Y=ya;Y<yb&&Y<RH;Y++){int a=0,b=RW;if(dst.span){a=dst.span[2*Y];b=dst.span[2*Y+1];if(a>=b)continue;a&=~1;b=std::min(RW,(b+1)&~1);}
   const uint16_t*s=halfRow(src,Y);uint16_t*d=dst.row(Y);
@@ -257,11 +273,16 @@ inline void upscaleMarked(Surface&F,const Surface&H,const HudMask&M){
  constexpr int TW=Surface::kMarkW,TH=Surface::kMarkH;
  for(int Y=0;Y<RH;Y++){const uint8_t*mr=M.m+(Y/TH)*HudMask::NC;int a=0,b=RW;if(F.span){a=F.span[2*Y];b=F.span[2*Y+1];if(a>=b)continue;}
   const uint16_t*s=halfRow(H,Y);uint16_t*d=F.row(Y);
+  if(isC3(H)){const uint16_t*X=c3X();for(int t=a/TW;t*TW<b;t++){if(!mr[t])continue;const int x0=std::max(a,t*TW),x1=std::min(b,(t+1)*TW);for(int x=x0;x<x1;x++)d[x]=s[X[x]];}continue;}
   for(int t=a/TW;t*TW<b;t++){if(!mr[t])continue;const int x0=std::max(a,t*TW)&~1,x1=std::min(RW,std::min(b,(t+1)*TW)+1)&~1;for(int x=x0;x<x1;x+=2){const uint16_t v=s[x>>1];d[x]=v;d[x+1]=v;}}}
 }
 // 送る 1 行（行 Y の [x0,x1)）を out へ作る: 印のある升は F から、ほかは半分の面 H を 2 倍に。F・H は丸い面・半分の面の画素（行の幅 RW・HW）
-inline void composeRow(uint16_t*out,int Y,int x0,int x1,const uint16_t*F,const uint16_t*H,const HudMask&M){
- constexpr int TW=Surface::kMarkW,TH=Surface::kMarkH;const uint8_t*mr=M.m+(Y/TH)*HudMask::NC;const uint16_t*fr=F+size_t(Y)*RW;const uint16_t*hr=H+size_t(Y>>1)*HW;
+inline void composeRow(uint16_t*out,int Y,int x0,int x1,const uint16_t*F,const uint16_t*H,const HudMask&M,bool c3=false){   // c3: H は CoreS3 相当の 311 の面（1.5 倍）
+ constexpr int TW=Surface::kMarkW,TH=Surface::kMarkH;const uint8_t*mr=M.m+(Y/TH)*HudMask::NC;const uint16_t*fr=F+size_t(Y)*RW;
+ if(c3){const uint16_t*hr=H+size_t(c3Y(Y))*CW;const uint16_t*X=c3X();
+  for(int x=x0;x<x1;){const int t=x/TW,xe=std::min(x1,(t+1)*TW);if(mr[t]){std::memcpy(out+(x-x0),fr+x,size_t(xe-x)*2);x=xe;}else for(;x<xe;x++)out[x-x0]=hr[X[x]];}
+  return;}
+ const uint16_t*hr=H+size_t(Y>>1)*HW;
  for(int x=x0;x<x1;){const int t=x/TW,xe=std::min(x1,(t+1)*TW);
   if(mr[t]){std::memcpy(out+(x-x0),fr+x,size_t(xe-x)*2);x=xe;}else for(;x<xe;x++)out[x-x0]=hr[x>>1];}
 }
@@ -277,12 +298,12 @@ inline Pt drawWorldRound(Surface&out,View&V,const Game&G,Surface*half){
  if(G.state==State::Surface)rect(w,0,0,w.w,w.h,C.w,std::min(16u,A16(clampf(G.endT/1.5f,0,1)*.85f)));
  return c0;
 }
-inline void drawOverlayRound(Surface&out,View&V,const Game&G,bool half,int cx,int cy,bool worldOnHalf=false){   // half: 決まりの座標が半分（2 倍の位置へ）。worldOnHalf: 世界の上の物は世界の面へ描いた
- const Col&C=col();const float tm=G.time;const Diver&d=G.d;const int k=half?2:1;
+inline void drawOverlayRound(Surface&out,View&V,const Game&G,float k,int cx,int cy,bool worldOnHalf=false){   // half: 決まりの座標が半分（2 倍の位置へ）。worldOnHalf: 世界の上の物は世界の面へ描いた
+ const Col&C=col();const float tm=G.time;const Diver&d=G.d;const bool half=k!=1.f;   // k: 決まりの座標から丸い面への倍率（CoreS3 相当は 1.5）
  // 世界の上の物（指の印・波紋・売値の文字・救助）
- if(G.ptr.on&&G.ptr.kind==PtrKind::Charge){int x0=int(G.ptr.x0)*k,y0=int(G.ptr.y0)*k;rect(out,x0-3,y0,7,1,C.w);rect(out,x0,y0-3,1,7,C.w);}
+ if(G.ptr.on&&G.ptr.kind==PtrKind::Charge){int x0=int(G.ptr.x0*k),y0=int(G.ptr.y0*k);rect(out,x0-3,y0,7,1,C.w);rect(out,x0,y0-3,1,7,C.w);}
  for(auto&p:G.pops)if(p.screen)drawPop(out,V,p,p.sx*k,p.sy*k);
- for(auto&r:G.ripples)circ(out,int(r.x*k),int(r.y*k),int(3+r.t*50),C.w,0,0,r.t>.18f?A16(.4f):16u);
+ for(auto&r:G.ripples)circ(out,int(r.x*k),int(r.y*k),int((3+r.t*50)*k),C.w,0,0,r.t>.18f?A16(.4f):16u);
  if(!half&&!worldOnHalf&&G.state==State::Rescue)spr(out,V.art.uki,unsigned(int(tm*8))%4,int(std::lround(d.x))-cx+26,int(std::lround(d.y))-cy-34+std::sin(tm*6)*2);
  if(!half&&!worldOnHalf&&G.state==State::Surface)rect(out,0,0,RW,RH,C.w,std::min(16u,A16(clampf(G.endT/1.5f,0,1)*.85f)));
  if(G.state==State::Dive){drawHudRound(out,V,G,tm);drawDunHud(out,V.art.dun,G);}
@@ -296,7 +317,7 @@ inline void drawOverlayRound(Surface&out,View&V,const Game&G,bool half,int cx,in
 // mask: null なら世界を out へ全部広げる。渡すと HUD の升だけ広げ、mask に送りの形（composeRow）の印を残す（結果の画面は全部の升）
 inline void drawDiveRound(Surface&out,View&V,const Game&G,Surface*half=nullptr,HudMask*mask=nullptr){
  if(G.state==State::Result){drawResultRound(out,V,G,G.time);if(mask)mask->all();return;}
- const Pt c0=drawWorldRound(out,V,G,half);const int cx=int(c0.x),cy=int(c0.y);const bool hk=half&&!half->sub;   // hk: 決まりの座標が半分（拡大の形）
+ const Pt c0=drawWorldRound(out,V,G,half);const int cx=int(c0.x),cy=int(c0.y);const float hk=half&&!half->sub?float(RW)/float(half->w):1.f;   // hk: 決まりの座標から丸い面への倍率（CoreS3 相当 1.5・拡大の形 2）
  const uint32_t t0=d3clock?d3clock():0;
  if(half&&mask){mask->clear();{Surface m=out;m.mark=mask->m;m.dry=true;drawOverlayRound(m,V,G,hk,cx,cy,half!=nullptr);}const uint32_t td=d3clock?d3clock():0;upscaleMarked(out,*half,*mask);if(d3clock)roundProfUs[2]+=d3clock()-td;}   // HUD を書かずに升の印だけ取り、その升だけ広げる
  else if(half)upscale2(out,*half);
