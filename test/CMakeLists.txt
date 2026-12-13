@@ -20,7 +20,7 @@ if(NOT EXISTS ${PACK16}/manifest2.bin OR ${CMAKE_CURRENT_SOURCE_DIR}/../tools/cd
     message(FATAL_ERROR "16bit pack build failed")
   endif()
 endif()
-foreach(name fmt arc game art audio layout guide balance journal soak render goals engine_core engine_audio engine_store residency dive3 seabed screens screens_round fishing2 scenefx zones biomes scenery skills inflation dungeon submarine ally band band_mt pal8 round_gfx settings)
+foreach(name fmt arc game art audio layout guide balance journal soak render goals engine_core engine_audio engine_store residency dive3 seabed screens screens_round fishing2 scenefx zones biomes scenery skills inflation dungeon submarine ally band band_mt pal8 round_gfx settings nbprep)
   add_executable(test_${name} test_${name}.cpp)
   target_include_directories(test_${name} PRIVATE ../include)
   target_compile_features(test_${name} PRIVATE cxx_std_17)
