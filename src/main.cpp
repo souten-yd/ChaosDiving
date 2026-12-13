@@ -825,7 +825,7 @@ static void testCommand(const char*c){
 SET_LOOP_TASK_STACK_SIZE(32*1024);
 #endif
 void setup(){
- launcher::begin("chaosdiving","0.9.35");{auto c=launcher::touchCal();Serial.printf("[touch] cal set=%d ax=%.3f bx=%.1f ay=%.3f by=%.1f\n",c.set,c.ax,c.bx,c.ay,c.by);}
+ launcher::begin("chaosdiving","0.9.36");{auto c=launcher::touchCal();Serial.printf("[touch] cal set=%d ax=%.3f bx=%.1f ay=%.3f by=%.1f\n",c.set,c.ax,c.bx,c.ay,c.by);}
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
  if(board::round){M5.Display.fillScreen(0);M5.Display.setTextColor(0xFFFF,0);M5.Display.setTextDatum(middle_center);M5.Display.drawString("LOADING...",M5.Display.width()/2,M5.Display.height()/2);M5.Display.setTextDatum(top_left);}   // StopWatch: Wi-Fi と素材を待つ間（起動から題まで約 9 秒）黒いままにしない（2026-12-13）
