@@ -57,6 +57,10 @@ def scr_sprites():
         n=os.path.basename(f)[:-4]; out.append({'name':n,'frames':[f],'ms':1000,'origin':[0,0]})
     return out
 items.append({'out':'spr_scr.cds','type':'sprites','mode':'key','sprites':scr_sprites()})
+# 題の画面の札だけの小さな束（約 13KB。spr_scr.cds と同じ札の写し・spr_scr はバイト不変）。StopWatch の Wi-Fi の道で、先にこれだけ読んで題を出し、
+# spr_scr（2.3MB・約 4 秒）は裏で読む（2026-12-13）。名前は scr_ で始める（潜水の前に releaseScreens が一緒に手放す）
+TITLE_PLATES=('tl_day','tl_main','tl_sub','tl_tap','tl_ver')
+items.append({'out':'scr_ttl.cds','type':'sprites','mode':'key','sprites':[x for x in scr_sprites() if x['name'] in TITLE_PLATES]})
 # 設定の画面（港の「設定」札から開く。音と画質）の札。tools/make_gfx_plates.py が assets/v2/gfx を作る。spr_scr.cds は作り直さない（配り直しを避ける）ため別の束。外の素材（取れないときは港の札が「音」のまま）
 def gfx_sprites():
     return [{'name':os.path.basename(f)[:-4],'frames':[f],'ms':1000,'origin':[0,0]} for f in sorted(glob.glob('gfx/*.png'))]

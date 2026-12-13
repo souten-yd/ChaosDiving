@@ -16,7 +16,8 @@ namespace edev {
 // 錠は裏のタスクを作る前に readerLockInit で作る（無ければ錠なし＝今までどおり loop だけが読む）
 inline SemaphoreHandle_t readerMx=nullptr;
 inline void readerLockInit(){if(!readerMx)readerMx=xSemaphoreCreateRecursiveMutex();}
-struct ReaderGuard{ReaderGuard(){if(readerMx)xSemaphoreTakeRecursive(readerMx,portMAX_DELAY);}~ReaderGuard(){if(readerMx)xSemaphoreGiveRecursive(readerMx);}};
+// 読み口の錠を 0.1 秒以上待ったら、どのタスクが待ったかを出す（裏の取り寄せと loop の取り合いの切り分け・2026-12-14）
+struct ReaderGuard{ReaderGuard(){if(readerMx){const uint32_t t0=millis();xSemaphoreTakeRecursive(readerMx,portMAX_DELAY);const uint32_t w=millis()-t0;if(w>=100)Serial.printf("[rdwait] %s %lums\n",pcTaskGetName(nullptr),(unsigned long)w);}}~ReaderGuard(){if(readerMx)xSemaphoreGiveRecursive(readerMx);}};
 struct LauncherReader:engine::Reader{
  bool size(const char*p,uint32_t&n)override{ReaderGuard g;return launcher::assets::size(p,n);}
  bool read(const char*p,uint32_t off,void*out,size_t n)override{ReaderGuard g;return launcher::assets::read(p,off,out,n);}
