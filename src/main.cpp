@@ -34,6 +34,7 @@ static void printPerf(){
  for(unsigned i=0;i<MetricCount;i++){const auto&t=performance.stats[i];Serial.printf("%s n=%lu avg_us=%lu p95_upper_us=%lu max_us=%lu\n",metricNames[i],(unsigned long)t.count,(unsigned long)t.mean(),(unsigned long)t.p95(),(unsigned long)t.maximum);}
 }
 static void testCommand(const char*);
+static int diveRest=1;   // 潜水中のループの休み（ms。-1 = 休まず譲るだけ）。1ms で休まない形と同じ速さ（CoreS3 43.1ms・StopWatch 中 53.3ms）で、core 1 の idle も回る
 static void pollPerf(){static char command[48];static unsigned len=0;static bool overflow=false;for(int i=0;i<32&&Serial.available();i++){int c=Serial.read();if(c=='\r'||c=='\n'){if(!overflow){command[len]=0;if(!strcmp(command,"perf"))printPerf();else if(!strcmp(command,"perf reset")){performance.clear();v2::resetStats();Serial.println("PERF RESET");}else if(!strncmp(command,"t ",2))testCommand(command+2);else v2::command(command);}len=0;overflow=false;}else if(len+1<sizeof(command)&&!overflow)command[len++]=char(c);else overflow=true;}}
 static SaveCursor saveCursor;static bool loadBlocked=false;
 static uint32_t boot=0,lastTick=0;
@@ -724,6 +725,9 @@ static void testCommand(const char*c){
  else if(!strncmp(c,"rdma",4)){if(c[4]==' ')v2::C.pres.sendDma(atoi(c+5)!=0);Serial.printf("T RDMA on=%d\n",int(v2::C.pres.sendDmaOn()));}   // 丸い画面の送りを内蔵 RAM の 2 つの入れ物で DMA（試し）
  else if(!strncmp(c,"gfxsend",7)){if(c[7]==' '){v3fw::gfxCompose=atoi(c+8)!=0;v3fw::applyGfx();}Serial.printf("T GFXSEND compose=%d on=%d\n",int(v3fw::gfxCompose),int(v3fw::HS.compose));}   // 中・軽の送り方の試し
  else if(!strncmp(c,"gfxc",4)){if(c[4]==' '){v3fw::gfxCustom=uint8_t(strtoul(c+5,nullptr,16)&0x3F);v3fw::gfxLevel=3;v3fw::applyGfx();}Serial.printf("T GFXC level=%d custom=%02x\n",int(v3fw::gfxLevel),unsigned(v3fw::gfxCustom));}   // カスタムの項目の試し（16 進。20=半分・01 光の筋・02 水の色・04 遠景・08 飾り・10 漂う粒を省く）
+ else if(!strcmp(c,"tl"))v3fw::printTl();
+ else if(!strcmp(c,"pwr"))Serial.printf("T PWR temp=%.1f bat=%d mA=%d mV=%d\n",temperatureRead(),int(M5.Power.getBatteryLevel()),int(M5.Power.getBatteryCurrent()),int(M5.Power.getBatteryVoltage()));
+ else if(!strncmp(c,"rest ",5)){diveRest=atoi(c+5);Serial.printf("T REST %d\n",diveRest);}
  // t gfx 0..3[s]: 画質を替える（s で NVS に残す）。港で使う。潜水中に替えるのは測りのときだけ: 半分の面を潜水の途中で取り直すと PSRAM が細切れになり、港へ戻った直後の 1 回だけ札（spr_scr）が入らないことがある（2026-12-14 実測。設定の画面は港でしか替えない）
  else if(!strncmp(c,"gfx",3)){if(c[3]==' '){const int g=atoi(c+4);if(g>=0&&g<=3){v3fw::gfxLevel=uint8_t(g);v3fw::applyGfx();if(c[5]=='s'){Preferences p;if(p.begin("chaosdiving",false)){p.putUChar("gfx",uint8_t(g));p.putUChar("gfxc",v3fw::gfxCustom);p.end();}}}}Serial.printf("T GFX level=%d opts=%02x half=%d lite=%d\n",int(v3fw::gfxLevel),unsigned(v3fw::gfxOpts()),int(v3fw::halfOn()),v3fw::D.V?int(v3fw::D.V->lite):-1);}   // 画質の試し: t gfx 0|1|2|3（3=カスタム。潜水中も効く）・t gfx 1s（NVS にも残す）
  else if(!strncmp(c,"rsend",5)){auto&P=v2::C.pres;if(c[5]==' '){v3fw::roundSendSpan=atoi(c+6)!=0;P.settle();P.sendSpan=v3fw::roundSendSpan&&v3fw::D.roundCv?v3::roundSpan():nullptr;}else if(c[5]=='r')P.sendReset();Serial.printf("T RSEND use=%d send_avg_us=%lu n=%lu\n",int(v3fw::roundSendSpan),(unsigned long)(P.sendN()?P.sendUs()/P.sendN():0),(unsigned long)P.sendN());}
@@ -890,5 +894,6 @@ void loop(){
  else if(saveOK&&game.scene==Scene::Dive&&now-lastVisual>=100){lastVisual=now;auto before=diveVisual(game,visualFrame,facingLeft);++visualFrame;updateDive(before);}
  audioTick(millis());
  if(!confirmed&&now-boot>=30000){launcher::confirm();confirmed=true;}
- performance.stats[LoopWork].add(micros()-loopStart);pollPerf();delay(5);
+ performance.stats[LoopWork].add(micros()-loopStart);pollPerf();
+ if(game.scene==Scene::Dive&&v3fw::active()&&saveOK){if(diveRest>=0)delay(uint32_t(diveRest));else taskYIELD();}else delay(5);   // 潜水中は休まない（5ms の休みがそのまま 1 コマに足されていた・2026-12-14 CoreS3 46→?ms）。描く・送る間は core 1 が待ちで他のタスクへ譲る。t rest N で試す
 }

@@ -172,14 +172,19 @@ inline void syncDunTiles(){
 // 1 コマに 1 回、core 0 の担当の帯（奇数の帯）をまとめて渡す。1 本描くたびに done の印を立てる（core 1 が見て、送り出しが空いていれば送る）
 struct DrawWorker{TaskHandle_t task=nullptr,main=nullptr;v3::BandCtx*bc=nullptr;uint16_t*buf=nullptr;int n=0;bool failed=false;volatile uint8_t done[32]{};volatile int next=0;volatile bool finished=false;portMUX_TYPE mux=portMUX_INITIALIZER_UNLOCKED;uint64_t workUs=0,waitUs=0;uint32_t jobs=0,c1jobs=0;};
 static DrawWorker DW;
+// 1 コマの時間の流れ（t tl）。core 1 の時刻: 入口・計算の後・区切りを閉じた後・各帯の描き終わり（core 0）・各帯の送り始め・出口。合計して平均を出す
+struct TlStat{uint64_t upd=0,settle=0,done[32]{},push[32]{},end=0,iv=0;uint32_t n=0,last=0;int nb=0;};
+inline TlStat TL;
+inline uint32_t tlDone[32];
 // 次に描く帯を早い者勝ちで取る（2 コアの短い錠）。無ければ -1
+inline int bandY(int k,int n,int H){const int t=v2::C.bandTail;if(t<=0||n<2||t>=H)return H*k/n;const int body=H-t;return k>=n?H:body*k/(n-1);}   // 帯 k の上端（k=n は H）。最後の帯だけ bandTail 行（送りの尻を短くする）
 inline int takeBand(){int k;portENTER_CRITICAL(&DW.mux);k=DW.next<DW.n?DW.next++:-1;portEXIT_CRITICAL(&DW.mux);return k;}
 inline void drawWorkerBody(void*){
  for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
   const int n=DW.n,H=v2::ch;
-  for(int k;(k=takeBand())>=0;){uint32_t t0=micros();const int y0=H*k/n,y1=H*(k+1)/n;
+  for(int k;(k=takeBand())>=0;){uint32_t t0=micros();const int y0=bandY(k,n,H),y1=bandY(k+1,n,H);
    {Surface b(DW.buf+size_t(y0)*v2::cw,v2::cw,H,true);v3::drawDiveBand(b,*D.V,*D.g,y0,y1,*DW.bc);}
-   DW.workUs+=micros()-t0;++DW.jobs;__asm__ __volatile__("memw":::"memory");DW.done[k]=1;}   // 画素を書き終えてから印（memw で書き込みの順を揃える。OS は __atomic_* を見せていない）
+   tlDone[k]=micros();DW.workUs+=micros()-t0;++DW.jobs;__asm__ __volatile__("memw":::"memory");DW.done[k]=1;}   // 画素を書き終えてから印（memw で書き込みの順を揃える。OS は __atomic_* を見せていない）
   __asm__ __volatile__("memw":::"memory");DW.finished=true;xTaskNotifyGive(DW.main);}
 }
 inline bool startDrawWorker(){
@@ -194,15 +199,18 @@ inline bool startDrawWorker(){
  if(!DW.task){DW.failed=true;delete DW.bc;DW.bc=nullptr;}
  Serial.printf("[engine] draw worker core0=%d stack=%u\n",DW.task!=nullptr,unsigned(v2::C.drawStack));return DW.task!=nullptr;
 }
+inline void printTl(){const double n=TL.n?TL.n:1;Serial.printf("T TL n=%u iv=%.0f upd=%.0f settle=%.0f end=%.0f\n",unsigned(TL.n),TL.iv/n,TL.upd/n,TL.settle/n,TL.end/n);
+ for(int k=0;k<TL.nb;k++)Serial.printf("T TL band%d done=%.0f push=%.0f\n",k,TL.done[k]/n,TL.push[k]/n);TL=TlStat{};}
 inline bool frame(uint32_t now,chaos::Game&gm){
  if(!D.on||!D.g)return false;
  pollTouch();
  if(now-D.last<uint32_t(v2::kFrameMs))return false;
  auto&C=v2::C;float dt=std::min(.05f,float(now-D.last)/1000.f);D.last=now;
+ const uint32_t tf0=micros();if(TL.last)TL.iv+=tf0-TL.last;TL.last=tf0;
  uint32_t tq0=micros();{int n=std::max(1,int(std::ceil(dt*60.f)));for(int i=0;i<n;i++)D.g->update(dt/n);}uint32_t tq1=micros();syncDunTiles();
  playEvents(now);uint32_t tq2=micros();if(auto*pf=C.pres.perf){pf->stats[chaos::Simulation].add(tq1-tq0);pf->stats[chaos::Stream].add(tq2-tq1);}
  if(D.done){finishInto(gm);leave();return true;}
- {uint32_t ts=micros();if(!C.pres.overlaps()||(C.bands>1&&!D.roundCv))C.pres.settle();if(C.bands>1&&C.canvasInternal)C.store.pump(6);if(auto*pf=C.pres.perf)pf->stats[chaos::Compose].add(micros()-ts);}   // 帯の形はコマの始めに送り出しの区切りを閉じる（開いたまま SD を読むと、次の pushImageDMA が DMA でなく送り終わるまで待つ形になる・2026-12-12 実測）
+ {uint32_t ts=micros();if(!C.pres.overlaps()||(C.bands>1&&!D.roundCv))C.pres.settle();if(C.bands>1&&C.canvasInternal)C.store.pump(6);if(auto*pf=C.pres.perf)pf->stats[chaos::Compose].add(micros()-ts);TL.upd+=tq1-tf0;TL.settle+=micros()-tf0;}   // 帯の形はコマの始めに送り出しの区切りを閉じる（開いたまま SD を読むと、次の pushImageDMA が DMA でなく送り終わるまで待つ形になる・2026-12-12 実測）
  auto*buf=D.roundCv?C.pres.drawBuffer():(uint16_t*)C.canvas.getBuffer();if(!buf)return false;   // 丸い画面は Flip の送っていない方の面へ描く
  v2::audioUnlock();   // 描く・送る間は core 0 が音を混ぜる（dive_v2.h の音の錠）
  if(board::round){Surface out(buf,v3::RW,v3::RH,true);if(roundSpanUse)out.span=v3::roundSpan();
@@ -217,14 +225,15 @@ inline bool frame(uint32_t now,chaos::Game&gm){
   W.buf=buf;W.n=n;for(int k=0;k<n;k++)W.done[k]=0;W.next=0;W.finished=false;__asm__ __volatile__("memw":::"memory");xTaskNotifyGive(W.task);
   int next=0;
   auto ready=[&](int k){if(!W.done[k])return false;__asm__ __volatile__("memw":::"memory");return true;};
-  auto pushReady=[&](bool block){while(next<n&&ready(next)&&(block||!M5.Display.dmaBusy())){const int y0=H*next/n,y1=H*(next+1)/n;C.pres.bandPush(buf+size_t(y0)*v2::cw,y0,y1-y0);++next;}};
+  auto pushReady=[&](bool block){while(next<n&&ready(next)&&(block||!M5.Display.dmaBusy())){const int y0=bandY(next,n,H),y1=bandY(next+1,n,H);TL.push[next]+=micros()-tf0;C.pres.bandPush(buf+size_t(y0)*v2::cw,y0,y1-y0);++next;}};
   if(C.dual==2){while(next<n){if(ready(next))pushReady(true);else taskYIELD();}}   // dual 2（既定）: core 1 は描かない。core 0 で描く方が速い（core 1 は割り込み・他のタスクを抱え、両方で描くと PSRAM を取り合う。2026-12-12 実測）
-  for(int k;C.dual!=2&&(k=takeBand())>=0;){const int y0=H*k/n,y1=H*(k+1)/n;   // core 1 も次の帯を取って描く。描くたびに、送り出しが空いていればできた帯を送る
+  for(int k;C.dual!=2&&(k=takeBand())>=0;){const int y0=bandY(k,n,H),y1=bandY(k+1,n,H);   // core 1 も次の帯を取って描く。描くたびに、送り出しが空いていればできた帯を送る
    {Surface b(buf+size_t(y0)*v2::cw,v2::cw,H,true);v3::drawDiveBand(b,*D.V,*D.g,y0,y1,D.V->bc0);}
    W.done[k]=1;++W.c1jobs;pushReady(false);}
   uint32_t tw=micros();
   while(next<n){if(ready(next))pushReady(true);else taskYIELD();}   // 残りは core 0 の帯を待ちながら順に送る
   while(!W.finished)ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(5));__asm__ __volatile__("memw":::"memory");W.waitUs+=micros()-tw;   // 描き終わりは印で確かめる（ほかの通知で早く起きても進まない）     // core 0 の 1 コマの終わり（全部描いた後に必ず来る）
+  for(int k=0;k<n;k++)TL.done[k]+=tlDone[k]-tf0;TL.end+=micros()-tf0;++TL.n;TL.nb=n;
   if(v3::d3clock){v3::mergeProf(D.V->bc0);v3::mergeProf(*W.bc);}
   v2::audioLock();return false;
  }

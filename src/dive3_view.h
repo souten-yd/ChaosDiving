@@ -530,6 +530,7 @@ inline void drawTerrainFallback(Surface&g,int cx,int cy){
 inline void drawSurfaceLight(Surface&g,float tm,int cx,int cy,int wx0=2*TILE+3){
  const int yw=-cy;if(yw<=0)return;   // 水面の画面の y。空はこの上
  const int X0=wx0-cx,W=2*TILE-6,H=130;
+ if(std::max(g.y0,yw-H)>=std::min(yw,g.y1))return;   // 帯が光の行にかからなければ、列の強さを作らない（帯ごとの決まった手間を減らす）
  float ray[2*TILE],edge[2*TILE];for(int i=0;i<W;i++){ray[i]=.55f+.3f*std::sin(i*.8f+tm*.7f)+.15f*std::sin(i*.31f-tm*.45f);edge[i]=std::min(1.f,std::min(i,W-1-i)/20.f);}   // 光の筋（列ごとの強さ）・左右の端もなだらかに
  const uint16_t lt=rgb565(0xbf,0xee,0xe4),ltv=g.swapped?swap16(lt):lt;const int ia=std::max(0,-X0),ib=std::min(W,g.w-X0);if(ia>=ib)return;
  // 軽量化（2026-12-13 StopWatch 実測: 水面の近くで 1 コマ約 13〜16ms）: 1 画素ずつ px（範囲の確かめ・読み・混ぜ・書き）を呼ばず、行へ直に混ぜる。値は px と同じ（高は前とバイト一致）
