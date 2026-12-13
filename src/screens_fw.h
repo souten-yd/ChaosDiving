@@ -80,6 +80,8 @@ inline bool ready(){
 }
 inline bool ready2(){return ready()&&Z.ok2;}
 // 札が揃わず従来の画面に落ちたとき（起動の時に ControlDeck が止まっていた・空きが足りなかった）、間を空けて読み直す（30 秒・1 分・2 分…8 分。2.3MB を何度も取りに行かない）。港にいる間だけ main が呼ぶ。読み直したら true（呼び手が描き直す）
+// 設定のボタンが押されたときは、待たずに読み直す（従来の画面の間はボタンが効かないため）
+inline bool retryNow(){if(!Z.tried||Z.ok||!wanted()||v2::C.inDive)return false;Serial.println("[screens] retry (key)");Z.tried=false;return true;}
 inline bool retryFailed(){if(!Z.tried||Z.ok||!failAt||!wanted()||v2::C.inDive||millis()-failAt<retryGap)return false;Serial.println("[screens] retry");Z.tried=false;return true;}
 // 従来の画面（M5.Display へ直接）へ移る。転送中の DMA を待ち、次に新しい画面へ戻るときは全面を送り直す
 inline void legacy(){Z.ctx.fx=nullptr;Z.onCanvas=false;v2::C.pres.settle();if(board::round&&v3fw::D.roundCv&&!v3fw::D.on)v3fw::roundEnd();}   // 丸い画面: 面を従来の大きさへ戻す（従来の潜水 v2 が使う）

@@ -338,7 +338,7 @@ static void draw(){PerfScope timing(Draw);topCache.clear();bottomCache.clear();
  scrfw::legacy();
  if(board::round)M5.Display.fillScreen(0);
  rect(0,0,320,240,11);char s[72];
- if(saveOK&&game.scene==Scene::Dive){if(board::round){shownAir=shownReserve=-1;}if(v3fw::wanted()){topCache.clear();bottomCache.clear();scrfw::unload();v3fw::enter(game);return;}if(v2::active()){if(board::round)M5.Display.fillScreen(0);topCache.clear();bottomCache.clear();scrfw::unload();v2::enter(game,viewport);return;}world();hud();return;}
+ if(saveOK&&game.scene==Scene::Dive){if(board::round){shownAir=shownReserve=-1;}if(v3fw::wanted()){topCache.clear();bottomCache.clear();scrfw::Z.title=false;scrfw::unload();v3fw::enter(game);return;}/* 題の印も消す: 戻ったら港へ（題の画面のまま潜る試しの命令 t dive でも） */if(v2::active()){if(board::round)M5.Display.fillScreen(0);topCache.clear();bottomCache.clear();scrfw::unload();v2::enter(game,viewport);return;}world();hud();return;}
  if(v2::C.inDive)scrfw::endDive();
  snprintf(s,sizeof(s),"DAY %u/7  SEA %lu",game.permanent.day,(unsigned long)game.permanent.epoch+1);textAt(8,8,s,10);
  snprintf(s,sizeof(s),"COINS %lu",(unsigned long)game.permanent.coins);textAt(8,30,s,9);
@@ -735,6 +735,7 @@ static void settingsByKey(){
 static void settingsToggle(){
  Serial.printf("[set] key scene=%d title=%d guide=%d storm=%d plates=%d open=%d\n",int(game.scene),int(scrfw::Z.title),int(guide.active),int(stormConfirm),int(setPlates()),int(setOpen));   // 開かないときの切り分け
  if(saveOK&&game.scene==Scene::Dive){if(divePaused)closeDivePause();else if(v3fw::active()&&!openDivePause())Serial.println("[set] dive pause failed");return;}
+ if(saveOK&&game.scene==Scene::Harbor&&!scrActive()&&scrfw::retryNow())draw();   // 札が揃わず従来の画面のときは、その場で読み直してから開く
  if(!saveOK||!scrActive())return;
  if(setShown()){if(board::round&&setPage)setPage=0;setOpen=false;draw();return;}
  switch(game.scene){case Scene::Harbor:case Scene::Workshop:case Scene::Journal:case Scene::Chart:case Scene::Research:case Scene::Lab:case Scene::Goals:case Scene::Skills:break;default:return;}
@@ -787,7 +788,7 @@ static void testCommand(const char*c){
  else if(!strncmp(c,"key ",4)){char w[8]{};int ms=100;sscanf(c+4,"%7s %d",w,&ms);uint8_t m=0;if(!strcmp(w,"a"))m=1;else if(!strcmp(w,"b"))m=2;else if(!strcmp(w,"ab"))m=3;else if(!strcmp(w,"pwr"))m=4;
   if(!m){Serial.println("T KEY ERR a|b|ab|pwr");return;}launcher::vkeyPress(m,uint32_t(std::max(ms,1)));Serial.printf("T KEY OK %s %d\n",w,ms);}
  else if(!strncmp(c,"tap ",4)){int tx=0,ty=0;if(sscanf(c+4,"%d %d",&tx,&ty)!=2){Serial.println("T TAP ERR");return;}launcher::vtap(tx,ty);Serial.printf("T TAP OK %d %d\n",tx,ty);}
- else if(!strcmp(c,"ui")){Serial.printf("T UI paused=%d scene=%d id=%d renders=%lu title=%d set_open=%d set_page=%d set_shown=%d plates=%d scr=%d dive3=%d guide=%d storm=%d\n",int(divePaused),int(game.scene),scrfw::lastId,(unsigned long)scrfw::renders,int(scrfw::Z.title),int(setOpen),int(setPage),int(setShown()),int(setPlates()),int(scrActive()),int(v3fw::active()),int(guide.active),int(stormConfirm));}
+ else if(!strcmp(c,"ui")){Serial.printf("T UI paused=%d scene=%d id=%d renders=%lu title=%d set_open=%d set_page=%d set_shown=%d plates=%d scr=%d dive3=%d guide=%d storm=%d keys=%d%d%d\n",int(divePaused),int(game.scene),scrfw::lastId,(unsigned long)scrfw::renders,int(scrfw::Z.title),int(setOpen),int(setPage),int(setShown()),int(setPlates()),int(scrActive()),int(v3fw::active()),int(guide.active),int(stormConfirm),int(M5.BtnA.isPressed()),int(M5.BtnB.isPressed()),int(launcher::settingsKeysHeld()));}
  else if(!strcmp(c,"shot")){   // 描く面（canvas）を base64 で送る: "T SHOT w h" の後に "S <base64>" の行、最後に "T SHOT END"
   auto&cv=v2::C.canvas;v2::C.pres.settle();const uint8_t*b=(const uint8_t*)v2::C.pres.shownBuffer();const int w=cv.width(),h=cv.height();if(!b){Serial.println("T SHOT ERR");return;}
   Serial.printf("T SHOT %d %d\n",w,h);static const char tb[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -795,6 +796,10 @@ static void testCommand(const char*c){
    for(size_t i=0;i<k;i+=3){uint32_t v=uint32_t(b[o+i])<<16|(i+1<k?uint32_t(b[o+i+1])<<8:0)|(i+2<k?b[o+i+2]:0);line[q++]=tb[v>>18&63];line[q++]=tb[v>>12&63];line[q++]=i+1<k?tb[v>>6&63]:'=';line[q++]=i+2<k?tb[v&63]:'=';}
    line[q]=0;Serial.println(line);}
   Serial.println("T SHOT END");}
+ else if(!strcmp(c,"scrfail")){   // 港の札が揃わなかった状態を作る（起動の時に ControlDeck が止まっていたのと同じ: 札を手放し、従来の画面へ落とす）。retryFailed が 30 秒後に読み直すかの試し
+  if(game.scene!=Scene::Harbor||v3fw::active()){Serial.println("T SCRFAIL ERR harbor only");return;}
+  scrfw::unload();scrfw::Z.tried=true;scrfw::Z.ok=scrfw::Z.ok2=false;scrfw::Z.title=false;scrfw::failAt=millis()|1;scrfw::retryGap=30000;setOpen=false;draw();
+  Serial.printf("T SCRFAIL OK scr=%d\n",int(scrActive()));}
  else if(!strcmp(c,"setkey")){settingsToggle();Serial.printf("T SETKEY shown=%d open=%d scene=%d scr=%d plates=%d\n",int(setShown()),int(setOpen),int(game.scene),int(scrActive()),int(setPlates()));}   // 設定の物理ボタンと同じ道（キーの判定だけ飛ばす）
  else if(!strcmp(c,"state")){auto*g=v3fw::D.g;Serial.printf("T STATE scene=%d dive3=%d dun=%d day=%d\n",int(game.scene),int(v3fw::active()),g?g->dun:-9,int(game.permanent.day));}
  else if(!strcmp(c,"prof")){static const char*nm[12]={"sea","far","wash","terrain","deco","fish","dark","glow","objs","diver","kelp","parts"};auto&P=v3::d3prof;uint32_t n=P.n?P.n:1;uint64_t tot=0;for(int i=0;i<12;i++)tot+=P.us[i];
