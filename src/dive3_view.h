@@ -628,8 +628,15 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
 // 浅い行（周りが明るい）は何もしない＝浅場は今まで通りの速さ
 inline void darkRun(const Surface&g,WRow&row,const uint8_t*b,int xa,int xb,int lvl,uint16_t v){   // b: bayRow の行。1 画素おきの面は偶数の画素だけ
  if(lvl<=0||xb<=xa)return;const int st=g.stepX();xa=g.firstX(xa);
+ if(!row.sub){uint16_t*p=row.p;   // ふつうの面: 画素ごとの比べと分かれ道をやめる（網目は 8 画素で繰り返すので、塗る位置 o ごとに 8 画素おきに書く。書く画素は同じ。2026-12-14）
+  if(lvl>=16){for(int x=xa;x<xb;x++)p[x]=v;return;}
+  for(int o=0;o<8;o++){if(b[o]>=lvl)continue;int x=xa+((o-xa)&7);for(;x<xb;x+=8)p[x]=v;}return;}
  if(lvl>=16){for(int x=xa;x<xb;x+=st)row.set(x,v);return;}
  for(int x=xa;x<xb;x+=st)if(b[x&7]<lvl)row.set(x,v);
+}
+// ライトの中の行: 画素ごとの暗さ（lt.at と darkLevel）を表引きにする。dxx: 列ごとの楕円の横の距離の 2 乗（1 コマに 1 回）・lv: この行の段ごとの暗さ（行に 1 回）。結果は元の式と同じ
+inline void darkLit(const Surface&g,WRow&row,const uint8_t*b,int a0,int a1,const int*dxx,int dy2,uint32_t k,const uint8_t*lv,int full,const uint16_t*vc,uint16_t v){
+ for(int x=g.firstX(a0);x<a1;x+=g.stepX()){const uint32_t i=(uint32_t(dxx[x]+dy2)*k)>>16;const int lvl=i>=uint32_t(dive3::DARK_STEPS)?full:lv[i];if(lvl>b[x&7])row.set(x,vc?vc[x>>2]:v);}
 }
 inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circleR=0,const Scenery*S=nullptr){
  const float dk=G.darkNow();
@@ -637,6 +644,8 @@ inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circl
  const Diver&d=G.d;dive3::LightTable lt;const float R=G.fx.lightR*G.bfx.light*(1.f+.015f*std::sin(tm*6.f));lt.build(R,G.fx.lightPow);
  const int lx=int(std::lround(d.x))-cx+d.face*10,ly=int(std::lround(d.y))-cy-2,Ri=int(R*1.5f*1.25f),x0=lx-Ri,x1=lx+Ri+1;   // 外の端は 1.5R（後ろ側は楕円で 1.25 倍）
  const int darkBio=G.sea12?G.zoneBio(int(std::floor(clampf(G.d.x/WW,0,float(G.nz)-.01f)))):-1;const bool farTint=S&&S->farOn&&g.w<=FAR_COLS*4;uint16_t vcol[FAR_COLS];const int ncs=(g.w+3)/4;   // vcol: 4px 幅の列ごとの暗い色（遠景の影の所は少し明るい）
+ int dxx[FAR_COLS*4];const bool tab=g.w<=FAR_COLS*4;if(tab)for(int x=0;x<g.w;x++){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;dxx[x]=dx*dx;}   // 楕円の横の距離の 2 乗（列ごと・1 コマに 1 回）
+ uint8_t lv[dive3::DARK_STEPS];int lvAmb=-1;
  for(int y=g.y0;y<g.y1;y++){
   const float wy=float(y+cy);if(wy<0)continue;
   const int amb=dive3::ambient16(wy,dk);if(amb>=16)continue;
@@ -658,7 +667,8 @@ inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circl
     for(int i=xa>>2;i<ncs&&i*4<xb;){int j=i+1;while(j<ncs&&j*4<xb&&vcol[j]==vcol[i])j++;   // 同じ色の列をまとめて、ライトの外の左右を網目で埋める
      const int s0=std::max(xa,i*4),s1=std::min(xb,j*4);darkRun(g,row,b,s0,std::min(s1,a0),full,vcol[i]);darkRun(g,row,b,std::max(s0,a1),s1,full,vcol[i]);i=j;}
     const int dy2=dy*dy;
-    for(int x=g.firstX(a0);x<a1;x+=g.stepX()){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&7])row.set(x,vcol[x>>2]);}
+    if(tab&&a1>a0){if(lvAmb!=amb){for(int i=0;i<dive3::DARK_STEPS;i++)lv[i]=uint8_t(dive3::darkLevel(amb,lt.v[i]));lvAmb=amb;}darkLit(g,row,b,a0,a1,dxx,dy2,lt.k,lv,full,vcol,0);}
+    else for(int x=g.firstX(a0);x<a1;x+=g.stepX()){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&7])row.set(x,vcol[x>>2]);}
     continue;
    }
   }
@@ -666,7 +676,8 @@ inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circl
   const int a0=std::max(xa,x0),a1=std::min(xb,x1);
   darkRun(g,row,b,xa,a0,full,v);darkRun(g,row,b,a1,xb,full,v);
   const int dy2=dy*dy;
-  for(int x=g.firstX(a0);x<a1;x+=g.stepX()){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&7])row.set(x,v);}   // dx: 向いている側へ伸びる楕円（懐中電灯）
+  if(tab&&a1>a0){if(lvAmb!=amb){for(int i=0;i<dive3::DARK_STEPS;i++)lv[i]=uint8_t(dive3::darkLevel(amb,lt.v[i]));lvAmb=amb;}darkLit(g,row,b,a0,a1,dxx,dy2,lt.k,lv,full,nullptr,v);}
+  else for(int x=g.firstX(a0);x<a1;x+=g.stepX()){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&7])row.set(x,v);}   // dx: 向いている側へ伸びる楕円（懐中電灯）
  }
 }
 // 帰還ライン（空気がラインを切った）のとき、出口の向きを画面の端に矢印で示す。cxs,cys=画面の中心・rx,ry=中心から置く位置までの幅・高さ（丸い画面は円）
@@ -772,7 +783,18 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  // 奥の海は 1 枚。深さで下へずらす（半透明の重ねは使わない）
  {int sw_=A.sea?A.sea->w-g.w:80,sh_=A.sea?A.sea->h-g.h:320;const float wwAll=G.sea12?float(G.nz)*WW:WW;int bx=-int(std::lround(clampf(G.cam.x/(wwAll-g.w),0,1)*sw_)),by=-int(std::lround(clampf(G.cam.y/(WH-g.h),0,1)*sh_));
   if(G.dun>=0){vGradient(g,g.full(),rgb565(0x0c,0x10,0x1e),rgb565(0x05,0x07,0x10));drawShipBack(g,V.sc,bc.ship,G,tm,cx,cy);}   // 船内: 海の背景でなく、船体の奥の壁（視差つき。素材が無くても壁と肋材は出る）
-  else if(A.sea){Src s=layerSrc(*A.sea);s.opaque=true;blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.full(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
+  else if(A.sea){Src s=layerSrc(*A.sea);s.opaque=true;
+   if(!(V.lite&View::LiteFar)&&V.sc.seaNg>0&&V.sc.seaNg*32>=g.w&&V.sc.seaH==g.h){   // 遠景の柱が後で上塗りする行は描かない（32px の組ごと。行は beginDiveFrame の prepareFar が決める。絵は同じ。2026-12-14）
+    const int ng=V.sc.seaNg;std::bitset<480> some;for(int k=0;k<ng;k++)some|=V.sc.seaCov[k];   // some: どれかの組で描かない行。それ以外の行は全幅で写す（細い写しは行ごとの手間が増える）
+    const int ya=std::max(0,g.y0),yb=std::min(g.h,g.y1);
+    for(int y=ya;y<yb;){const bool sk=some[size_t(y)];int e=y+1;while(e<yb&&some[size_t(e)]==sk)++e;
+     if(!sk)blitRegion(g,s,-bx,y-by,g.w,e-y,0,y);
+     else for(int k=0;k<ng;){const auto&ck=V.sc.seaCov[k];   // この行の帯 [y,e) を組ごとに: 描かない行を除いた続きを写す（同じ形の隣の組はつなげる）
+      int m=k+1;while(m<ng&&V.sc.seaCov[m]==ck)++m;const int X0=k*32,X1=std::min(g.w,m*32);
+      for(int r=y;r<e;){const bool c=ck[size_t(r)];int q=r+1;while(q<e&&ck[size_t(q)]==c)++q;if(!c)blitRegion(g,s,X0-bx,r-by,X1-X0,q-r,X0,r);r=q;}
+      k=m;}
+     y=e;}}
+   else blitRegion(g,s,0,0,A.sea->w,A.sea->h,bx,by);}else vGradient(g,g.full(),rgb565(0x0e,0x2a,0x52),rgb565(0x04,0x0a,0x20));}
  PM.m();   // 0 奥の海
  // 奥行き: 遠景の山並みと影（視差）→ 遠くの群れ → 水面からの光の筋。どれも地形の下
  if(G.dun<0){if(!(V.lite&View::LiteFar)){drawFar(g,V.sc,G,tm,cx,cy);drawFarLife(g,V.sc,G,tm,cx,cy);}if(!(V.lite&View::LiteShafts))drawShafts(g,G,tm,cx,cy);}   // 船内は海の景色・光の筋を描かない

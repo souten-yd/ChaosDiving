@@ -287,6 +287,11 @@ public:
  // 潜水を始める（試作の「タイトルを押す」と同じ）
  void testEnterDungeon(int id){enterDungeon(id,{d.x,d.y});}   // 実機の試験の命令（t dun N）だけが使う
  void testLeaveDungeon(){leaveDungeon();}
+ bool testWarp(int z,int row,int col){   // 実機の試験の命令（t at 区 行 列）だけが使う: 連なりの海のその区の、行と列に一番近い開けたマスへ潜水士を置く（深い所・重い場面を毎回同じ所で測る）。行き先の記録（訪れた区・最深）は変えない・空気は満タン
+  if(!sea12||dun>=0||z<0||z>=nz)return false;const uint16_t vm=visitedMask;const int dp=deepest;
+  d.x=float(z)*WW+WW/2;d.path.clear();d.hasTgt=false;d.vx=d.vy=d.bx=d.by=0;syncZones();visitedMask=vm;deepest=dp;
+  int bc=-1,br=-1,bd=1<<30;for(int r=1;r<ROWS-1;r++)for(int c=3;c<COLS-3;c++)if(!sb.solid(c,r)&&!sb.solid(c+1,r)){const int dd=std::abs(r-row)*4+std::abs(c-col);if(dd<bd){bd=dd;bc=c;br=r;}}
+  if(bc<0)return false;d.x=float(z)*WW+float(bc)*48.f+40;d.y=float(br)*48.f+24;air=fx.airMax;camera();return true;}
  void start(){state=State::Dive;setTarget(startPt.x,startPt.y);ev("surface_start");ev(Ev::Bgm,true);}
  void ev(const char* n,float v=1,float rate=1){events.push_back({Ev::Sfx,n,v,rate,false});}
  void ev(Ev t,bool on){events.push_back({t,nullptr,1,1,on});}
