@@ -149,7 +149,8 @@ inline float drawAirArcBands(Surface&g,float fa,float fn,int warn,bool useCache=
    }
    bool ok=F.pos&&F.colr;int n=0;auto&P=gArcPix;
    for(int i=0;ok&&i<m;i++){const auto&k=calls[i];int slot=-1;for(int e=0;e<ArcPixCache::kEnt;e++){const auto&E=P.e[e];if(E.on&&E.a0==k.a0&&E.a1==k.a1&&E.r0==k.r0&&E.r1==k.r1){slot=e;break;}}
-    if(slot<0||n+P.e[slot].n>ArcFinal::kPix){ok=false;break;}
+    if(slot<0){ok=false;break;}
+    if(n+P.e[slot].n>ArcFinal::kPix){std::sort(F.pos,F.pos+n);n=int(std::unique(F.pos,F.pos+n)-F.pos);if(n+P.e[slot].n>ArcFinal::kPix){ok=false;break;}}   // 弧の帯は重なる（溝・中身・つや・帰りの分）。足す前に重なりをまとめる（深い所で帰りの分が弧の全長に広がると、重なりを数えたまま 16384 を超え、毎コマ描き直していた。2026-12-13）
     const uint32_t*q=P.pool+P.e[slot].off;for(int t=0;t<P.e[slot].n;t++)F.pos[n++]=q[t]&0x3FFFFu;}
    if(ok){std::sort(F.pos,F.pos+n);n=int(std::unique(F.pos,F.pos+n)-F.pos);for(int i=0;i<n;i++)F.colr[i]=g.px[F.pos[i]];
     F.n=n;F.nLast=nc;F.sw=g.swapped;for(int i=0;i<m;i++)F.last[i]=calls[i];++F.builds;}
