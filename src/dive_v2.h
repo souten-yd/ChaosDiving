@@ -126,14 +126,46 @@ bool playCue(chaos::Cue c){
 inline void retireCurrent(){if(!C.musicName)return;char f[40];snprintf(f,sizeof f,"%s.cda",C.musicName);C.retired.retire(C.store,f);}
 // 今の曲（と消えかけの曲）をすぐ止めて手放す。大きな素材の一続きの空きを作るため（丸い画面: 潜水の曲 408KB が PSRAM の真ん中に残ると港の札 2.3MB が入らない・2026-12-13）。
 // 音の錠を持って呼ぶこと（loop の中）。次の場面の曲は musicTick が読み直す
-inline void dropMusicNow(){C.mixer.stopMusicNow();retireCurrent();C.musicName=nullptr;C.retired.sweep(C.store,C.mixer);}
+// ---- 曲を裏のタスクで取る（2026-12-14）。Wi-Fi の道では曲（約 410KB）を丸ごと取る。loop の中で取ると 0.2〜0.7 秒 loop が止まり、
+// その間 loop が音の錠を持ったままなので core 0 が混ぜられず、音が止まっていた。裏（core 1・loop と同じ優先度）で入れ物へ読み、照合まで済ませる。
+// loop は前の曲を鳴らし続け、取れたら adopt して切り替える。Store のほかの物には裏は触らない（読み口だけ。読み口は edev::readerMx で 1 本ずつ）
+struct MusicFetch{TaskHandle_t task=nullptr;bool failed=false;volatile uint8_t st=0;/*0 空き・1 取っている・2 取れた・3 だめ*/char path[40]{};uint8_t*buf=nullptr;uint32_t n=0,crc=0,t0=0,ms=0;};
+inline MusicFetch MF;
+inline void musicFetchBody(void*){
+ for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+  bool ok=MF.buf&&C.store.reader()&&C.store.reader()->read(MF.path,0,MF.buf,MF.n)&&engine::crc32(MF.buf,MF.n)==MF.crc;
+  MF.ms=millis()-MF.t0;__asm__ __volatile__("memw":::"memory");MF.st=ok?2:3;}
+}
+inline bool startMusicFetch(){
+ if(MF.task)return true;if(MF.failed)return false;edev::readerLockInit();if(!edev::readerMx){MF.failed=true;return false;}
+ static StaticTask_t*tcb=nullptr;static StackType_t*stk=nullptr;const uint32_t ss=8192;
+ if(!tcb)tcb=(StaticTask_t*)heap_caps_malloc(sizeof(StaticTask_t),MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);   // 管理の部分は内蔵 RAM（ELF の static は PSRAM で FreeRTOS が止める）
+ if(!stk)stk=(StackType_t*)heap_caps_malloc(ss,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+ if(tcb&&stk)MF.task=xTaskCreateStaticPinnedToCore(musicFetchBody,"cdmusic",ss,nullptr,1,stk,tcb,1);
+ if(!MF.task)MF.failed=true;Serial.printf("[engine] music fetch task=%d\n",MF.task!=nullptr);return MF.task!=nullptr;
+}
+// 取っている途中なら終わるまで待ち、取れた物は登録せずに手放す（大きな空きを作る直前に。loop から）
+inline void abandonMusicFetch(){
+ if(!MF.st)return;while(MF.st==1)vTaskDelay(pdMS_TO_TICKS(5));__asm__ __volatile__("memw":::"memory");
+ C.store.releaseRaw(MF.buf);MF.buf=nullptr;MF.st=0;
+}
+inline void dropMusicNow(){abandonMusicFetch();C.mixer.stopMusicNow();retireCurrent();C.musicName=nullptr;C.retired.sweep(C.store,C.mixer);}
 bool musicTick(const char* want,uint32_t fadeMs=700){
  if(!C.audioReady)return false;
- if(!want){if(C.musicName){C.mixer.stopMusic(500);retireCurrent();C.musicName=nullptr;}C.musicFail[0]=0;return C.mixer.musicPlaying();}
+ if(!want){if(MF.st>=2){__asm__ __volatile__("memw":::"memory");C.store.releaseRaw(MF.buf);MF.buf=nullptr;MF.st=0;}   // 曲の要らない場面: 取り終えた物は手放す
+  if(C.musicName){C.mixer.stopMusic(500);retireCurrent();C.musicName=nullptr;}C.musicFail[0]=0;return C.mixer.musicPlaying();}
  if(C.musicName&&!std::strcmp(C.musicName,want))return true;
  if(!std::strcmp(C.musicFail,want))return C.mixer.musicPlaying();   // 取れなかった曲。トーンへ（消えかけの曲があればそのまま）
  char p[40];snprintf(p,sizeof p,"%s.cda",want);ClipHandle h;
+ if(MF.st==1)return true;   // 裏で取っている間は、今の曲を鳴らし続ける（曲が無くても古い音のトーンは黙らせる＝取れるまでの間に鳴り出さない）
+ if(MF.st){__asm__ __volatile__("memw":::"memory");const bool mine=!std::strcmp(MF.path,p);   // 取り終えた
+  if(MF.st==2&&C.store.adopt(MF.path,engine::Kind::Music,MF.buf,MF.n)){Serial.printf("[music] %s %luB %lums（裏）\n",MF.path,(unsigned long)MF.n,(unsigned long)MF.ms);if(!mine)C.retired.retire(C.store,MF.path);}   // 欲しい曲が替わっていれば、取れた方は手放し待ちへ
+  else{if(MF.st==3)C.store.releaseRaw(MF.buf);if(mine){std::strncpy(C.musicFail,want,sizeof C.musicFail-1);}}
+  MF.buf=nullptr;MF.st=0;if(!std::strcmp(C.musicFail,want))return C.mixer.musicPlaying();}
  C.retired.cancel(p);
+ {uint32_t n=0,crc=0;if(!C.store.holds(p)&&C.store.fetchPlan(p,engine::Kind::Music,n,crc)&&startMusicFetch()){   // 丸ごと取る道（Wi-Fi）は裏で
+   uint8_t*b=(uint8_t*)C.store.allocRaw(n);
+   if(b){std::strncpy(MF.path,p,sizeof MF.path-1);MF.buf=b;MF.n=n;MF.crc=crc;MF.t0=millis();__asm__ __volatile__("memw":::"memory");MF.st=1;xTaskNotifyGive(MF.task);return true;}}}
  if(!C.store.clip(p,h)){std::strncpy(C.musicFail,want,sizeof C.musicFail-1);return C.mixer.musicPlaying();}
  retireCurrent();   // 古い曲（今の曲と違うと上で確かめ済み）は消えかけ。鳴り終えたら手放す
  C.music=h;std::strncpy(C.musicBuf,want,sizeof C.musicBuf-1);C.musicName=C.musicBuf;C.mixer.playMusic(h.info,h.blocks,fadeMs,fadeMs);C.musicOk=true;C.musicFail[0]=0;return true;
