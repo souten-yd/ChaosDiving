@@ -22,7 +22,8 @@ constexpr uint8_t kItemsFlat[5]={kShafts,kFar,kWash,kDeco,kDrift};
 constexpr int shownPreset(Gfx g,bool round){return g.level==Custom?-1:(!round&&g.level==Mid)?int(High):int(g.level);}
 // プリセットの目安の fps（StopWatch の画面に小さく出す。実測のおおよそ）。浅い所〜中ほど（区 2・8）の値を丸めた。深い所（区 11）はおよそ 3〜4 割落ちる
 // 2026-12-13 実測（0.9.30・中と軽は CoreS3 相当）: 高 12.2/11.3/8.5・中 15.8/15.0/10.8・軽 18.0/16.8/12.2（区 2/8/11）
-constexpr int kFps[3]={11,15,17};
+// 2026-12-13 実測（高も CoreS3 相当・なめらか、警告の縁 B）: 高 14.1/13.0/11.1・中 15.6/12.9（揺れ。前は 15.0）/11.7・軽 17.8/16.6/13.6
+constexpr int kFps[3]={13,15,17};
 // 保存の鍵（NVS 名前空間 chaosdiving）
 constexpr const char* kKeyLevel="gfx",*kKeyCustom="gfxc",*kKeySound="sound";
 // 札の束（spr_gfx.cds）。港の「設定」の札だけ港の画面が引く。取れないとき（素材が無い）港の札は今までの「音」のままで、押すと音を切り替える
