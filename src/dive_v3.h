@@ -177,7 +177,10 @@ struct TlStat{uint64_t upd=0,settle=0,done[32]{},push[32]{},end=0,iv=0;uint32_t 
 inline TlStat TL;
 inline uint32_t tlDone[32];
 // 次に描く帯を早い者勝ちで取る（2 コアの短い錠）。無ければ -1
-inline int bandY(int k,int n,int H){const int t=v2::C.bandTail;if(t<=0||n<2||t>=H)return H*k/n;const int body=H-t;return k>=n?H:body*k/(n-1);}   // 帯 k の上端（k=n は H）。最後の帯だけ bandTail 行（送りの尻を短くする）
+inline int bandY(int k,int n,int H){   // 帯 k の上端（k=n は H）。最初の帯だけ bandHead 行（送り始めを早める）・最後の帯だけ bandTail 行（送りの尻を短くする）。間は等分
+ if(k<=0)return 0;if(k>=n)return H;const int h=v2::C.bandHead,t=v2::C.bandTail;
+ const int a=(h>0&&n>=3)?1:0,b=(t>0&&n>=2+a)?1:0;const int y0=a?std::min(h,H/2):0,y1=b?H-std::min(t,H/2):H;
+ if(a&&k==1)return y0;const int m=n-a-b;return y0+(y1-y0)*(k-a)/m;}
 inline int takeBand(){int k;portENTER_CRITICAL(&DW.mux);k=DW.next<DW.n?DW.next++:-1;portEXIT_CRITICAL(&DW.mux);return k;}
 inline void drawWorkerBody(void*){
  for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);

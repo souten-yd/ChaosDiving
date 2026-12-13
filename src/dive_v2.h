@@ -19,7 +19,7 @@ struct Ctx:Scene{
  edev::LauncherReader reader;MemReader builtinMem;Store store;Mixer mixer;edev::AudioOut out;M5Canvas canvas{&M5.Display};edev::Presenter pres; 
  bool enabled=true,ready=false,audioReady=false,inDive=false,canvasInternal=false;
  ClipHandle sfx[8];bool sfxOk[8]{};ClipHandle music;bool musicOk=false;const char* musicName=nullptr;char musicBuf[32]{},musicFail[32]{};residency::Retirer retired;
- int bands=4,bandTail=0;uint8_t dual=2;uint32_t drawStack=16384;   // dual: 0 = core 1 が描く・1 = 両方のコアが帯を取り合う・2 = core 0 が全部描き core 1 は送る・ゲーム（既定。CoreS3 の実測で最速。シリアル dual N）・drawStack: core 0 の描くタスクのスタック（PSRAM）
+ int bands=4,bandTail=0,bandHead=0;uint8_t dual=2;uint32_t drawStack=16384;   // dual: 0 = core 1 が描く・1 = 両方のコアが帯を取り合う・2 = core 0 が全部描き core 1 は送る・ゲーム（既定。CoreS3 の実測で最速。シリアル dual N）・drawStack: core 0 の描くタスクのスタック（PSRAM）
    // 潜水を帯ごとに描いて送る本数（既定 3。CoreS3 の実測で 2〜4 本のうち最良。1 = 全画面を描いてから送る。シリアル bands N）・最後の帯の高さ（0 = 等分。細くすると最後の転送の待ちが短い。bandtail T）
  SemaphoreHandle_t amx=nullptr;TaskHandle_t atask=nullptr;   // 音の錠と、core 0 の音のタスク（下の startAudioTask）
 };
@@ -200,6 +200,7 @@ void command(const char*c){
     // 読み返しは 18 ビット→16 ビットで下の桁が落ちることがあるので、各色の上の桁で比べる
     auto near=[](uint16_t a,uint16_t b){return ((a^b)&0xF79E)==0;};if(!near(row[x],v))++bad0;if(!near(row[x],sw))++bad1;++tot;}}
   bus->setClock(wf);Serial.printf("SPICHECK write=%lu px=%ld diff_raw=%ld diff_swapped=%ld sample=%04x/%04x\n",(unsigned long)wf,tot,bad0,bad1,row[100],cv[size_t(((ch-1)/7)*7)*cw+100]);return;}
+ if(sscanf(c,"bandhead %d",&n)==1){C.bandHead=std::clamp(n,0,120);Serial.printf("OK bandhead=%d\n",C.bandHead);return;}
  if(sscanf(c,"bandtail %d",&n)==1){C.bandTail=std::clamp(n,0,120);Serial.printf("OK bandtail=%d\n",C.bandTail);return;}
  if(sscanf(c,"dual %d",&n)==1){C.dual=uint8_t(std::clamp(n,0,2));C.pres.settle();Serial.printf("OK dual=%d\n",int(C.dual));return;}
  if(sscanf(c,"bands %d",&n)==1){C.bands=std::clamp(n,1,12);C.pres.settle();C.pres.invalidate();Serial.printf("OK bands=%d\n",C.bands);}
