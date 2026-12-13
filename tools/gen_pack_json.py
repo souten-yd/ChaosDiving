@@ -57,6 +57,10 @@ def scr_sprites():
         n=os.path.basename(f)[:-4]; out.append({'name':n,'frames':[f],'ms':1000,'origin':[0,0]})
     return out
 items.append({'out':'spr_scr.cds','type':'sprites','mode':'key','sprites':scr_sprites()})
+# 設定の画面（港の「設定」札から開く。音と画質）の札。tools/make_gfx_plates.py が assets/v2/gfx を作る。spr_scr.cds は作り直さない（配り直しを避ける）ため別の束。外の素材（取れないときは港の札が「音」のまま）
+def gfx_sprites():
+    return [{'name':os.path.basename(f)[:-4],'frames':[f],'ms':1000,'origin':[0,0]} for f in sorted(glob.glob('gfx/*.png'))]
+items.append({'out':'spr_gfx.cds','type':'sprites','mode':'key','sprites':gfx_sprites()})
 for n in ('title','harbor','shop','gear','chart','journal','newfish','fish','storm'):   # fish・storm は画面の作り直し 2（釣り・嵐）
     items.append({'out':f'scr_{n}.cdl','type':'layer','image':f'bg/scr_{n}.png','mode':'opaque','parallax':[0,0],'wrap':[False,False]})
 # 一枚絵の動き・天気・時間帯の小さな絵（35 枚・雲・かもめ・歩く人・旗など。tools/scenefx/make_fx_assets.py が assets/v2/fx/sx_*.png を作る）。

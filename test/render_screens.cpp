@@ -6,13 +6,13 @@
 #include <cstdlib>
 #include <cstring>
 #include "engine_common.hpp"
-#include "../src/screens_round.h"
+#include "../src/settings_v3.h"
 using namespace engine;
 static bool roundMode=false;
 #define DRAW(fn,...) (roundMode?s3r::fn(s,C,##__VA_ARGS__):s3::fn(s,C,##__VA_ARGS__))
 static bool fxOn=false;static int fxMinute=-1,fxWx=0,fxSeed=1;static uint32_t fxT=0;
 static std::vector<Blob> blobs;
-static SpriteSet plates,uiSet;static LayerView layers[s3::BG_N];static bool layerOk[s3::BG_N];static std::string packDir;
+static SpriteSet plates,uiSet,gfxSet;static LayerView layers[s3::BG_N];static bool layerOk[s3::BG_N];static std::string packDir;
 static const SpriteSet* loadSprites(SpriteSet&s,const char*n){std::string p=packDir+"/"+n;if(!exists(p))return nullptr;blobs.push_back(loadFile(p));return s.parse(blobs.back().data(),blobs.back().size())?&s:nullptr;}
 static const LayerView* bgOf(int id,void*){
  if(id<0||id>=s3::BG_N)return nullptr;if(!layerOk[id]){std::string p=packDir+"/"+s3::kBgFile[id];if(!exists(p))return nullptr;blobs.push_back(loadFile(p));layerOk[id]=layers[id].parse(blobs.back().data(),blobs.back().size());}
@@ -27,6 +27,7 @@ int main(int argc,char**argv){
  if(argc<3){fprintf(stderr,"usage: render_screens <pack> <out> [scene...]\n");return 2;}
  packDir=argv[1];std::string out=argv[2];
  s3::Ctx C;C.pl=loadSprites(plates,"spr_scr.cds");static v3::View V;V.art.ui=loadSprites(uiSet,"spr_ui.cds");V.art.bind();C.nv=&V;C.bg=bgOf;
+ C.gf=loadSprites(gfxSet,"spr_gfx.cds");   // 設定の札（無ければ港の札は「音」のまま）
  if(!s3::ready(C)){fprintf(stderr,"spr_scr.cds が読めない／札が足りない\n");return 1;}
  std::vector<std::string> want;for(int i=3;i<argc;i++){std::string a=argv[i];
   if(a=="round")roundMode=true;else if(a=="fx")fxOn=true;else if(a.rfind("minute=",0)==0)fxMinute=atoi(a.c_str()+7);else if(a.rfind("wx=",0)==0)fxWx=atoi(a.c_str()+3);else if(a.rfind("seed=",0)==0)fxSeed=atoi(a.c_str()+5);else if(a.rfind("t=",0)==0)fxT=uint32_t(atoi(a.c_str()+2));else want.push_back(a);}
@@ -206,6 +207,13 @@ int main(int argc,char**argv){
   else if(n.rfind("big_",0)==0){   // 桁ごとの短い数（所持金の札・値段・獲得）。big_man・big_oku・big_cho・big_kei
    const uint64_t v=n=="big_man"?35600:n=="big_oku"?1234567890ULL:n=="big_cho"?45678901234567ULL:9876543210987654321ULL;p.coins=v;u.gain=v/7;u.pulseMs=n=="big_pulse"?280:0;p.memories=31;p.seasDone=3;DRAW(drawHarbor,gm,u);}
   else if(n=="harbor_pulse"){p.coins=123456789ULL;u.pulseMs=280;p.memories=77;p.seasDone=6;DRAW(drawHarbor,gm,u);}   // 桁が増えた瞬間の強調（所持金の札が光る）
+  // 設定の画面（港の「設定」札から開く）。settings=音 小・画質 中（CoreS3 は高として見せる）・settings_high/lite=プリセット・settings_cus=StopWatch の 2 枚目・settings_custom=カスタム（項目をいくつか切った状態）・settings_custom2=その 2 枚目
+  else if(n.rfind("settings",0)==0){
+   u2.setSound=1;u2.setLevel=1;u2.setCustom=0x20;u2.setPage=0;
+   if(n=="settings_high"){u2.setLevel=0;u2.setCustom=0;}else if(n=="settings_lite"){u2.setLevel=2;u2.setCustom=0x27;u2.setSound=0;}
+   else if(n=="settings_cus"){u2.setPage=1;}else if(n=="settings_custom"||n=="settings_custom2"){u2.setLevel=3;u2.setCustom=0x2D;u2.setSound=2;u2.setPage=n=="settings_custom2"?1:0;}
+   else if(n!="settings"){fprintf(stderr,"unknown scene %s\n",n.c_str());return 2;}
+   DRAW(drawSettings,u2);}
   else if(n=="guide"){u2.guidePage=0;DRAW(drawGuide,u2);}
   else if(n=="guide_beacon"){u2.guidePage=3;DRAW(drawGuide,u2);}
   else if(n=="guide_last"){u2.guidePage=6;DRAW(drawGuide,u2);}

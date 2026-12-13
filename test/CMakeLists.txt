@@ -20,7 +20,7 @@ if(NOT EXISTS ${PACK16}/manifest2.bin OR ${CMAKE_CURRENT_SOURCE_DIR}/../tools/cd
     message(FATAL_ERROR "16bit pack build failed")
   endif()
 endif()
-foreach(name fmt arc game art audio layout guide balance journal soak render goals engine_core engine_audio engine_store residency dive3 seabed screens screens_round fishing2 scenefx zones biomes scenery skills inflation dungeon submarine ally band band_mt pal8 round_gfx)
+foreach(name fmt arc game art audio layout guide balance journal soak render goals engine_core engine_audio engine_store residency dive3 seabed screens screens_round fishing2 scenefx zones biomes scenery skills inflation dungeon submarine ally band band_mt pal8 round_gfx settings)
   add_executable(test_${name} test_${name}.cpp)
   target_include_directories(test_${name} PRIVATE ../include)
   target_compile_features(test_${name} PRIVATE cxx_std_17)
@@ -28,6 +28,9 @@ foreach(name fmt arc game art audio layout guide balance journal soak render goa
   target_compile_definitions(test_${name} PRIVATE ENGINE_FIXTURE_DIR="${CMAKE_CURRENT_BINARY_DIR}/v2" PACK_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../build/asset-pack" PACK16_DIR="${PACK16}" GOLDEN_JSON="${CMAKE_CURRENT_SOURCE_DIR}/../tools/scenefx/golden.json")
   add_test(NAME ${name} COMMAND test_${name})
 endforeach()
+
+# 設定の画面の札（assets/v2/gfx）が C++ の参照・pack.json と揃っていること（Python の標準だけ）
+add_test(NAME gfx_plates COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/test_gfx_plates.py)
 
 # 見本の道具（試験ではない）: 海底の生成結果を JSON で出す。tools/render_seabed.py が使う
 add_executable(dump_seabed dump_seabed.cpp)

@@ -66,6 +66,13 @@ constexpr HitBox gdPrev{8,172,96,52},gdSkip{112,172,96,52},gdNext{216,172,96,52}
 constexpr HitBox sfRetry{40,152,112,48},sfExit{168,152,112,48},sfSave{40,152,240,48};
 // ---- スキルツリー（お金で買う 1 枚の地図）: 上の帯に もどる・所持金・全体、中は地図（ドラッグで動かす・マスをタップ）、下は選んだマスの札と「覚える」
 constexpr HitBox tBack{4,3,60,18},tCoins{68,3,120,18},tAll{252,3,64,18},tMap{0,22,320,218},tCard{0,158,320,82},tBuy{222,184,92,50};
+// ---- 設定（港の「設定」札から開く。音と画質を 1 枚にまとめる）: 音 切・小・大／画質 高・軽・カスタム／細かさ以外の 5 項目（光の筋・遠景・水の色・飾り・漂う粒）。戻るは kBack
+constexpr HitBox setSnd(int i){return {60+i*68,30,64,24};}
+constexpr HitBox setGfx(int i){return {60+i*68,58,64,24};}   // 0 高・1 軽・2 カスタム
+constexpr HitBox setTog(int i){return {8+(i%2)*156,90+(i/2)*26,148,24};}   // 0 光の筋・1 遠景・2 水の色・3 飾り・4 漂う粒
+constexpr int setSndAt(int x,int y){for(int i=0;i<3;i++)if(setSnd(i).contains(x,y))return i;return -1;}
+constexpr int setGfxAt(int x,int y){for(int i=0;i<3;i++)if(setGfx(i).contains(x,y))return i;return -1;}
+constexpr int setTogAt(int x,int y){for(int i=0;i<5;i++)if(setTog(i).contains(x,y))return i;return -1;}
 // ---- 結果の段・売上のまとめ: どこでも
 constexpr HitBox kResult{0,0,320,240};
 }

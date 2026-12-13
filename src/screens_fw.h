@@ -4,13 +4,13 @@
 // 札・下地（spr_scr.cds・scr_*.cdl）は外の素材。取れないとき ready() が false になり、main.cpp は従来の英字の画面で描く（落ちない）。
 // 描く先は潜水と同じ canvas。転送は Presenter（差分）。従来の画面（M5.Display へ直接）へ移るときは legacy() を呼び、戻るとき全面を送り直す。
 #pragma once
-#include "screens_round.h"
+#include "settings_v3.h"
 namespace scrfw {
 using namespace engine;
 enum class Id:uint8_t{Title,Harbor,Shop,Gear,Chart,Journal,NewFish,
  // 画面の作り直し 2（src/screens2_v3.h）
  Goals,Archive,Lab,Drone,Fishing,Specialty,Forecast,ResultPhase,Summary,StormConfirm,
- Guide,SaveFail,Skills};   // スキル・経験の結果（WORLD_PLAN 6c）   // 遊び方の案内・保存失敗
+ Guide,SaveFail,Skills,Settings};   // スキル・経験の結果（WORLD_PLAN 6c）   // 遊び方の案内・保存失敗
 struct Z_{
  s3::Ctx ctx;s3::UiState ui;s3::Ui2 u2;v3::View* nv=nullptr;bool tried=false,ok=false,ok2=false,onCanvas=false,title=false;
  const LayerView* bg[s3::BG_N]{};bool bgTried[s3::BG_N]{};uint64_t nfDone=0;int jingleNf=-1;
@@ -49,7 +49,7 @@ inline bool fxDue(uint32_t now){return Z.ctx.fx&&now-Z.lastFx>=(board::round?125
 // 潜水へ入る前に、画面の素材（下地・札）を手放す（予算 6MB のため）。持ち手を忘れ、次に画面へ戻ったとき ready() が取り直す
 inline void unload(){
  fxClose();Z.fxSpr=nullptr;Z.fxSprTried=false;Z.fxFail=0;   // 小さな絵の束 scr_fx.cds は下の releaseScreens で手放す
- Z.ctx.pl=nullptr;for(int i=0;i<s3::BG_N;i++){Z.bg[i]=nullptr;Z.bgTried[i]=false;}
+ Z.ctx.pl=nullptr;Z.ctx.gf=nullptr;for(int i=0;i<s3::BG_N;i++){Z.bg[i]=nullptr;Z.bgTried[i]=false;}
  Z.tried=false;Z.ok=Z.ok2=false;
  residency::releaseScreens(v2::C.store);
 }
@@ -69,7 +69,7 @@ inline bool ready(){
   if(freeCv){C.pres.settle();C.pres.setMode(edev::PresentMode::Full);C.canvas.deleteSprite();}
   // ずっと残る物（View と spr_ui）を札より先に取る。札の後ろに取ると、潜水の前に札を手放しても跡が後ろの空きとつながらず、潜水の後に札（2.3MB）が入らなかった（2026-12-13 StopWatch の heapmap）
   if(!Z.nv)Z.nv=new v3::View();Z.nv->art.ui=C.store.sprites("spr_ui.cds");Z.nv->art.bind();Z.ctx.nv=Z.nv;Z.ctx.bg=bgOf;
-  const size_t lb=heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);{const size_t keep=C.store.keepFreeAll;C.store.keepFreeAll=size_t(64)*1024;Z.ctx.pl=C.store.sprites("spr_scr.cds");C.store.keepFreeAll=keep;}   // 札は画面に要る物。残す空きを潜水の必須の素材と同じ 64KB に（潜水の後は鳴り終わっていない音が真ん中に残ることがある）
+  const size_t lb=heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);{const size_t keep=C.store.keepFreeAll;C.store.keepFreeAll=size_t(64)*1024;Z.ctx.pl=C.store.sprites("spr_scr.cds");if(Z.ctx.pl)Z.ctx.gf=C.store.sprites(chaos::gfxset::kPack);C.store.keepFreeAll=keep;}   // 設定の札（spr_gfx.cds・小さい）は札の直後に。取れなくても港の札が「音」のままになるだけ   // 札は画面に要る物。残す空きを潜水の必須の素材と同じ 64KB に（潜水の後は鳴り終わっていない音が真ん中に残ることがある）
   if(freeCv&&!Z.ctx.pl){v2::makeCanvas(false);if(!C.pres.setMode(edev::PresentMode::DbufDiff))C.pres.setMode(edev::PresentMode::Full);}
   Z.ok=s3::ready(Z.ctx);Z.ok2=Z.ok&&s3::ready2(Z.ctx);   // ok2: 画面の作り直し 2 の札も揃っている（古い素材の組だと false → その画面だけ従来の英字）
   Serial.printf("[screens] plates=%d ui=%d ready=%d ready2=%d heap=%lu psram=%lu psram_largest=%lu before=%lu\n",Z.ctx.pl!=nullptr,Z.nv->art.ui!=nullptr,Z.ok,Z.ok2,(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),(unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),(unsigned long)lb);
@@ -113,6 +113,7 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
    case Id::Guide:s3r::drawGuide(s,Z.ctx,Z.u2);break;
    case Id::SaveFail:s3r::drawSaveFail(s,Z.ctx,Z.u2);break;
    case Id::Skills:s3r::drawSkills(s,Z.ctx,gm,Z.u2);break;
+   case Id::Settings:s3r::drawSettings(s,Z.ctx,Z.u2);break;
   }
   C.pres.push();return true;
  }
@@ -138,6 +139,7 @@ inline bool render(const chaos::Game&gm,Id id,int sound,bool speakerOK){
   case Id::Guide:s3::drawGuide(s,Z.ctx,Z.u2);break;
   case Id::SaveFail:s3::drawSaveFail(s,Z.ctx,Z.u2);break;
   case Id::Skills:s3::drawSkills(s,Z.ctx,gm,Z.u2);break;
+  case Id::Settings:s3::drawSettings(s,Z.ctx,Z.u2);break;
  }
  C.pres.push();return true;
 }

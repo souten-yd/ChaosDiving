@@ -16,6 +16,7 @@ struct Ui2{
  unsigned frame=0;          // 釣り・ウキの揺れ（100 ms／1 秒ごとに進む）
  int treeX=0,treeY=0,treeSel=-1;bool treeAll=false;uint32_t treeMs=0;int treeBuyMs=-1;/*スキルツリー: 地図の中心（世界）・選び・全体・出てからの時間・買ってからの時間（-1=なし）*/
  int guidePage=0;bool saveBlocked=false;   // 遊び方の案内のページ・保存失敗が「読めない」か（false=保存できない）
+ uint8_t setSound=1,setLevel=1,setCustom=0x20,setPage=0;   // 設定の画面: 音（0 切・1 小・2 大）・画質（chaos::gfxset）・StopWatch の頁（0 音と画質・1 カスタム）
  uint32_t resultMs=0;int phase=3;   // 結果の段。phase は chaos::ResultPhase の番号（0 売上・1 嵐・2 救助・3 まとめ・4 発見）
 };
 enum{PH_SALES=0,PH_STORM=1,PH_RESCUE=2,PH_SUMMARY=3,PH_DISC=4};
@@ -29,6 +30,8 @@ inline void boxHit(Surface&g,const chaos::HitBox&b,uint16_t border,uint16_t fill
 inline void centerPlate(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*n){Frame f;if(plateFrame(c,n,f))blitPlate(g,c,f,b.x+(b.w-f.w)/2,b.y+(b.h-f.h)/2);}
 // 押せるボタン（hot=押すと進む: 灯りの色の二重枠）
 inline void button(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*n,bool hot){const Pal&P=pal();boxHit(g,b,hot?P.LT:P.CR,hot?P.NV:P.K1,hot?P.G1:-1);centerPlate(g,c,b,n);}
+// 設定の束（spr_gfx.cds）の札のボタン。hot=いま選ばれている（灯りの色の二重枠）
+inline void buttonG(Surface&g,const Ctx&c,const chaos::HitBox&b,const char*n,bool hot){const Pal&P=pal();boxHit(g,b,hot?P.LT:P.CR,hot?P.NV:P.K1,hot?P.G1:-1);Frame f;if(plateFrameG(c,n,f))blitPlateG(g,c,f,b.x+(b.w-f.w)/2,b.y+(b.h-f.h)/2);}
 inline void pager(Surface&g,const Ctx&c,int page,int pages){
  char b[16];snprintf(b,sizeof b,"%d/%d",page+1,pages);int wl=pw(c,"j_prev"),wr=pw(c,"j_next"),wn=numW(b);int x=160-(wl+6+wn+6+wr)/2;
  T(g,c,"j_prev",x,214);snum(g,c,b,x+wl+6,214,'g');T(g,c,"j_next",x+wl+6+wn+6,214);

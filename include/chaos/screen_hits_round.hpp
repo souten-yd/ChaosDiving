@@ -66,6 +66,14 @@ constexpr HitBox stGo{89,236,140,56},stNo{237,236,140,56};
 // ---- スキル（名前と意味は CoreS3 の表と同じ）。行は 48px・振り直しは上（残りの点も出す）・強くするは右下（kFootR）
 // ---- スキルツリー: 地図（ドラッグ・マスをタップ）・選んだマスの札・覚える。もどる=kBack・全体=kFootR
 constexpr HitBox tBack=kBack,tAll=kFootR,tCoins{133,34,200,26},tMap{58,84,350,284},tCard{48,270,370,100},tBuy{292,296,112,58};
+// ---- 設定（1 枚目: 音 切・小・大／画質 高・中・軽／カスタム ›。2 枚目: 6 つの項目。戻るは kBack。押す場所は 48px 以上・円の内側）
+constexpr HitBox setSnd(int i){return {140+i*72,100,68,48};}
+constexpr HitBox setGfx(int i){return {140+i*72,160,68,48};}   // 0 高・1 中・2 軽
+constexpr HitBox setCus{153,236,160,48};
+constexpr HitBox setTog(int i){return {78+(i%2)*160,110+(i/2)*56,150,48};}   // 0 細かさ・1 光の筋・2 遠景・3 水の色・4 飾り・5 漂う粒
+constexpr int setSndAt(int x,int y){for(int i=0;i<3;i++)if(setSnd(i).contains(x,y))return i;return -1;}
+constexpr int setGfxAt(int x,int y){for(int i=0;i<3;i++)if(setGfx(i).contains(x,y))return i;return -1;}
+constexpr int setTogAt(int x,int y){for(int i=0;i<6;i++)if(setTog(i).contains(x,y))return i;return -1;}
 // ---- 遊び方の案内・保存失敗（名前は CoreS3 の表と同じ）
 constexpr HitBox gdPrev{79,310,96,52},gdSkip{185,310,96,52},gdNext{291,310,96,52};
 constexpr HitBox sfRetry{89,270,140,56},sfExit{237,270,140,56},sfSave{89,270,288,56};

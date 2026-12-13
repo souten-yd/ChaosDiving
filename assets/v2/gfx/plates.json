@@ -1,0 +1,247 @@
+{
+ "g_about": {
+  "color": "GY",
+  "h": 14,
+  "size": 11,
+  "text": "約",
+  "w": 14
+ },
+ "g_back": {
+  "color": "WH",
+  "h": 15,
+  "size": 12,
+  "text": "◀ 戻る",
+  "w": 38
+ },
+ "g_cusgo": {
+  "color": "GY",
+  "h": 15,
+  "size": 12,
+  "text": "カスタム ›",
+  "w": 58
+ },
+ "g_cusgoh": {
+  "color": "LT",
+  "h": 15,
+  "size": 12,
+  "text": "カスタム ›",
+  "w": 58
+ },
+ "g_cushd": {
+  "color": "CR",
+  "h": 16,
+  "size": 13,
+  "text": "画質 カスタム",
+  "w": 84
+ },
+ "g_deco": {
+  "color": "WH",
+  "h": 15,
+  "size": 12,
+  "text": "飾り",
+  "w": 26
+ },
+ "g_drift": {
+  "color": "WH",
+  "h": 15,
+  "size": 12,
+  "text": "漂う粒",
+  "w": 40
+ },
+ "g_far": {
+  "color": "WH",
+  "h": 15,
+  "size": 12,
+  "text": "遠景",
+  "w": 27
+ },
+ "g_fine": {
+  "color": "WH",
+  "h": 15,
+  "size": 12,
+  "text": "細かさ",
+  "w": 39
+ },
+ "g_fps": {
+  "color": "GY",
+  "h": 14,
+  "size": 11,
+  "text": "fps",
+  "w": 20
+ },
+ "g_fullh": {
+  "color": "LT",
+  "h": 15,
+  "size": 12,
+  "text": "等倍",
+  "w": 28
+ },
+ "g_gfx": {
+  "color": "WH",
+  "h": 15,
+  "size": 12,
+  "text": "画質",
+  "w": 28
+ },
+ "g_half": {
+  "color": "GY",
+  "h": 15,
+  "size": 12,
+  "text": "半分",
+  "w": 27
+ },
+ "g_hi": {
+  "color": "GY",
+  "h": 15,
+  "size": 12,
+  "text": "大",
+  "w": 15
+ },
+ "g_hih": {
+  "color": "LT",
+  "h": 15,
+  "size": 12,
+  "text": "大",
+  "w": 15
+ },
+ "g_lo": {
+  "color": "GY",
+  "h": 15,
+  "size": 12,
+  "text": "小",
+  "w": 16
+ },
+ "g_loh": {
+  "color": "LT",
+  "h": 15,
+  "size": 12,
+  "text": "小",
+  "w": 16
+ },
+ "g_next": {
+  "color": "C1",
+  "h": 15,
+  "size": 12,
+  "text": "次の潜水から効きます",
+  "w": 123
+ },
+ "g_off": {
+  "color": "GY",
+  "h": 15,
+  "size": 12,
+  "text": "切",
+  "w": 15
+ },
+ "g_offh": {
+  "color": "LT",
+  "h": 15,
+  "size": 12,
+  "text": "切",
+  "w": 15
+ },
+ "g_onh": {
+  "color": "LT",
+  "h": 15,
+  "size": 12,
+  "text": "入",
+  "w": 15
+ },
+ "g_order": {
+  "color": "GY",
+  "h": 15,
+  "size": 12,
+  "text": "効き目の大きい順（上ほど速くなる）",
+  "w": 200
+ },
+ "g_q_cus": {
+  "color": "GY",
+  "h": 15,
+  "size": 12,
+  "text": "カスタム",
+  "w": 51
+ },
+ "g_q_cush": {
+  "color": "LT",
+  "h": 15,
+  "size": 12,
+  "text": "カスタム",
+  "w": 51
+ },
+ "g_q_hi": {
+  "color": "GY",
+  "h": 15,
+  "size": 12,
+  "text": "高",
+  "w": 15
+ },
+ "g_q_hih": {
+  "color": "LT",
+  "h": 15,
+  "size": 12,
+  "text": "高",
+  "w": 15
+ },
+ "g_q_lite": {
+  "color": "GY",
+  "h": 15,
+  "size": 12,
+  "text": "軽",
+  "w": 15
+ },
+ "g_q_liteh": {
+  "color": "LT",
+  "h": 15,
+  "size": 12,
+  "text": "軽",
+  "w": 15
+ },
+ "g_q_mid": {
+  "color": "GY",
+  "h": 15,
+  "size": 12,
+  "text": "中",
+  "w": 13
+ },
+ "g_q_midh": {
+  "color": "LT",
+  "h": 15,
+  "size": 12,
+  "text": "中",
+  "w": 13
+ },
+ "g_set": {
+  "color": "WH",
+  "h": 15,
+  "size": 12,
+  "text": "設定",
+  "w": 27
+ },
+ "g_shaft": {
+  "color": "WH",
+  "h": 15,
+  "size": 12,
+  "text": "光の筋",
+  "w": 39
+ },
+ "g_snd": {
+  "color": "WH",
+  "h": 15,
+  "size": 12,
+  "text": "音",
+  "w": 15
+ },
+ "g_title": {
+  "color": "CR",
+  "h": 16,
+  "size": 13,
+  "text": "設定",
+  "w": 30
+ },
+ "g_wash": {
+  "color": "WH",
+  "h": 15,
+  "size": 12,
+  "text": "水の色",
+  "w": 39
+ }
+}
