@@ -766,11 +766,13 @@ static void scrKeys(uint32_t now){
  }
 }
 // 実機の試験の命令（シリアル）: t dive / t dun N / t leave / t stack / t state
+static bool airHold=false;   // t air 1: 潜水の空気を毎周満タンにする（試しの命令・保存しない）
 static void testCommand(const char*c){
  int n=0;
  if(!strcmp(c,"dive")){guide.skip();if(game.scene!=Scene::Harbor)game.scene=Scene::Harbor;stormConfirm=game.permanent.day==7;bool ok=beginDive();if(ok)lastTick=millis();draw();Serial.printf("T DIVE %s scene=%d\n",ok?"OK":"ERR",int(game.scene));}
  else if(sscanf(c,"dun %d",&n)==1){auto*g=v3fw::D.g;if(!g||!v3fw::active()){Serial.println("T DUN ERR not diving");return;}g->testEnterDungeon(n);Serial.printf("T DUN %d now=%d\n",n,g->dun);}
  else if(!strcmp(c,"back")){if(v3fw::D.on){Serial.println("T BACK ERR diving");}else{Serial.println("T BACK OK");Serial.flush();board::soundStop();launcher::back();}}   // 港の「終わる」と同じ道で OS のホームへ戻る（セーブの同期の試験）
+ else if(!strncmp(c,"air",3)&&(c[3]==0||c[3]==' ')){if(c[3]==' ')airHold=atoi(c+4)!=0;Serial.printf("T AIR hold=%d (保存しない)\n",int(airHold));}   // 潜水の空気を満タンに保つ（長い潜水の確かめ。同じ深さで 1 分目と 5 分目を比べる・2026-12-14）
  else if(!strcmp(c,"end")){if(v3fw::D.on){v3fw::D.done=true;Serial.println("T END OK");}else Serial.println("T END ERR not diving");}   // 潜水を終えて港へ戻す（画面の切り替えの試験）
  else if(!strncmp(c,"at ",3)){int z=0,r=20,cl=20;auto*g=v3fw::D.g;const int k=sscanf(c+3,"%d %d %d",&z,&r,&cl);if(!g||!v3fw::active()||k<1){Serial.println("T AT ERR");return;}const bool ok=g->testWarp(z,r,cl);int ent=0;for(auto&it:g->sb.items)if(it.kind==dive3::ObjKind::Entrance)++ent;Serial.printf("T AT %s z=%d x=%d y=%d nb=%d ent=%d\n",ok?"OK":"ERR",z,int(g->d.x),int(g->d.y),g->nbOn?g->nb.zone:-1,ent);}   // 区 z の行 r・列 c の近くへ飛ぶ（深い所を同じ所で測る。例 t at 11 18 10）
  else if(!strncmp(c,"go ",3)){int dx=0,dy=0;auto*g=v3fw::D.g;if(!g||!v3fw::active()||sscanf(c+3,"%d %d",&dx,&dy)<1){Serial.println("T GO ERR");return;}g->goTo(g->d.x+float(dx),g->d.y+float(dy));Serial.printf("T GO OK x=%d y=%d zone=%d nb=%d\n",int(g->d.x),int(g->d.y),g->sb.zone,g->nbOn?g->nb.zone:-1);}   // 今の所から dx,dy へ泳がせる（区の境目を越えるコマを測る。例 t at 6 12 10 → t go -600 0）
@@ -840,6 +842,7 @@ void setup(){
 void loop(){
  v2::AudioGuard audioGuard;   // 音の錠（描く・送る間だけ外す。dive_v2.h）
  uint32_t loopStart=micros();launcher::update();uint32_t now=millis();int x,y;
+ if(airHold&&v3fw::D.g&&v3fw::active())v3fw::D.g->air=v3fw::D.g->fx.airMax;
  game.observeClock(board::clock());
  if(saveOK&&game.scene!=Scene::Dive&&game.settle()){saveOK=save();draw();}
  if(saveOK&&game.scene==Scene::Drone&&game.permanent.mission.active&&now-lastDroneDraw>=1000){lastDroneDraw=now;++visualFrame;draw();}
