@@ -638,6 +638,33 @@ inline void darkRun(const Surface&g,WRow&row,const uint8_t*b,int xa,int xb,int l
 inline void darkLit(const Surface&g,WRow&row,const uint8_t*b,int a0,int a1,const int*dxx,int dy2,uint32_t k,const uint8_t*lv,int full,const uint16_t*vc,uint16_t v){
  for(int x=g.firstX(a0);x<a1;x+=g.stepX()){const uint32_t i=(uint32_t(dxx[x]+dy2)*k)>>16;const int lvl=i>=uint32_t(dive3::DARK_STEPS)?full:lv[i];if(lvl>b[x&7])row.set(x,vc?vc[x>>2]:v);}
 }
+// 同じ色の 4px 列をまとめて darkRun（遠景の影の行）
+inline void darkRunVc(const Surface&g,WRow&row,const uint8_t*b,int xa,int xb,int lvl,const uint16_t*vc){
+ if(lvl<=0||xb<=xa)return;
+ for(int i=xa>>2;i*4<xb;){int j=i+1;while(j*4<xb&&vc[j]==vc[i])j++;darkRun(g,row,b,std::max(xa,i*4),std::min(xb,j*4),lvl,vc[i]);i=j;}
+}
+// ライトの行を 3 つの帯に分ける（段は距離の 2 乗の単調な関数なので、左右それぞれ二分探索で境目を引く）: 外（段が DARK_STEPS 以上 = 暗さ full）は darkRun・内（暗さ 0）は何もしない・間だけ画素ごと。
+// 暗さは段について単調（lv は段が上がるほど大きい）。iLo: lv[i]>0 になる最初の段。T0/T1: その段・DARK_STEPS になる距離の 2 乗の下限（(d*k)>>16>=i と d>=ceil(i*65536/k) は同じ）
+inline void darkLitBand(const Surface&g,WRow&row,const uint8_t*b,int a0,int a1,const int*dxx,int dy2,int lx,uint32_t k,const uint8_t*lv,int iLo,int full,const uint16_t*vc,uint16_t v){
+ if(a1<=a0)return;
+ if(!k){for(int x=g.firstX(a0);x<a1;x+=g.stepX()){const int lvl=lv[0];if(lvl>b[x&7])row.set(x,vc?vc[x>>2]:v);}return;}   // 光が極端に広い（k=0）: 段は全部 0（元の式と同じ）
+ const int T0=int((((uint64_t(iLo))<<16)+k-1)/k)-dy2,T1=int((((uint64_t(dive3::DARK_STEPS))<<16)+k-1)/k)-dy2;   // dxx[x]>=T で段が上がる
+ const int mx=std::min(a1,std::max(a0,lx));
+ // 左（x が増えると dxx は減る）: dxx>=T1 の間が外・dxx>=T0 の間が間
+ int lo=a0,hi=mx;while(lo<hi){int m=(lo+hi)>>1;if(dxx[m]>=T1)lo=m+1;else hi=m;}const int eL=lo;
+ hi=mx;while(lo<hi){int m=(lo+hi)>>1;if(dxx[m]>=T0)lo=m+1;else hi=m;}const int mL=lo;
+ // 右（x が増えると dxx は増える）: dxx<T0 の間が内・dxx<T1 の間が間
+ lo=mx;hi=a1;while(lo<hi){int m=(lo+hi)>>1;if(dxx[m]<T0)lo=m+1;else hi=m;}const int mR=lo;
+ hi=a1;while(lo<hi){int m=(lo+hi)>>1;if(dxx[m]<T1)lo=m+1;else hi=m;}const int eR=lo;
+ if(vc){darkRunVc(g,row,b,a0,eL,full,vc);darkRunVc(g,row,b,eR,a1,full,vc);}else{darkRun(g,row,b,a0,eL,full,v);darkRun(g,row,b,eR,a1,full,v);}
+ const int st=g.stepX();
+ for(int pass=0;pass<2;pass++){const int s0=pass?mR:eL,s1=pass?eR:mL;
+  if(!row.sub){uint16_t*p=row.p;
+   if(vc){for(int x=s0;x<s1;x++)if(lv[(uint32_t(dxx[x]+dy2)*k)>>16]>b[x&7])p[x]=vc[x>>2];}
+   else for(int x=s0;x<s1;x++)if(lv[(uint32_t(dxx[x]+dy2)*k)>>16]>b[x&7])p[x]=v;
+   continue;}
+  for(int x=g.firstX(s0);x<s1;x+=st){const int lvl=lv[(uint32_t(dxx[x]+dy2)*k)>>16];if(lvl>b[x&7])row.set(x,vc?vc[x>>2]:v);}}
+}
 inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circleR=0,const Scenery*S=nullptr){
  const float dk=G.darkNow();
  if(dive3::ambient16(float(cy+g.h-1),dk)>=16)return;   // 画面の一番下まで明るい（浅場）
@@ -645,7 +672,7 @@ inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circl
  const int lx=int(std::lround(d.x))-cx+d.face*10,ly=int(std::lround(d.y))-cy-2,Ri=int(R*1.5f*1.25f),x0=lx-Ri,x1=lx+Ri+1;   // 外の端は 1.5R（後ろ側は楕円で 1.25 倍）
  const int darkBio=G.sea12?G.zoneBio(int(std::floor(clampf(G.d.x/WW,0,float(G.nz)-.01f)))):-1;const bool farTint=S&&S->farOn&&g.w<=FAR_COLS*4;uint16_t vcol[FAR_COLS];const int ncs=(g.w+3)/4;   // vcol: 4px 幅の列ごとの暗い色（遠景の影の所は少し明るい）
  int dxx[FAR_COLS*4];const bool tab=g.w<=FAR_COLS*4;if(tab)for(int x=0;x<g.w;x++){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;dxx[x]=dx*dx;}   // 楕円の横の距離の 2 乗（列ごと・1 コマに 1 回）
- uint8_t lv[dive3::DARK_STEPS];int lvAmb=-1;
+ uint8_t lv[dive3::DARK_STEPS];int lvAmb=-1,iLo=dive3::DARK_STEPS;
  for(int y=g.y0;y<g.y1;y++){
   const float wy=float(y+cy);if(wy<0)continue;
   const int amb=dive3::ambient16(wy,dk);if(amb>=16)continue;
@@ -667,7 +694,7 @@ inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circl
     for(int i=xa>>2;i<ncs&&i*4<xb;){int j=i+1;while(j<ncs&&j*4<xb&&vcol[j]==vcol[i])j++;   // 同じ色の列をまとめて、ライトの外の左右を網目で埋める
      const int s0=std::max(xa,i*4),s1=std::min(xb,j*4);darkRun(g,row,b,s0,std::min(s1,a0),full,vcol[i]);darkRun(g,row,b,std::max(s0,a1),s1,full,vcol[i]);i=j;}
     const int dy2=dy*dy;
-    if(tab&&a1>a0){if(lvAmb!=amb){for(int i=0;i<dive3::DARK_STEPS;i++)lv[i]=uint8_t(dive3::darkLevel(amb,lt.v[i]));lvAmb=amb;}darkLit(g,row,b,a0,a1,dxx,dy2,lt.k,lv,full,vcol,0);}
+    if(tab&&a1>a0){if(lvAmb!=amb){for(int i=0;i<dive3::DARK_STEPS;i++)lv[i]=uint8_t(dive3::darkLevel(amb,lt.v[i]));iLo=0;while(iLo<dive3::DARK_STEPS&&lv[iLo]==0)iLo++;lvAmb=amb;}darkLitBand(g,row,b,a0,a1,dxx,dy2,lx,lt.k,lv,iLo,full,vcol,0);}
     else for(int x=g.firstX(a0);x<a1;x+=g.stepX()){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&7])row.set(x,vcol[x>>2]);}
     continue;
    }
@@ -676,7 +703,7 @@ inline void drawDarkness(Surface&g,const Game&G,int cx,int cy,float tm,int circl
   const int a0=std::max(xa,x0),a1=std::min(xb,x1);
   darkRun(g,row,b,xa,a0,full,v);darkRun(g,row,b,a1,xb,full,v);
   const int dy2=dy*dy;
-  if(tab&&a1>a0){if(lvAmb!=amb){for(int i=0;i<dive3::DARK_STEPS;i++)lv[i]=uint8_t(dive3::darkLevel(amb,lt.v[i]));lvAmb=amb;}darkLit(g,row,b,a0,a1,dxx,dy2,lt.k,lv,full,nullptr,v);}
+  if(tab&&a1>a0){if(lvAmb!=amb){for(int i=0;i<dive3::DARK_STEPS;i++)lv[i]=uint8_t(dive3::darkLevel(amb,lt.v[i]));iLo=0;while(iLo<dive3::DARK_STEPS&&lv[iLo]==0)iLo++;lvAmb=amb;}darkLitBand(g,row,b,a0,a1,dxx,dy2,lx,lt.k,lv,iLo,full,nullptr,v);}
   else for(int x=g.firstX(a0);x<a1;x+=g.stepX()){int dx=x-lx;dx=(dx*d.face>0)?dx*3/4:dx*5/4;const int lvl=dive3::darkLevel(amb,lt.at(dx*dx+dy2));if(lvl>b[x&7])row.set(x,v);}   // dx: 向いている側へ伸びる楕円（懐中電灯）
  }
 }
