@@ -826,6 +826,7 @@ void setup(){
  launcher::begin("chaosdiving","0.9.33");{auto c=launcher::touchCal();Serial.printf("[touch] cal set=%d ax=%.3f bx=%.1f ay=%.3f by=%.1f\n",c.set,c.ax,c.bx,c.ay,c.by);}
  Serial.begin(115200);
  board::init();board::restoreClock();boot=millis();
+ if(board::round){M5.Display.fillScreen(0);M5.Display.setTextColor(0xFFFF,0);M5.Display.setTextDatum(middle_center);M5.Display.drawString("LOADING...",M5.Display.width()/2,M5.Display.height()/2);M5.Display.setTextDatum(top_left);}   // StopWatch: Wi-Fi と素材を待つ間（起動から題まで約 9 秒）黒いままにしない（2026-12-13）
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
  v2::reserveCanvas();   // 素材の道（SD）が決まった直後・音や絵の読み込みより前に、描く面を内蔵 RAM へ
  loadPalette();loadArt();loadAudio();{Preferences p;if(p.begin("chaosdiving",true)){const uint8_t g=p.getUChar("gfx",1),gc=p.getUChar("gfxc",v3fw::GfxHalf);p.end();v3fw::gfxLevel=g<=3?g:1;v3fw::gfxCustom=uint8_t(gc&0x3F);}}   // 画質（StopWatch。dive_v3.h）
