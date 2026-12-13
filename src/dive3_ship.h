@@ -30,7 +30,7 @@ inline void ditherRect(Surface&g,int x,int y,int w,int h,uint16_t c,int lvl){
   const uint8_t*b=bayRow(g,j);unsigned m=0;for(int k=0;k<8;k++)m|=unsigned(b[k]<lvl)<<k;
   if(!m)continue;
   if(m==0xFFu){if(!row.sub){uint16_t*q=row.p;for(int i=r.x;i<xe;i++)q[i]=v;}else for(int i=r.x;i<xe;i++)row.set(i,v);continue;}
-  if(!row.sub){uint16_t*q=row.p;for(int i=r.x;i<xe;i++)if((m>>(i&7))&1u)q[i]=v;}
+  if(!row.sub){uint16_t*q=row.p;for(int k=0;k<8;k++)if((m>>k)&1u)for(int i=r.x+((k-r.x)&7);i<xe;i+=8)q[i]=v;}   // 立っている位相ごとに 8 画素おきに書く（比較なし）
   else for(int i=r.x;i<xe;i++)if((m>>(i&7))&1u)row.set(i,v);}
 }
 // ---- 奥の壁（1 部屋ぶん）。g: その部屋の列だけに切った面（左端が画面の xa）・ax,ay: カメラの中心（部屋の中の座標 px）・W,H: 画面の大きさ
