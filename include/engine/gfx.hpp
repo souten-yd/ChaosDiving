@@ -90,10 +90,10 @@ struct Surface{
 struct SubRow{
  Surface*s=nullptr;uint16_t*p=nullptr;uint16_t*ph=nullptr;int a=0,b=0;bool skip=false;
  static uint16_t* line(){static uint16_t L[1024];return L;}
- SubRow(Surface&d,int y,int xa,int xb){
+ SubRow(Surface&d,int y,int xa,int xb,bool load=true){   // load=false: 範囲を全部上書きする（不透明の写し）ので面から読まない
   if(!d.sub){p=d.row(y);return;}
   ph=d.rowS(y);if(!ph||xa>=xb){skip=true;p=line();return;}
-  s=&d;a=d.firstX(std::max(0,xa));b=std::min(std::min(xb,d.w),1024);p=line();for(int x=a;x<b;x+=2)p[x]=ph[d.ix(x)];
+  s=&d;a=d.firstX(std::max(0,xa));b=std::min(std::min(xb,d.w),1024);p=line();if(load)for(int x=a;x<b;x+=2)p[x]=ph[d.ix(x)];
  }
  ~SubRow(){if(!s)return;for(int x=a;x<b;x+=2)ph[s->ix(x)]=p[x];}
  SubRow(const SubRow&)=delete;SubRow&operator=(const SubRow&)=delete;
@@ -105,6 +105,14 @@ inline const uint8_t* bayRow(const Surface&s,int y){
  if(!s.sub&&!s.coarseBay)return fine[y&3];
  return coarse[(y+s.subOy)&7]+(s.subOx&7);
 }
+// 書くだけの行（読まない網目など）: 1 画素おきの面は偶数の画素だけを入れ物へ直に書く（SubRow のような写し込み・書き戻しをしない）。
+// 等倍の面は row(y) そのもの。row.set(x,v)（x は面の座標）。skip() なら書く行が無い（1 画素おきの奇数の行・帯の外）
+struct WRow{
+ uint16_t*p=nullptr;int ox=0;bool sub=false;
+ WRow(Surface&s,int y){if(!s.sub){p=s.row(y);return;}sub=true;p=s.rowS(y);ox=s.subOx;}
+ bool skip()const{return !p;}
+ void set(int x,uint16_t v){if(!sub){p[x]=v;return;}if((x+ox)&1)return;p[(x+ox)>>1]=v;}
+};
 inline void fillRect(Surface&s,Rect r,uint16_t c){
  r=Rect::intersect(r,s.bounds());if(r.empty())return;if(s.mark){s.markRect(r.x,r.y,r.w,r.h);if(s.dry)return;}uint16_t v=s.swapped?swap16(c):c;
  if(s.sub){for(int y=r.y;y<r.y+r.h;y++){int a=r.x,b=r.x+r.w;if(!s.spanClip(y,0,a,b))continue;uint16_t*p=s.rowS(y);if(!p)continue;for(int x=s.firstX(a);x<b;x+=2)p[s.ix(x)]=v;}return;}
@@ -142,6 +150,7 @@ template<bool Sw> void blitT(Surface&dst,const Src&src,int sx,int sy,int w,int h
  if(dst.mark){dst.markRect(dx+cx0,dy+cy0,cx1-cx0,cy1-cy0);if(dst.dry)return;}
  if(dst.sub){   // 1 画素おきの面: 偶数の画素だけ（元は 1 画素おきに読む）
   for(int y=cy0;y<cy1;y++){int a=cx0,b=cx1;if(!dst.spanClip(dy+y,dx,a,b))continue;uint16_t*d=dst.rowS(dy+y);if(!d)continue;const uint8_t*sp=src.px+(size_t(sy+y)*src.stride)*2;const size_t nib0=size_t(sy+y)*src.stride;
+   if(src.opaque&&!src.alpha&&ga>=16&&!flip&&!additive){for(int x=dst.firstX(dx+a)-dx;x<b;x+=2){const uint8_t*q=sp+size_t(sx+x)*2;d[dst.ix(dx+x)]=fromHw<Sw>(uint16_t(q[0]|(q[1]<<8)));}continue;}
    for(int x=dst.firstX(dx+a)-dx;x<b;x+=2){uint16_t&o=d[dst.ix(dx+x)];
     int sxx=flip?w-1-x:x;const uint8_t*q=sp+size_t(sx+sxx)*2;uint16_t c=uint16_t(q[0]|(q[1]<<8));unsigned al=16;
     if(src.alpha){size_t k=nib0+sx+sxx;unsigned v=src.alpha[k>>1];v=(k&1)?(v&15):(v>>4);al=v+(v>>3);if(!al)continue;}
@@ -197,6 +206,7 @@ template<bool Sw> void blitPalT(Surface&dst,const Src&src,int sx,int sy,int w,in
  PalLut tmp;const uint16_t*lut=palLutFor<Sw>(src,lc,tmp);
  if(dst.sub){
   for(int y=cy0;y<cy1;y++){int a=cx0,b=cx1;if(!dst.spanClip(dy+y,dx,a,b))continue;uint16_t*d=dst.rowS(dy+y);if(!d)continue;const uint8_t*sp=src.px+size_t(sy+y)*src.stride;
+   if(src.opaque&&ga>=16&&!flip&&!additive){for(int x=dst.firstX(dx+a)-dx;x<b;x+=2)d[dst.ix(dx+x)]=lut[sp[sx+x]];continue;}
    for(int x=dst.firstX(dx+a)-dx;x<b;x+=2){uint16_t&o=d[dst.ix(dx+x)];const int sxx=flip?w-1-x:x;const unsigned i=sp[sx+sxx];
     if(!src.opaque&&i==src.keyIdx)continue;unsigned al=16;if(ga<16)al=al*ga>>4;const uint16_t c=fromHw<Sw>(lut[i]);
     if(additive){o=fromHw<Sw>(add565(c,fromHw<Sw>(o),al));}else if(al>=16)o=lut[i];else if(al)o=fromHw<Sw>(blend565(c,fromHw<Sw>(o),al));}}
