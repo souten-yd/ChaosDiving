@@ -809,7 +809,7 @@ const Col&C=col();const float tm=G.time;const Diver&d=G.d;Art&A=V.art;
  float deep=clampf((d.y-(dive3::SEA_OFF+7)*TILE)/130.f,0,1);
  // 奥の海は 1 枚。深さで下へずらす（半透明の重ねは使わない）
  {int sw_=A.sea?A.sea->w-g.w:80,sh_=A.sea?A.sea->h-g.h:320;const float wwAll=G.sea12?float(G.nz)*WW:WW;int bx=-int(std::lround(clampf(G.cam.x/(wwAll-g.w),0,1)*sw_)),by=-int(std::lround(clampf(G.cam.y/(WH-g.h),0,1)*sh_));
-  if(G.dun>=0){vGradient(g,g.full(),rgb565(0x0c,0x10,0x1e),rgb565(0x05,0x07,0x10));drawShipBack(g,V.sc,bc.ship,G,tm,cx,cy);}   // 船内: 海の背景でなく、船体の奥の壁（視差つき。素材が無くても壁と肋材は出る）
+  if(G.dun>=0){drawShipBack(g,V.sc,bc.ship,G,tm,cx,cy);}   // 船内: 海の背景でなく、船体の奥の壁（視差つき。素材が無くても壁と肋材は出る）
   else if(A.sea){Src s=layerSrc(*A.sea);s.opaque=true;
    if(!(V.lite&View::LiteFar)&&V.sc.seaNg>0&&V.sc.seaNg*32>=g.w&&V.sc.seaH==g.h){   // 遠景の柱が後で上塗りする行は描かない（32px の組ごと。行は beginDiveFrame の prepareFar が決める。絵は同じ。2026-12-14）
     const int ng=V.sc.seaNg;std::bitset<480> some;for(int k=0;k<ng;k++)some|=V.sc.seaCov[k];   // some: どれかの組で描かない行。それ以外の行は全幅で写す（細い写しは行ごとの手間が増える）

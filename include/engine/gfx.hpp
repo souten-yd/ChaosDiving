@@ -113,14 +113,24 @@ struct WRow{
  bool skip()const{return !p;}
  void set(int x,uint16_t v){if(!sub){p[x]=v;return;}if((x+ox)&1)return;p[(x+ox)>>1]=v;}
 };
+// n 画素を v で埋める（32 ビットの書き込みで 2 画素ずつ。ESP32 では書き込みの回数が時間になる）
+inline void fill16(uint16_t*p,int n,uint16_t v){
+ if(n<=0)return;
+ if(n<4){for(int i=0;i<n;i++)p[i]=v;return;}
+ if(reinterpret_cast<uintptr_t>(p)&2u){*p++=v;--n;}
+ typedef uint32_t __attribute__((may_alias,aligned(4))) U32A;   // 別名の規則に触れない 4 バイト境界の 32 ビット（Xtensa で s32i 1 回）
+ const uint32_t w=uint32_t(v)|(uint32_t(v)<<16);const int m=n>>1;U32A*q=reinterpret_cast<U32A*>(p);
+ for(int i=0;i<m;i++)q[i]=w;   // memcpy の形は Xtensa の gcc が 1 バイトずつ 4 回（s8i）に落とし、ふつうのループより遅かった（2026-12-13 に出力で確かめた）
+ if(n&1)p[n-1]=v;
+}
 inline void fillRect(Surface&s,Rect r,uint16_t c){
  r=Rect::intersect(r,s.bounds());if(r.empty())return;if(s.mark){s.markRect(r.x,r.y,r.w,r.h);if(s.dry)return;}uint16_t v=s.swapped?swap16(c):c;
  if(s.sub){   // 偶数の行だけを歩き、偶数の画素は入れ物で隣り合うので続けて書く（遠景の 4px の柱は 1 コマに約 1600 回）
   int y=r.y;if((y+s.subOy)&1)++y;
   for(;y<r.y+r.h;y+=2){int a=r.x,b=r.x+r.w;if(!s.spanClip(y,0,a,b))continue;uint16_t*p=s.rowS(y);if(!p)continue;const int x0=s.firstX(a);if(x0>=b)continue;uint16_t*q=p+s.ix(x0);const int n=(b-x0+1)>>1;for(int k=0;k<n;k++)q[k]=v;}
   return;}
- if(s.span){for(int y=r.y;y<r.y+r.h;y++){int a=r.x,b=r.x+r.w;if(!s.spanClip(y,0,a,b))continue;uint16_t*p=s.row(y);for(int x=a;x<b;x++)p[x]=v;}return;}
- for(int y=r.y;y<r.y+r.h;y++){uint16_t*p=s.row(y)+r.x;for(int x=0;x<r.w;x++)p[x]=v;}
+ if(s.span){for(int y=r.y;y<r.y+r.h;y++){int a=r.x,b=r.x+r.w;if(!s.spanClip(y,0,a,b))continue;fill16(s.row(y)+a,b-a,v);}return;}
+ for(int y=r.y;y<r.y+r.h;y++)fill16(s.row(y)+r.x,r.w,v);
 }
 inline uint8_t lerp8(int a,int b,int i,int n){return uint8_t(a+(b-a)*i/(n?n:1));}
 // 縦のグラデーション（上 c0 → 下 c1）。r は画面全体の中で決め、帯の外の行は計算しない（帯ごとに描いても全画面と同じ色になる）
