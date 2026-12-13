@@ -719,6 +719,7 @@ static void testCommand(const char*c){
  else if(sscanf(c,"dun %d",&n)==1){auto*g=v3fw::D.g;if(!g||!v3fw::active()){Serial.println("T DUN ERR not diving");return;}g->testEnterDungeon(n);Serial.printf("T DUN %d now=%d\n",n,g->dun);}
  else if(!strcmp(c,"back")){if(v3fw::D.on){Serial.println("T BACK ERR diving");}else{Serial.println("T BACK OK");Serial.flush();board::soundStop();launcher::back();}}   // 港の「終わる」と同じ道で OS のホームへ戻る（セーブの同期の試験）
  else if(!strcmp(c,"end")){if(v3fw::D.on){v3fw::D.done=true;Serial.println("T END OK");}else Serial.println("T END ERR not diving");}   // 潜水を終えて港へ戻す（画面の切り替えの試験）
+ else if(!strncmp(c,"at ",3)){int z=0,r=20,cl=20;auto*g=v3fw::D.g;const int k=sscanf(c+3,"%d %d %d",&z,&r,&cl);if(!g||!v3fw::active()||k<1){Serial.println("T AT ERR");return;}const bool ok=g->testWarp(z,r,cl);Serial.printf("T AT %s z=%d x=%d y=%d\n",ok?"OK":"ERR",z,int(g->d.x),int(g->d.y));}   // 区 z の行 r・列 c の近くへ飛ぶ（深い所を同じ所で測る。例 t at 11 18 10）
  else if(!strcmp(c,"leave")){auto*g=v3fw::D.g;if(g){g->testLeaveDungeon();Serial.println("T LEAVE OK");}}
  else if(!strcmp(c,"stack")){Serial.printf("T STACK free_min=%u heap=%u psram=%u\n",unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(ESP.getFreeHeap()),unsigned(ESP.getFreePsram()));}
  else if(!strncmp(c,"rspan",5)){if(c[5]==' ')v3fw::roundSpanUse=atoi(c+6)!=0;Serial.printf("T RSPAN use=%d\n",int(v3fw::roundSpanUse));}

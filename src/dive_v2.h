@@ -133,7 +133,9 @@ struct MusicFetch{TaskHandle_t task=nullptr;bool failed=false;volatile uint8_t s
 inline MusicFetch MF;
 inline void musicFetchBody(void*){
  for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
-  bool ok=MF.buf&&C.store.reader()&&C.store.reader()->read(MF.path,0,MF.buf,MF.n)&&engine::crc32(MF.buf,MF.n)==MF.crc;
+  bool ok=MF.buf&&C.store.reader();   // 32KB ずつ読む（読み口の錠は 1 回の read の間だけ持つ。合間に loop がほかの素材を読める＝音の錠を持ったまま長く待たない）
+  for(uint32_t off=0;ok&&off<MF.n;off+=32768u){const uint32_t k=std::min<uint32_t>(32768u,MF.n-off);ok=C.store.reader()->read(MF.path,off,MF.buf+off,k);taskYIELD();}
+  ok=ok&&engine::crc32(MF.buf,MF.n)==MF.crc;
   MF.ms=millis()-MF.t0;__asm__ __volatile__("memw":::"memory");MF.st=ok?2:3;}
 }
 inline bool startMusicFetch(){
