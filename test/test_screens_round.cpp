@@ -69,6 +69,11 @@ static void rendered(){
  auto surf=[&](std::vector<uint16_t>&b){b.assign(466*466,0);return Surface(b.data(),466,466,false);};
  chaos::Game gm;gm.permanent.coins=1280;gm.permanent.day=2;gm.permanent.stock[0]=3;s3::UiState u;u.gearSel=1;std::vector<uint16_t> px;
  {Surface s=surf(px);s3r::drawTitle(s,C,gm);frame({169,318,128,48},px,P.LT);}
+ {static SpriteSet ttl;s3::Ctx T=C;T.pl=load(ttl,"scr_ttl.cds");   // 題の札だけの束（scr_ttl.cds・起動で先に読む）で描いた題が、spr_scr で描いた題とバイト一致（2026-12-13）
+  if(T.pl){std::vector<uint16_t> a,b;{Surface x=surf(a);s3r::drawTitle(x,C,gm);}{Surface y=surf(b);s3r::drawTitle(y,T,gm);}assert(a==b);
+   std::vector<uint16_t> c(320*240,0),d(320*240,0);{Surface x(c.data(),320,240,false);s3::drawTitle(x,C,gm);}{Surface y(d.data(),320,240,false);s3::drawTitle(y,T,gm);}assert(c==d);
+   printf("題の札だけの束 %d 枚: 丸・CoreS3 の題が spr_scr と一致\n",int(ttl.spriteCount()));}
+  else printf("scr_ttl.cds が無いので題の束の試験は飛ばす\n");}
  {Surface s=surf(px);s3r::drawHarbor(s,C,gm,u);frame(hShop,px,P.CR);frame(hDive,px,P.LT);frame(hFish,px,P.CR);frame(hUki,px,P.CR);frame(hExit,px,P.CR);frame(hGear,px,P.CR);frame(hBook,px,P.CR);frame(hSound,px,P.CR);frame(hCoins,px,P.G1);
   for(int x=0;x<466;x++)assert(at(px,x,0)!=0&&at(px,x,465)!=0);}   // 下地は外へ伸びる（黒い帯が残らない）。上下の端は空の濃淡・暗い寄せ（53bef4f）で x ごとに違うので、一様さではなく「黒でない」を見る
  {gm.permanent.signature=1;Surface s=surf(px);s3r::drawShop(s,C,gm);for(int i=0;i<3;i++)frame(sCard(i),px,i==1?P.LT:P.CR);frame(sOpen,px,P.LT);frame(sSpec,px,P.CR);frame(kBack,px,P.CR);

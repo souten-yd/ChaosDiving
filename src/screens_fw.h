@@ -13,6 +13,7 @@ enum class Id:uint8_t{Title,Harbor,Shop,Gear,Chart,Journal,NewFish,
  Guide,SaveFail,Skills,Settings};   // スキル・経験の結果（WORLD_PLAN 6c）   // 遊び方の案内・保存失敗
 struct Z_{
  s3::Ctx ctx;s3::UiState ui;s3::Ui2 u2;v3::View* nv=nullptr;bool tried=false,ok=false,ok2=false,onCanvas=false,title=false;
+ bool ttl=false,leavePending=false;   // ttl: 題の札（scr_ttl.cds）だけ揃い、港の札 spr_scr は裏で取っている。leavePending: 題を閉じたいが札を待っている（LOADING）
  const LayerView* bg[s3::BG_N]{};bool bgTried[s3::BG_N]{};uint64_t nfDone=0;int jingleNf=-1;
  // 動く下地（scenefx）。開いている画面 1 枚ぶん（組の番号の表 76,800 バイトを PSRAM に）。取れなければ今までの下地
  chaos::scenefx::State fx;s3::FxCtx fxc;const SpriteSet* fxSpr=nullptr;bool fxSprTried=false;uint32_t fxFail=0,lastFx=0;
@@ -33,7 +34,7 @@ inline void fxClose(){Z.ctx.fx=nullptr;chaos::scenefx::end(Z.fx,fxFree);}
 // 画面 id を描く前に呼ぶ。動かす画面なら Z.ctx.fx を入れる（毎コマの時刻・天気もここで）。素材や表が取れなければ入れない（今までの下地）
 inline void fxPrepare(const chaos::Game&gm,Id id){
  namespace sx=chaos::scenefx;int sc=fxSceneFor(int(id));
- if(sc<0||!Z.ok){fxClose();return;}   // 動かない画面へ移ったら表を手放す（PSRAM を返す）
+ if(sc<0||!(Z.ok||Z.ttl)){fxClose();return;}   // 題の札だけの間も題の下地は動かす   // 動かない画面へ移ったら表を手放す（PSRAM を返す）
  if(Z.fx.id!=sc){
   fxClose();if(Z.fxFail>>sc&1)return;
   const LayerView*L=bgOf(s3::fxBgOf(sc),nullptr);
@@ -46,9 +47,10 @@ inline void fxPrepare(const chaos::Game&gm,Id id){
  Z.fxc.st=&Z.fx;Z.fxc.tMs=millis();Z.ctx.fx=&Z.fxc;Z.lastFx=Z.fxc.tMs;
 }
 // 動く下地を描き直す時か（CoreS3 は約 12fps・丸い画面は約 8fps）。動く画面が出ているときだけ true
-inline bool fxDue(uint32_t now){return Z.ctx.fx&&now-Z.lastFx>=(board::round?125u:83u);}
+inline bool fxDue(uint32_t now){return !Z.leavePending&&Z.ctx.fx&&now-Z.lastFx>=(board::round?125u:83u);}
 // 潜水へ入る前に、画面の素材（下地・札）を手放す（予算 6MB のため）。持ち手を忘れ、次に画面へ戻ったとき ready() が取り直す
 inline void unload(){
+ v2::abandonFetch(v2::SF);Z.ttl=Z.leavePending=false;   // 題の札だけの間に潜る（試しの t dive）: 裏の札を手放す。scr_ttl.cds は下の releaseScreens
  fxClose();Z.fxSpr=nullptr;Z.fxSprTried=false;Z.fxFail=0;   // 小さな絵の束 scr_fx.cds は下の releaseScreens で手放す
  Z.ctx.pl=nullptr;Z.ctx.gf=nullptr;for(int i=0;i<s3::BG_N;i++){Z.bg[i]=nullptr;Z.bgTried[i]=false;}
  Z.tried=false;Z.ok=Z.ok2=false;
@@ -58,11 +60,13 @@ inline void unload(){
 inline void endDive(){v2::leave();v3fw::leave();v3fw::unload();}
 inline bool wanted(){return v2::active();}
 inline uint32_t failAt=0,retryGap=30000;   // 札が揃わなかった時刻と、次に読み直すまでの間（30 秒から倍々に 8 分まで。揃えば 30 秒へ戻す）
-// 素材を 1 回だけ取りに行く。札が揃っていれば true
+inline bool titleFast=false;   // readyTitle の間だけ true
+inline void showLoading(){M5.Display.fillScreen(0);M5.Display.setTextColor(0xFFFF,0);M5.Display.setTextDatum(middle_center);M5.Display.drawString("LOADING...",M5.Display.width()/2,M5.Display.height()/2);M5.Display.setTextDatum(top_left);}
+// 素材を 1 回だけ取りに行く。札が揃っていれば true（題の札だけの間は false。題は readyTitle）
 inline bool ready(){
  if(!wanted())return false;
  if(!Z.tried){
-  if(board::round){M5.Display.fillScreen(0);M5.Display.setTextColor(0xFFFF,0);M5.Display.setTextDatum(middle_center);M5.Display.drawString("LOADING...",M5.Display.width()/2,M5.Display.height()/2);M5.Display.setTextDatum(top_left);}   // StopWatch は札（約 0.9MB）を Wi-Fi で取る
+  if(board::round)showLoading();   // StopWatch は札（約 0.9MB）を Wi-Fi で取る
   Z.tried=true;auto&C=v2::C;if(C.inDive)endDive();   // 潜水の直後は場面が港・結果でも潜水の素材（約 2.4MB）と面が残っている。先に手放さないと spr_scr（2.3MB）の一続きの空きが無い（2026-12-13 StopWatch）
   // 丸い画面: 従来の面（384x342 と写し。潜水の後に roundEnd が空いた所の真ん中へ作り直す）を先に手放し、札（2.3MB）の一続きの空きを作る。
   // 札が取れたら render の roundBegin が 466x466 の面を取る。取れなければ従来の面を作り直す（従来の画面・潜水が使う）
@@ -71,14 +75,39 @@ inline bool ready(){
   if(freeCv){C.pres.settle();C.pres.setMode(edev::PresentMode::Full);C.canvas.deleteSprite();}
   // ずっと残る物（View と spr_ui）を札より先に取る。札の後ろに取ると、潜水の前に札を手放しても跡が後ろの空きとつながらず、潜水の後に札（2.3MB）が入らなかった（2026-12-13 StopWatch の heapmap）
   if(!Z.nv)Z.nv=new v3::View();Z.nv->art.ui=C.store.sprites("spr_ui.cds");Z.nv->art.bind();Z.ctx.nv=Z.nv;Z.ctx.bg=bgOf;
-  const size_t lb=heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);{const size_t keep=C.store.keepFreeAll;C.store.keepFreeAll=size_t(64)*1024;Z.ctx.pl=C.store.sprites("spr_scr.cds");if(Z.ctx.pl)Z.ctx.gf=C.store.sprites(chaos::gfxset::kPack);C.store.keepFreeAll=keep;}   // 設定の札（spr_gfx.cds・小さい）は札の直後に。取れなくても港の札が「音」のままになるだけ   // 札は画面に要る物。残す空きを潜水の必須の素材と同じ 64KB に（潜水の後は鳴り終わっていない音が真ん中に残ることがある）
+  const size_t lb=heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);{const size_t keep=C.store.keepFreeAll;C.store.keepFreeAll=size_t(64)*1024;
+   // 題を先に出す（StopWatch の Wi-Fi の道・2026-12-13）: spr_scr の入れ物を今までと同じ位置に取り、読むのは題を描いた後（kickPlates）。
+   // 題の札は小さな束 scr_ttl.cds（約 13KB）から。条件に合わないとき・取れないときは今までどおり spr_scr をここで読む
+   if(titleFast&&v2::planFetch(v2::SF,"cdscr","spr_scr.cds",engine::Kind::Sprite)){
+    Z.ctx.gf=C.store.sprites(chaos::gfxset::kPack);Z.ctx.pl=C.store.sprites("scr_ttl.cds");Z.ttl=Z.ctx.pl!=nullptr;
+    if(!Z.ttl){v2::abandonFetch(v2::SF);Z.ctx.pl=C.store.sprites("spr_scr.cds");}
+   }else{Z.ctx.pl=C.store.sprites("spr_scr.cds");if(Z.ctx.pl)Z.ctx.gf=C.store.sprites(chaos::gfxset::kPack);}
+   C.store.keepFreeAll=keep;}   // 設定の札（spr_gfx.cds・小さい）は札の直後に。取れなくても港の札が「音」のままになるだけ   // 札は画面に要る物。残す空きを潜水の必須の素材と同じ 64KB に（潜水の後は鳴り終わっていない音が真ん中に残ることがある）
   if(freeCv&&!Z.ctx.pl){v2::makeCanvas(false);if(!C.pres.setMode(edev::PresentMode::DbufDiff))C.pres.setMode(edev::PresentMode::Full);}
+  if(Z.ttl){Z.ok=Z.ok2=false;Serial.printf("[screens] title-first ttl=1 psram_largest=%lu before=%lu\n",(unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),(unsigned long)lb);return false;}
   Z.ok=s3::ready(Z.ctx);Z.ok2=Z.ok&&s3::ready2(Z.ctx);if(Z.ok){failAt=0;retryGap=30000;}else{if(failAt)retryGap=std::min<uint32_t>(retryGap*2,480000);failAt=millis()|1;}   // ok2: 画面の作り直し 2 の札も揃っている（古い素材の組だと false → その画面だけ従来の英字）
   Serial.printf("[screens] plates=%d ui=%d ready=%d ready2=%d heap=%lu psram=%lu psram_largest=%lu before=%lu\n",Z.ctx.pl!=nullptr,Z.nv->art.ui!=nullptr,Z.ok,Z.ok2,(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),(unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),(unsigned long)lb);
  }
  return Z.ok;
 }
 inline bool ready2(){return ready()&&Z.ok2;}
+// 起動の題（setup から 1 回）: 題の札だけで題を出せれば true（Z.ttl）。描いたら kickPlates で港の札を裏で読み始め、loop の pump で受け取る
+inline bool readyTitle(){titleFast=true;const bool r=ready();titleFast=false;return r||Z.ttl;}
+inline void kickPlates(){if(Z.ttl)v2::kickFetch(v2::SF);}
+// 港の札を受け取る（loop から毎周。潜水中は呼ばない）。描き直しが要るとき true
+inline bool pump(){
+ if(!Z.ttl||v2::SF.st<2||v2::SF.st==4)return false;__asm__ __volatile__("memw":::"memory");auto&C=v2::C;auto&F=v2::SF;
+ const bool got=F.st==2&&C.store.adopt(F.path,engine::Kind::Sprite,F.buf,F.n);if(F.st!=2)C.store.releaseRaw(F.buf);   // adopt は失敗しても入れ物を手放す
+ Serial.printf("[screens] plates bg %s %lu ms\n",got?"ok":"FAIL",(unsigned long)F.ms);F.buf=nullptr;F.st=0;Z.ttl=false;
+ if(got){Z.ctx.pl=C.store.sprites("spr_scr.cds");C.store.release("scr_ttl.cds");}else{Z.ctx.pl=nullptr;C.store.release("scr_ttl.cds");}
+ Z.ok=s3::ready(Z.ctx);Z.ok2=Z.ok&&s3::ready2(Z.ctx);if(Z.ok){failAt=0;retryGap=30000;}else{failAt=millis()|1;Z.title=false;}   // 取れなければ今の「札が揃わない」と同じ道（従来の画面・間を空けて読み直す）
+ const bool leave=Z.leavePending;Z.leavePending=false;if(leave)Z.title=false;
+ return leave||!Z.ok;
+}
+// 題を閉じる操作（触り・キー・設定）。港の札がまだなら LOADING を出して待ち、pump が取り終えたら閉じる。閉じてよければ true
+inline bool leaveTitle(){if(!Z.ttl)return true;if(!Z.leavePending){Z.leavePending=true;v2::C.pres.settle();Z.onCanvas=false;showLoading();Serial.println("[screens] title leave: waiting plates");}return false;}
+// 題以外を描く前に、まだ港の札を待っていれば取り終えるまで待つ（起動の場面が港でなかったとき・題の外へ場面が動いたとき）
+inline void waitPlates(){if(!Z.ttl)return;Z.leavePending=true;v2::C.pres.settle();Z.onCanvas=false;showLoading();while(Z.ttl&&(v2::SF.st==1||v2::SF.st==4)){if(v2::SF.st==4)v2::kickFetch(v2::SF);vTaskDelay(pdMS_TO_TICKS(10));}pump();}
 // 札が揃わず従来の画面に落ちたとき（起動の時に ControlDeck が止まっていた・空きが足りなかった）、間を空けて読み直す（30 秒・1 分・2 分…8 分。2.3MB を何度も取りに行かない）。港にいる間だけ main が呼ぶ。読み直したら true（呼び手が描き直す）
 // 設定のボタンが押されたときは、待たずに読み直す（従来の画面の間はボタンが効かないため）
 inline bool retryNow(){if(!Z.tried||Z.ok||!wanted()||v2::C.inDive)return false;Serial.println("[screens] retry (key)");Z.tried=false;return true;}

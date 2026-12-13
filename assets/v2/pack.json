@@ -30228,6 +30228,68 @@
    ]
   },
   {
+   "out": "scr_ttl.cds",
+   "type": "sprites",
+   "mode": "key",
+   "sprites": [
+    {
+     "name": "tl_day",
+     "frames": [
+      "scr/tl_day.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "tl_main",
+     "frames": [
+      "scr/tl_main.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "tl_sub",
+     "frames": [
+      "scr/tl_sub.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "tl_tap",
+     "frames": [
+      "scr/tl_tap.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "tl_ver",
+     "frames": [
+      "scr/tl_ver.png"
+     ],
+     "ms": 1000,
+     "origin": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
    "out": "spr_gfx.cds",
    "type": "sprites",
    "mode": "key",

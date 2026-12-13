@@ -130,8 +130,8 @@ inline void retireCurrent(){if(!C.musicName)return;char f[40];snprintf(f,sizeof 
 // その間 loop が音の錠を持ったままなので core 0 が混ぜられず、音が止まっていた。裏（core 1・loop と同じ優先度）で入れ物へ読み、照合まで済ませる。
 // loop は前の曲を鳴らし続け、取れたら adopt して切り替える。Store のほかの物には裏は触らない（読み口だけ。読み口は edev::readerMx で 1 本ずつ）
 // 裏で取る入れ物（曲は MF・ダンジョンの壁の絵は TF。2026-12-14 から 2 つ。読み口の錠で 1 本ずつ読む）
-struct MusicFetch{TaskHandle_t task=nullptr;bool failed=false;volatile uint8_t st=0;/*0 空き・1 取っている・2 取れた・3 だめ*/char path[40]{};uint8_t*buf=nullptr;uint32_t n=0,crc=0,t0=0,ms=0;};
-inline MusicFetch MF,TF;
+struct MusicFetch{TaskHandle_t task=nullptr;bool failed=false;volatile uint8_t st=0;/*0 空き・1 取っている・2 取れた・3 だめ・4 入れ物だけ取った（kickFetch で 1 へ）*/char path[40]{};uint8_t*buf=nullptr;uint32_t n=0,crc=0,t0=0,ms=0;};
+inline MusicFetch MF,TF,SF;   // SF: 港・題の札 spr_scr（題を先に出すとき。screens_fw.h の readyTitle）
 inline int fetchMode=1;   // 裏で取るタスクの形（試し: fetchmode N）。0 = core 1・譲らない／1 = core 1・Wi-Fi の受け取りの 4KB ごとに 1 tick 譲る／2 = core 0
 inline void musicFetchBody(void*arg){MusicFetch&F=*static_cast<MusicFetch*>(arg);
  for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
@@ -162,6 +162,15 @@ inline bool beginFetch(MusicFetch&F,const char*name,const char*path,engine::Kind
  uint8_t*b=(uint8_t*)C.store.allocRaw(n);if(!b)return false;
  std::strncpy(F.path,path,sizeof F.path-1);F.buf=b;F.n=n;F.crc=crc;F.t0=millis();__asm__ __volatile__("memw":::"memory");F.st=1;xTaskNotifyGive(F.task);return true;
 }
+// 入れ物だけ先に取る（st=4。読み始めは kickFetch）。港の札 spr_scr を、今までと同じ PSRAM の位置に取ってから題を描くため（2026-12-13）。
+// 門は beginFetch と同じ（丸い画面・安くない読み口）に、shim の backgroundSafe（SD へ書き戻さない）を足す
+inline bool planFetch(MusicFetch&F,const char*name,const char*path,engine::Kind kind,UBaseType_t prio=1){
+ if(!board::round||!launcher::assets::backgroundSafe()||(C.store.reader()&&C.store.reader()->cheapRandomRead()))return false;
+ if(F.st)return false;uint32_t n=0,crc=0;if(C.store.holds(path)||!C.store.fetchPlan(path,kind,n,crc)||!startFetchTask(F,name,prio))return false;
+ uint8_t*b=(uint8_t*)C.store.allocRaw(n);if(!b)return false;
+ std::strncpy(F.path,path,sizeof F.path-1);F.buf=b;F.n=n;F.crc=crc;__asm__ __volatile__("memw":::"memory");F.st=4;return true;
+}
+inline void kickFetch(MusicFetch&F){if(F.st!=4)return;F.t0=millis();__asm__ __volatile__("memw":::"memory");F.st=1;xTaskNotifyGive(F.task);}
 // 取っている途中なら終わるまで待ち、取れた物は登録せずに手放す（大きな空きを作る直前に。loop から）
 inline void abandonFetch(MusicFetch&F){
  if(!F.st)return;while(F.st==1)vTaskDelay(pdMS_TO_TICKS(5));__asm__ __volatile__("memw":::"memory");

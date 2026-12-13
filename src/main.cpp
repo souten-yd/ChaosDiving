@@ -293,6 +293,7 @@ static void applySetGfx(chaos::gfxset::Gfx g){v3fw::gfxLevel=g.level;v3fw::gfxCu
 static int settingsHit(int x,int y,uint32_t now,bool live=false);
 static bool scrResultNew(){return game.scene==Scene::Result&&game.outcome==End::Returned&&!game.newRelics&&!game.newRecords&&!game.analyzed;}
 static bool scrActive(){
+ if(saveOK&&game.scene!=Scene::Dive&&scrfw::Z.ttl){if(scrfw::Z.title&&game.scene==Scene::Harbor)return true;scrfw::waitPlates();}   // 題の札だけの間（港の札は裏）。題の外を描くなら札を待つ
  if(!saveOK||game.scene==Scene::Dive||!scrfw::ready())return false;   // 潜水中は画面の素材を取らない（予算のため手放してある）
  if(scrfw::Z.title&&game.scene==Scene::Harbor)return true;
  if(stormConfirm&&game.scene==Scene::Harbor)return scrfw::ready2();
@@ -544,7 +545,7 @@ static bool scrTouch(int x,int y,uint32_t now){
   else if(sfSave.contains(x,y)){saveOK=save();draw();}
   return true;}
  if(!scrActive())return false;
- if(Z.title&&game.scene==Scene::Harbor){Z.title=false;draw();return true;}
+ if(Z.title&&game.scene==Scene::Harbor){if(scrfw::leaveTitle()){Z.title=false;draw();}return true;}   // 港の札がまだなら LOADING で待つ（pump が閉じる）
  if(guide.active){   // 遊び方の案内: とばす・つぎへ（最後は あそぶ）・もどる（2 ページ目から）。決まりは従来の英字の画面と同じ
   if(gdSkip.contains(x,y)){finishGuide();draw();}
   else if(gdNext.contains(x,y)){if(guide.advance())finishGuide();draw();}
@@ -740,6 +741,7 @@ static void settingsToggle(){
  if(setShown()){if(board::round&&setPage)setPage=0;setOpen=false;draw();return;}
  switch(game.scene){case Scene::Harbor:case Scene::Workshop:case Scene::Journal:case Scene::Chart:case Scene::Research:case Scene::Lab:case Scene::Goals:case Scene::Skills:break;default:return;}
  if(stormConfirm||guide.active||!setPlates())return;
+ if(scrfw::Z.title&&!scrfw::leaveTitle())return;   // 港の札がまだなら LOADING で待つ（設定は開かずに港へ）
  scrfw::Z.title=false;   // 題の画面からも開く（題を閉じて港の上に出す）
  game.scene=Scene::Harbor;setOpen=true;setPage=0;draw();
 }
@@ -830,7 +832,7 @@ void setup(){
  buildBuiltin();launcher::assets::begin("chaosdiving",builtin,builtinCount);
  v2::reserveCanvas();   // 素材の道（SD）が決まった直後・音や絵の読み込みより前に、描く面を内蔵 RAM へ
  loadPalette();loadArt();loadAudio();{Preferences p;if(p.begin("chaosdiving",true)){const uint8_t g=p.getUChar("gfx",1),gc=p.getUChar("gfxc",v3fw::GfxHalf);p.end();v3fw::gfxLevel=g<=3?g:1;v3fw::gfxCustom=uint8_t(gc&0x3F);}}   // 画質（StopWatch。dive_v3.h）
- v2::init(&performance);v2::startAudioTask();saveOK=restoreCampaign();scrfw::Z.title=saveOK&&scrfw::ready();draw();lastTick=millis();v2::audioUnlock();
+ v2::init(&performance);v2::startAudioTask();saveOK=restoreCampaign();scrfw::Z.title=saveOK&&(game.scene==Scene::Harbor?scrfw::readyTitle():scrfw::ready());draw();scrfw::kickPlates();lastTick=millis();v2::audioUnlock();
 }
 void loop(){
  v2::AudioGuard audioGuard;   // 音の錠（描く・送る間だけ外す。dive_v2.h）
@@ -857,6 +859,7 @@ void loop(){
   if(redraw&&now-lastTree>=40){lastTree=now;draw();}
  }
  // 丸い画面の新しい画面: 画面の画素のままの座標で当てる（従来の画面は下の 320x240 へ直した座標）
+ if(game.scene!=Scene::Dive&&scrfw::pump())draw();   // 題の間に裏で取った港の札を受け取る（題を閉じる待ちならここで閉じる）
  if(saveOK&&game.scene==Scene::Harbor&&!scrActive()&&scrfw::retryFailed())draw();   // 札が揃わず従来の画面に落ちていたら読み直す
  settingsByKey();
  if(board::round&&game.scene!=Scene::Dive&&(scrActive()||scrFail())){PerfScope timing(TouchWork);if(board::tapRaw(x,y))scrTouch(x,y,now);else scrKeys(now);}
