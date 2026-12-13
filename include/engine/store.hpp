@@ -64,6 +64,31 @@ class Store{
  // 取ってある音の読み出し口（無ければ nullptr）。Mixer::uses と組み合わせて、鳴り終えてから手放す
  const BlockProvider* blocksOf(const char*path)const{for(auto&e:e_)if(e.used&&(e.kind==Kind::Sfx||e.kind==Kind::Music)&&!std::strncmp(e.path,path,28))return e.streamed?(const BlockProvider*)&e.sb:(const BlockProvider*)&e.mb;return nullptr;}
  bool holds(const char*path)const{for(auto&e:e_)if(e.used&&!std::strncmp(e.path,path,28))return true;return false;}
+ // ---- 裏で取る（Wi-Fi など読みが遅い口）。読む間に loop を止めないための 2 段（2026-12-14: StopWatch で曲の取り込み 0.2〜0.7 秒、音が止まっていた）。
+ // 1) fetchPlan（loop）: 丸ごと読む物で、まだ持っていず、外の目録にあり大きさが合い、予算と空きに収まるなら true（大きさ n・照合 crc）。
+ //    音楽のストリーム（安い読み口）は丸ごと読まないので false（今までどおり clip が先頭だけ読む）
+ // 2) 呼び出し側が allocRaw(n) の入れ物へ reader() で読み、crc32 を確かめる（裏のタスク。Store のほかの物には触らない）
+ // 3) adopt（loop）: 入れ物を受け取って登録する。失敗したら入れ物を手放して false。以後 clip・sprites などは読まずに見つける
+ bool fetchPlan(const char*path,Kind want,uint32_t&n,uint32_t&crc){
+  if(holds(path)||!ext_||!externalManifest())return false;
+  ManifestEntry m;if(!extM_.find(path,m)||m.kind!=want)return false;
+  if(want==Kind::Music&&m.stream()&&ext_->cheapRandomRead())return false;
+  uint32_t sz=0;if(!ext_->size(path,sz)||sz!=m.size)return false;
+  if(stats.used+sz>budget_)return false;
+  if(freeFn&&freeFn()<sz+(want==Kind::Sfx?keepFreeSfx:keepFreeAll))return false;
+  bool slot=false;for(auto&e:e_)if(!e.used){slot=true;break;}if(!slot)return false;
+  n=sz;crc=m.crc;return true;
+ }
+ void* allocRaw(size_t n){return al_.alloc(n);}
+ void releaseRaw(void*p){if(p)al_.release(p);}
+ Reader* reader()const{return ext_;}
+ bool adopt(const char*path,Kind want,uint8_t*buf,uint32_t n){
+  ManifestEntry m;Entry*slot=nullptr;for(auto&e:e_)if(!e.used){slot=&e;break;}
+  if(holds(path)||!slot||!extM_.find(path,m)||m.kind!=want||m.size!=n){al_.release(buf);return false;}
+  Entry tmp;std::strncpy(tmp.path,path,28);tmp.kind=want;
+  if(!parseAll(tmp,buf,n,false)){al_.release(buf);return false;}
+  tmp.owned=buf;tmp.data=buf;tmp.size=n;tmp.acct=n;stats.used+=n;commit(slot,tmp,Route::External);return true;
+ }
  const SpriteSet* sprites(const char*path){Entry*e=get(path,Kind::Sprite);return e?&e->ss:nullptr;}
  const LayerView* layer(const char*path){Entry*e=get(path,Kind::Layer);return e?&e->lv:nullptr;}
  bool clip(const char*path,ClipHandle&h){

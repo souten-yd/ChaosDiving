@@ -1,3 +1,4 @@
+#include <cstring>
 // 素材の形式の読み取り（Python が書いた物を C++ が読む往復）と、読み込みの道（外→本体の予備→無し）。壊れた入力で落ちないこと。
 #include "engine_common.hpp"
 #include <cstdlib>
@@ -75,6 +76,18 @@ static void testStoreRoutes(){
  }
  { // Wi-Fi（細かい読みが高い道）は、ストリームせず全部取る
   DirReader ext(fixture("ext"));ext.cheap=false;Store st;mk(st,&ext,&bi);assert(st.clip("bgm_long.cda",h)&&!h.streamed&&h.route==Route::External);assert(st.stats.used>=268000);assert(h.blocks->block(0));
+ }
+ { // 裏で取る 2 段（fetchPlan → 読む・照合 → adopt）。目的: Wi-Fi で曲を丸ごと取る間に loop（と音の錠）を止めない（2026-12-14 StopWatch で音が 0.2〜0.7 秒止まった）。
+   // 根拠: adopt した後の clip は、今までの clip（その場で丸ごと読む）と同じ中身・同じ予算の数え方になること。安い読み口のストリームは裏で取らない
+  DirReader ext(fixture("ext"));ext.cheap=false;Store a;mk(a,&ext,&bi);Store b;mk(b,&ext,&bi);
+  uint32_t n=0,crc=0;assert(a.fetchPlan("bgm_long.cda",Kind::Music,n,crc)&&n>=268000);
+  uint8_t*buf=(uint8_t*)a.allocRaw(n);assert(buf&&a.reader()->read("bgm_long.cda",0,buf,n)&&engine::crc32(buf,n)==crc);
+  assert(a.adopt("bgm_long.cda",Kind::Music,buf,n));assert(!a.fetchPlan("bgm_long.cda",Kind::Music,n,crc));   // 持っている物は取らない
+  ClipHandle ha,hb;assert(a.clip("bgm_long.cda",ha)&&b.clip("bgm_long.cda",hb));
+  assert(!ha.streamed&&ha.route==Route::External&&a.stats.used==b.stats.used&&ha.info.total==hb.info.total&&ha.info.blockBytes==hb.info.blockBytes);
+  for(uint32_t k=0;k<ha.info.blocks()&&k<64;k++)assert(std::memcmp(ha.blocks->block(k),hb.blocks->block(k),ha.info.blockBytes)==0);
+  uint8_t*bad=(uint8_t*)a.allocRaw(16);assert(!a.adopt("bgm_long.cda",Kind::Music,bad,16));   // 2 度目・大きさ違いは受け取らず、入れ物を手放す
+  DirReader cheap(fixture("ext"));Store c;mk(c,&cheap,&bi);assert(!c.fetchPlan("bgm_long.cda",Kind::Music,n,crc));   // 安い読み口のストリームは今までどおり
  }
  { // 外が全部だめ → 本体の予備。予備に無い大きい素材は無し（落ちない）
   DirReader ext(fixture("ext"));ext.failAll=true;Store st;mk(st,&ext,&bi);assert(!st.externalManifest());

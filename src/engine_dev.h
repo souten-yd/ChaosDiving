@@ -12,9 +12,14 @@
 #include "chaos/perf.hpp"
 namespace edev {
 // ---- 素材の読み出し口: SD → Wi-Fi → 本体 の選択は launcher::assets に任せる
+// 読み口の錠: 曲を裏のタスクで取る（dive_v2.h の MusicFetch）ので、loop と裏が同時に launcher::assets を使わないよう 1 本ずつにする。
+// 錠は裏のタスクを作る前に readerLockInit で作る（無ければ錠なし＝今までどおり loop だけが読む）
+inline SemaphoreHandle_t readerMx=nullptr;
+inline void readerLockInit(){if(!readerMx)readerMx=xSemaphoreCreateRecursiveMutex();}
+struct ReaderGuard{ReaderGuard(){if(readerMx)xSemaphoreTakeRecursive(readerMx,portMAX_DELAY);}~ReaderGuard(){if(readerMx)xSemaphoreGiveRecursive(readerMx);}};
 struct LauncherReader:engine::Reader{
- bool size(const char*p,uint32_t&n)override{return launcher::assets::size(p,n);}
- bool read(const char*p,uint32_t off,void*out,size_t n)override{return launcher::assets::read(p,off,out,n);}
+ bool size(const char*p,uint32_t&n)override{ReaderGuard g;return launcher::assets::size(p,n);}
+ bool read(const char*p,uint32_t off,void*out,size_t n)override{ReaderGuard g;return launcher::assets::read(p,off,out,n);}
  // 1=Wi-Fi。細かい読みが数百 ms かかるので、音楽はストリームせず場面の前に全部取る
  bool cheapRandomRead()const override{return launcher::assets::lastRoute()!=1;}
 };
