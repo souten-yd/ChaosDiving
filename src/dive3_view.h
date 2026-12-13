@@ -28,6 +28,7 @@ inline unsigned A16(float a){return unsigned(a*16.f+.5f);}
 // ---- ドットの図形（半透明 a は 0..16）
 inline void px(Surface&s,int x,int y,uint16_t c,unsigned a=16){
  if(unsigned(x)>=unsigned(s.w)||unsigned(y-s.y0)>=unsigned(s.y1-s.y0))return;
+ if(s.dry&&s.mark){if(a)s.put(x,y,c);return;}   // 印だけ付ける空描き（丸い画面の HUD の升）: 読んで混ぜない（put は印を付けて戻る）
  if(a>=16)s.put(x,y,c);else if(a)s.put(x,y,blend565(c,s.get(x,y),a));
 }
 inline void rect(Surface&s,int x,int y,int w,int h,uint16_t c,unsigned a=16){
@@ -41,6 +42,7 @@ inline void disc(Surface&s,int cx,int cy,int r,uint16_t c,unsigned a=16,bool add
  for(int y=std::max(-r,s.y0-cy);y<=std::min(r,s.y1-1-cy);y++){int w=int(std::floor(std::sqrt(float(r*r-y*y))));   // 帯の外の行は計算しない
   if(a>=16&&!add){fillRect(s,{cx-w,cy+y,w*2+1,1},c);continue;}
   int yy=cy+y;
+  if(s.dry&&s.mark){s.markRect(cx-w,yy,w*2+1,1);continue;}   // 印だけ付ける空描き: 行ごとに印を付けて、読んで混ぜない
   for(int x=cx-w;x<=cx+w;x++){if(unsigned(x)>=unsigned(s.w))continue;uint16_t o=s.get(x,yy);s.put(x,yy,add?add565(c,o,a):blend565(c,o,a));}}
 }
 inline void glow(Surface&s,int cx,int cy,int r,uint16_t c,float a){unsigned a16=std::max(1u,A16(a));for(int i=4;i>=1;i--)disc(s,cx,cy,int(std::lround(r*i/4.f)),c,a16,true);}
