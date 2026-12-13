@@ -11,6 +11,7 @@ namespace v3 {
 // 1 次元のなめらかな乱数（0..1）。x を cell ごとの格子で補間する
 inline float vn1(int x,int cell,uint32_t seed){const int i=fdiv(x,cell);float f=float(x-i*cell)/float(cell);f=f*f*(3.f-2.f*f);const float a=float(sh2(uint32_t(i),seed)&1023u)*(1.f/1023.f),b=float(sh2(uint32_t(i+1),seed)&1023u)*(1.f/1023.f);return a+(b-a)*f;}
 inline void wline(Surface&g,int x0,int y0,int x1,int y1,uint16_t c){
+ if((y0<g.y0&&y1<g.y0)||(y0>=g.y1&&y1>=g.y1)||(x0<0&&x1<0)||(x0>=g.w&&x1>=g.w))return;   // 全体が面（帯）の外なら何も描かない
  int dx=std::abs(x1-x0),dy=-std::abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,e=dx+dy;
  for(int n=0;n<600;n++){px(g,x0,y0,c);if(x0==x1&&y0==y1)break;const int e2=2*e;if(e2>=dy){e+=dy;x0+=sx;}if(e2<=dx){e+=dx;y0+=sy;}}
 }
@@ -108,17 +109,20 @@ inline void drawCave(DunWall&D){
  // 波打つ地層（26px の層。全部の層が同じうねりで平行に流れる）。層ごとに暗い層・明るい層・筋だけ。筋は所々で切れる
  const int BH=26;
  for(int k=fdiv(oy-30,BH);k<=fdiv(oy+g.h+4,BH);k++){const uint32_t hk=sh2(uint32_t(k+room*77),5u);const int kind=int(hk%6u);
+  if(k*BH-oy>=g.y1||k*BH+30+BH+2-oy<g.y0)continue;   // 層の y は k*BH..+30、描くのはその +BH+1 まで。帯の外の層は飛ばす
   for(int x=-pmod(ox,8);x<g.w;x+=8){const int u=x+ox,y=k*BH+int(vn1(u,110,uint32_t(room*7+3))*26.f)+int(vn1(u,29,hk)*4.f)-oy;const uint32_t hs=sh2(uint32_t(u>>3),hk);
    if(kind==0)ditherRect(g,x,y+1,8,BH,c[1],5);else if(kind==1)ditherRect(g,x,y+1,8,BH/2,c[3],4);
    if(hs%4u==0u)continue;fillRect(g,{x,y,8,1},c[1]);if(kind>=2&&(hs>>3)%3u)fillRect(g,{x,y+1,8,1},c[3]);}}
  // 岩の塊（左と上の縁が明るく、右と下が暗い＝出っ張り。大きさはまちまち）
  for(int cv=fdiv(oy-40,38);cv<=fdiv(oy+g.h,38);cv++)for(int cu=fdiv(ox-60,54);cu<=fdiv(ox+g.w,54);cu++){
   const uint32_t h=sh2(uint32_t(cu+room*419+9000),uint32_t(cv+77));if(h%5u>=2u)continue;const int w=14+int((h>>4)%40u),hh=8+int((h>>10)%20u),x=cu*54+int((h>>16)%30u)-ox,y=cv*38+int((h>>21)%20u)-oy;
+  if(y>=g.y1||y+hh<g.y0)continue;   // 岩の絵は y..y+hh に収まる
   if((h>>26)%3u==0u)ditherRect(g,x+1,y+1,w-2,hh-2,c[3],4);else if((h>>26)%3u==1u)ditherRect(g,x+1,y+1,w-2,hh-2,c[1],4);
   const int e=2+int((h>>28)%4u);fillRect(g,{x+e,y,w*2/3-e,1},c[(h>>30)&1u?4:3]);fillRect(g,{x,y+e,1,hh/2},c[3]);px(g,x+1,y+e-1,c[3]);px(g,x+e-1,y+1,c[3]);fillRect(g,{x+w/3,y+hh-1,w*2/3-e,1},c[1]);fillRect(g,{x+w-1,y+hh/2,1,hh/2-e},c[1]);px(g,x+w-2,y+hh-2,c[1]);}
  // 水の染み（縦に垂れる暗い筋と、濡れた照り）・ひび
  for(int cv=fdiv(oy-80,84);cv<=fdiv(oy+g.h,84);cv++)for(int cu=fdiv(ox-12,62);cu<=fdiv(ox+g.w,62);cu++){
   const uint32_t h=sh2(uint32_t(cu+room*977+3000),uint32_t(cv+31));const int x=cu*62+int((h>>8)%50u)-ox,y=cv*84+int((h>>16)%60u)-oy;
+  if(y>=g.y1||y+68<g.y0)continue;   // 染みは y..y+65 まで（L<=65）
   switch(h%5u){
    case 0:case 1:{const int L=22+int((h>>20)%44u),w=2+int((h>>4)%3u);ditherRect(g,x,y,w,L,c[1],7);ditherRect(g,x-1,y,w+2,L/3,c[1],4);for(int q=3;q<L;q+=5+int((h>>26)%3u))px(g,x,y+q,c[4]);}break;
    case 2:{int xx=x,yy=y;for(int q=0;q<16;q++){px(g,xx,yy,c[0]);px(g,xx+1,yy,c[3]);yy++;xx+=int((sh2(h,uint32_t(q))%3u))-1;}}break;
@@ -127,7 +131,9 @@ inline void drawCave(DunWall&D){
  const int GH=caveGH(room),m0=fdiv(oy-GH,GH),m1=fdiv(oy+g.h+GH,GH);
  struct Prev{int yc,yf;bool open;};Prev pv[10];for(auto&p:pv)p={0,0,false};
  for(int x=-pmod(ox,4);x<g.w;x+=4){const int u=x+ox;
-  for(int m=m0;m<=m1&&m-m0<10;m++){Prev&P=pv[m-m0];int vc,vf;caveContour(room,m,u,vc,vf);const int yc=vc-oy,yf=vf-oy;const bool open=vf-vc>=8;
+  for(int m=m0;m<=m1&&m-m0<10;m++){Prev&P=pv[m-m0];
+   {const int mid=m*GH+GH/2-oy;if(mid-140>=g.y1||mid+112<g.y0)continue;}   // この段の岩の線は中心の -113..+88、縁の描き足しで -8..+8（帯の外なら何も描かない）
+   int vc,vf;caveContour(room,m,u,vc,vf);const int yc=vc-oy,yf=vf-oy;const bool open=vf-vc>=8;
    if(open&&yf>=0&&yc<g.h){
     const int uf=x+oxf;const uint32_t hp=sh2(uint32_t(fdiv(uf,78)+m*11+room*5),61u);const int pc=fdiv(uf,78)*78+14+int((hp>>4)%44u),pw=4+int((hp>>10)%5u);
     const bool pil=hp%5u<2u&&std::abs(uf-pc)<=pw;
@@ -146,7 +152,9 @@ inline void drawCave(DunWall&D){
    P={yc,yf,open};}}
  // 穴の中の物（段と格子ごとに 1 つ）
  const int SP=room==1?34:44;
- for(int m=m0;m<=m1;m++)for(int i=fdiv(ox-40,SP);i<=fdiv(ox+g.w+40,SP);i++){
+ for(int m=m0;m<=m1;m++){
+  {const int mid=m*GH+GH/2-oy;if(mid-180>=g.y1||mid+155<g.y0)continue;}   // 段の物は岩の線（中心の -113..+88）に収まり、光の形は +-64 まで。帯から離れた段は何も描かない・光も積まない（光は帯の外では見えない）
+  for(int i=fdiv(ox-40,SP);i<=fdiv(ox+g.w+40,SP);i++){
   const uint32_t h=sh2(uint32_t(i*7+room*313),uint32_t(m*57+11));const int u0=i*SP+6+int(h%uint32_t(SP-12));int vc,vf;caveContour(room,m,u0,vc,vf);if(vf-vc<14)continue;
   const int x=u0-ox,yc=vc-oy,yf=vf-oy,hh=vf-vc;if(yf<-20||yc>g.h+20)continue;const int t=int((h>>8)%20u);const unsigned sd=unsigned(h>>20)&0xF8u;
   auto spike=[&](bool up,int Lmax){const int L=std::min(std::min(hh-10,Lmax),10+int((h>>13)%52u)),w=5+int((h>>19)%8u);if(L<6)return;
@@ -181,13 +189,13 @@ inline void drawCave(DunWall&D){
    else if(t<11){caveCrystal(g,x,yf,sd|2u);D.light(x,yf,rgb565(236,170,84),9,7,1,sd|2u);}
    else if(t==11){caveMoss(g,x,yc-1,sd|4u);D.light(x,yc,rgb565(60,180,140),0,6,2,sd|4u);}
    else if(t<14){for(int q=0;q<30;q++){const int bx=x-10+q*2/3,by=yf-2-q;if(by<=yc+2)break;fillRect(g,{bx,by,4,1},wood(q%9==4?0:2));px(g,bx,by,wood(3));}}   // 倒れかけた坑木
-  }}
+  }}}
  if(room==3){   // 坑道: 決まった間隔の坑木の枠と吊りランプ（3 つに 1 つ灯っている）
-  for(int m=m0;m<=m1;m++)for(int i=fdiv(ox-40,66);i<=fdiv(ox+g.w+40,66);i++){const int u0=i*66+20-m*97%66;int a0,a1,b0,b1,vc,vf;caveContour(room,m,u0,vc,vf);caveContour(room,m,u0-22,a0,a1);caveContour(room,m,u0+22,b0,b1);
+  for(int m=m0;m<=m1;m++){const int mid=m*GH+GH/2-oy;if(mid-180>=g.y1||mid+155<g.y0)continue;for(int i=fdiv(ox-40,66);i<=fdiv(ox+g.w+40,66);i++){const int u0=i*66+20-m*97%66;int a0,a1,b0,b1,vc,vf;caveContour(room,m,u0,vc,vf);caveContour(room,m,u0-22,a0,a1);caveContour(room,m,u0+22,b0,b1);
    if(vf-vc<44||a1-a0<40||b1-b0<40)continue;const int x=u0-ox,yl=std::max(vc,std::max(a0,b0))+6-oy;caveTimber(g,x,22,yl,a1-oy,b1-oy);D.hint(x-22,yl,1,a1-oy-yl);
    const uint32_t h=sh2(uint32_t(i+900),uint32_t(m+7));
    if(h%3u!=1u){const bool on=h%3u==0u;fillRect(g,{x,yl,1,5},rgb565(20,16,18));fillRect(g,{x-2,yl+5,5,6},rgb565(104,72,36));fillRect(g,{x-1,yl+6,3,4},on?rgb565(255,206,110):rgb565(70,52,36));
-    if(on){ditherRect(g,x-14,yl+11,29,vf-oy-yl-11,rgb565(76,54,44),2);D.light(x,yl+8,rgb565(255,190,96),16,int(9+3*std::sin(tm*5.f+float(i))));}}}}
+    if(on){ditherRect(g,x-14,yl+11,29,vf-oy-yl-11,rgb565(76,54,44),2);D.light(x,yl+8,rgb565(255,190,96),16,int(9+3*std::sin(tm*5.f+float(i))));}}}}}
  if(room==0){   // 入口の洞: 洞の口（西）から差す光の帯。東へ行くほど薄い
   for(int k=0;k<4;k++){const int u0=D.U(1.f+float(k)*4.4f),lv=5-k;const uint16_t sc_=rgb565(84,80,100),v=g.swapped?swap16(sc_):sc_;const int sway=int(std::lround(std::sin(tm*.35f+float(k))*3.f));
    for(int y=g.y0;y<g.y1;y++){const int vv=y+oy,xs=u0+(vv-D.V(8.f))*2/5-ox+sway,lvl=std::max(0,lv-std::max(0,vv-D.V(11.f))/140);if(lvl<=0||xs>=g.w||xs+22<0)continue;

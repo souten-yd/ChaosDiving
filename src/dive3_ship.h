@@ -24,7 +24,14 @@ static const ShipRoomDef kShipRoom[SHIP_ROOMS]={
 // Bayer の網目で色を置く（書き込みだけ）。lvl 0..16
 inline void ditherRect(Surface&g,int x,int y,int w,int h,uint16_t c,int lvl){
  if(lvl<=0)return;Rect r=Rect::intersect({x,y,w,h},g.bounds());if(r.empty())return;const uint16_t v=g.swapped?swap16(c):c;
- for(int j=r.y;j<r.y+r.h;j++){const uint8_t*b=bayRow(g,j);WRow row(g,j);if(row.skip())continue;for(int i=r.x;i<r.x+r.w;i++)if(b[i&7]<lvl)row.set(i,v);}
+ const int xe=r.x+r.w;
+ for(int j=r.y;j<r.y+r.h;j++){WRow row(g,j);if(row.skip())continue;
+  // 行の網目を 8 画素ぶんの bit に畳む（画素ごとの比較をやめる）。全部立つ（lvl>=16）・全部空の行は分岐なしで書く／飛ばす
+  const uint8_t*b=bayRow(g,j);unsigned m=0;for(int k=0;k<8;k++)m|=unsigned(b[k]<lvl)<<k;
+  if(!m)continue;
+  if(m==0xFFu){if(!row.sub)fill16(row.p+r.x,xe-r.x,v);else for(int i=r.x;i<xe;i++)row.set(i,v);continue;}
+  if(!row.sub){uint16_t*q=row.p;for(int k=0;k<8;k++)if((m>>k)&1u)for(int i=r.x+((k-r.x)&7);i<xe;i+=8)q[i]=v;}   // 立っている位相ごとに 8 画素おきに書く（比較なし）
+  else for(int i=r.x;i<xe;i++)if((m>>(i&7))&1u)row.set(i,v);}
 }
 // ---- 奥の壁（1 部屋ぶん）。g: その部屋の列だけに切った面（左端が画面の xa）・ax,ay: カメラの中心（部屋の中の座標 px）・W,H: 画面の大きさ
 // 光は S.sl へ「画面の座標」で積む（暗さの後に drawShipGlow が置く）
@@ -179,9 +186,27 @@ inline void drawShipRoom(Surface&g,const Scenery&S,ShipWork&wk,int room,float tm
 }
 #include "dive3_dunwall.h"   // 鳴き洞（D2）・旧・海洋研究所（D3）の奥の壁（drawDunRoom）
 namespace v3 {
+// その部屋の描画が最初に面の全体を塗る（前の下地が全部隠れる）か。drawDunRoom の部屋の丸め方と同じ。確実なものだけ true
+inline bool dunFillsAll(int dn,int room){
+ if(dn<1)return true;                      // 遺棄船: fillRect(cw)
+ if(room<0)room=0;if(room>=SHIP_ROOMS)room=SHIP_ROOMS-1;
+ if(dn>=5){if(room>2&&dn!=6)room=2;return dn!=5||room!=1;}   // 書庫の閲覧の間（レンガの下地）だけ確かめていない
+ if(dn==3||dn==4||dn==1)return true;
+ return room!=3;                           // 研究所: 連絡橋（外の海）は海の塗りが下に届かないことがある
+}
 // 奥の壁の全部（持っている部屋を、部屋の境で切って描く）。船内の背景の単色の代わり
 inline void drawShipBack(Surface&g,const Scenery&S,ShipWork&wk,const Game&G,float tm,int cx,int cy){
  wk.nsl=0;wk.nhint=0;wk.freezerOff=G.dun==4&&(G.runs[4].doors&8)!=0;
+ // 地の縦グラデーション: 部屋が全面を塗り直す列は塗らない（上書きされて無駄）。部屋の無い列だけ塗る
+ {int cov[2][2]={{0,0},{0,0}};int nc=0;
+  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z||z->layer<4)continue;
+   const int x0=int(G.zoneX(*z))-cx,xa=std::max(0,x0),xb=std::min(g.w,x0+int(WW));if(xb<=xa)continue;
+   if(dunFillsAll(z->layer-4,z->zone)){cov[nc][0]=xa;cov[nc][1]=xb;nc++;}}
+  if(nc==2&&cov[1][0]<cov[0][0]){std::swap(cov[0][0],cov[1][0]);std::swap(cov[0][1],cov[1][1]);}
+  const uint16_t gc0=rgb565(0x0c,0x10,0x1e),gc1=rgb565(0x05,0x07,0x10);int x=0;
+  for(int i=0;i<=nc;i++){const int e=i<nc?cov[i][0]:g.w;
+   if(e>x){if(x==0&&e==g.w)vGradient(g,g.full(),gc0,gc1);else{Surface part=g.cols(x,e);vGradient(part,part.full(),gc0,gc1);}}
+   if(i<nc)x=std::max(x,cov[i][1]);}}
  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z||z->layer<4)continue;
   const int x0=int(G.zoneX(*z))-cx,xa=std::max(0,x0),xb=std::min(g.w,x0+int(WW));if(xb<=xa)continue;
   Surface sub=g.cols(xa,xb);
