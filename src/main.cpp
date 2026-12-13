@@ -703,7 +703,7 @@ static void testCommand(const char*c){
  else if(!strncmp(c,"rsend",5)){auto&P=v2::C.pres;if(c[5]==' '){v3fw::roundSendSpan=atoi(c+6)!=0;P.settle();P.sendSpan=v3fw::roundSendSpan&&v3fw::D.roundCv?v3::roundSpan():nullptr;}else if(c[5]=='r')P.sendReset();Serial.printf("T RSEND use=%d send_avg_us=%lu n=%lu\n",int(v3fw::roundSendSpan),(unsigned long)(P.sendN()?P.sendUs()/P.sendN():0),(unsigned long)P.sendN());}
  else if(!strcmp(c,"state")){auto*g=v3fw::D.g;Serial.printf("T STATE scene=%d dive3=%d dun=%d day=%d\n",int(game.scene),int(v3fw::active()),g?g->dun:-9,int(game.permanent.day));}
  else if(!strcmp(c,"prof")){static const char*nm[12]={"sea","far","wash","terrain","deco","fish","dark","glow","objs","diver","kelp","parts"};auto&P=v3::d3prof;uint32_t n=P.n?P.n:1;uint64_t tot=0;for(int i=0;i<12;i++)tot+=P.us[i];
-  Serial.printf("T PROF frames=%u total_avg_us=%u",unsigned(P.n),unsigned(tot/n));for(int i=0;i<12;i++)Serial.printf(" %s=%u",nm[i],unsigned(P.us[i]/n));Serial.printf(" up=%u tiles=%u hud=%u",unsigned(v3::roundProfUs[0]/n),unsigned(v3::roundProfUs[2]/n),unsigned(v3::roundProfUs[1]/n));Serial.println();}
+  Serial.printf("T PROF frames=%u total_avg_us=%u",unsigned(P.n),unsigned(tot/n));for(int i=0;i<12;i++)Serial.printf(" %s=%u",nm[i],unsigned(P.us[i]/n));Serial.printf(" up=%u tiles=%u hud=%u",unsigned(v3::roundProfUs[0]/n),unsigned(v3::roundProfUs[2]/n),unsigned(v3::roundProfUs[1]/n));Serial.printf(" tl=%u w0=%u w1=%u w2=%u",unsigned(v3::terrTileUs/n),unsigned(v3::worldUs[0]/n),unsigned(v3::worldUs[1]/n),unsigned(v3::worldUs[2]/n));Serial.println();}
  else if(!strcmp(c,"dual")){auto&W=v3fw::DW;Serial.printf("T DUAL c1jobs=%lu task=%d jobs=%lu work_avg_us=%lu wait_avg_us=%lu stack_free=%u\n",(unsigned long)W.c1jobs,W.task!=nullptr,(unsigned long)W.jobs,(unsigned long)(W.jobs?W.workUs/W.jobs:0),(unsigned long)(W.jobs?W.waitUs/W.jobs:0),W.task?unsigned(uxTaskGetStackHighWaterMark(W.task)):0u);W.jobs=W.c1jobs=0;W.workUs=W.waitUs=0;}
  else if(!strcmp(c,"heapmap")){   // 診断: PSRAM の 16KB 以上の塊を並べる（大きな素材が入らないとき、真ん中に居座る物を探す。2026-12-13）
   struct HB{uint32_t p,n;uint8_t u;};static HB hb[96];static int hn;hn=0;
@@ -711,7 +711,7 @@ static void testCommand(const char*c){
   for(int i=0;i<hn;i++)Serial.printf("T HB %08lx %8lu %s\n",(unsigned long)hb[i].p,(unsigned long)hb[i].n,hb[i].u?"used":"FREE");
   v2::C.store.each([](const char*n,const void*p,size_t sz,const void*ring){if(sz>=16384)Serial.printf("T HS %08lx %8lu %s%s\n",(unsigned long)uintptr_t(p?p:ring),(unsigned long)sz,n,ring?" (ring)":"");});
   Serial.println("T HB end");}
- else if(!strcmp(c,"prof reset")){v3::d3clock=[]()->uint32_t{return uint32_t(micros());};v3::d3prof=v3::D3Prof{};v3::roundProfUs[0]=v3::roundProfUs[1]=v3::roundProfUs[2]=0;Serial.println("T PROF RESET");}
+ else if(!strcmp(c,"prof reset")){v3::d3clock=[]()->uint32_t{return uint32_t(micros());};v3::d3prof=v3::D3Prof{};v3::roundProfUs[0]=v3::roundProfUs[1]=v3::roundProfUs[2]=0;v3::terrTileUs=0;for(auto&u:v3::worldUs)u=0;Serial.println("T PROF RESET");}
  else Serial.println("T ERR commands: dive | dun N | leave | end | back | stack | state | prof | prof reset");
 }
 #ifndef M5OS_ELF_APP

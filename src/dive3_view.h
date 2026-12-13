@@ -287,6 +287,7 @@ struct Art{
 // ---- 段ごとの描く時間の計測（実機の t prof）。帯の作業場（BandCtx）ごとに数え、描き終えてから d3prof へ足し合わせる（core 0 の分も別に数えられる）
 struct D3Prof{uint64_t us[12]{};uint32_t n=0;void add(const D3Prof&o){for(int i=0;i<12;i++)us[i]+=o.us[i];n+=o.n;}void clear(){*this=D3Prof{};}};
 inline uint32_t (*d3clock)()=nullptr;
+inline uint64_t terrTileUs=0;inline uint64_t worldUs[4]{};   // 世界の内訳（t prof の w0..w3）: 0 出口の光と縄・1 流れの粒・2 世界の外と水面の光・3 drawWorld の外（3 地形の箱の残り）   // 地形のタイルだけの時間（t prof の tl=・prof reset で 0）
 inline D3Prof d3prof;   // 全部の帯の合計（mergeProf が足す）。描く間は誰も書かない
 // ---- 帯の作業場。drawDiveBand を呼ぶ「描き手」（コア・タスク）ごとに 1 つ持ち、帯ごとに drawDiveBand へ渡す。描く途中に書く物は全部ここ（グローバルの static へ書かない）
 // 2 つのコアが別々の帯を同時に描くときは、コアごとに別の BandCtx を渡す。BandCtx は PSRAM・ヒープに置く（約 5KB + 船内の画素の取り置き 65KB は初めて船内を描いたとき確保）
@@ -529,14 +530,16 @@ inline void drawTerrainFallback(Surface&g,int cx,int cy){
 inline void drawSurfaceLight(Surface&g,float tm,int cx,int cy,int wx0=2*TILE+3){
  const int yw=-cy;if(yw<=0)return;   // 水面の画面の y。空はこの上
  const int X0=wx0-cx,W=2*TILE-6,H=130;
- float ray[2*TILE];for(int i=0;i<W;i++)ray[i]=.55f+.3f*std::sin(i*.8f+tm*.7f)+.15f*std::sin(i*.31f-tm*.45f);   // 光の筋（列ごとの強さ）
- const uint16_t lt=rgb565(0xbf,0xee,0xe4);
+ float ray[2*TILE],edge[2*TILE];for(int i=0;i<W;i++){ray[i]=.55f+.3f*std::sin(i*.8f+tm*.7f)+.15f*std::sin(i*.31f-tm*.45f);edge[i]=std::min(1.f,std::min(i,W-1-i)/20.f);}   // 光の筋（列ごとの強さ）・左右の端もなだらかに
+ const uint16_t lt=rgb565(0xbf,0xee,0xe4),ltv=g.swapped?swap16(lt):lt;const int ia=std::max(0,-X0),ib=std::min(W,g.w-X0);if(ia>=ib)return;
+ // 軽量化（2026-12-13 StopWatch 実測: 水面の近くで 1 コマ約 13〜16ms）: 1 画素ずつ px（範囲の確かめ・読み・混ぜ・書き）を呼ばず、行へ直に混ぜる。値は px と同じ（高は前とバイト一致）
  for(int y=std::max(g.y0,yw-H);y<std::min(yw,g.y1);y++){
+  uint16_t*r=g.sub?g.rowS(y):g.row(y);if(!r)continue;
   const float t=float(yw-y)/H,v=std::pow(1.f-t,1.8f);   // 水面 0 → 上 1。上へ向かって薄れる
-  for(int i=0;i<W;i++){
-   const int x=X0+i;if(unsigned(x)>=unsigned(g.w))continue;
-   const float edge=std::min(1.f,std::min(i,W-1-i)/20.f),a=v*edge*ray[i]*.85f;   // 左右の端もなだらかに
-   const unsigned a16=A16(a);if(a16)px(g,x,y,lt,a16);
+  for(int i=ia;i<ib;i++){
+   const int x=X0+i;if(g.sub&&g.skipX(x))continue;
+   const float a=v*edge[i]*ray[i]*.85f;const unsigned a16=A16(a);if(!a16)continue;
+   uint16_t&o=r[g.ix(x)];if(a16>=16)o=ltv;else{const uint16_t c=blend565(lt,g.swapped?swap16(o):o,a16);o=g.swapped?swap16(c):c;}
   }
  }
 }
@@ -573,12 +576,13 @@ inline void drawBeam(Surface&g,const Game&G,float tm,int cx,int cy){
 inline void drawWorld(Surface&g,View&V,const Game&G,int cx,int cy){
 const Col&C=col();const float tm=G.time;Art&A=V.art;
  // 出口の光と浮き縄（絵は光→縄→目印の順）。出口は G.homeExit（連なりの海では出口のある区だけ。画面の近くにあるときだけ描く）
- const float ex=G.homeExit.x;const bool exitNear=ex>cx-120&&ex<cx+g.w+120;
+ const uint32_t wt0=d3clock?d3clock():0;const float ex=G.homeExit.x;const bool exitNear=ex>cx-120&&ex<cx+g.w+120;
  if(exitNear){
   if(V.shaftReady){Src sh;sh.px=reinterpret_cast<const uint8_t*>(V.shaft);sh.stride=88;sh.key=0xF81F;blitRegion(g,sh,0,0,88,150,int(ex)-44-cx,-cy);}
   for(int y=0;y<70;y+=6)rect(g,int(ex)+int(std::lround(std::sin(tm*1.5f+y*.08f)*2))-cx,y-cy,1,4,C.c);
   diamond(g,int(ex)+int(std::lround(std::sin(tm*1.5f+5.6f)*2))-cx,74-cy,4,C.g);
  }
+ const uint32_t wt1=d3clock?d3clock():0;if(d3clock)worldUs[0]+=wt1-wt0;
  // 逆流（帯の泡の粒）。持っている区の分（絶対の座標へずらす）
  for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;const float zo=G.zoneX(*z);
   for(auto&Cu:z->currents){float ex=Cu.vx,ey=Cu.vy;if(Cu.mode)dive3::curNow(Cu,G.time,ex,ey);
@@ -593,7 +597,9 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
   for(auto&Cu:z->currents)for(int i=0;Cu.mode==0&&Cu.vy==0&&i<70;i++){
    float q=std::fmod(tm*(70+i%5*14)+i*53,Cu.x1-Cu.x0),pxx=zo+(Cu.vx<0?Cu.x1-q:Cu.x0+q);int py=int(Cu.y0+6+(i*29)%36);
    if(pxx<cx-8||pxx>cx+g.w)continue;rect(g,int(pxx)-cx,py+int(std::lround(std::sin(tm*3+i)*1.5f))-cy,2+i%3*2,1,i%3?C.s:C.w,i%3?A16(.55f):A16(.7f));}}
+ if(d3clock)worldUs[1]+=d3clock()-wt1;
  // 岩（持っている区を並べて描く。連なりの海では隣の区が見える）
+ {struct TlClock{uint32_t t0;TlClock():t0(d3clock?d3clock():0){}~TlClock(){if(d3clock)terrTileUs+=d3clock()-t0;}} tlc_;   // 地形のタイルだけの時間（t prof の tl=）
  if(A.terrain&&A.terrain->tiles&&A.terrain->tileCount>=dive3::BANK_SLOT*4){
   for(int zk=0;zk<2;zk++){const dive3::Seabed*z=zk==0?&G.sb:G.nbOn?&G.nb:nullptr;if(!z)continue;
    LayerView L=*A.terrain;L.map=reinterpret_cast<const uint8_t*>(z->tiles.data());const int zb=G.zoneBio(z->zone);
@@ -607,12 +613,14 @@ const Col&C=col();const float tm=G.time;Art&A=V.art;
    else if(V.tintReady&&(tl||tr))drawLayerTint(g,L,float(cx)-G.zoneX(*z),float(cy),idT,tl,tr,int(WW),A.dunT);
    else if(dg)drawLayerDun(g,L,A.dunT,float(cx)-G.zoneX(*z),float(cy));
    else drawLayer(g,L,float(cx)-G.zoneX(*z),float(cy));}   // バイオームの色替え   // 見た目の地図は海底から本体で作った RAM の配列（tileset の絵はそのまま使う）
- }else drawTerrainFallback(g,cx,cy);
+ }else drawTerrainFallback(g,cx,cy);}
+ const uint32_t wt3=d3clock?d3clock():0;
  // 世界の外（出口の柱だけ光る）。連なりの海の左右の端は、区 1 の左と区 12 の右だけ
  uint16_t outc=rgb565(0x10,0x1e,0x3a);const float worldW=G.sea12?float(G.nz)*WW:WW;
  rect(g,0,0,g.w,-cy,outc);rect(g,0,int(WH)-cy,g.w,g.h,outc);rect(g,-cx-200,0,200,g.h,outc);rect(g,int(worldW)-cx,0,g.w,g.h,outc);
  if(exitNear&&G.dun<0)drawSurfaceLight(g,tm,cx,cy,G.sea12?int(ex)-TILE+3:2*TILE+3);
  for(int i=0;i<12;i++)rect(g,(G.sea12?int(ex)-TILE+3:2*TILE+3)+i*8+int(std::lround(std::sin(tm*2+i)*2))-cx,-3-(i%3)-cy,6,2,C.w);
+ if(d3clock)worldUs[2]+=d3clock()-wt3;
 }
 // ---- 深さの暗さとライト（計算は include/chaos/darkness.hpp）。画素ごとに 0..16 の暗さを決め、Bayer の網目で暗い色へ置き換える（書き込みだけ・画素を読まない）。
 // 行ごとに周りの明るさ（深さ）を 1 回だけ引く。ライトの外・横の外の区間は暗さが一定なので、網目だけで埋める。丸い画面は円の外を飛ばす（circleR=半径）。

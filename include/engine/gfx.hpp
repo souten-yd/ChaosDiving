@@ -115,7 +115,10 @@ struct WRow{
 };
 inline void fillRect(Surface&s,Rect r,uint16_t c){
  r=Rect::intersect(r,s.bounds());if(r.empty())return;if(s.mark){s.markRect(r.x,r.y,r.w,r.h);if(s.dry)return;}uint16_t v=s.swapped?swap16(c):c;
- if(s.sub){for(int y=r.y;y<r.y+r.h;y++){int a=r.x,b=r.x+r.w;if(!s.spanClip(y,0,a,b))continue;uint16_t*p=s.rowS(y);if(!p)continue;for(int x=s.firstX(a);x<b;x+=2)p[s.ix(x)]=v;}return;}
+ if(s.sub){   // 偶数の行だけを歩き、偶数の画素は入れ物で隣り合うので続けて書く（遠景の 4px の柱は 1 コマに約 1600 回）
+  int y=r.y;if((y+s.subOy)&1)++y;
+  for(;y<r.y+r.h;y+=2){int a=r.x,b=r.x+r.w;if(!s.spanClip(y,0,a,b))continue;uint16_t*p=s.rowS(y);if(!p)continue;const int x0=s.firstX(a);if(x0>=b)continue;uint16_t*q=p+s.ix(x0);const int n=(b-x0+1)>>1;for(int k=0;k<n;k++)q[k]=v;}
+  return;}
  if(s.span){for(int y=r.y;y<r.y+r.h;y++){int a=r.x,b=r.x+r.w;if(!s.spanClip(y,0,a,b))continue;uint16_t*p=s.row(y);for(int x=a;x<b;x++)p[x]=v;}return;}
  for(int y=r.y;y<r.y+r.h;y++){uint16_t*p=s.row(y)+r.x;for(int x=0;x<r.w;x++)p[x]=v;}
 }

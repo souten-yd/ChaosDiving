@@ -50,7 +50,7 @@ inline void applyGfx(){
  if(want){bool ok=true;
   for(int i=0;i<2&&ok;i++){HS.buf[i]=(uint16_t*)heap_caps_malloc(size_t(v3::HW)*v3::HW*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);HS.mask[i]=(v3::HudMask*)heap_caps_malloc(sizeof(v3::HudMask),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);ok=HS.buf[i]&&HS.mask[i];}
   if(!ok){freeHalf();Serial.println("[dive3] half canvas failed -> gfx high");}
-  else HS.compose=gfxCompose&&v2::C.pres.asyncSend&&v2::C.pres.startAsync()&&v2::C.pres.composeReady();}
+  else{HS.compose=gfxCompose&&v2::C.pres.asyncSend&&v2::C.pres.startAsync()&&v2::C.pres.composeReady();}}
  D.g->setView(dive3::VIEW_ROUND);   // 中・軽も見える範囲は高と同じ（1 画素おきに描く・2026-12-13 利用者「世界を広く」）
 }
 inline bool wanted(){return v2::active()&&!D.roundFail;}   // 丸い画面の面が取れなかったときは、その潜水だけ従来の絵で遊ぶ
